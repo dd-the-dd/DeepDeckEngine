@@ -339,14 +339,18 @@ fn casting_mode_is_one_typed_value_for_zone_base_and_follow_ups() {
         alternative.follow_ups,
         vec![
             CastingFollowUp::MarkAlternativeCost("evoke".to_string()),
-            CastingFollowUp::MarkKicked,
+            CastingFollowUp::Kicked(super::KickRecord {
+                count: 1,
+                costs: Vec::new(),
+            }),
         ]
     );
     assert_eq!(
         alternative.follow_up_flags().collect::<Vec<_>>(),
         vec![
             "castWithAlternativeCost:evoke".to_string(),
-            "kicked".to_string()
+            "kicked".to_string(),
+            "kickCount:1".to_string(),
         ]
     );
 

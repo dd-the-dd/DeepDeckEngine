@@ -258,6 +258,9 @@ pub(in crate::oracle::canonical) fn parse_additional_cost_frame(
     let mut ids = ChoiceIds::default();
     let mut decisions = Vec::new();
     let mut costs = Vec::new();
+    if frame.repeatable {
+        return lower_repeatable_additional_cost(&cursor, &frame, &mut ids);
+    }
     let (options, conditioned) = match (frame.optional, frame.branches.as_slice()) {
         // A mandatory cost without alternatives: every action is paid.
         (false, [branch]) => {
@@ -333,6 +336,62 @@ pub(in crate::oracle::canonical) fn parse_additional_cost_frame(
                 "Pay every action of the one mandatory cost (CR 601.2h)"
             },
             "Choose each cost object while casting and pay one primitive cost per object",
+            &trace,
+        ],
+    ))
+}
+
+/// The decision counting the payments of a repeatable additional cost
+/// (the runtime's `casting_cost::ADDITIONAL_COST_REPETITIONS_DECISION`).
+const ADDITIONAL_COST_REPETITIONS: &str = "additionalCostRepetitions";
+
+/// `you may pay COST any number of times` (squad, CR 702.157a): the caster
+/// announces a number of payments (CR 601.2b, zero declines) and the cost's
+/// mana payments are repeated that many times (`repeat`). The spell and the
+/// permanent it becomes keep the count (`additionalCostPaymentCount`).
+fn lower_repeatable_additional_cost(
+    cursor: &OracleTokenCursor<'_>,
+    frame: &AdditionalCostFrameNode,
+    ids: &mut ChoiceIds,
+) -> MachineResult<CanonicalRuleDraft> {
+    let mut decisions = Vec::new();
+    let mut repeated = Vec::new();
+    for action in frame.branches.iter().flat_map(|branch| &branch.actions) {
+        lower_action(action, ids, &mut decisions, &mut repeated);
+    }
+    let trace = cursor
+        .transitions()
+        .iter()
+        .map(|transition| transition.state)
+        .collect::<Vec<_>>()
+        .join(" -> ");
+    decisions.insert(
+        0,
+        json!({
+            "id": ADDITIONAL_COST_REPETITIONS,
+            "kind": "chooseNumber",
+            "minimum": 0,
+        }),
+    );
+    Ok(draft(
+        json!({
+            "kind": "spellAbility",
+            "source": self_ref(),
+            "declaration": {
+                "kind": "castingDeclaration",
+                "decisions": decisions,
+                "additionalCosts": [{
+                    "kind": "repeat",
+                    "times": decision_result(ADDITIONAL_COST_REPETITIONS),
+                    "costs": repeated,
+                }],
+            },
+            "effects": [],
+        }),
+        &[
+            "Recognize the shared additional-cost header from one token stream",
+            "Read the optional mana payment with the shared payment-action reader",
+            "Announce the number of payments of the repeatable cost (CR 601.2b, 702.157a)",
             &trace,
         ],
     ))

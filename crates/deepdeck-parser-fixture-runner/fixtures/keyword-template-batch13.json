@@ -1,0 +1,768 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch13/keyword-template-rows",
+  "cases": [
+    {
+      "id": "exact-ultramarines-honour-guard-squad",
+      "request": {
+        "cardName": "Ultramarines Honour Guard",
+        "typeLine": "Creature — Astartes Warrior",
+        "manaCost": "{3}{W}",
+        "oracleText": "Squad {2} (As an additional cost to cast this spell, you may pay {2} any number of times. When this creature enters, create that many tokens that are copies of it.)\nOther creatures you control get +1/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordExpansion"
+              },
+              {
+                "pointer": "/keyword",
+                "equals": "squad"
+              },
+              {
+                "pointer": "/parameters",
+                "equals": {
+                  "cost": "{2}"
+                }
+              },
+              {
+                "pointer": "/rules/0/kind",
+                "equals": "spellAbility"
+              },
+              {
+                "pointer": "/rules/0/declaration/decisions/0",
+                "equals": {
+                  "id": "additionalCostRepetitions",
+                  "kind": "chooseNumber",
+                  "minimum": 0
+                }
+              },
+              {
+                "pointer": "/rules/0/declaration/additionalCosts/0",
+                "equals": {
+                  "kind": "repeat",
+                  "times": {
+                    "kind": "decisionResult",
+                    "decisionId": "additionalCostRepetitions"
+                  },
+                  "costs": [
+                    {
+                      "kind": "payMana",
+                      "manaCost": "{2}"
+                    }
+                  ]
+                }
+              },
+              {
+                "pointer": "/rules/1/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-squad-three-generic",
+      "request": {
+        "cardName": "Generic Squad Veteran",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{2}{W}",
+        "oracleText": "Squad {3} (As an additional cost to cast this spell, you may pay {3} any number of times. When this creature enters, create that many tokens that are copies of it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/keyword",
+                "equals": "squad"
+              },
+              {
+                "pointer": "/parameters",
+                "equals": {
+                  "cost": "{3}"
+                }
+              },
+              {
+                "pointer": "/rules/0/declaration/additionalCosts/0/costs",
+                "equals": [
+                  {
+                    "kind": "payMana",
+                    "manaCost": "{3}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-printed-repeatable-additional-cost",
+      "request": {
+        "cardName": "Generic Repeated Payment",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "As an additional cost to cast this spell, you may pay {1}{R} any number of times.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "spellAbility"
+              },
+              {
+                "pointer": "/declaration/decisions/0",
+                "equals": {
+                  "id": "additionalCostRepetitions",
+                  "kind": "chooseNumber",
+                  "minimum": 0
+                }
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/kind",
+                "equals": "repeat"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-repeated-nonmana-additional-cost",
+      "request": {
+        "cardName": "Generic Repeated Sacrifice",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "As an additional cost to cast this spell, you may sacrifice a creature any number of times.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "additional-cost.repetition"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-squad-without-producer",
+      "request": {
+        "cardName": "Generic Squad Reader",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{2}{W}",
+        "oracleText": "When this creature enters, if its squad cost was paid, create a token that's a copy of it for each time its squad cost was paid.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "composition.additional-cost-record.producer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-everflowing-chalice-multikicker",
+      "request": {
+        "cardName": "Everflowing Chalice",
+        "typeLine": "Artifact",
+        "manaCost": "{0}",
+        "oracleText": "Multikicker {2} (You may pay an additional {2} any number of times as you cast this spell.)\nThis artifact enters with a charge counter on it for each time it was kicked.\n{T}: Add {C} for each charge counter on this artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/ability",
+                "equals": {
+                  "kind": "kicker",
+                  "cost": {
+                    "kind": "payMana",
+                    "manaCost": "{2}"
+                  },
+                  "repeatable": true
+                }
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "replacementEffect"
+              },
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "putEnteringCounters"
+              },
+              {
+                "pointer": "/replacement/0/counter",
+                "equals": "charge"
+              },
+              {
+                "pointer": "/replacement/0/count",
+                "equals": {
+                  "kind": "kickCount",
+                  "spell": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-gnarlid-pack-multikicker-counters",
+      "request": {
+        "cardName": "Gnarlid Pack",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{1}{G}",
+        "oracleText": "Multikicker {1}{G} (You may pay an additional {1}{G} any number of times as you cast this spell.)\nThis creature enters with a +1/+1 counter on it for each time it was kicked.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/repeatable",
+                "equals": true
+              },
+              {
+                "pointer": "/ability/cost",
+                "equals": {
+                  "kind": "payMana",
+                  "manaCost": "{1}{G}"
+                }
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/0/counter",
+                "equals": "+1/+1"
+              },
+              {
+                "pointer": "/replacement/0/count",
+                "equals": {
+                  "kind": "kickCount",
+                  "spell": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-lightkeeper-of-emeria-kick-count-life",
+      "request": {
+        "cardName": "Lightkeeper of Emeria",
+        "typeLine": "Creature — Angel",
+        "manaCost": "{3}{W}",
+        "oracleText": "Multikicker {W} (You may pay an additional {W} any number of times as you cast this spell.)\nFlying\nWhen this creature enters, you gain 2 life for each time it was kicked.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-multikicker-reminder-without-repetition",
+      "request": {
+        "cardName": "Generic Multikicker",
+        "typeLine": "Creature — Human",
+        "manaCost": "{1}{W}",
+        "oracleText": "Multikicker {W} (You may pay an additional {W} as you cast this spell.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "keyword.kicker.reminder.repetition"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-kick-count-without-kicker",
+      "request": {
+        "cardName": "Generic Unkicked Reader",
+        "typeLine": "Creature — Human",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this creature enters, you gain 2 life for each time it was kicked.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "composition.kick-record.producer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-thornscape-battlemage-kicker-costs",
+      "request": {
+        "cardName": "Thornscape Battlemage",
+        "typeLine": "Creature — Elf Wizard",
+        "manaCost": "{2}{G}",
+        "oracleText": "Kicker {R} and/or {W} (You may pay an additional {R} and/or {W} as you cast this spell.)\nWhen this creature enters, if it was kicked with its {R} kicker, it deals 2 damage to any target.\nWhen this creature enters, if it was kicked with its {W} kicker, destroy target artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability",
+                "equals": {
+                  "kind": "kicker",
+                  "costs": [
+                    {
+                      "kind": "payMana",
+                      "manaCost": "{R}"
+                    },
+                    {
+                      "kind": "payMana",
+                      "manaCost": "{W}"
+                    }
+                  ],
+                  "repeatable": false
+                }
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-sunscape-battlemage-two-symbol-kicker",
+      "request": {
+        "cardName": "Sunscape Battlemage",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{2}{W}",
+        "oracleText": "Kicker {1}{G} and/or {2}{U} (You may pay an additional {1}{G} and/or {2}{U} as you cast this spell.)\nWhen this creature enters, if it was kicked with its {1}{G} kicker, destroy target creature with flying.\nWhen this creature enters, if it was kicked with its {2}{U} kicker, draw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/costs/1",
+                "equals": {
+                  "kind": "payMana",
+                  "manaCost": "{2}{U}"
+                }
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-kicked-with-unprinted-kicker-cost",
+      "request": {
+        "cardName": "Generic Wrong Kicker",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{2}{W}",
+        "oracleText": "Kicker {R} and/or {W} (You may pay an additional {R} and/or {W} as you cast this spell.)\nWhen this creature enters, if it was kicked with its {G} kicker, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "state": "composition.kick-record.cost"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-kavu-titan-enters-with-keyword",
+      "request": {
+        "cardName": "Kavu Titan",
+        "typeLine": "Creature — Kavu",
+        "manaCost": "{1}{G}",
+        "oracleText": "Kicker {2}{G} (You may pay an additional {2}{G} as you cast this spell.)\nIf this creature was kicked, it enters with three +1/+1 counters on it and with trample.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "replacementEffect"
+              },
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "putEnteringCounters"
+              },
+              {
+                "pointer": "/replacement/1",
+                "equals": {
+                  "kind": "grantEnteringKeywords",
+                  "keywords": [
+                    "trample"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-cetavolver-kicker-cost-entry",
+      "request": {
+        "cardName": "Cetavolver",
+        "typeLine": "Creature — Volver",
+        "manaCost": "{1}{U}",
+        "oracleText": "Kicker {1}{R} and/or {G} (You may pay an additional {1}{R} and/or {G} as you cast this spell.)\nIf this creature was kicked with its {1}{R} kicker, it enters with two +1/+1 counters on it and with first strike.\nIf this creature was kicked with its {G} kicker, it enters with a +1/+1 counter on it and with trample.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/1",
+                "equals": {
+                  "kind": "grantEnteringKeywords",
+                  "keywords": [
+                    "firstStrike"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/1",
+                "equals": {
+                  "kind": "grantEnteringKeywords",
+                  "keywords": [
+                    "trample"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-entry-keyword-with-reminder",
+      "request": {
+        "cardName": "Duskwalker",
+        "typeLine": "Creature — Human Minion",
+        "manaCost": "{B}",
+        "oracleText": "Kicker {3}{B} (You may pay an additional {3}{B} as you cast this spell.)\nIf this creature was kicked, it enters with two +1/+1 counters on it and with fear. (It can't be blocked except by artifact creatures and/or black creatures.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "state": "replacement.entry-frame.counter-reminder"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-fire-lord-azula-firebending",
+      "request": {
+        "cardName": "Fire Lord Azula",
+        "typeLine": "Legendary Creature — Human Noble",
+        "manaCost": "{1}{U}{B}{R}",
+        "oracleText": "Firebending 2 (Whenever this creature attacks, add {R}{R}. This mana lasts until end of combat.)\nWhenever you cast a spell while Fire Lord Azula is attacking, copy that spell. You may choose new targets for the copy. (A copy of a permanent spell becomes a token.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordExpansion"
+              },
+              {
+                "pointer": "/keyword",
+                "equals": "firebending"
+              },
+              {
+                "pointer": "/parameters",
+                "equals": {
+                  "N": 2
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-craw-giant-rampage",
+      "request": {
+        "cardName": "Craw Giant",
+        "typeLine": "Creature — Giant",
+        "manaCost": "{3}{G}{G}{G}{G}",
+        "oracleText": "Trample\nRampage 2 (Whenever this creature becomes blocked, it gets +2/+2 until end of turn for each creature blocking it beyond the first.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordExpansion"
+              },
+              {
+                "pointer": "/keyword",
+                "equals": "rampage"
+              },
+              {
+                "pointer": "/parameters",
+                "equals": {
+                  "N": 2
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-johtull-wurm-printed-beyond-the-first",
+      "request": {
+        "cardName": "Johtull Wurm",
+        "typeLine": "Creature — Wurm",
+        "manaCost": "{5}{G}",
+        "oracleText": "Whenever this creature becomes blocked, it gets -2/-1 until end of turn for each creature blocking it beyond the first.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-beyond-the-second",
+      "request": {
+        "cardName": "Generic Beyond Wurm",
+        "typeLine": "Creature — Wurm",
+        "manaCost": "{4}{G}",
+        "oracleText": "Whenever this creature becomes blocked, it gets +1/+1 until end of turn for each creature blocking it beyond the second.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "numeric.for-each.beyond-the-first"
+          }
+        ]
+      }
+    }
+  ]
+}

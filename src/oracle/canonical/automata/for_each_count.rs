@@ -58,7 +58,41 @@ pub(in crate::oracle::canonical) fn recognize_for_each_count(
 ) -> MachineResult<NumericExpression> {
     cursor.enter("numeric.for-each.quantifier");
     cursor.consume_phrase(&["for", "each"])?;
-    recognize_counted_collection(cursor, "color")
+    let count = recognize_counted_collection(cursor, "color")?;
+    recognize_beyond_the_first(cursor, count)
+}
+
+/// `... beyond the first` after a counted collection (rampage, CR 702.23a:
+/// `for each creature blocking it beyond the first`): every counted member
+/// but one, never below zero. It composes the shared arithmetic (`count - 1`)
+/// with the shared greatest-of quantity (`max(…, 0)`); no new count kind.
+fn recognize_beyond_the_first(
+    cursor: &mut OracleTokenCursor<'_>,
+    count: NumericExpression,
+) -> MachineResult<NumericExpression> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if !word(0, "beyond") {
+        return Ok(count);
+    }
+    cursor.enter("numeric.for-each.beyond-the-first");
+    cursor.require(
+        word(1, "the") && word(2, "first"),
+        "`beyond the first` after the counted collection",
+    )?;
+    cursor.consume_phrase(&["beyond", "the", "first"])?;
+    Ok(NumericExpression::Quantity(Box::new(
+        NumericQuantity::Greatest(vec![
+            NumericExpression::Subtract {
+                left: Box::new(count),
+                right: Box::new(NumericExpression::from(1)),
+            },
+            NumericExpression::from(0),
+        ]),
+    )))
 }
 
 /// True when the cursor is at the `the number of` quantity introducer.
@@ -182,6 +216,11 @@ fn recognize_counted_collection(
     // `counter(s) on Kyler`: counters of every kind on the holder.
     if any_counter_operand_starts(cursor) {
         return recognize_counter_quantity(cursor, None);
+    }
+    // `time(s) it was kicked`, `times its squad cost was paid`: the
+    // payment record of the ability's own source (CR 702.33e, 702.157a).
+    if cast_payment_count_starts(cursor) {
+        return recognize_cast_payment_count(cursor);
     }
     // `time(s) you've cast your commander from the command zone this game`.
     if commander_cast_count_starts(cursor) {

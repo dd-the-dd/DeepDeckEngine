@@ -44,30 +44,18 @@ pub(in crate::oracle::canonical) fn parse_hexproof_from_line(
     ))
 }
 
-/// Claims the promoted mana-Kicker family while leaving distinct multi-cost
-/// and nonmana Kicker grammars at their explicit migration boundaries.
+/// Claims the mana Kicker family: `Kicker COST`, `Kicker COST and/or COST`
+/// (CR 702.33f) and `Multikicker COST` (CR 702.33c). Nonmana Kicker
+/// (`Kicker—Sacrifice a land.`) stays with the casting-keyword reader.
 pub(in crate::oracle::canonical) fn claims_promoted_mana_kicker_family(
     input: &AbilityInput<'_>,
 ) -> bool {
     let tokens = input.tokens;
-    if !tokens
-        .first()
-        .is_some_and(|token| token.raw.eq_ignore_ascii_case("kicker"))
-        || !tokens
-            .get(1)
-            .is_some_and(|token| token.token_type == "manaSymbol")
-    {
-        return false;
-    }
-
-    let first_nonmana = tokens
-        .iter()
-        .skip(1)
-        .position(|token| token.token_type != "manaSymbol")
-        .map(|offset| offset + 1);
-    !first_nonmana
-        .and_then(|index| tokens.get(index))
-        .is_some_and(|token| token.raw.eq_ignore_ascii_case("and/or"))
+    tokens.first().is_some_and(|token| {
+        token.raw.eq_ignore_ascii_case("kicker") || token.raw.eq_ignore_ascii_case("multikicker")
+    }) && tokens
+        .get(1)
+        .is_some_and(|token| token.token_type == "manaSymbol")
 }
 
 pub(in crate::oracle::canonical) fn parse_promoted_mana_kicker(
@@ -81,21 +69,30 @@ pub(in crate::oracle::canonical) fn parse_promoted_mana_kicker(
         .map(|transition| transition.state)
         .collect::<Vec<_>>()
         .join(" -> ");
+    let payment = |cost: &ManaCostNode| {
+        json!({
+            "kind": "payMana",
+            "manaCost": cost.as_oracle_cost(),
+        })
+    };
+    // CR 702.33f: two kicker costs are two payments the caster may each
+    // make; the runtime keys each one by its mana cost (`kickerPaid:COST`).
+    let mut ability = match kicker.costs.as_slice() {
+        [cost] => json!({ "kind": "kicker", "cost": payment(cost) }),
+        costs => json!({
+            "kind": "kicker",
+            "costs": costs.iter().map(payment).collect::<Vec<_>>(),
+        }),
+    };
+    ability["repeatable"] = json!(kicker.repeatable);
     Ok(draft(
         json!({
             "kind": "keywordAbility",
             "source": self_ref(),
-            "ability": {
-                "kind": "kicker",
-                "cost": {
-                    "kind": "payMana",
-                    "manaCost": kicker.cost.as_oracle_cost(),
-                },
-                "repeatable": false,
-            },
+            "ability": ability,
         }),
         &[
-            "Recognize the Kicker keyword from the shared token stream",
+            "Recognize the Kicker or Multikicker keyword from the shared token stream",
             "Delegate its payment to the mana-cost automaton",
             "Validate the optional reminder against the printed cost",
             &trace,
