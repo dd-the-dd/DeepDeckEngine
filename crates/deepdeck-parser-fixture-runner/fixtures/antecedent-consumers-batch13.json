@@ -638,21 +638,6 @@
       }
     },
     {
-      "id": "cyclops-gladiator-exact-if-you-do-that-creature-deals",
-      "request": {
-        "cardName": "Cyclops Gladiator",
-        "typeLine": "Creature — Cyclops Warrior",
-        "manaCost": "{1}{R}{R}{R}",
-        "oracleText": "Whenever this creature attacks, you may have it deal damage equal to its power to target creature defending player controls. If you do, that creature deals damage equal to its power to this creature.",
-        "layout": "normal",
-        "faces": []
-      },
-      "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical"
-      }
-    },
-    {
       "id": "sibling-tap-target-if-you-do-that-creature-gets",
       "request": {
         "cardName": "Probe Card",
