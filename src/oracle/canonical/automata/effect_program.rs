@@ -1056,10 +1056,17 @@ fn recognize_optional_action_block(
         name_failure,
         // A reflexive ability resolves on its own (CR 603.12): only an
         // `If you do` body shares its producer's resolution bindings.
-        &if outcome == PerformanceOutcome::Reflexive {
-            reflexive_body_context(context, reading.result.as_ref())
-        } else {
-            inherit_sequence_antecedents(context, &action)
+        // Its numeric reads name the object the instruction selected or
+        // moved (`with_prior_step_result`), unless the producer declined.
+        &match outcome {
+            PerformanceOutcome::Reflexive => with_prior_step_result(
+                reflexive_body_context(context, reading.result.as_ref()),
+                &action,
+            ),
+            PerformanceOutcome::Performed => {
+                with_prior_step_result(inherit_sequence_antecedents(context, &action), &action)
+            }
+            PerformanceOutcome::Declined => inherit_sequence_antecedents(context, &action),
         },
     )?;
     let otherwise = recognize_complementary_outcome(
@@ -1270,10 +1277,17 @@ fn recognize_instruction_outcome_block(
         name_failure,
         // As for a permission's outcome: only an `If you do` body shares its
         // producer's resolution bindings (CR 603.12, 608.2c).
-        &if outcome == PerformanceOutcome::Reflexive {
-            reflexive_body_context(context, reading.result.as_ref())
-        } else {
-            inherit_sequence_antecedents(context, &action)
+        // Its numeric reads name the object the instruction selected or
+        // moved (`with_prior_step_result`), unless the producer declined.
+        &match outcome {
+            PerformanceOutcome::Reflexive => with_prior_step_result(
+                reflexive_body_context(context, reading.result.as_ref()),
+                &action,
+            ),
+            PerformanceOutcome::Performed => {
+                with_prior_step_result(inherit_sequence_antecedents(context, &action), &action)
+            }
+            PerformanceOutcome::Declined => inherit_sequence_antecedents(context, &action),
         },
     )?;
     // Only a permission has a declined branch written `If you don't`; the

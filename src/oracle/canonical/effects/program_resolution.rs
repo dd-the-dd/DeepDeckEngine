@@ -761,6 +761,10 @@ fn collect_action_result_readers(value: &Value, found: &mut Vec<usize>) {
                     .and_then(Value::as_str)
                     .and_then(|binding| binding.strip_prefix("actionResult:"))
                     .and_then(|index| index.parse::<usize>().ok())
+                // A producer result read across an outcome connector is
+                // bound by the outcome lowering, not by this sequence
+                // (`resolve_prior_step_result_readers`).
+                && index < PRIOR_STEP_RESULT_OFFSET
                 && !found.contains(&index)
             {
                 found.push(index);
@@ -898,6 +902,127 @@ pub(in crate::oracle::canonical) fn resolve_action_result_objects(
         }
     }
     effects.iter_mut().for_each(clear_action_result_markers);
+    Ok(())
+}
+
+/// The producer indexes of the cross-connector readers under `value`
+/// (`actionResult:{PRIOR_STEP_RESULT_OFFSET + i}`).
+fn collect_prior_step_readers(value: &Value, found: &mut Vec<usize>) {
+    match value {
+        Value::Object(map) => {
+            if map.get("kind").and_then(Value::as_str) == Some("singleBoundObject")
+                && let Some(index) = map
+                    .get("binding")
+                    .and_then(Value::as_str)
+                    .and_then(|binding| binding.strip_prefix("actionResult:"))
+                    .and_then(|index| index.parse::<usize>().ok())
+                && let Some(producer) = index.checked_sub(PRIOR_STEP_RESULT_OFFSET)
+                && !found.contains(&producer)
+            {
+                found.push(producer);
+            }
+            map.values()
+                .for_each(|child| collect_prior_step_readers(child, found));
+        }
+        Value::Array(items) => items
+            .iter()
+            .for_each(|child| collect_prior_step_readers(child, found)),
+        _ => {}
+    }
+}
+
+/// Installs `binding` as the `bind` of the marked recording action of
+/// `effect_index` unless it already has one, and reads the one it has.
+fn bind_marked_producer_as(
+    value: &mut Value,
+    effect_index: usize,
+    binding: &str,
+    found: &mut Option<String>,
+) {
+    match value {
+        Value::Object(map) => {
+            if map
+                .get(ACTION_RESULT_MARKER)
+                .and_then(Value::as_u64)
+                .is_some_and(|marked| marked == effect_index as u64)
+            {
+                let bound = match map.get("bind").and_then(Value::as_str) {
+                    Some(existing) => existing.to_owned(),
+                    None => {
+                        map.insert("bind".to_owned(), json!(binding));
+                        binding.to_owned()
+                    }
+                };
+                *found = Some(bound);
+            }
+            map.values_mut()
+                .for_each(|child| bind_marked_producer_as(child, effect_index, binding, found));
+        }
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|child| bind_marked_producer_as(child, effect_index, binding, found)),
+        _ => {}
+    }
+}
+
+/// Binds the readers an outcome body (`If you do, ...`, `When you do,
+/// ...`) wrote for the one object its producing instruction selected or
+/// moved (`with_prior_step_result`, CR 603.12, 608.2c) to the binding the
+/// lowered producer records. The producing action is planned over the
+/// whole lowered instruction: its one recording action, the stop card or
+/// the one bound card set it acts on (`producer_plan`); a second candidate
+/// is ambiguous and, like a producer without a plan, fails explicitly. A
+/// producer bound only for this reader takes the binding
+/// `outcomeProducerResult:N`, distinct from the body's own results. An
+/// instruction whose result no body reads is left unchanged.
+pub(in crate::oracle::canonical) fn resolve_prior_step_result_readers(
+    producer: &EffectSequenceNode,
+    producer_effects: &mut [Value],
+    body_effects: &mut [Value],
+) -> Result<(), &'static str> {
+    let mut readers = Vec::new();
+    body_effects
+        .iter()
+        .for_each(|effect| collect_prior_step_readers(effect, &mut readers));
+    for effect_index in readers {
+        let result = producer
+            .effects
+            .get(effect_index)
+            .and_then(|effect| action_result_object(effect, effect_index))
+            .ok_or("the producing instruction's one selected or moved object for the outcome")?;
+        let plan = if result.reference.permanent {
+            battlefield_producer_plan(producer_effects, effect_index)
+        } else {
+            producer_plan(producer_effects, effect_index)
+        }
+        .ok_or("a producing instruction whose lowering records the one object the outcome reads")?;
+        let single = |binding: &str| json!({ "kind": "singleBoundObject", "binding": binding });
+        let (numeric, object) = match plan {
+            ActionResultObjectPlan::Bound(binding) => {
+                (single(binding.as_str()), single(binding.as_str()))
+            }
+            ActionResultObjectPlan::Marked => {
+                let mut found = None;
+                let binding = format!("outcomeProducerResult:{effect_index}");
+                producer_effects.iter_mut().for_each(|effect| {
+                    bind_marked_producer_as(effect, effect_index, &binding, &mut found)
+                });
+                let binding = found.ok_or("the lowered instruction that recorded the object")?;
+                (single(binding.as_str()), single(binding.as_str()))
+            }
+            ActionResultObjectPlan::Decision(decision) => (
+                single(decision.as_str()),
+                json!({ "kind": "decisionResult", "decisionId": decision }),
+            ),
+        };
+        producer_effects
+            .iter_mut()
+            .for_each(clear_action_result_markers);
+        let pending = action_result_binding(effect_index + PRIOR_STEP_RESULT_OFFSET);
+        body_effects
+            .iter_mut()
+            .for_each(|effect| rewrite_action_result_reader(effect, &pending, &numeric, &object));
+    }
     Ok(())
 }
 

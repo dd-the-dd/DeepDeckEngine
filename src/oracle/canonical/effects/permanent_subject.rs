@@ -48,11 +48,20 @@ pub(in crate::oracle::canonical) fn bound_permanent_reference_value(
             .iter()
             .find_map(|(binding, id)| (*binding == target).then(|| chosen_target(id))),
         // `those creatures`: every object the plural slot declared.
+        // A slot declared once per member of a player frame keeps its
+        // singular key; after the frame it holds every member's permanent
+        // (`selector_declared_per_member`), the same declaration's set.
         PermanentEffectReference::TargetSet(target) => {
             let key = target_set_binding_key(target);
-            bindings.iter().find_map(|(binding, id)| {
-                (*binding == key).then(|| json!({"kind":"chosenTargets","id":id}))
-            })
+            bindings
+                .iter()
+                .find_map(|(binding, id)| (*binding == key).then_some(id))
+                .or_else(|| {
+                    bindings
+                        .iter()
+                        .find_map(|(binding, id)| (*binding == target).then_some(id))
+                })
+                .map(|id| json!({"kind":"chosenTargets","id":id}))
         }
     }
 }

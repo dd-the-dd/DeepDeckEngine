@@ -90,6 +90,13 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
     if let Some(attempt) = try_recognize_antecedent_characteristic(cursor, context) {
         return attempt;
     }
+    // `those creatures fight each other`: a reciprocal over two objects.
+    if let Some(read) = super::permanent_subject::recognize_reciprocal_fight(cursor, context) {
+        return match read {
+            Ok(node) => PermanentActionAttempt::Parsed(LocalEffectNode::Fight(node)),
+            Err(failure) => PermanentActionAttempt::FailedCommitted(failure),
+        };
+    }
     // `each QUERY` is a distributive, grammatically singular subject
     // (`each land you control becomes a creature`); `all QUERY` is plural.
     let distributive_subject = cursor

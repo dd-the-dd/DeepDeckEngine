@@ -99,6 +99,83 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// Only the activation parent sets it from its own typed costs
     /// (`quantity_slot.rs`); `None` otherwise.
     pub cost_chosen_amount: Option<super::CostChosenAmountSlot>,
+    /// The one object the producing instruction of an outcome selected or
+    /// moved (`you may sacrifice another creature. If you do, ... that
+    /// creature's power`, `When you do, ...`, CR 603.12, 608.2c), keyed in
+    /// the disjoint `PRIOR_STEP_RESULT_OFFSET` index space so it never
+    /// names an action of the outcome body itself. Only the outcome parent
+    /// sets it (`with_prior_step_result`), and only numeric property
+    /// readers consume it; the outcome lowering binds the producer
+    /// (`resolve_prior_step_result_readers`). `None` otherwise.
+    pub prior_step_result: Option<ActionResultObject>,
+}
+
+/// The index space of a producer result read across an outcome connector:
+/// `PRIOR_STEP_RESULT_OFFSET + i` names action `i` of the producing
+/// instruction, disjoint from the outcome body's own action indexes.
+pub(in crate::oracle::canonical) const PRIOR_STEP_RESULT_OFFSET: usize = 1 << 20;
+
+/// The context an outcome body (`If you do, ...`, `When you do, ...`) is
+/// read in, with the one object its producing instruction selected or moved
+/// as the frame's prior-step result (CR 603.12, 608.2c). The producer's
+/// result is the same `program_action_result` its own later actions would
+/// read; a producer without one publishes nothing.
+pub(in crate::oracle::canonical) fn with_prior_step_result(
+    mut context: EffectRecognitionContext,
+    producer: &super::EffectSequenceNode,
+) -> EffectRecognitionContext {
+    context.frame.prior_step_result =
+        super::permanent_subject::program_action_result(&producer.effects)
+            .filter(|result| result.number == GrammaticalNumber::Singular)
+            .map(|mut result| {
+                result.reference.effect_index += PRIOR_STEP_RESULT_OFFSET;
+                result
+            });
+    context
+}
+
+/// The producer result a numeric property read of an outcome body names
+/// (`that creature's power`, `its mana value`) when the body itself has no
+/// nearer lexical antecedent: no object an action of the body selected or
+/// moved, and no declared target, moved permanent or action result as its
+/// singular object. `nominals` empty is the possessive `its`. The body's
+/// enclosing ability subject (the source, the event's object) is farther
+/// than the instruction the connector just named (CR 608.2c).
+fn prior_step_property_antecedent(
+    environment: &BindingEnvironment,
+    nominals: &[TargetNominal],
+) -> Option<PermanentEffectReference> {
+    let prior = environment.frame.prior_step_result.as_ref()?;
+    // A possessive names the clause subject and the program's singular
+    // object first (`it deals damage equal to its power`); a nominal
+    // anaphor names neither by default, only an antecedent with its noun.
+    let nearer = environment.result_object.is_some()
+        || (nominals.is_empty() && (environment.subject.is_some() || environment.object.is_some()))
+        || environment.object.as_ref().is_some_and(|object| {
+            matches!(
+                object.reference,
+                PermanentEffectReference::Target(_)
+                    | PermanentEffectReference::TargetSet(_)
+                    | PermanentEffectReference::ActionResult(_)
+                    | PermanentEffectReference::Observed(
+                        TypedObservedEventObject::MovedOntoBattlefield
+                            | TypedObservedEventObject::CreatedTokens
+                    )
+            )
+        });
+    if nearer {
+        return None;
+    }
+    (nominals.is_empty() || prior.names(nominals)).then(|| prior.permanent_reference())
+}
+
+/// The producer result a possessive `its PROPERTY` of an outcome body
+/// names when the body has no nearer antecedent
+/// (`prior_step_property_antecedent`).
+pub(in crate::oracle::canonical) fn prior_step_possessive_antecedent(
+    environment: &BindingEnvironment,
+) -> Option<PermanentEffectReference> {
+    prior_step_property_antecedent(environment, &[])
 }
 
 impl FrameBindings {
@@ -946,7 +1023,8 @@ pub(in crate::oracle::canonical) fn publish_preposed_condition_antecedent(
                 .declared_objects
                 .iter()
                 .find(|declared| declared.binding == binding)
-                .map(|declared| declared.selector.clone());
+                .map(|declared| declared.selector.clone())
+                .or_else(|| narrowed_declared_target(&installed, binding, condition));
             // Only a declared battlefield permanent is a clause subject.
             let Some(selector) = declared else {
                 return;
@@ -963,6 +1041,59 @@ pub(in crate::oracle::canonical) fn publish_preposed_condition_antecedent(
         },
         ObjectProducer::PreposedCondition,
     );
+}
+
+/// A declared target that need not be a permanent (`any target`, CR 115.4)
+/// which a preposed condition proves to be one (`deals 2 damage to any
+/// target. If it's a creature, it can't block this turn`): every atom of
+/// the condition is a positive test of that target, and one of them tests
+/// a predicate only a battlefield permanent satisfies (a player satisfies
+/// no object predicate). The gated clause reads it as that permanent,
+/// with the tested predicate as its selector; a negated or disjunctive
+/// condition proves nothing and publishes nothing.
+fn narrowed_declared_target(
+    installed: &BindingEnvironment,
+    binding: super::TargetBinding,
+    condition: &super::ConditionNode,
+) -> Option<TargetSelector> {
+    fn positive_tests(
+        condition: &super::ConditionNode,
+        binding: super::TargetBinding,
+        found: &mut Vec<ObjectPredicate>,
+    ) -> bool {
+        match condition {
+            super::BooleanConditionNode::Atom(super::ConditionAtom::ObjectSatisfies(node)) => {
+                if node.object
+                    != super::ConditionObjectReference::Permanent(PermanentEffectReference::Target(
+                        binding,
+                    ))
+                {
+                    return false;
+                }
+                found.push(node.predicate.clone());
+                true
+            }
+            super::BooleanConditionNode::And(operands) => operands
+                .iter()
+                .all(|operand| positive_tests(operand, binding, found)),
+            _ => false,
+        }
+    }
+    installed
+        .declared_target
+        .as_ref()
+        .filter(|target| target.binding == binding)?;
+    let mut tested = Vec::new();
+    if !positive_tests(condition, binding, &mut tested) {
+        return None;
+    }
+    let predicate = match tested.len() {
+        0 => return None,
+        1 => tested.pop()?,
+        _ => ObjectPredicate::Intersection(tested),
+    };
+    let selector = TargetSelector::Object(predicate);
+    super::permanent_subject::selector_guarantees_permanent(&selector).then_some(selector)
 }
 
 /// The antecedent of the actions a trigger created by an effect governs
@@ -2968,11 +3099,25 @@ pub(in crate::oracle::canonical) fn resolve_nominal_antecedent(
             _ => {}
         }
     }
+    // `Whenever you cast a creature spell, that creature enters with ...`:
+    // the permanent the cast spell becomes (CR 608.3f) is a new object
+    // (CR 400.7); no cast record is carried onto it, so the read is
+    // refused with its own diagnostic rather than as a missing antecedent.
+    if environment.frame.event_spell
+        && environment.object.is_none()
+        && names_one_permanent_kind(nominals)
+    {
+        return Err(CAST_SPELL_PERMANENT_UNCARRIED);
+    }
     Err(match environment.object {
         None => "a preceding singular permanent subject in this lexical scope",
         Some(_) => "a declared target as the nominal anaphor antecedent",
     })
 }
+
+/// The diagnostic of a nominal anaphor naming the permanent a cast spell
+/// becomes (CR 608.3f, 400.7).
+pub(in crate::oracle::canonical) const CAST_SPELL_PERMANENT_UNCARRIED: &str = "an object of this ability for the nominal; the permanent the cast spell becomes is a new object (CR 400.7, 608.3f) and the cast record is not carried onto it";
 
 /// `spell` names a declared stack-object target whose selector guarantees
 /// a spell (CR 112.1, 115.1); an ability on the stack is no spell.
@@ -3456,6 +3601,76 @@ pub(in crate::oracle::canonical) fn recognize_object_set_reference(
     Ok(set.denotes.operand())
 }
 
+/// The token width of a plural object-set head that a reciprocal predicate
+/// (`... fight each other`) may take as its subject: `those NOUNs` or
+/// `they`. A created-token head and a singular head are not reciprocal
+/// subjects. Lexical lookahead only; it proves no binding.
+pub(in crate::oracle::canonical) fn reciprocal_object_pair_head_width(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<usize> {
+    let head = object_set_head(cursor)?;
+    (head.number == GrammaticalNumber::Plural && !head.tokens && head.width <= 2)
+        .then_some(head.width)
+}
+
+/// The diagnostic of a reciprocal subject without exactly two members.
+pub(in crate::oracle::canonical) const RECIPROCAL_PAIR_MISSING: &str = "exactly two singular objects the program declared as targets, the members a reciprocal `each other` relates (CR 608.2c, 701.12a)";
+
+/// The diagnostic of a reciprocal subject after a produced set.
+pub(in crate::oracle::canonical) const RECIPROCAL_PAIR_SET: &str = "two individually declared objects for `each other`; the preceding action produced a set whose members are not named one by one";
+
+/// The two members a plural reference names when a reciprocal predicate
+/// relates them to each other (`Choose target creature you control and
+/// target creature you don't control. ... Then those creatures fight each
+/// other`, CR 608.2c, 701.12a): the program's exactly two declared singular
+/// permanent targets, in declaration order, each following from the stated
+/// nominal. A set the immediately preceding action produced is the nearer
+/// plural antecedent, whose members are not named one by one, so it is
+/// refused rather than skipped; any other count is a committed diagnostic.
+pub(in crate::oracle::canonical) fn resolve_reciprocal_object_pair(
+    environment: &BindingEnvironment,
+    nominal: Option<TargetNominal>,
+) -> Result<(PermanentEffectReference, PermanentEffectReference), &'static str> {
+    if environment
+        .objects
+        .as_ref()
+        .is_some_and(|set| set.number == GrammaticalNumber::Plural)
+    {
+        return Err(RECIPROCAL_PAIR_SET);
+    }
+    let [first, second] = environment.declared_objects.as_slice() else {
+        return Err(RECIPROCAL_PAIR_MISSING);
+    };
+    if let Some(nominal) = nominal
+        && !(selector_names_nominals(&first.selector, &[nominal])
+            && selector_names_nominals(&second.selector, &[nominal]))
+    {
+        return Err("a nominal implied by the declared selector of both related objects");
+    }
+    Ok((
+        PermanentEffectReference::Target(first.binding),
+        PermanentEffectReference::Target(second.binding),
+    ))
+}
+
+/// Reads the plural subject of a reciprocal predicate (`those creatures`,
+/// `they`) and resolves its two members (`resolve_reciprocal_object_pair`).
+/// The parent owns the predicate and its `each other` object.
+pub(in crate::oracle::canonical) fn recognize_reciprocal_object_pair(
+    cursor: &mut OracleTokenCursor<'_>,
+    environment: &BindingEnvironment,
+) -> MachineResult<(PermanentEffectReference, PermanentEffectReference)> {
+    cursor.enter("permanent.subject.reciprocal-pair");
+    let head = object_set_head(cursor)
+        .filter(|head| head.number == GrammaticalNumber::Plural && !head.tokens)
+        .ok_or_else(|| cursor.fail("`those NOUNs` or `they` relating two objects"))?;
+    cursor.enter("permanent.subject.reciprocal-pair.antecedent");
+    let pair = resolve_reciprocal_object_pair(environment, head.nominal)
+        .map_err(|expected| cursor.fail(expected))?;
+    cursor.advance_to(cursor.position() + head.width)?;
+    Ok(pair)
+}
+
 /// Lexical lookahead for `that NOUN's power|toughness|mana value` and the
 /// source's own `this NOUN's power|toughness`.
 pub(in crate::oracle::canonical) fn bound_object_property_starts(
@@ -3601,6 +3816,13 @@ pub(in crate::oracle::canonical) fn recognize_bound_object_property(
         return Ok(NumericExpression::EventValue(
             super::EventNumericBinding::CastSpellManaValue,
         ));
+    }
+    // `you may sacrifice another creature. If you do, ... that creature's
+    // power`: the object the outcome's producing instruction selected or
+    // moved, read as it last existed (CR 603.12, 608.2c, 608.2h).
+    if let Some(reference) = prior_step_property_antecedent(environment, &[nominal]) {
+        return bound_object_numeric_property(reference, property, nominal.as_predicate())
+            .map_err(|expected| cursor.fail(expected));
     }
     let reference = resolve_condition_antecedent(environment, &[nominal])
         .map_err(|_| cursor.fail("a preceding target or an event object with this nominal"))?;
@@ -3892,3 +4114,7 @@ mod antecedent_environment_tests;
 #[cfg(test)]
 #[path = "antecedent_producer_tests.rs"]
 mod antecedent_producer_tests;
+
+#[cfg(test)]
+#[path = "antecedent_consumer_tests.rs"]
+mod antecedent_consumer_tests;
