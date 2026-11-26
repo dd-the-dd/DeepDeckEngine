@@ -723,6 +723,11 @@ impl ObjectPredicate {
             | Self::NumericComparison { .. } => true,
             Self::ObjectKind(actual) => *actual == domain,
             Self::Status(status) => status.supports_domain(domain),
+            // CR 702.33d: a spell is kicked as it is cast; the permanent it
+            // becomes keeps that status. Other designations are permanents'.
+            Self::Designation(PermanentDesignation::Kicked) => {
+                matches!(domain, ObjectKind::Permanent | ObjectKind::Spell)
+            }
             Self::Designation(_) | Self::OwnedByAbilityController { .. } | Self::HasCounter(_) => {
                 domain == ObjectKind::Permanent
             }

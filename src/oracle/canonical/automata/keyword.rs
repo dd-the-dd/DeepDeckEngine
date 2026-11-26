@@ -158,9 +158,15 @@ fn recognize_hexproof_from_reminder(
     ])
 }
 
+/// A mana kicker ability (CR 702.33a), two kicker costs written `Kicker
+/// [cost 1] and/or [cost 2]` (CR 702.33f), or a multikicker (CR 702.33c),
+/// whose one cost may be paid any number of times.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct KickerKeywordNode {
-    pub cost: ManaCostNode,
+    /// The printed kicker costs, in order (two for `and/or`).
+    pub costs: Vec<ManaCostNode>,
+    /// `Multikicker`: the one cost is repeatable.
+    pub repeatable: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -172,6 +178,7 @@ enum KickerState {
     ReminderPermission,
     ReminderCost,
     ReminderCostMatch,
+    ReminderRepetition,
     ReminderTiming,
     ReminderTerminator,
     ReminderClose,
@@ -180,12 +187,32 @@ enum KickerState {
 
 #[derive(Default)]
 struct KickerMemory {
-    printed_cost: Option<ManaCostNode>,
-    reminder_cost: Option<ManaCostNode>,
+    printed_costs: Vec<ManaCostNode>,
+    reminder_costs: Vec<ManaCostNode>,
+    repeatable: bool,
 }
 
-/// Recognizes a mana Kicker keyword and structurally validates its optional
-/// canonical reminder sentence.
+/// `COST ["and/or" COST]`: one mana cost, or two joined by `and/or` (only
+/// when `alternatives` admits a second one).
+fn recognize_kicker_costs(
+    cursor: &mut OracleTokenCursor<'_>,
+    alternatives: bool,
+) -> MachineResult<Vec<ManaCostNode>> {
+    let mut costs = vec![recognize_mana_cost(cursor)?];
+    if alternatives
+        && cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("and/or"))
+    {
+        cursor.enter("keyword.kicker.cost.alternative");
+        cursor.consume("and/or")?;
+        costs.push(recognize_mana_cost(cursor)?);
+    }
+    Ok(costs)
+}
+
+/// Recognizes a mana Kicker or Multikicker keyword and structurally
+/// validates its optional canonical reminder sentence.
 pub(in crate::oracle::canonical) fn recognize_mana_kicker(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<KickerKeywordNode> {
@@ -195,12 +222,21 @@ pub(in crate::oracle::canonical) fn recognize_mana_kicker(
         state = match state {
             KickerState::Keyword => {
                 cursor.enter("keyword.kicker.keyword");
-                cursor.consume("kicker")?;
+                memory.repeatable = cursor
+                    .peek()
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("multikicker"));
+                cursor.consume(if memory.repeatable {
+                    "multikicker"
+                } else {
+                    "kicker"
+                })?;
                 KickerState::Cost
             }
             KickerState::Cost => {
                 cursor.enter("keyword.kicker.cost");
-                memory.printed_cost = Some(recognize_mana_cost(cursor)?);
+                // CR 702.33f: `Kicker [cost 1] and/or [cost 2]`; a
+                // multikicker has one repeatable cost (CR 702.33c).
+                memory.printed_costs = recognize_kicker_costs(cursor, !memory.repeatable)?;
                 KickerState::ReminderOrComplete
             }
             KickerState::ReminderOrComplete => {
@@ -223,23 +259,29 @@ pub(in crate::oracle::canonical) fn recognize_mana_kicker(
             }
             KickerState::ReminderCost => {
                 cursor.enter("keyword.kicker.reminder.cost");
-                memory.reminder_cost = Some(recognize_mana_cost(cursor)?);
+                memory.reminder_costs = recognize_kicker_costs(cursor, !memory.repeatable)?;
                 KickerState::ReminderCostMatch
             }
             KickerState::ReminderCostMatch => {
                 cursor.enter("keyword.kicker.reminder.cost-match");
-                let printed = memory
-                    .printed_cost
-                    .as_ref()
-                    .ok_or_else(|| cursor.fail("the printed Kicker cost"))?;
-                let reminder = memory
-                    .reminder_cost
-                    .as_ref()
-                    .ok_or_else(|| cursor.fail("the reminder Kicker cost"))?;
                 cursor.require(
-                    printed.same_symbols(reminder),
+                    memory.printed_costs.len() == memory.reminder_costs.len()
+                        && memory
+                            .printed_costs
+                            .iter()
+                            .zip(&memory.reminder_costs)
+                            .all(|(printed, reminder)| printed.same_symbols(reminder)),
                     "a reminder cost equal to the printed Kicker cost",
                 )?;
+                KickerState::ReminderRepetition
+            }
+            KickerState::ReminderRepetition => {
+                // CR 702.33c: `any number of times` belongs to a multikicker
+                // reminder, and only to it.
+                cursor.enter("keyword.kicker.reminder.repetition");
+                if memory.repeatable {
+                    cursor.consume_phrase(&["any", "number", "of", "times"])?;
+                }
                 KickerState::ReminderTiming
             }
             KickerState::ReminderTiming => {
@@ -260,8 +302,10 @@ pub(in crate::oracle::canonical) fn recognize_mana_kicker(
             KickerState::Complete => {
                 cursor.enter("keyword.kicker.complete");
                 cursor.finish()?;
+                cursor.require(!memory.printed_costs.is_empty(), "a populated Kicker cost")?;
                 return Ok(KickerKeywordNode {
-                    cost: cursor.require_value(memory.printed_cost, "a populated Kicker cost")?,
+                    costs: memory.printed_costs,
+                    repeatable: memory.repeatable,
                 });
             }
         };

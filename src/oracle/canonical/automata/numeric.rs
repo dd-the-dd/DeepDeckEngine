@@ -744,6 +744,14 @@ impl AggregateCollection {
 pub(in crate::oracle::canonical) enum DistinctCardMeasure {
     /// CR 202.3.
     ManaValue,
+    /// How many times the ability's own source was kicked (CR 702.33e), or
+    /// whether its one kicker cost `cost` was paid (0 or 1, CR 702.33f):
+    /// the spell's cast record, kept by the permanent it became
+    /// (`cast_payment_record.rs`).
+    KickCount { cost: Option<String> },
+    /// How many times the source's repeatable additional cost was paid
+    /// (squad, CR 702.157a), kept by the permanent it became.
+    AdditionalCostPaymentCount,
 }
 
 impl NumericQuantity {
@@ -769,6 +777,8 @@ impl NumericQuantity {
             | Self::ControllerMeasure(_)
             | Self::HighestCommanderTax
             | Self::CostChosenAmount
+            | Self::KickCount { .. }
+            | Self::AdditionalCostPaymentCount
             | Self::Counters {
                 holder: CounterHolder::Source,
                 ..
@@ -800,6 +810,8 @@ impl NumericQuantity {
             | Self::ControllerMeasure(_)
             | Self::HighestCommanderTax
             | Self::CostChosenAmount
+            | Self::KickCount { .. }
+            | Self::AdditionalCostPaymentCount
             | Self::Counters { .. } => false,
         }
     }
@@ -832,6 +844,8 @@ impl NumericQuantity {
             | Self::PlayersAtExtremum { .. }
             | Self::ControllerMeasure(_)
             | Self::HighestCommanderTax
+            | Self::KickCount { .. }
+            | Self::AdditionalCostPaymentCount
             | Self::CostChosenAmount => false,
         }
     }

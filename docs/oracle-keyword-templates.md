@@ -535,7 +535,7 @@ Lignes du corpus (toutes cartes) par état d'arrêt de la définition :
 | Training | 11 | `event.source.verb` (`this creature and at least one other … attack`) |
 | Increment | 10 | `condition.sentence.atom-kind` (mana dépensée pour le sort) |
 | Dethrone | 9 | `trigger.envelope.separator` (`attacks the player with the most life`) |
-| Rampage | 9 | `sequence.for-each.action` (`for each creature blocking it beyond the first`) |
+| Rampage | 9 | débloqué au lot 13 (`beyond the first`, ci-dessous) |
 | Ingest | 9 | `effect.start` (`that player exiles the top card`) |
 | Provoke | 8 | `choose.verb` |
 | Decayed | 1 | `lower.delayed.object-references` (`sacrifice it at end of combat`) |
@@ -544,8 +544,8 @@ Lignes du corpus (toutes cartes) par état d'arrêt de la définition :
 | Encore | 26 | `sequence.for-each-player.body` (copie par adversaire qui attaque ce joueur) |
 | Saddle | 34 | effet `becomes saddled until end of turn` (désignation à durée) ; le coût est celui de Crew |
 | Devour | 19 | `ability-frame.entry-replacement.modification` (`As this object enters, you may sacrifice …`) |
-| Firebending | 18 | `effect.start` (`Until end of combat, you don't lose this mana…`) |
-| Squad | 14 | `ability-frame.additional-cost.action` (`pay [cost] any number of times`) |
+| Firebending | 18 | débloqué au lot 13 (rétention jusqu'à la fin du combat) ; `Firebending X, where X is …` reste refusé (`numeric.atom.complete`) |
+| Squad | 14 | débloqué au lot 13 (coût additionnel répétable) ; `Squad—[coût non mana]` reste refusé |
 | Transmute | 14 | `selector.search-card.basic-land-type` (`with the same mana value as the discarded card`) |
 | Enlist | 15 | `ability-frame.static.subject` (`As this creature attacks, you may tap …`) |
 | Ravenous | 12 | `binding.x-value.source` (X du sort d'un permanent, CR 107.3m) |
@@ -692,3 +692,94 @@ cimetière (pas de déclencheur de madness à ce point du lancement) ; une
 (`KeywordAtomNode::Ward`) traverse des fichiers d'autres thèmes ; Backup,
 Champion, Hideaway, Miracle, Sneak hors éphémère et Morph à coût non mana
 restent bloqués (voir le rapport du lot).
+
+## Lot 13 : enregistrement des paiements, rétention de combat, « beyond the first »
+
+### Kicker, multikicker et l'enregistrement des coups de pied (CR 702.33)
+
+La ligne de mot-clé Kicker partagée (`keyword.rs`, `keyword_native.rs`) lit
+aussi `Kicker [coût 1] and/or [coût 2]` (CR 702.33f, IR `kicker {costs}`) et
+`Multikicker [coût]` (CR 702.33c, IR `kicker {cost, repeatable: true}`), avec
+leur rappel validé (`any number of times` exigé pour la seule forme
+multikicker ; quasi-échec `keyword.kicker.reminder.repetition`).
+
+Moteur (`casting_cost.rs`) : le booléen `MarkKicked` est remplacé par un
+enregistrement `KickRecord {count, costs}` déduit de la déclaration
+(`kicked`, `kickerPaid:COÛT`, `kickCount` pour les répétitions du
+multikicker). Le permanent en garde la trace (`kicked`, seuils
+`kickCount:N`, `kickerPaid:COÛT`). La déclaration du multikicker énumère
+0..N répétitions selon le budget de mana ; chaque répétition ajoute le coût
+au total (CR 601.2f). Les crochets de `mod.rs` sont d'une ligne.
+
+Langage partagé (`automata/cast_payment_record.rs`) :
+
+| Texte | IR |
+|---|---|
+| `for each time it was kicked`, `the number of times this spell was kicked` | `kickCount {spell: self}` |
+| `if it was kicked twice`, `kicked N times` | `compare(kickCount, >=, 2)` |
+| `if it was kicked with its {R} kicker` | `compare(kickCount {cost: "{R}"}, >=, 1)` |
+| `for each time its squad cost was paid` | `additionalCostPaymentCount {spell: self}` |
+| `if its squad cost was paid` | `compare(additionalCostPaymentCount, >=, 1)` |
+
+Aucune nouvelle sorte de condition : chaque condition est la comparaison
+partagée de la quantité. `it was kicked` sans complément reste le fait de
+lancement existant. La composition de carte (`card_composition.rs`) refuse
+un lecteur sans producteur sur la même face (CR 607.2, 702.33g) :
+`composition.kick-record.producer`, `composition.kick-record.cost`,
+`composition.additional-cost-record.producer` ; une quantité n'est jamais
+lue comme zéro faute d'enregistrement.
+
+### Coût additionnel répétable (Squad, CR 702.157a)
+
+`As an additional cost to cast this spell, you may pay [cost] any number of
+times.` est le cadre de coût additionnel partagé avec `any number of times`
+(une seule branche facultative de mana ; sinon `additional-cost.repetition`).
+IR : décision `chooseNumber additionalCostRepetitions` et coût
+`repeat {times, costs}` ; le moteur répète les paiements de mana et le
+permanent garde `additionalCostPaid:N`. La seconde partie de la définition
+compose la condition et le `for each` ci-dessus avec la copie de jeton
+existante.
+
+### État d'entrée : mots-clés et `for each`
+
+L'état d'entrée partagé (`entry_frame.rs`) lit `[and] with GRANT [and
+GRANT]`, où GRANT est un mot-clé (lecteur partagé des mots-clés sans
+paramètre) ou une capacité citée (compilateur partagé des citations) (CR
+614.1c ; IR `grantEnteringKeywords` / `grantEnteringAbilities`,
+`src/engine/entering_keywords.rs`), et un `for each COUNTABLE` après un seul
+genre de marqueur. Débloque la famille `If this creature was kicked, it
+enters with ... and with haste` (Kavu Titan, Voidpouncer, Cetavolver) et les
+Volvers (`and with "Pay 3 life: Regenerate this creature."`). Un rappel
+après le mot-clé (Duskwalker) reste explicite.
+
+### Firebending (CR 702.189a)
+
+Le cavalier de rétention de mana lit `Until end of combat` comme
+`Until end of turn` ; IR `retainedUntilEndOfCombat`. Moteur
+(`mana_retention.rs`) : l'unité survit à une fin d'étape tant que l'étape
+suivante est une étape de combat (CR 506.1).
+
+### Rampage (CR 702.23a)
+
+`for each COUNTABLE beyond the first` (`for_each_count.rs`) compose
+l'arithmétique partagée et le maximum partagé : `maximum(count - 1, 0)`.
+Débloque aussi les textes imprimés (Johtull Wurm, Jungle Wurm). Une autre
+borne (`beyond the second`) échoue explicitement
+(`numeric.for-each.beyond-the-first`).
+
+### Sort lancé « kicked » (CR 702.33d)
+
+`Whenever you cast a kicked spell` : la désignation partagée `kicked`
+(`designation.rs`) admet aussi le domaine des sorts ; le filtre d'un
+événement de lancement (`cast_events.rs`, `cast_spell_filter_supported`)
+lit l'enregistrement du sort lancé (`KickRecord`). Les autres désignations
+restent des permanents (quasi-échec `a renowned spell`). `Spend this mana
+only to cast kicked spells` et `the number of times that spell was kicked`
+(sort observé) restent explicites.
+
+Preuves : fixtures `keyword-template-batch13.json` (carte exacte, sœur,
+quasi-échec par ligne), unités `cast_payment_record_tests.rs`, runtime
+`keyword_template_batch13_runtime.rs` (calice payé trois fois : trois
+marqueurs ; Squad payé deux fois : deux copies ; Battlemage : seule la
+capacité du coût payé se déclenche ; Kavu Titan : marqueurs et piétinement ;
+mana de firebending conservé jusqu'à la fin du combat ; rampage).

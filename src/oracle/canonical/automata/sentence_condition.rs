@@ -440,6 +440,13 @@ fn read_condition_atom(
     cursor: &mut OracleTokenCursor<'_>,
     context: &ConditionContext<'_>,
 ) -> MachineResult<ConditionAtom> {
+    // Compare: the payment record of the ability's own source (`it was
+    // kicked twice`, `it was kicked with its {R} kicker`, `its squad cost
+    // was paid`, CR 702.33e-f, 702.157a); a plain `was kicked` stays a cast
+    // fact, and `its KEYWORD cost` of an alternative cost a cast choice.
+    if super::cast_payment_condition_starts(cursor) {
+        return super::recognize_cast_payment_condition(cursor);
+    }
     // Compare: the excess damage an earlier damage action of the program
     // dealt (`If excess damage was dealt this way`, CR 120.4a).
     if super::excess_damage_condition_starts(cursor) {

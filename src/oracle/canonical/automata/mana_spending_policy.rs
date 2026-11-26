@@ -8,8 +8,9 @@
 //!            | "This mana" ("can't" | "cannot") "be spent to cast" SPELLS
 //! USE       := "to cast" [a|an] SPELLS
 //!            | "to activate" ("abilities" | "an ability") ["of" [a|an] SOURCES]
-//! Retention := "Until end of turn," "you" ("don't" | "do not") "lose this
-//!              mana as steps and phases end"          (CR 106.4, 500.4)
+//! Retention := "Until end of" ("turn" | "combat") "," "you" ("don't" | "do
+//!              not") "lose this mana as steps and phases end"
+//!                                                     (CR 106.4, 500.4)
 //! ```
 //!
 //! Each slot is read at most once; the retention is a per-unit attribute
@@ -38,7 +39,17 @@ pub(in crate::oracle::canonical) struct ManaSpendingPolicyNode {
     pub restriction: Option<ManaSpendRestrictionNode>,
     /// `Until end of turn, you don't lose this mana as steps and phases
     /// end` (CR 106.4): the produced units survive step ends this turn.
+    /// `Until end of combat` (firebending, CR 702.189a): they survive the
+    /// step ends of the combat phase only.
     pub retained_until_end_of_turn: bool,
+    pub retained_until_end_of_combat: bool,
+}
+
+impl ManaSpendingPolicyNode {
+    /// Whether a retention rider was read (either duration).
+    fn retains(&self) -> bool {
+        self.retained_until_end_of_turn || self.retained_until_end_of_combat
+    }
 }
 
 impl ManaSpendingPolicyNode {
@@ -243,22 +254,41 @@ pub(in crate::oracle::canonical) fn mana_spending_policy_starts(
         || (word(0, "this") && word(1, "mana") && (word(2, "can't") || word(2, "cannot")))
 }
 
-/// Whether the retention rider starts here: `Until end of turn, you
+/// The duration of a retention rider (CR 106.4): the units survive step
+/// ends until the turn ends, or until the combat phase ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ManaRetentionDuration {
+    Turn,
+    Combat,
+}
+
+/// Whether the retention rider starts here: `Until end of turn|combat, you
 /// don't|do not lose this mana`.
 fn mana_retention_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     word_at(cursor, 0, "until")
         && word_at(cursor, 1, "end")
         && word_at(cursor, 2, "of")
-        && word_at(cursor, 3, "turn")
+        && (word_at(cursor, 3, "turn") || word_at(cursor, 3, "combat"))
         && cursor.peek_ahead(4) == Some(",")
         && word_at(cursor, 5, "you")
         && (word_at(cursor, 6, "don't") || (word_at(cursor, 6, "do") && word_at(cursor, 7, "not")))
 }
 
-/// `Until end of turn, you don't lose this mana as steps and phases end`.
-fn recognize_mana_retention(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+/// `Until end of turn|combat, you don't lose this mana as steps and phases
+/// end`.
+fn recognize_mana_retention(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ManaRetentionDuration> {
     cursor.enter("mana.rider.retention.duration");
-    cursor.consume_phrase(&["until", "end", "of", "turn", ",", "you"])?;
+    cursor.consume_phrase(&["until", "end", "of"])?;
+    let duration = if word_at(cursor, 0, "combat") {
+        cursor.consume("combat")?;
+        ManaRetentionDuration::Combat
+    } else {
+        cursor.consume("turn")?;
+        ManaRetentionDuration::Turn
+    };
+    cursor.consume_phrase(&[",", "you"])?;
     cursor.enter("mana.rider.retention.verb");
     if word_at(cursor, 0, "do") {
         cursor.consume_phrase(&["do", "not"])?;
@@ -269,7 +299,8 @@ fn recognize_mana_retention(cursor: &mut OracleTokenCursor<'_>) -> MachineResult
     cursor.enter("mana.rider.retention.object");
     cursor.consume_phrase(&["this", "mana"])?;
     cursor.enter("mana.rider.retention.boundary");
-    cursor.consume_phrase(&["as", "steps", "and", "phases", "end"])
+    cursor.consume_phrase(&["as", "steps", "and", "phases", "end"])?;
+    Ok(duration)
 }
 
 /// Whether a rider sentence about the produced mana starts here.
@@ -289,6 +320,7 @@ pub(in crate::oracle::canonical) fn recognize_mana_result_riders(
     let mut policy = ManaSpendingPolicyNode {
         restriction: None,
         retained_until_end_of_turn: false,
+        retained_until_end_of_combat: false,
     };
     loop {
         let mut trial = cursor.clone();
@@ -301,11 +333,13 @@ pub(in crate::oracle::canonical) fn recognize_mana_result_riders(
         if mana_retention_starts(&trial) {
             trial.enter("mana.rider.retention");
             trial.require(
-                !policy.retained_until_end_of_turn,
+                !policy.retains(),
                 "one retention rider for the produced mana",
             )?;
-            recognize_mana_retention(&mut trial)?;
-            policy.retained_until_end_of_turn = true;
+            match recognize_mana_retention(&mut trial)? {
+                ManaRetentionDuration::Turn => policy.retained_until_end_of_turn = true,
+                ManaRetentionDuration::Combat => policy.retained_until_end_of_combat = true,
+            }
         } else {
             trial.enter("mana.rider.restriction");
             trial.require(
@@ -316,7 +350,7 @@ pub(in crate::oracle::canonical) fn recognize_mana_result_riders(
         }
         *cursor = trial;
     }
-    if policy.restriction.is_none() && !policy.retained_until_end_of_turn {
+    if policy.restriction.is_none() && !policy.retains() {
         return Ok(production);
     }
     Ok(AddManaEffectNode::Qualified {

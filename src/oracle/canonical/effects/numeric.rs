@@ -858,6 +858,20 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
         // (CR 601.2h via 602.2b); the card-level binding proves the rule
         // declares it (`contextual_binding.rs`).
         NumericQuantity::CostChosenAmount => Some(decision_result(COST_CHOSEN_AMOUNT)),
+        // The source's kick record (CR 702.33e-f): every payment, or one
+        // printed kicker cost.
+        NumericQuantity::KickCount { cost } => {
+            let mut count = json!({ "kind": "kickCount", "spell": self_ref() });
+            if let Some(cost) = cost {
+                count["cost"] = json!(cost);
+            }
+            Some(count)
+        }
+        // CR 702.157a: the payments of the repeatable additional cost.
+        NumericQuantity::AdditionalCostPaymentCount => Some(json!({
+            "kind": "additionalCostPaymentCount",
+            "spell": self_ref(),
+        })),
     }
 }
 

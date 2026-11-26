@@ -347,6 +347,133 @@ fn mark_distinct_other_targets(rule: &mut Value, source_heads: Option<&[ObjectTy
     }
 }
 
+/// The payment records one face can produce (CR 702.33d-f, 702.157a): its
+/// kicker costs and whether it has a repeatable additional cost.
+#[derive(Default)]
+struct CastPaymentProducers {
+    kicker: bool,
+    kicker_costs: Vec<String>,
+    repeated_additional_cost: bool,
+}
+
+/// Collects the payment producers a rule (or a keyword expansion's rules)
+/// declares: a `kicker` keyword ability and its mana costs, and a `repeat`
+/// additional cost.
+fn collect_cast_payment_producers(value: &Value, producers: &mut CastPaymentProducers) {
+    match value {
+        Value::Object(map) => {
+            if map.get("kind").and_then(Value::as_str) == Some("keywordAbility")
+                && map
+                    .get("ability")
+                    .and_then(|ability| ability["kind"].as_str())
+                    == Some("kicker")
+            {
+                producers.kicker = true;
+                let ability = &map["ability"];
+                let costs = ability["costs"]
+                    .as_array()
+                    .map(|costs| costs.iter().collect::<Vec<_>>())
+                    .unwrap_or_else(|| vec![&ability["cost"]]);
+                producers.kicker_costs.extend(
+                    costs
+                        .into_iter()
+                        .filter_map(|cost| cost["manaCost"].as_str().map(ToOwned::to_owned)),
+                );
+            }
+            if map.get("kind").and_then(Value::as_str) == Some("repeat") {
+                producers.repeated_additional_cost = true;
+            }
+            for child in map.values() {
+                collect_cast_payment_producers(child, producers);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_cast_payment_producers(item, producers);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The first payment-record reader of `value` its face cannot produce, as
+/// `(state, expected)`.
+fn unproduced_cast_payment_reader(
+    value: &Value,
+    producers: &CastPaymentProducers,
+) -> Option<(&'static str, &'static str)> {
+    match value {
+        Value::Object(map) => {
+            match map.get("kind").and_then(Value::as_str) {
+                Some("kickCount") => {
+                    let cost = map.get("cost").and_then(Value::as_str);
+                    if !producers.kicker {
+                        return Some((
+                            "composition.kick-record.producer",
+                            "a kicker or multikicker ability on the same face (CR 702.33)",
+                        ));
+                    }
+                    if cost
+                        .is_some_and(|cost| !producers.kicker_costs.iter().any(|paid| paid == cost))
+                    {
+                        return Some((
+                            "composition.kick-record.cost",
+                            "the named kicker cost among the face's printed kicker costs (CR 702.33f)",
+                        ));
+                    }
+                }
+                Some("additionalCostPaymentCount") if !producers.repeated_additional_cost => {
+                    return Some((
+                        "composition.additional-cost-record.producer",
+                        "a repeatable additional cost on the same face (CR 702.157a)",
+                    ));
+                }
+                _ => {}
+            }
+            map.values()
+                .find_map(|child| unproduced_cast_payment_reader(child, producers))
+        }
+        Value::Array(items) => items
+            .iter()
+            .find_map(|item| unproduced_cast_payment_reader(item, producers)),
+        _ => None,
+    }
+}
+
+/// Linked abilities (CR 607.2, 702.33g): a reader of the source's kick or
+/// repeated-payment record (`for each time it was kicked`, `kicked with its
+/// {R} kicker`, `its squad cost was paid`) needs a producer printed on the
+/// same face. Without one the count would read zero for a record nothing
+/// keeps, so the reader fails explicitly instead.
+fn validate_cast_payment_readers(abilities: &mut [ParsedOracleAbility]) {
+    let mut producers = std::collections::BTreeMap::<Option<String>, CastPaymentProducers>::new();
+    for ability in abilities.iter() {
+        if let Some(rule) = ability.rule.as_ref() {
+            collect_cast_payment_producers(
+                rule,
+                producers.entry(ability.source.face_id.clone()).or_default(),
+            );
+        }
+    }
+    let empty = CastPaymentProducers::default();
+    for ability in abilities.iter_mut() {
+        let face = producers.get(&ability.source.face_id).unwrap_or(&empty);
+        let Some((state, expected)) = ability
+            .rule
+            .as_ref()
+            .and_then(|rule| unproduced_cast_payment_reader(rule, face))
+        else {
+            continue;
+        };
+        reject(
+            ability,
+            state,
+            "A reader of the source's kick or repeated-payment record has no producing kicker or repeatable additional cost on the same face (CR 607.2, 702.33g).",
+            expected,
+        );
+    }
+}
+
 /// Composition entry without a known source type line: a non-spell source
 /// is a permanent any permanent slot may name.
 #[cfg(test)]
@@ -435,6 +562,7 @@ fn compose_card_rules_with_sources(
         }
     }
     link_exiles_to_linked_readers(abilities);
+    validate_cast_payment_readers(abilities);
     super::effects::validate_bestow_attachment_subjects(abilities);
     let directives = abilities
         .iter()

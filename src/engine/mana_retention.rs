@@ -13,6 +13,12 @@ use super::*;
 /// end`). It restricts no use of the mana.
 pub(super) const RETAINED_UNTIL_END_OF_TURN: &str = "retainedUntilEndOfTurn";
 
+/// The per-unit attribute of mana retained until end of combat
+/// (firebending, CR 702.189a: `Until end of combat, you don't lose this
+/// mana as steps and phases end`): it survives the step ends inside the
+/// combat phase only.
+pub(super) const RETAINED_UNTIL_END_OF_COMBAT: &str = "retainedUntilEndOfCombat";
+
 /// Whether a spend restriction carries only per-unit attributes and no use
 /// restriction (no `kind`): such mana may pay for anything.
 pub(super) fn unit_attributes_only(restriction: &Value) -> bool {
@@ -22,35 +28,57 @@ pub(super) fn unit_attributes_only(restriction: &Value) -> bool {
 /// Whether a produced mana unit's retention attribute is well formed, and
 /// a restriction without a use carries only known unit attributes.
 pub(super) fn unit_attributes_supported(restriction: &Value) -> bool {
-    restriction
-        .get(RETAINED_UNTIL_END_OF_TURN)
-        .is_none_or(|retained| retained.as_bool() == Some(true))
+    [RETAINED_UNTIL_END_OF_TURN, RETAINED_UNTIL_END_OF_COMBAT]
+        .iter()
+        .all(|field| {
+            restriction
+                .get(*field)
+                .is_none_or(|retained| retained.as_bool() == Some(true))
+        })
         && (!unit_attributes_only(restriction)
             || restriction.as_object().is_some_and(|fields| {
                 !fields.is_empty()
                     && fields.keys().all(|field| {
                         matches!(
                             field.as_str(),
-                            RETAINED_UNTIL_END_OF_TURN | "producedBySnowSource" | "cantBeCountered"
+                            RETAINED_UNTIL_END_OF_TURN
+                                | RETAINED_UNTIL_END_OF_COMBAT
+                                | "producedBySnowSource"
+                                | "cantBeCountered"
                         )
                     })
             }))
 }
 
-/// Whether the unit survives the end of `ending_step`: an `until end of turn`
-/// retention lasts through every step of the turn and ends with the cleanup
-/// step, when that effect ends (CR 514.2).
-fn unit_retained_past(mana: &FloatingMana, ending_step: &GameStep) -> bool {
-    *ending_step != GameStep::Cleanup
-        && mana.spend_restriction.as_ref().is_some_and(|restriction| {
-            restriction[RETAINED_UNTIL_END_OF_TURN].as_bool() == Some(true)
-        })
+/// Whether the step that begins next is still inside the combat phase
+/// (CR 506.1): the combat steps after its beginning step.
+fn combat_continues_into(next_step: &GameStep) -> bool {
+    matches!(
+        next_step,
+        GameStep::DeclareAttackers | GameStep::DeclareBlockers | GameStep::CombatDamage
+    )
+}
+
+/// Whether the unit survives the end of `ending_step` into `next_step`: an
+/// `until end of turn` retention lasts through every step of the turn and
+/// ends with the cleanup step, when that effect ends (CR 514.2); an `until
+/// end of combat` retention lasts while the next step is still a combat step
+/// (CR 506.1, 511.3).
+fn unit_retained_past(mana: &FloatingMana, ending_step: &GameStep, next_step: &GameStep) -> bool {
+    let Some(restriction) = mana.spend_restriction.as_ref() else {
+        return false;
+    };
+    (*ending_step != GameStep::Cleanup
+        && restriction[RETAINED_UNTIL_END_OF_TURN].as_bool() == Some(true))
+        || (combat_continues_into(next_step)
+            && restriction[RETAINED_UNTIL_END_OF_COMBAT].as_bool() == Some(true))
 }
 
 impl GameEngine {
-    /// Empties every pool as the current step or phase ends, keeping the
-    /// retained mana and converting the mana a static ability converts.
-    pub(super) fn empty_mana_pools_as_step_ends(&mut self) {
+    /// Empties every pool as the current step or phase ends (the game then
+    /// proceeds to `next_step`), keeping the retained mana and converting the
+    /// mana a static ability converts.
+    pub(super) fn empty_mana_pools_as_step_ends(&mut self, next_step: &GameStep) {
         let ending_step = self.state.step.clone();
         let mana_conversions = self
             .state
@@ -153,7 +181,7 @@ impl GameEngine {
                             && restriction["expiresAfterTurn"]
                                 .as_u64()
                                 .is_some_and(|turn| turn >= u64::from(self.state.turn_number))
-                    }) || unit_retained_past(&mana, &ending_step);
+                    }) || unit_retained_past(&mana, &ending_step, next_step);
                 if independently_retained {
                     retained_mana.push(mana);
                 } else if retained_symbols.is_some_and(|symbols| symbols.contains(&mana.symbol)) {
