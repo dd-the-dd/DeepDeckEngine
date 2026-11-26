@@ -353,3 +353,56 @@ fn a_cast_trigger_reads_the_kick_record_of_the_cast_spell() {
     assert!(!matches(&decisions(&[("kicked", json!(false))])));
     assert!(!matches(&BTreeMap::new()));
 }
+
+/// CR 702.33f, 614.1c: each kicker cost of a Volver decides its own entry;
+/// the {W} kicker adds a counter and a quoted ability, the {1}{G} kicker two
+/// counters and trample.
+#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
+#[test]
+fn each_paid_kicker_cost_of_a_volver_adds_its_own_entering_state() {
+    let volver = compiled(
+        "Necravolver",
+        "Creature \u{2014} Volver",
+        Some(("2", "2")),
+        "{2}{B}",
+        "Kicker {1}{G} and/or {W} (You may pay an additional {1}{G} and/or {W} as you cast this spell.)\nIf this creature was kicked with its {1}{G} kicker, it enters with two +1/+1 counters on it and with trample.\nIf this creature was kicked with its {W} kicker, it enters with a +1/+1 counter on it and with \"Whenever this creature deals damage, you gain that much life.\"",
+    );
+    let mut engine = test_engine(2);
+    let triggered = |card: &CardInstance| {
+        card.definition
+            .printed_rules()
+            .iter()
+            .filter(|rule| value_kind(rule) == Some("triggeredAbility"))
+            .count()
+    };
+    let has_trample = |card: &CardInstance| {
+        card.definition.printed_rules().iter().any(|rule| {
+            value_kind(rule) == Some("keywordAbility") && rule["ability"]["kind"] == "trample"
+        })
+    };
+    let printed_triggers = triggered(&test_instance("printed", volver.clone(), "player-0"));
+
+    let mut white = test_instance("white-volver", volver.clone(), "player-0");
+    white.flags.extend(cast_record(&decisions(&[
+        ("kickerPaid:{1}{G}", json!(false)),
+        ("kickerPaid:{W}", json!(true)),
+    ])));
+    engine
+        .apply_enter_replacements(&mut white, &mut EmeritusDecisionProvider)
+        .expect("the white-kicked volver enters");
+    assert_eq!(white.counters.get("+1/+1"), Some(&1));
+    assert_eq!(triggered(&white), printed_triggers + 1);
+    assert!(!has_trample(&white));
+
+    let mut both = test_instance("both-volver", volver, "player-0");
+    both.flags.extend(cast_record(&decisions(&[
+        ("kickerPaid:{1}{G}", json!(true)),
+        ("kickerPaid:{W}", json!(true)),
+    ])));
+    engine
+        .apply_enter_replacements(&mut both, &mut EmeritusDecisionProvider)
+        .expect("the fully kicked volver enters");
+    assert_eq!(both.counters.get("+1/+1"), Some(&3));
+    assert!(has_trample(&both));
+    assert_eq!(triggered(&both), printed_triggers + 1);
+}

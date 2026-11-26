@@ -616,6 +616,55 @@
       }
     },
     {
+      "id": "sibling-necravolver-entry-quoted-ability",
+      "request": {
+        "cardName": "Necravolver",
+        "typeLine": "Creature — Volver",
+        "manaCost": "{2}{B}",
+        "oracleText": "Kicker {1}{G} and/or {W} (You may pay an additional {1}{G} and/or {W} as you cast this spell.)\nIf this creature was kicked with its {1}{G} kicker, it enters with two +1/+1 counters on it and with trample.\nIf this creature was kicked with its {W} kicker, it enters with a +1/+1 counter on it and with \"Whenever this creature deals damage, you gain that much life.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/1",
+                "equals": {
+                  "kind": "grantEnteringKeywords",
+                  "keywords": [
+                    "trample"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/1/kind",
+                "equals": "grantEnteringAbilities"
+              },
+              {
+                "pointer": "/replacement/1/abilities/0/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": "near-miss-entry-keyword-with-reminder",
       "request": {
         "cardName": "Duskwalker",

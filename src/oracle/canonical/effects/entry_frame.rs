@@ -175,6 +175,7 @@ fn lower_entering_state_operations(
     tapped: bool,
     counters: &[EntryCounterNode],
     keywords: &[GrantedKeyword],
+    abilities: &[QuotedAbilityNode],
 ) -> MachineResult<Vec<Value>> {
     let mut operations = Vec::new();
     if tapped {
@@ -202,6 +203,15 @@ fn lower_entering_state_operations(
             "keywords": keywords
                 .iter()
                 .map(|keyword| keyword.canonical_name())
+                .collect::<Vec<_>>(),
+        }));
+    }
+    if !abilities.is_empty() {
+        operations.push(json!({
+            "kind": "grantEnteringAbilities",
+            "abilities": abilities
+                .iter()
+                .map(|ability| ability.rule.clone())
                 .collect::<Vec<_>>(),
         }));
     }
@@ -287,6 +297,7 @@ fn lower_entry_optional_cost(
         node.state.tapped,
         &node.state.counters,
         &node.state.keywords,
+        &node.state.abilities,
     )?;
     let decision = json!({
         "id": ENTRY_REVEAL_DECISION,
@@ -354,6 +365,7 @@ fn lower_entry_frame(
         node.tapped && node.copy.is_none(),
         &node.counters,
         &node.keywords,
+        &node.abilities,
     )?);
     if let Some(optional_cost) = &node.optional_cost {
         let (decision, operation) = lower_entry_optional_cost(cursor, optional_cost)?;

@@ -21,6 +21,28 @@ pub(super) fn grant_entering_keywords_supported(operation: &Value) -> bool {
     })
 }
 
+/// `grantEnteringAbilities {abilities}`: complete compiled abilities the
+/// object enters with (`and with "Pay 3 life: Regenerate this creature."`),
+/// each one an executable rule of its own.
+pub(super) fn grant_entering_abilities_supported(operation: &Value) -> bool {
+    operation["abilities"].as_array().is_some_and(|abilities| {
+        !abilities.is_empty()
+            && abilities.iter().all(|ability| {
+                matches!(
+                    value_kind(ability),
+                    Some("triggeredAbility" | "activatedAbility" | "manaAbility" | "staticAbility")
+                ) && rule_supported(ability)
+            })
+    })
+}
+
+/// Writes the quoted abilities into the entering object's rules.
+pub(super) fn grant_entering_abilities(card: &mut CardInstance, operation: &Value) {
+    for ability in operation["abilities"].as_array().into_iter().flatten() {
+        card.definition.printed_rules_mut().push(ability.clone());
+    }
+}
+
 /// Writes the keyword abilities into the entering object's rules.
 pub(super) fn grant_entering_keywords(card: &mut CardInstance, operation: &Value) {
     for keyword in operation["keywords"]

@@ -4318,6 +4318,9 @@ fn replacement_operation_supported(operation: &Value) -> bool {
         Some("grantEnteringKeywords") => {
             entering_keywords::grant_entering_keywords_supported(operation)
         }
+        Some("grantEnteringAbilities") => {
+            entering_keywords::grant_entering_abilities_supported(operation)
+        }
         Some("discardChosenCardOrReplaceEntry") => {
             operation["decisionId"].is_string()
                 && operation["destination"].as_str() == Some("graveyard")
@@ -29020,6 +29023,9 @@ impl GameEngine {
                 }
                 Some("grantEnteringKeywords") => {
                     entering_keywords::grant_entering_keywords(card, operation);
+                }
+                Some("grantEnteringAbilities") => {
+                    entering_keywords::grant_entering_abilities(card, operation);
                 }
                 Some("applyRiotChoice") => {
                     let decision_id = operation["decisionId"].as_str().unwrap_or("riotChoice");

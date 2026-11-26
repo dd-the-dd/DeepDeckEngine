@@ -742,12 +742,15 @@ existante.
 
 ### État d'entrée : mots-clés et `for each`
 
-L'état d'entrée partagé (`entry_frame.rs`) lit `[and] with KEYWORD [and
-KEYWORD]` (CR 614.1c ; IR `grantEnteringKeywords`, `src/engine/entering_keywords.rs`)
-et un `for each COUNTABLE` après un seul genre de marqueur. Débloque la
-famille `If this creature was kicked, it enters with ... and with haste`
-(Kavu Titan, Voidpouncer, Cetavolver). Une capacité citée (`and with
-"..."`) et un rappel après le mot-clé (Duskwalker) restent explicites.
+L'état d'entrée partagé (`entry_frame.rs`) lit `[and] with GRANT [and
+GRANT]`, où GRANT est un mot-clé (lecteur partagé des mots-clés sans
+paramètre) ou une capacité citée (compilateur partagé des citations) (CR
+614.1c ; IR `grantEnteringKeywords` / `grantEnteringAbilities`,
+`src/engine/entering_keywords.rs`), et un `for each COUNTABLE` après un seul
+genre de marqueur. Débloque la famille `If this creature was kicked, it
+enters with ... and with haste` (Kavu Titan, Voidpouncer, Cetavolver) et les
+Volvers (`and with "Pay 3 life: Regenerate this creature."`). Un rappel
+après le mot-clé (Duskwalker) reste explicite.
 
 ### Firebending (CR 702.189a)
 
