@@ -100,13 +100,16 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// (`quantity_slot.rs`); `None` otherwise.
     pub cost_chosen_amount: Option<super::CostChosenAmountSlot>,
     /// The one object the producing instruction of an outcome selected or
-    /// moved (`you may sacrifice another creature. If you do, ... that
-    /// creature's power`, `When you do, ...`, CR 603.12, 608.2c), keyed in
+    /// moved (`you may reveal the top card of your library. If you do, ...
+    /// that card's mana value`, `Discard a card. When you discard a nonland
+    /// card this way, ...`, CR 603.12, 608.2c), keyed in
     /// the disjoint `PRIOR_STEP_RESULT_OFFSET` index space so it never
     /// names an action of the outcome body itself. Only the outcome parent
     /// sets it (`with_prior_step_result`), and only numeric property
     /// readers consume it; the outcome lowering binds the producer
-    /// (`resolve_prior_step_result_readers`). `None` otherwise.
+    /// (`resolve_prior_step_result_readers`). A resolution cost (`you may
+    /// sacrifice a creature`) is no instruction and produces none: the
+    /// runtime records no paid object for it yet. `None` otherwise.
     pub prior_step_result: Option<ActionResultObject>,
     /// The one permanent target the producing instruction of an `If you do`
     /// outcome declared (`you may put three +1/+1 counters on target land
