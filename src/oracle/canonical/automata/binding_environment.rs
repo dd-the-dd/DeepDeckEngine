@@ -108,6 +108,15 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// readers consume it; the outcome lowering binds the producer
     /// (`resolve_prior_step_result_readers`). `None` otherwise.
     pub prior_step_result: Option<ActionResultObject>,
+    /// The one permanent target the producing instruction of an `If you do`
+    /// outcome declared (`you may put three +1/+1 counters on target land
+    /// you control. If you do, that land becomes ...`, CR 115.1, 601.2c),
+    /// keyed in the `PRIOR_STEP_RESULT_OFFSET` index space. Targets are
+    /// declared for the whole ability, so the body may name it; a reader
+    /// takes it only when no antecedent of the body matches
+    /// (`resolve_nominal_antecedent`, `resolve_pronoun_antecedent`). Only the
+    /// outcome parent sets it (`with_prior_step_target`). `None` otherwise.
+    pub prior_step_target: Option<DeclaredTargetAntecedent>,
 }
 
 /// The index space of a producer result read across an outcome connector:
@@ -132,6 +141,41 @@ pub(in crate::oracle::canonical) fn with_prior_step_result(
                 result
             });
     context
+}
+
+/// The context of an `If you do` body with the one permanent target its
+/// producing instruction declared as the frame's prior-step target (CR
+/// 115.1, 601.2c). Several declared permanent targets are no single
+/// antecedent and publish nothing; a reflexive body chooses its own targets
+/// when it is put on the stack (CR 603.12) and is not given one.
+pub(in crate::oracle::canonical) fn with_prior_step_target(
+    mut context: EffectRecognitionContext,
+    producer: &super::EffectSequenceNode,
+) -> EffectRecognitionContext {
+    let declared = program_declared_objects(&producer.effects);
+    context.frame.prior_step_target = match declared.as_slice() {
+        [target] => {
+            let mut target = target.clone();
+            target.binding.effect_index += PRIOR_STEP_RESULT_OFFSET;
+            Some(target)
+        }
+        _ => None,
+    };
+    context
+}
+
+/// The producer's declared permanent target when it names `nominals`
+/// (every nominal of a pronoun: `nominals` empty).
+fn prior_step_target_reference(
+    environment: &BindingEnvironment,
+    nominals: &[TargetNominal],
+) -> Option<PermanentEffectReference> {
+    environment
+        .frame
+        .prior_step_target
+        .as_ref()
+        .filter(|target| nominals.is_empty() || selector_names_nominals(&target.selector, nominals))
+        .map(|target| PermanentEffectReference::Target(target.binding))
 }
 
 /// The producer result a numeric property read of an outcome body names
@@ -2810,6 +2854,11 @@ pub(in crate::oracle::canonical) fn resolve_pronoun_antecedent(
     {
         return Err(PLURAL_SET_FOR_SINGULAR);
     }
+    // `you may tap target creature you control. If you do, it deals ...`:
+    // the one permanent the outcome's producing instruction declared.
+    if let Some(reference) = prior_step_target_reference(environment, &[]) {
+        return Ok(reference);
+    }
     Err("a source binding or preceding singular permanent subject in this lexical scope")
 }
 
@@ -3098,6 +3147,12 @@ pub(in crate::oracle::canonical) fn resolve_nominal_antecedent(
             }
             _ => {}
         }
+    }
+    // `you may put three +1/+1 counters on target land you control. If you
+    // do, that land becomes ...`: the one permanent the outcome's producing
+    // instruction declared, when its selector names the nominal.
+    if let Some(reference) = prior_step_target_reference(environment, nominals) {
+        return Ok(reference);
     }
     // `Whenever you cast a creature spell, that creature enters with ...`:
     // the permanent the cast spell becomes (CR 608.3f) is a new object

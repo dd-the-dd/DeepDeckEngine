@@ -1026,6 +1026,77 @@ pub(in crate::oracle::canonical) fn resolve_prior_step_result_readers(
     Ok(())
 }
 
+/// The lowered declaration id an outcome body reads for the one permanent
+/// target its producing instruction declared, until the outcome lowering
+/// names that declaration (`resolve_prior_step_target_readers`).
+pub(in crate::oracle::canonical) const PRIOR_STEP_TARGET_PLACEHOLDER: &str =
+    "pendingOutcomeProducerTarget";
+
+/// True when `value` holds a reference to the producer target placeholder.
+fn reads_prior_step_target(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => {
+            (matches!(
+                map.get("kind").and_then(Value::as_str),
+                Some("chosenTarget" | "chosenTargets")
+            ) && map.get("id").and_then(Value::as_str) == Some(PRIOR_STEP_TARGET_PLACEHOLDER))
+                || map.values().any(reads_prior_step_target)
+        }
+        Value::Array(items) => items.iter().any(reads_prior_step_target),
+        _ => false,
+    }
+}
+
+fn rename_prior_step_target(value: &mut Value, id: &str) {
+    match value {
+        Value::Object(map) => {
+            if matches!(
+                map.get("kind").and_then(Value::as_str),
+                Some("chosenTarget" | "chosenTargets")
+            ) && map.get("id").and_then(Value::as_str) == Some(PRIOR_STEP_TARGET_PLACEHOLDER)
+            {
+                map.insert("id".to_owned(), json!(id));
+            }
+            map.values_mut()
+                .for_each(|child| rename_prior_step_target(child, id));
+        }
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|child| rename_prior_step_target(child, id)),
+        _ => {}
+    }
+}
+
+/// Names, in an `If you do` body, the one permanent target its producing
+/// instruction declared (`with_prior_step_target`, CR 115.1, 601.2c): the
+/// one permanent target declaration of the lowered instruction. Targets are
+/// chosen for the whole ability, so the body reads the same declaration;
+/// an instruction without exactly one such declaration fails explicitly,
+/// and a body that reads none is left unchanged.
+pub(in crate::oracle::canonical) fn resolve_prior_step_target_readers(
+    producer_decisions: &[Value],
+    body_effects: &mut [Value],
+) -> Result<(), &'static str> {
+    if !body_effects.iter().any(reads_prior_step_target) {
+        return Ok(());
+    }
+    let declarations = producer_decisions
+        .iter()
+        .filter(|decision| {
+            decision.get("kind").and_then(Value::as_str) == Some("chooseTargets")
+                && decision["candidates"]["kind"].as_str() == Some("permanents")
+        })
+        .filter_map(|decision| decision.get("id").and_then(Value::as_str))
+        .collect::<Vec<_>>();
+    let [id] = declarations.as_slice() else {
+        return Err("exactly one permanent target the producing instruction declared");
+    };
+    body_effects
+        .iter_mut()
+        .for_each(|effect| rename_prior_step_target(effect, id));
+    Ok(())
+}
+
 #[cfg(test)]
 #[path = "program_resolution_tests.rs"]
 mod tests;

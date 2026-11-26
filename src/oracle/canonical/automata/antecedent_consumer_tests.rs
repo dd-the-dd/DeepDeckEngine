@@ -18,7 +18,7 @@ use super::{
     ActionResultObject, BindingEnvironment, CAST_SPELL_PERMANENT_UNCARRIED,
     DeclaredTargetAntecedent, ObjectSetAntecedent, ObjectSetDenotation, PRIOR_STEP_RESULT_OFFSET,
     RECIPROCAL_PAIR_MISSING, RECIPROCAL_PAIR_SET, prior_step_possessive_antecedent,
-    resolve_nominal_antecedent, resolve_reciprocal_object_pair,
+    resolve_nominal_antecedent, resolve_pronoun_antecedent, resolve_reciprocal_object_pair,
 };
 use crate::oracle::{OracleCardParseRequest, parse_oracle_card_native};
 
@@ -179,6 +179,32 @@ fn an_outcome_body_reads_its_producers_result_only_without_a_nearer_one() {
         prior_step_possessive_antecedent(&BindingEnvironment::default()),
         None
     );
+}
+
+#[test]
+fn an_if_you_do_body_names_the_producers_declared_target_last() {
+    let land = TargetSelector::Object(ObjectPredicate::CardType(ObjectCardType::Land));
+    let prior = declared(PRIOR_STEP_RESULT_OFFSET, 0, land);
+    let mut body = BindingEnvironment::default();
+    body.frame.prior_step_target = Some(prior.clone());
+    let land_nominal = TargetNominal::CardType(ObjectCardType::Land);
+    assert_eq!(
+        resolve_nominal_antecedent(&body, &[land_nominal], false),
+        Ok(PermanentEffectReference::Target(prior.binding))
+    );
+    assert_eq!(
+        resolve_pronoun_antecedent(&body),
+        Ok(PermanentEffectReference::Target(prior.binding))
+    );
+    // A nominal the declaration does not guarantee does not name it.
+    assert!(resolve_nominal_antecedent(&body, &[CREATURE], false).is_err());
+    // The body's own singular antecedent stays nearer for a pronoun.
+    let mut nearer = body.clone();
+    nearer.object = Some(ObjectSubjectAntecedent {
+        reference: target(0, 0),
+        selector: Some(creature()),
+    });
+    assert_eq!(resolve_pronoun_antecedent(&nearer), Ok(target(0, 0)));
 }
 
 #[test]

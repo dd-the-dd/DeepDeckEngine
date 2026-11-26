@@ -44,6 +44,14 @@ pub(in crate::oracle::canonical) fn bound_permanent_reference_value(
             "kind": "singleBoundObject",
             "binding": action_result_binding(result.effect_index),
         })),
+        // The one permanent target the producing instruction of an outcome
+        // declared (`with_prior_step_target`) is named by the outcome
+        // lowering (`resolve_prior_step_target_readers`).
+        PermanentEffectReference::Target(target)
+            if target.effect_index >= PRIOR_STEP_RESULT_OFFSET =>
+        {
+            Some(chosen_target(PRIOR_STEP_TARGET_PLACEHOLDER))
+        }
         PermanentEffectReference::Target(target) => bindings
             .iter()
             .find_map(|(binding, id)| (*binding == target).then(|| chosen_target(id))),

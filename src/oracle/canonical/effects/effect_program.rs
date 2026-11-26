@@ -173,6 +173,7 @@ fn lower_unlimited_program_step<E>(
         // object the instruction selected or moved name its recording.
         cursor.enter("lower.program.outcome.producer-result");
         resolve_prior_step_result_readers(producer, &mut action.effects, &mut body.effects)
+            .and_then(|()| resolve_prior_step_target_readers(&action.decisions, &mut body.effects))
             .map_err(|expected| program_failure(cursor.fail(expected)))?;
         // `You may copy the exiled card. If you do, you may cast the copy`:
         // the body casts the copies its producer created (CR 707.12).

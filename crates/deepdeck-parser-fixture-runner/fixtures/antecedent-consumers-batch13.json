@@ -578,6 +578,145 @@
       }
     },
     {
+      "id": "noyan-dar-exact-if-you-do-that-land-becomes",
+      "request": {
+        "cardName": "Noyan Dar, Roil Shaper",
+        "typeLine": "Legendary Creature — Merfolk Ally",
+        "manaCost": "{3}{W}{U}",
+        "oracleText": "Whenever you cast an instant or sorcery spell, you may put three +1/+1 counters on target land you control. If you do, that land becomes a 0/0 Elemental creature with haste that's still a land.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "cyclone-sire-exact-if-you-do-that-land-becomes",
+      "request": {
+        "cardName": "Cyclone Sire",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{4}{U}",
+        "oracleText": "Flying\nWhen this creature dies, you may put three +1/+1 counters on target land you control. If you do, that land becomes a 0/0 Elemental creature with haste that's still a land.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "wall-of-resurgence-exact-if-you-do-that-land-becomes",
+      "request": {
+        "cardName": "Wall of Resurgence",
+        "typeLine": "Creature — Wall",
+        "manaCost": "{2}{W}",
+        "oracleText": "Defender\nWhen this creature enters, you may put three +1/+1 counters on target land you control. If you do, that land becomes a 0/0 Elemental creature with haste that's still a land.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "magitek-scythe-exact-if-you-do-that-creature-gains",
+      "request": {
+        "cardName": "Magitek Scythe",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{4}",
+        "oracleText": "A Test of Your Reflexes! — When this Equipment enters, you may attach it to target creature you control. If you do, that creature gains first strike until end of turn and must be blocked this turn if able.\nEquipped creature gets +2/+1.\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "cyclops-gladiator-exact-if-you-do-that-creature-deals",
+      "request": {
+        "cardName": "Cyclops Gladiator",
+        "typeLine": "Creature — Cyclops Warrior",
+        "manaCost": "{1}{R}{R}{R}",
+        "oracleText": "Whenever this creature attacks, you may have it deal damage equal to its power to target creature defending player controls. If you do, that creature deals damage equal to its power to this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-tap-target-if-you-do-that-creature-gets",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "You may tap target creature you control. If you do, that creature gets +2/+2 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-two-producer-targets-name-no-single-antecedent",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "You may tap target creature and target artifact. If you do, that creature gets +2/+2 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reflexive-body-chooses-its-own-targets",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "You may tap target creature you control. When you do, that creature gets +2/+2 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
       "id": "mirkwood-elk-pinned-card-target-power-after-zone-change",
       "request": {
         "cardName": "Mirkwood Elk",
