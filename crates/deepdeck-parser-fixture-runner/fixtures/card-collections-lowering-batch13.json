@@ -1,0 +1,401 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "card-collections-lowering-batch13",
+  "cases": [
+    {
+      "id": "exact-petals-of-insight-observed-collection-across-outcome-steps",
+      "request": {
+        "cardName": "Petals of Insight",
+        "typeLine": "Sorcery — Arcane",
+        "manaCost": "{4}{U}",
+        "oracleText": "Look at the top three cards of your library. You may put those cards on the bottom of your library in any order. If you do, return Petals of Insight to its owner's hand. Otherwise, draw three cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "lookAtTopCards"
+              },
+              {
+                "pointer": "/effects/0/bind",
+                "equals": "lookedCards"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "optionalAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ripples-of-undeath-milled-cards-read-by-cost-outcome",
+      "request": {
+        "cardName": "Ripples of Undeath",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{B}",
+        "oracleText": "At the beginning of your first main phase, mill three cards. Then you may pay {1} and 3 life. If you do, put a card from among those cards into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "mill"
+              },
+              {
+                "pointer": "/effects/0/bind",
+                "equals": "milledCards"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "optionalPayCostPerformEffects"
+              },
+              {
+                "pointer": "/effects/1/effects/0/kind",
+                "equals": "chooseCards"
+              },
+              {
+                "pointer": "/effects/1/effects/0/from/binding",
+                "equals": "milledCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-preferred-selection-cost-outcome-and-complement-read-the-look",
+      "request": {
+        "cardName": "Preferred Selection",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "At the beginning of your upkeep, look at the top two cards of your library. You may sacrifice this enchantment and pay {2}{G}{G}. If you do, put one of those cards into your hand. If you don't, put one of those cards on the bottom of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exact-nahiris-resolve-chosen-exile-returned-later",
+      "request": {
+        "cardName": "Nahiri's Resolve",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{R}{W}",
+        "oracleText": "Creatures you control get +1/+0 and have haste.\nAt the beginning of your end step, exile any number of nontoken artifacts and/or creatures you control. Return those cards to the battlefield under their owner's control at the beginning of your next upkeep.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "exact-sword-of-light-and-shadow-optional-sentence-declares-target",
+      "request": {
+        "cardName": "Sword of Light and Shadow",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{3}",
+        "oracleText": "Equipped creature gets +2/+2 and has protection from white and from black.\nWhenever equipped creature deals combat damage to a player, you gain 3 life and you may return up to one target creature card from your graveyard to your hand.\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3
+      }
+    },
+    {
+      "id": "exact-landslide-that-much-after-chosen-sacrifice",
+      "request": {
+        "cardName": "Landslide",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Sacrifice any number of Mountains. Landslide deals that much damage to target player or planeswalker.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exact-worlds-within-worlds-optional-body-keeps-enclosing-exile-antecedent",
+      "request": {
+        "cardName": "Worlds Within Worlds",
+        "typeLine": "Sorcery",
+        "manaCost": "{5}{G}{U}",
+        "oracleText": "Exile all creatures. Each player may put any number of creature cards from their hand onto the battlefield. Then put all cards exiled this way into their owners' hands. Exile Worlds Within Worlds.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exact-pondering-mage-optional-shuffle-observation-ends",
+      "request": {
+        "cardName": "Pondering Mage",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "When this creature enters, look at the top three cards of your library, then put them back in any order. You may shuffle. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exact-kefnet-the-mindful-optional-choice-distinct-names",
+      "request": {
+        "cardName": "Kefnet the Mindful",
+        "typeLine": "Legendary Creature — God",
+        "manaCost": "{2}{U}",
+        "oracleText": "Flying, indestructible\nKefnet can't attack or block unless you have seven or more cards in hand.\n{3}{U}: Draw a card, then you may return a land you control to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-library-observation-after-optional-shuffle",
+      "request": {
+        "cardName": "Shuffle Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Look at the top three cards of your library. You may shuffle. Put one of those cards into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-surveil-then-optional-put-from-among-those-cards",
+      "request": {
+        "cardName": "Surveil Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Surveil 2. Then you may put a creature card from among those cards onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "lookAtTopCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-mill-then-optional-cost-return-from-among-them",
+      "request": {
+        "cardName": "Mill Cost Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Mill three cards. Then you may pay {2}. If you do, return a creature card from among those cards to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/bind",
+                "equals": "milledCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exile-any-number-return-at-next-end-step",
+      "request": {
+        "cardName": "Flicker Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Exile any number of creatures you control. Return those cards to the battlefield under their owner's control at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-last-ditch-effort-that-much-damage",
+      "request": {
+        "cardName": "Last-Ditch Effort",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Sacrifice any number of creatures. Last-Ditch Effort deals that much damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-optional-sentence-target-after-counter",
+      "request": {
+        "cardName": "Put Away",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Counter target spell. You may shuffle up to one target card from your graveyard into your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-zone-owner-that-players-graveyard",
+      "request": {
+        "cardName": "Owner Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Target opponent mills three cards. Put a land card from that player's graveyard onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-those-cards-without-observed-producer",
+      "request": {
+        "cardName": "Scope Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "You may pay {1}. If you do, put a card from among those cards into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-optional-observation-does-not-escape-its-block",
+      "request": {
+        "cardName": "Escape Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draw a card. You may pay {1}. If you do, look at the top two cards of your library. Put one of those cards into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-put-operand-controller-relation-after-zone-tail",
+      "request": {
+        "cardName": "Relation Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Put a creature card from your graveyard you control onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

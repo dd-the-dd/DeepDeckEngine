@@ -829,37 +829,32 @@ fn lower_native_ability_body(
     } else {
         None
     };
-    let mut steps = Vec::new();
-    for step in program.steps() {
-        let lowered = lower_program_step(
+    // One lexical card-collection scope for every step (`lower_program_steps`).
+    let steps = match lower_program_steps(
+        cursor,
+        &program,
+        &mut |cursor, sequence, collections| match try_lower_local_effect_sequence_with_collections(
             cursor,
-            step,
-            &mut |cursor, sequence, collections| {
-                match try_lower_local_effect_sequence_with_collections(
-                    cursor,
-                    sequence,
-                    EffectSequenceLoweringContext::ValidateXAfterCardComposition,
-                    collections,
-                ) {
-                    EffectSequenceLoweringAttempt::Lowered(lowered) => Ok(lowered),
-                    EffectSequenceLoweringAttempt::UnsupportedSupportLimit(failure) => {
-                        Err(EffectProgramParseAttempt::Unpromoted(failure))
-                    }
-                    EffectSequenceLoweringAttempt::FailedSupport(failure) => {
-                        Err(EffectProgramParseAttempt::FailedSupport(failure))
-                    }
-                    EffectSequenceLoweringAttempt::FailedInvariant(failure) => {
-                        Err(EffectProgramParseAttempt::Failed(failure))
-                    }
-                }
-            },
-            EffectProgramParseAttempt::FailedSupport,
-        );
-        match lowered {
-            Ok(lowered) => steps.push(lowered),
-            Err(attempt) => return attempt,
-        }
-    }
+            sequence,
+            EffectSequenceLoweringContext::ValidateXAfterCardComposition,
+            collections,
+        ) {
+            EffectSequenceLoweringAttempt::Lowered(lowered) => Ok(lowered),
+            EffectSequenceLoweringAttempt::UnsupportedSupportLimit(failure) => {
+                Err(EffectProgramParseAttempt::Unpromoted(failure))
+            }
+            EffectSequenceLoweringAttempt::FailedSupport(failure) => {
+                Err(EffectProgramParseAttempt::FailedSupport(failure))
+            }
+            EffectSequenceLoweringAttempt::FailedInvariant(failure) => {
+                Err(EffectProgramParseAttempt::Failed(failure))
+            }
+        },
+        EffectProgramParseAttempt::FailedSupport,
+    ) {
+        Ok(steps) => steps,
+        Err(attempt) => return attempt,
+    };
     let lowered = match concatenate_program_steps(cursor, steps) {
         Ok(lowered) => lowered,
         Err(failure) => return EffectProgramParseAttempt::FailedSupport(failure),

@@ -175,6 +175,9 @@ fn group_role(member: &Value) -> Option<GroupRole> {
             Some(GroupRole::Selection)
         }
         Some("bind") if member["id"].is_string() => Some(GroupRole::Neutral),
+        // The order of the cards a later member moves into a library (CR
+        // 401.4): always performed; the move reading it is measured.
+        Some("chooseOrder") if member["id"].is_string() => Some(GroupRole::Neutral),
         Some("shuffleZone" | "shuffleLibrariesHolding" | "recordLibrarySearch") => {
             Some(GroupRole::Neutral)
         }

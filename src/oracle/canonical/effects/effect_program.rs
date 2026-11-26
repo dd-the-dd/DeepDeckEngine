@@ -26,38 +26,98 @@ pub(in crate::oracle::canonical) fn lower_effect_program_with_context(
     program: &EffectProgramNode,
     context: EffectSequenceLoweringContext,
 ) -> MachineResult<LoweredEffectSequence> {
-    let mut steps = Vec::new();
-    for step in program.steps() {
-        steps.push(lower_program_step(
+    let steps = lower_program_steps(
+        cursor,
+        program,
+        &mut |cursor, sequence, collections| match try_lower_local_effect_sequence_with_collections(
             cursor,
-            step,
-            &mut |cursor, sequence, collections| {
-                match try_lower_local_effect_sequence_with_collections(
-                    cursor,
-                    sequence,
-                    context,
-                    collections,
-                ) {
-                    EffectSequenceLoweringAttempt::Lowered(lowered) => Ok(lowered),
-                    EffectSequenceLoweringAttempt::UnsupportedSupportLimit(failure)
-                    | EffectSequenceLoweringAttempt::FailedSupport(failure)
-                    | EffectSequenceLoweringAttempt::FailedInvariant(failure) => Err(failure),
-                }
-            },
-            |failure| failure,
-        )?);
-    }
+            sequence,
+            context,
+            collections,
+        ) {
+            EffectSequenceLoweringAttempt::Lowered(lowered) => Ok(lowered),
+            EffectSequenceLoweringAttempt::UnsupportedSupportLimit(failure)
+            | EffectSequenceLoweringAttempt::FailedSupport(failure)
+            | EffectSequenceLoweringAttempt::FailedInvariant(failure) => Err(failure),
+        },
+        |failure| failure,
+    )?;
     concatenate_program_steps(cursor, steps)
 }
 
-/// Lowers one program step with the caller's sequence-lowering policy. Every
-/// written sentence is lowered once; an outcome action owns two sentences.
-/// Each sentence reads its own card-collection scope, except the body of an
-/// `If you do` outcome, which reads the cards its producing instruction
-/// observed (CR 608.2c): it runs only after that instruction was performed.
-pub(in crate::oracle::canonical) fn lower_program_step<E>(
+/// Lowers every step of a program in written order with the caller's
+/// sequence-lowering policy, over one lexical card-collection scope (CR
+/// 608.2c): a later sentence reads the cards an earlier sentence observed
+/// (`Look at the top three cards of your library. You may put those cards
+/// on the bottom ... If you do, ...`, `mill three cards. Then you may pay
+/// {1}. If you do, put a card from among those cards into your hand`). The
+/// one scope also allocates every compiler-assigned binding of the program,
+/// so two sentences never alias one observation.
+pub(in crate::oracle::canonical) fn lower_program_steps<E>(
+    cursor: &mut OracleTokenCursor<'_>,
+    program: &EffectProgramNode,
+    lower_with: &mut impl FnMut(
+        &mut OracleTokenCursor<'_>,
+        &EffectSequenceNode,
+        &mut CardCollectionMemory,
+    ) -> Result<LoweredEffectSequence, E>,
+    program_failure: impl Fn(MachineFailure) -> E,
+) -> Result<Vec<LoweredEffectSequence>, E> {
+    let steps = program.steps();
+    let mut scope = CardCollectionMemory::default();
+    let mut lowered = Vec::with_capacity(steps.len());
+    for (index, step) in steps.iter().enumerate() {
+        scope.begin_program_step();
+        let later_reads_cards = steps.get(index + 1).is_some_and(step_reads_observed_cards);
+        lowered.push(lower_program_step(
+            cursor,
+            step,
+            &mut scope,
+            later_reads_cards,
+            &mut *lower_with,
+            &program_failure,
+        )?);
+    }
+    Ok(lowered)
+}
+
+/// Whether the first card action a program step lowers reads the observed
+/// card collection through a lexical reference or a selection from among it.
+/// A resolution cost reads no cards: its outcome body is the reader.
+pub(in crate::oracle::canonical) fn step_reads_observed_cards(step: &EffectProgramNode) -> bool {
+    let sequence = match step {
+        EffectProgramNode::Sequence(sequence) => sequence,
+        EffectProgramNode::Optional { body, .. }
+        | EffectProgramNode::Outcome {
+            producer: OutcomeProducer::Cost(_),
+            body,
+            ..
+        }
+        | EffectProgramNode::OncePerTurn { body } => return step_reads_observed_cards(body),
+        EffectProgramNode::Outcome {
+            producer: OutcomeProducer::Action(action),
+            ..
+        } => return step_reads_observed_cards(action),
+        EffectProgramNode::Steps(steps) => {
+            return steps.first().is_some_and(step_reads_observed_cards);
+        }
+        EffectProgramNode::Alternatives { .. }
+        | EffectProgramNode::Offer { .. }
+        | EffectProgramNode::CreatedReplacement { .. } => return false,
+    };
+    super::effect_sequence::next_action_reads_observed_cards(&sequence.effects)
+}
+
+/// Lowers one program step with the caller's sequence-lowering policy over
+/// the program's lexical scope. Every written sentence is lowered once; an
+/// outcome action owns two sentences. `later_reads_cards`: the next step
+/// reads the cards this step observes, so its last observing action records
+/// them.
+fn lower_program_step<E>(
     cursor: &mut OracleTokenCursor<'_>,
     step: &EffectProgramNode,
+    scope: &mut CardCollectionMemory,
+    later_reads_cards: bool,
     lower_with: &mut impl FnMut(
         &mut OracleTokenCursor<'_>,
         &EffectSequenceNode,
@@ -68,11 +128,20 @@ pub(in crate::oracle::canonical) fn lower_program_step<E>(
     // `PROGRAM. Do this only once each turn.`: the program's own steps are
     // lowered as usual, then its one optional instruction is limited.
     if let EffectProgramNode::OncePerTurn { body } = step {
+        let inner_steps = body.steps();
         let mut steps = Vec::new();
-        for inner in body.steps() {
+        for (index, inner) in inner_steps.iter().enumerate() {
+            if index > 0 {
+                scope.begin_program_step();
+            }
+            let reads = inner_steps
+                .get(index + 1)
+                .map_or(later_reads_cards, step_reads_observed_cards);
             steps.push(lower_unlimited_program_step(
                 cursor,
                 inner,
+                scope,
+                reads,
                 &mut *lower_with,
                 &program_failure,
             )?);
@@ -80,7 +149,14 @@ pub(in crate::oracle::canonical) fn lower_program_step<E>(
         let lowered = concatenate_program_steps(cursor, steps).map_err(&program_failure)?;
         return limit_once_each_turn(cursor, lowered).map_err(program_failure);
     }
-    lower_unlimited_program_step(cursor, step, lower_with, program_failure)
+    lower_unlimited_program_step(
+        cursor,
+        step,
+        scope,
+        later_reads_cards,
+        lower_with,
+        program_failure,
+    )
 }
 
 /// The id a once-each-turn rider records its performed instruction under;
@@ -132,6 +208,8 @@ fn limit_once_each_turn(
 fn lower_unlimited_program_step<E>(
     cursor: &mut OracleTokenCursor<'_>,
     step: &EffectProgramNode,
+    scope: &mut CardCollectionMemory,
+    later_reads_cards: bool,
     lower_with: &mut impl FnMut(
         &mut OracleTokenCursor<'_>,
         &EffectSequenceNode,
@@ -139,39 +217,56 @@ fn lower_unlimited_program_step<E>(
     ) -> Result<LoweredEffectSequence, E>,
     program_failure: impl Fn(MachineFailure) -> E,
 ) -> Result<LoweredEffectSequence, E> {
+    // The card-collection scope spans the program's steps, but a player
+    // target is inherited only by the outcome sentences of its own producer
+    // (and a sequence's own `you may` sentence): each step starts without
+    // the player targets an earlier step published.
+    scope.set_inherited_player_targets(Vec::new());
     if let EffectProgramNode::Outcome {
         permission,
         producer: OutcomeProducer::Action(action),
         outcome,
         body,
         otherwise,
-        scope,
+        scope: producer_scope,
         result,
         guard,
     } = step
     {
-        // `If you do` reads the cards the performed instruction observed
-        // (`you may exile target creature. If you do, return that card ...`);
-        // every other outcome reads its own scope.
-        let mut producer_scope = CardCollectionMemory::default();
-        producer_scope.set_continuation_reads_cards(
+        // The producer reads the antecedents of the earlier sentences (CR
+        // 608.2c). `If you do` reads the cards the performed instruction
+        // observed (`you may exile target creature. If you do, return that
+        // card ...`); `If you don't` and the complement of `If you do` read
+        // the antecedents before the instruction, or, when the producer also
+        // runs earlier sentences (`ProducerScope::FinalInstruction`), the
+        // ones those sentences left. A reflexive ability is its own
+        // resolution and reads no observation of this one (CR 603.12).
+        let before = scope.clone();
+        scope.set_continuation_reads_cards(
             *outcome == PerformanceOutcome::Performed
                 && super::effect_sequence::reads_card_collection_reference(
                     &body.inner_sequence().effects,
                 ),
         );
         let producer = action.inner_sequence();
-        let mut action = lower_with(cursor, producer, &mut producer_scope)?;
-        producer_scope.set_continuation_reads_cards(false);
+        let mut action = lower_with(cursor, producer, scope)?;
+        scope.set_continuation_reads_cards(false);
         // Every outcome sentence names the producer's player targets (`If
-        // you don't, that player ...`); only `If you do` reads its cards.
-        let player_scope = producer_scope.player_target_scope();
-        let mut body_scope = if *outcome == PerformanceOutcome::Performed {
-            producer_scope
-        } else {
-            player_scope.clone()
+        // you don't, that player ...`, CR 608.2c), whatever card scope it
+        // reads.
+        let producer_players = scope.inherited_player_targets();
+        let produced = scope.clone();
+        let unperformed = match producer_scope {
+            ProducerScope::Sentence => &before,
+            ProducerScope::FinalInstruction => &produced,
         };
-        let mut body = lower_with(cursor, body.inner_sequence(), &mut body_scope)?;
+        match outcome {
+            PerformanceOutcome::Performed => {}
+            PerformanceOutcome::Declined => scope.restore_scope(unperformed),
+            PerformanceOutcome::Reflexive => scope.clear_antecedent(),
+        }
+        scope.set_inherited_player_targets(producer_players.clone());
+        let mut body = lower_with(cursor, body.inner_sequence(), scope)?;
         // `If you do, ... that creature's power`: the body's reads of the
         // object the instruction selected or moved name its recording.
         cursor.enter("lower.program.outcome.producer-result");
@@ -183,17 +278,27 @@ fn lower_unlimited_program_step<E>(
         cursor.enter("lower.program.outcome.card-copies");
         cursor
             .require(
-                !body_scope.holds_uncast_card_copies(),
+                !scope.holds_uncast_card_copies(),
                 "an outcome body that casts the card copies its producer created",
             )
             .map_err(&program_failure)?;
+        let after_body = scope.clone();
+        let mut after_otherwise = None;
         let otherwise = match otherwise {
             Some(otherwise) => {
-                let lowered = lower_with(
-                    cursor,
-                    otherwise.inner_sequence(),
-                    &mut player_scope.clone(),
-                )?;
+                // The complementary sentence resolves exactly when the body
+                // does not: after the performed instruction for `If you
+                // don't, A. Otherwise, B.`, else without it. It names the
+                // producer's player targets, not the body's.
+                match outcome {
+                    PerformanceOutcome::Declined => scope.restore_scope(&produced),
+                    PerformanceOutcome::Performed | PerformanceOutcome::Reflexive => {
+                        scope.restore_scope(unperformed)
+                    }
+                }
+                scope.set_inherited_player_targets(producer_players.clone());
+                let lowered = lower_with(cursor, otherwise.inner_sequence(), scope)?;
+                after_otherwise = Some(scope.clone());
                 // A declined branch written as its own permission keeps its
                 // optional wrapper (`Otherwise, you may ...`), and one written
                 // as an optional cost keeps its cost block (`Otherwise, you
@@ -210,10 +315,16 @@ fn lower_unlimited_program_step<E>(
             }
             None => None,
         };
+        // A later sentence reads only the antecedents every path of the
+        // block leaves unchanged; an observation made or narrowed on one
+        // path only never escapes the block (CR 608.2c).
+        let mut paths = vec![&produced, &after_body];
+        paths.extend(after_otherwise.as_ref());
+        scope.continue_after_paths(&before, &paths);
         return lower_action_outcome(
             cursor,
             permission.as_ref(),
-            *scope,
+            *producer_scope,
             result.as_ref(),
             action,
             *outcome,
@@ -223,12 +334,65 @@ fn lower_unlimited_program_step<E>(
         .and_then(|lowered| install_reflexive_guard(cursor, guard.as_ref(), lowered))
         .map_err(program_failure);
     }
-    let mut lower = |cursor: &mut OracleTokenCursor<'_>, sequence: &EffectSequenceNode| {
+    // An independent sentence group (an offer, coordinated alternatives)
+    // keeps its own isolated scope; it publishes no observation.
+    let mut lower_isolated = |cursor: &mut OracleTokenCursor<'_>, sequence: &EffectSequenceNode| {
         let mut collections = CardCollectionMemory::default();
         let lowered = lower_with(cursor, sequence, &mut collections)?;
         // A card copy exists only to be cast (CR 707.12): a sentence whose
         // copies no cast consumes, and no `If you do` body casts, is refused.
         if collections.holds_uncast_card_copies() {
+            cursor.enter("lower.program.card-copies.uncast");
+            return Err(program_failure(cursor.fail(
+                "an instruction casting the card copies this sentence created",
+            )));
+        }
+        Ok(lowered)
+    };
+    if let EffectProgramNode::Offer {
+        players,
+        excluding_controller,
+        producer,
+        performed,
+        declined,
+    } = step
+    {
+        let action = lower_isolated(cursor, producer)?;
+        let performed = match performed {
+            Some(body) => Some(lower_isolated(cursor, body)?),
+            None => None,
+        };
+        let declined = match declined {
+            Some(body) => Some(lower_isolated(cursor, body)?),
+            None => None,
+        };
+        return lower_offered_action(
+            cursor,
+            *players,
+            *excluding_controller,
+            action,
+            [performed, declined],
+        )
+        .map_err(program_failure);
+    }
+    if let EffectProgramNode::Alternatives { player, options } = step {
+        let mut lowered = Vec::with_capacity(options.len());
+        for (label, sequence) in options {
+            lowered.push((*label, lower_isolated(cursor, sequence)?));
+        }
+        return lower_alternatives(cursor, player, lowered).map_err(program_failure);
+    }
+    if let EffectProgramNode::CreatedReplacement { replacement, .. } = step {
+        return lower_created_replacement_step(cursor, replacement).map_err(program_failure);
+    }
+    // Every other sentence reads the program's lexical scope.
+    let mut lower = |cursor: &mut OracleTokenCursor<'_>,
+                     sequence: &EffectSequenceNode,
+                     scope: &mut CardCollectionMemory| {
+        let lowered = lower_with(cursor, sequence, scope)?;
+        // A card copy exists only to be cast (CR 707.12): a sentence whose
+        // copies no cast consumes, and no `If you do` body casts, is refused.
+        if scope.holds_uncast_card_copies() {
             cursor.enter("lower.program.card-copies.uncast");
             return Err(program_failure(cursor.fail(
                 "an instruction casting the card copies this sentence created",
@@ -245,8 +409,16 @@ fn lower_unlimited_program_step<E>(
         ..
     } = step
     {
-        let body = lower(cursor, body.inner_sequence())?;
-        let lowered_otherwise = lower(cursor, otherwise.inner_sequence())?;
+        // The cost reads no cards; the body and its complement each read
+        // the antecedents before the block, and only what both leave
+        // unchanged continues.
+        let before = scope.clone();
+        let body = lower(cursor, body.inner_sequence(), scope)?;
+        let after_body = scope.clone();
+        scope.restore_scope(&before);
+        let lowered_otherwise = lower(cursor, otherwise.inner_sequence(), scope)?;
+        let after_otherwise = scope.clone();
+        scope.continue_after_paths(&before, &[&after_body, &after_otherwise]);
         // The declined branch keeps its own permission or cost block.
         let otherwise = match otherwise.as_ref() {
             EffectProgramNode::Optional { .. }
@@ -267,43 +439,21 @@ fn lower_unlimited_program_step<E>(
         )
         .map_err(program_failure);
     }
-    if let EffectProgramNode::Offer {
-        players,
-        excluding_controller,
-        producer,
-        performed,
-        declined,
-    } = step
-    {
-        let action = lower(cursor, producer)?;
-        let performed = match performed {
-            Some(body) => Some(lower(cursor, body)?),
-            None => None,
-        };
-        let declined = match declined {
-            Some(body) => Some(lower(cursor, body)?),
-            None => None,
-        };
-        return lower_offered_action(
-            cursor,
-            *players,
-            *excluding_controller,
-            action,
-            [performed, declined],
-        )
-        .map_err(program_failure);
+    // A sentence wrapped in a permission or a resolution cost (`You may
+    // ...`, `You may pay {1}. If you do, ...`) runs only on one path: what
+    // it observes or narrows does not escape to the later sentences. A plain
+    // sentence's last observing action records what it observed when the
+    // next sentence reads it.
+    let before = scope.clone();
+    let wrapped = !matches!(step, EffectProgramNode::Sequence(_));
+    scope.set_continuation_reads_cards(!wrapped && later_reads_cards);
+    let lowered = lower(cursor, step.inner_sequence(), scope);
+    scope.set_continuation_reads_cards(false);
+    let lowered = lowered?;
+    if wrapped {
+        let after = scope.clone();
+        scope.continue_after_paths(&before, &[&after]);
     }
-    if let EffectProgramNode::CreatedReplacement { replacement, .. } = step {
-        return lower_created_replacement_step(cursor, replacement).map_err(program_failure);
-    }
-    if let EffectProgramNode::Alternatives { player, options } = step {
-        let mut lowered = Vec::with_capacity(options.len());
-        for (label, sequence) in options {
-            lowered.push((*label, lower(cursor, sequence)?));
-        }
-        return lower_alternatives(cursor, player, lowered).map_err(program_failure);
-    }
-    let lowered = lower(cursor, step.inner_sequence())?;
     wrap_lowered_effect_program(cursor, step, lowered).map_err(program_failure)
 }
 
@@ -355,6 +505,9 @@ fn group_member_role(member: &Value) -> Option<GroupMemberRole> {
             Some(GroupMemberRole::Selection)
         }
         Some("bind") if member["id"].is_string() => Some(GroupMemberRole::Neutral),
+        // The order of cards a later member moves into a library (CR 401.4):
+        // always performed, its decision is read by the measured move.
+        Some("chooseOrder") if member["id"].is_string() => Some(GroupMemberRole::Neutral),
         Some("shuffleZone" | "shuffleLibrariesHolding" | "recordLibrarySearch") => {
             Some(GroupMemberRole::Neutral)
         }
