@@ -1881,6 +1881,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                                         &mut shifted,
                                                         Some(&controller),
                                                         &mut gapped_frame,
+                                                        causative,
                                                     )
                                                     .map(|effect| {
                                                         let end = shifted.position();
@@ -1911,6 +1912,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                                 &mut gapped,
                                                 memory.current_player_subject.as_ref(),
                                                 &mut gapped_frame,
+                                                causative,
                                             )
                                             .map(|effect| (effect, gapped.position())),
                                         };
@@ -1944,9 +1946,13 @@ fn recognize_effect_sequence_attempt_scoped(
                                         let mut gapped = at_slot.with_tokens(&tokens);
                                         gapped.enter("sequence.gapped-conjunct");
                                         let mut gapped_frame = SequenceAttemptFrame::default();
-                                        let read =
-                                            read_action(&mut gapped, None, &mut gapped_frame)
-                                                .map(|effect| (effect, gapped.position()));
+                                        let read = read_action(
+                                            &mut gapped,
+                                            None,
+                                            &mut gapped_frame,
+                                            causative,
+                                        )
+                                        .map(|effect| (effect, gapped.position()));
                                         // `... and the rest on the bottom`: the
                                         // conjunct's library is its antecedent's;
                                         // the same reading with that library
@@ -1971,6 +1977,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                                             &mut restated,
                                                             None,
                                                             &mut restated_frame,
+                                                            causative,
                                                         ) {
                                                             Ok(effect)
                                                                 if restated.position()
@@ -2260,6 +2267,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                         &mut shifted,
                                         Some(&controller),
                                         attempt_frame,
+                                        causative,
                                     )?;
                                     let end = shifted.position();
                                     if let Some(ambiguous) = super::controller_reference_failure(
