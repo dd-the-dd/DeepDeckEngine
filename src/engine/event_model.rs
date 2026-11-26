@@ -674,13 +674,17 @@ fn attacked_recipients_supported(attacked: &Value) -> bool {
                     .iter()
                     .all(|alternative| match value_kind(alternative) {
                         Some("player") => {
-                            has_only_fields(alternative, &["kind", "player", "where"])
-                                && player_action_events::event_player_reference_supported(
-                                    &alternative["player"],
-                                )
+                            has_only_fields(
+                                alternative,
+                                &["kind", "player", "where", "superlative"],
+                            ) && player_action_events::event_player_reference_supported(
+                                &alternative["player"],
+                            ) && alternative
+                                .get("where")
+                                .is_none_or(attacked_player_condition_supported)
                                 && alternative
-                                    .get("where")
-                                    .is_none_or(attacked_player_condition_supported)
+                                    .get("superlative")
+                                    .is_none_or(attacked_player_superlative_supported)
                         }
                         Some("permanents") => {
                             has_only_fields(alternative, &["kind", "controller", "where"])
@@ -702,6 +706,17 @@ fn attacked_player_condition_supported(condition: &Value) -> bool {
         "kind": "filterPlayers",
         "players": {"kind": "eachPlayer"},
         "where": condition,
+    }))
+}
+
+/// The superlative of an attacked player (`the player with the most life or
+/// tied for most life`): the shared `filterPlayers` superlative over every
+/// player, whose `quantifiedPlayer` measure is read for each living player.
+fn attacked_player_superlative_supported(superlative: &Value) -> bool {
+    super::effect_domains::player_designations::filtered_players_supported(&json!({
+        "kind": "filterPlayers",
+        "players": {"kind": "eachPlayer"},
+        "superlative": superlative,
     }))
 }
 
@@ -1062,6 +1077,13 @@ impl GameEngine {
                                 &record.defending_player,
                             )
                         })
+                        && alternative.get("superlative").is_none_or(|superlative| {
+                            self.attacked_player_superlative_holds(
+                                superlative,
+                                &record.defending_player,
+                                source,
+                            )
+                        })
                 }
                 Some("permanents") => record
                     .attacked_permanent
@@ -1088,6 +1110,46 @@ impl GameEngine {
     fn attacked_player_condition_holds(&self, condition: &Value, attacked_player_id: &str) -> bool {
         let condition = crate::engine::player_quantifier::bind_quantified_player(condition);
         self.condition_value_with_source(&condition, attacked_player_id, &BTreeMap::new(), None)
+    }
+
+    /// Whether the attacked player holds the extreme value of the
+    /// superlative's measure among every living player (ties included; a
+    /// `unique` description requires a sole holder), as `filterPlayers`
+    /// ranks its members. An unresolved measure matches no player.
+    fn attacked_player_superlative_holds(
+        &self,
+        superlative: &Value,
+        attacked_player_id: &str,
+        source: &CardInstance,
+    ) -> bool {
+        let measure =
+            crate::engine::player_quantifier::bind_quantified_player(&superlative["value"]);
+        let Some(values) = self
+            .state
+            .players
+            .iter()
+            .filter(|player| !player.has_lost)
+            .map(|player| {
+                self.numeric_expression_with_source(&measure, &player.id, Some(source))
+                    .map(|value| (player.id.clone(), value))
+            })
+            .collect::<Option<Vec<_>>>()
+        else {
+            return false;
+        };
+        let extreme = match superlative["extremum"].as_str() {
+            Some("greatest") => values.iter().map(|(_, value)| *value).max(),
+            Some("least") => values.iter().map(|(_, value)| *value).min(),
+            _ => None,
+        };
+        let Some(extreme) = extreme else {
+            return false;
+        };
+        let holders = values.iter().filter(|(_, value)| *value == extreme).count();
+        values
+            .iter()
+            .any(|(id, value)| id == attacked_player_id && *value == extreme)
+            && (superlative["unique"].as_bool() != Some(true) || holders == 1)
     }
 
     /// The planeswalker or battle an attacker attacks, if not a player.
@@ -1218,7 +1280,13 @@ impl GameEngine {
         &mut self,
         blocks: &BTreeMap<String, Vec<String>>,
     ) -> Result<(), EngineError> {
-        for record in self.unblocked_records(blocks) {
+        let records = self.unblocked_records(blocks);
+        let unblocked_ids = records
+            .iter()
+            .filter(|record| record.attacked_permanent.is_none())
+            .map(|record| record.attacker.clone())
+            .collect::<Vec<_>>();
+        for record in records {
             for (source, rule) in self.combat_record_triggers(&record, PublicationGroup::Unblocked)
             {
                 self.put_triggered_ability_on_stack_with_decisions(
@@ -1238,6 +1306,11 @@ impl GameEngine {
                 self.check_quantity_failure()?;
             }
         }
+        // The grouped observers of the attackers of each attacked player
+        // left unblocked (`one or more creatures ... attack you and aren't
+        // blocked`, CR 509.1h, 603.2c).
+        self.publish_unblocked_attackers_attacked_player(&unblocked_ids);
+        self.check_quantity_failure()?;
         Ok(())
     }
 
@@ -1650,16 +1723,31 @@ pub(super) fn designation_gained_event_supported(event: &Value) -> Option<bool> 
     })
 }
 
+/// `cardMilled` / `cardsMilled` (CR 701.17): one card a player milled, or
+/// one mill instruction of a player that milled at least one matching card
+/// (CR 603.2c), the player in a written relation to the observer and the
+/// card read on its printed definition. `None` for other kinds.
+pub(super) fn milled_cards_event_supported(event: &Value) -> Option<bool> {
+    matches!(value_kind(event), Some("cardMilled" | "cardsMilled")).then(|| {
+        has_only_fields(event, &["kind", "player", "where"])
+            && player_action_events::event_player_reference_supported(&event["player"])
+            && event.get("where").is_none_or(card_filter_supported)
+    })
+}
+
 /// `attackersAttackedPlayer` (CR 508.1, 603.2c): one declaration of
 /// attackers is one event for each player it attacks. The pattern counts the
 /// attackers that attack that player directly (not a planeswalker or
 /// battle, CR 506.2) and match the attackers' controller relation and
 /// predicate; the attacked player matches the written relation (`you`, `an
-/// opponent`, `a player`). `None` for other kinds.
+/// opponent`, `a player`). With `unblocked` (CR 509.1h, `attack you and
+/// aren't blocked`) the event is the same grouping of the attackers that
+/// remain unblocked once blockers are declared. `None` for other kinds.
 pub(super) fn attackers_attacked_player_event_supported(event: &Value) -> Option<bool> {
     (value_kind(event) == Some("attackersAttackedPlayer")).then(|| {
         let attackers = &event["attackers"];
-        has_only_fields(event, &["kind", "attackers", "attacked"])
+        has_only_fields(event, &["kind", "attackers", "attacked", "unblocked"])
+            && event.get("unblocked").is_none_or(Value::is_boolean)
             && attackers.is_object()
             && has_only_fields(attackers, &["controller", "where", "minimum"])
             && attackers
@@ -1676,6 +1764,86 @@ pub(super) fn attackers_attacked_player_event_supported(event: &Value) -> Option
 }
 
 impl GameEngine {
+    /// One mill instruction of `player_id` (CR 701.17) that put `milled`
+    /// into their graveyard: each `cardMilled` observer triggers once per
+    /// matching card, each `cardsMilled` observer once for the instruction
+    /// with the matching cards' number as the event's object count (CR
+    /// 603.2c). The milling player is the triggering player.
+    pub(super) fn publish_cards_milled(&mut self, player_id: &str, milled: &[CardInstance]) {
+        if milled.is_empty() {
+            return;
+        }
+        for card in milled {
+            self.publish_player_outcome_event("cardMilled", player_id, None, |event| {
+                event
+                    .get("where")
+                    .is_none_or(|filter| matches_card_filter(&card.definition, filter))
+            });
+            if self.check_quantity_failure().is_err() {
+                return;
+            }
+        }
+        let matching = |event: &Value| {
+            milled
+                .iter()
+                .filter(|card| {
+                    event
+                        .get("where")
+                        .is_none_or(|filter| matches_card_filter(&card.definition, filter))
+                })
+                .count()
+        };
+        let observes = |source: &CardInstance, rule: &Value| {
+            triggered_event_variants(&rule["event"])
+                .iter()
+                .any(|event| {
+                    value_kind(event) == Some("cardsMilled")
+                        && self.event_player_reference_matches(&event["player"], source, player_id)
+                        && matching(*event) > 0
+                })
+        };
+        let mut triggers = self
+            .state
+            .players
+            .iter()
+            .filter(|player| !player.has_lost)
+            .flat_map(|player| player.battlefield.iter())
+            .flat_map(|source| {
+                self.effective_rules(source)
+                    .iter()
+                    .filter(|rule| {
+                        triggered_rule_supported(rule)
+                            && self.rule_active_for_source(source, rule)
+                            && observes(source, *rule)
+                    })
+                    .cloned()
+                    .map(|rule| (source.clone(), rule))
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        // The same occurrence observed from a graveyard (CR 113.6).
+        triggers.extend(self.card_zone_triggered_rules(&observes));
+        for (source, rule) in triggers {
+            let count = triggered_event_variants(&rule["event"])
+                .into_iter()
+                .filter(|event| value_kind(event) == Some("cardsMilled"))
+                .map(&matching)
+                .max()
+                .unwrap_or(0);
+            let decisions = BTreeMap::from([
+                (
+                    "triggeringPlayerId".to_string(),
+                    Value::String(player_id.to_string()),
+                ),
+                ("eventObjectCount".to_string(), Value::from(count as u64)),
+            ]);
+            self.put_triggered_ability_on_stack_with_decisions(&source, rule, decisions);
+            if self.check_quantity_failure().is_err() {
+                return;
+            }
+        }
+    }
+
     /// The attackers of one declaration that attack `defending_player_id`
     /// directly, grouped per attacked player in declaration order.
     fn attackers_by_attacked_player(
@@ -1729,13 +1897,15 @@ impl GameEngine {
     }
 
     /// Whether `event` of `source` observes the attackers of one declaration
-    /// that attack `defending_player_id`.
+    /// that attack `defending_player_id`: at declaration (`unblocked` false)
+    /// or among the attackers left unblocked (`unblocked` true).
     fn attackers_attacked_player_matches(
         &self,
         event: &Value,
         source: &CardInstance,
         defending_player_id: &str,
         attackers: &[CardInstance],
+        unblocked: bool,
     ) -> bool {
         let minimum = event["attackers"]
             .get("minimum")
@@ -1744,15 +1914,50 @@ impl GameEngine {
             .max(1);
         let matching = self.attackers_attacked_player_count(event, source, attackers);
         value_kind(event) == Some("attackersAttackedPlayer")
+            && event["unblocked"].as_bool().unwrap_or(false) == unblocked
             && self.event_player_reference_matches(&event["attacked"], source, defending_player_id)
             && i32::try_from(matching).is_ok_and(|matching| matching >= minimum)
     }
 
+    /// The player an `attackersAttackedPlayer` occurrence binds (`that
+    /// player`): the attacked player, except when the written attacked
+    /// relation is the observer's controller (`attack you`), whose other
+    /// player is the attacking player (CR 506.2, 508.1).
+    fn attackers_attacked_event_player(&self, event: &Value, defending_player_id: &str) -> String {
+        if value_kind(&event["attacked"]) == Some("controllerOf")
+            && matches!(
+                value_kind(&event["attacked"]["object"]),
+                Some("self" | "abilitySource")
+            )
+        {
+            self.state.players[self.state.active_player].id.clone()
+        } else {
+            defending_player_id.to_string()
+        }
+    }
+
     /// Publishes `attackersAttackedPlayer` once per attacked player of one
-    /// declaration (CR 603.2c), with that player as the triggering player
-    /// (`that player`).
+    /// declaration (CR 603.2c), with the occurrence's other player as the
+    /// triggering player (`that player`).
     pub(super) fn publish_attackers_attacked_player(&mut self, attacker_ids: &[String]) {
-        for (defending_player_id, attackers) in self.attackers_by_attacked_player(attacker_ids) {
+        let groups = self.attackers_by_attacked_player(attacker_ids);
+        self.publish_attackers_attacked_player_groups(groups, false);
+    }
+
+    /// Publishes the unblocked `attackersAttackedPlayer` observers (CR
+    /// 509.1h): once per attacked player with at least the pattern's number
+    /// of matching attackers left unblocked.
+    fn publish_unblocked_attackers_attacked_player(&mut self, unblocked_ids: &[String]) {
+        let groups = self.attackers_by_attacked_player(unblocked_ids);
+        self.publish_attackers_attacked_player_groups(groups, true);
+    }
+
+    fn publish_attackers_attacked_player_groups(
+        &mut self,
+        groups: Vec<(String, Vec<CardInstance>)>,
+        unblocked: bool,
+    ) {
+        for (defending_player_id, attackers) in groups {
             let triggers = self
                 .state
                 .players
@@ -1773,6 +1978,7 @@ impl GameEngine {
                                             source,
                                             &defending_player_id,
                                             &attackers,
+                                            unblocked,
                                         )
                                     })
                         })
@@ -1783,7 +1989,7 @@ impl GameEngine {
                 .collect::<Vec<_>>();
             for (source, rule) in triggers {
                 // The attackers the occurrence matched (`that many`).
-                let count = triggered_event_variants(&rule["event"])
+                let matched = triggered_event_variants(&rule["event"])
                     .into_iter()
                     .find(|event| {
                         self.attackers_attacked_player_matches(
@@ -1791,15 +1997,20 @@ impl GameEngine {
                             &source,
                             &defending_player_id,
                             &attackers,
+                            unblocked,
                         )
-                    })
-                    .map_or(0, |event| {
-                        self.attackers_attacked_player_count(event, &source, &attackers)
                     });
+                let count = matched.map_or(0, |event| {
+                    self.attackers_attacked_player_count(event, &source, &attackers)
+                });
+                let event_player = matched.map_or_else(
+                    || defending_player_id.clone(),
+                    |event| self.attackers_attacked_event_player(event, &defending_player_id),
+                );
                 let decisions = BTreeMap::from([
                     (
                         "triggeringPlayerId".to_string(),
-                        Value::String(defending_player_id.clone()),
+                        Value::String(event_player),
                     ),
                     ("eventObjectCount".to_string(), Value::from(count as u64)),
                 ]);
@@ -1832,3 +2043,10 @@ mod event_subject_state_tests;
 ))]
 #[path = "antecedent_producer_runtime_tests.rs"]
 mod antecedent_producer_runtime_tests;
+
+#[cfg(all(
+    test,
+    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
+))]
+#[path = "event_language_residuals_tests.rs"]
+mod event_language_residuals_tests;

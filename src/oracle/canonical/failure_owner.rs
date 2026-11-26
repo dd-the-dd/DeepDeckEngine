@@ -29,10 +29,12 @@ use super::machine::{MachineFailure, OracleTokenCursor, intern_state};
 use crate::oracle::ability_catalog::{AbilityCategory, match_catalog_mechanic};
 use crate::oracle::model::RecognizedEntity;
 
-/// The sink states: the six of roadmap §1.1 plus the sequence continuation.
-/// Each one is a child's generic entry or exit state, not a missing concept;
-/// none leaves the dispatcher.
-pub(crate) const SINK_STATES: [&str; 7] = [
+/// The sink states: the six of roadmap §1.1 plus the sequence continuation
+/// and the verb slots of the player event frames. Each one is a child's
+/// generic entry or exit state, not a missing concept; none leaves the
+/// dispatcher. A player event frame that read its actor and met a verb it
+/// does not observe is owned by that verb's lexicon lemma.
+pub(crate) const SINK_STATES: [&str; 10] = [
     "effect.start",
     "numeric.atom.start",
     "selector.predicate.start",
@@ -40,6 +42,9 @@ pub(crate) const SINK_STATES: [&str; 7] = [
     "event.ordinal-card-drawn.action",
     "reference.source.unresolved-name",
     "sequence.connector-or-end",
+    "event.player.verb",
+    "event.player-attack.verb",
+    "event.attack-declaration.verb",
 ];
 
 /// The frame prefix of every effect-clause owner state.
@@ -69,7 +74,10 @@ pub(super) fn assign_failure_owner(
         "effect.start" => {
             diagnose_clause_head(tokens, failure.token_index).state(EFFECT_CLAUSE_FRAME)
         }
-        "event.ordinal-card-drawn.action" => event_verb_owner(tokens, failure.token_index),
+        "event.ordinal-card-drawn.action"
+        | "event.player.verb"
+        | "event.player-attack.verb"
+        | "event.attack-declaration.verb" => event_verb_owner(tokens, failure.token_index),
         "numeric.atom.start" => child_owner(&failure, tokens, ChildSink::Numeric),
         "selector.predicate.start" => child_owner(&failure, tokens, ChildSink::ObjectPredicate),
         "target-list.complete" => child_owner(&failure, tokens, ChildSink::TargetList),

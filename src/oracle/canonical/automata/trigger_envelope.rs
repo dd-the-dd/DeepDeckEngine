@@ -433,8 +433,27 @@ fn unclassified_label_before_trigger(cursor: &mut OracleTokenCursor<'_>) -> Opti
             .iter()
             .any(|word| raw.eq_ignore_ascii_case(word))
     })?;
+    // `II, III — Whenever ... this turn, ...`: a Saga chapter ability (CR
+    // 714.2b) whose effect creates a trigger. The chapter numerals are the
+    // chapter parent's, never a trigger label.
+    if (0..dash).all(|offset| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw == "," || chapter_numeral(raw))
+    }) {
+        return None;
+    }
     cursor.enter("trigger.envelope.label");
     Some(cursor.fail("an ability word or a rules-free flavor word before the trigger word"))
+}
+
+/// A Saga chapter numeral (CR 714.2b): `I` through `XX`.
+fn chapter_numeral(raw: &str) -> bool {
+    const NUMERALS: [&str; 20] = [
+        "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV",
+        "XV", "XVI", "XVII", "XVIII", "XIX", "XX",
+    ];
+    NUMERALS.contains(&raw)
 }
 
 #[cfg(test)]

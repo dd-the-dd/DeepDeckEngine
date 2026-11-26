@@ -112,6 +112,21 @@ pub(in crate::oracle::canonical) fn ring_temptation_starts(cursor: &OracleTokenC
         })
 }
 
+/// `the Ring tempts PLAYER` as a trigger event (CR 701.54a): the same
+/// clause as the effect, whose object is any event player relation (`you`,
+/// `an opponent`, `a player`) read by the shared event-actor reader.
+pub(in crate::oracle::canonical) fn recognize_ring_temptation_event(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<super::EventActorScope> {
+    cursor.enter("player-designation.ring.subject");
+    cursor.consume_phrase(&["the", "ring"])?;
+    cursor.enter("player-designation.ring.verb");
+    cursor.consume(verb_entry(VerbLemma::Tempt).surface(VerbForm::ThirdPersonSingular))?;
+    cursor.enter("player-designation.ring.object");
+    super::try_recognize_event_actor_scope(cursor)?
+        .ok_or_else(|| cursor.fail("the tempted player (`you`, `an opponent`, `a player`)"))
+}
+
 /// `the Ring tempts PLAYER`: the Ring is the subject (third person
 /// singular); the tempted player is the object. Only the controller (`you`)
 /// is a tempted player of the effect language; another object fails here.

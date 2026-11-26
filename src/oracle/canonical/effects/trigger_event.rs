@@ -102,6 +102,33 @@ pub(in crate::oracle::canonical) fn lower_generic_trigger_event(
                 Some(SpellTurnNode::OpponentTurn) => lowered["duringOpponentTurn"] = json!(true),
                 None => {}
             }
+            // Facts of the cast record (CR 601.2b-f): the kicker paid, the
+            // prepared copy, the casting choice, the card's starting deck.
+            for fact in &event.record {
+                match fact {
+                    SpellCastRecordFact::Kicked => lowered["kicked"] = json!(true),
+                    SpellCastRecordFact::Prepared => lowered["preparedOnly"] = json!(true),
+                    SpellCastRecordFact::NotFromStartingDeck => {
+                        lowered["fromStartingDeck"] = json!(false);
+                    }
+                    SpellCastRecordFact::Choice(choice) => {
+                        let mut lowered_choice = match choice {
+                            CastChoice::Teamwork => json!({"choice": "teamwork"}),
+                            CastChoice::AlternativeMode(mode) => {
+                                json!({"choice": "alternativeCost", "mode": mode.ir_name()})
+                            }
+                            _ => {
+                                cursor.enter("trigger.spell-cast.cast-choice-support");
+                                return Err(cursor.fail(
+                                    "a cast choice the cast pattern reads (teamwork, an alternative casting mode)",
+                                ));
+                            }
+                        };
+                        lowered_choice["kind"] = json!("castChoice");
+                        lowered["castChoice"] = lowered_choice;
+                    }
+                }
+            }
             if event.also_copy {
                 cursor.enter("trigger.spell-cast.copy-support");
                 cursor.require(
@@ -672,6 +699,11 @@ fn reject_object_event_modifiers(
     }
     if matches!(event.verb, ObjectEventVerb::PutIntoGraveyard(..)) {
         modifiers.excluded_origin = None;
+    }
+    // The grouped attack of one attacked player evaluates the attackers
+    // left unblocked (`attack you and aren't blocked`, CR 509.1h).
+    if event.verb == ObjectEventVerb::Attack && !event.attacked.is_empty() {
+        modifiers.not_blocked = false;
     }
     match modifiers.first_modifier_name() {
         Some(name) => Err(engine_gap(
@@ -1866,23 +1898,27 @@ fn lower_attacked_recipients(
             }
             // The shared `filterPlayers` member condition (`quantifiedPlayer`
             // is the attacked player), on the player alternative.
+            // A superlative (`the player with the most life or tied for
+            // most life`) is the same population's `superlative`, measured
+            // over every player when the attack is declared.
             AttackedRecipientNode::PlayerWhere { actor, query } => {
                 cursor.enter("trigger.attack.attacked-player-predicate");
                 let population = lower_player_population_query(query, None)
                     .map_err(|expected| cursor.fail(expected))?;
-                let condition = population
-                    .get("where")
-                    .cloned()
-                    .ok_or_else(|| cursor.fail("a member condition of the attacked player"))?;
-                cursor.require(
-                    population.get("superlative").is_none(),
-                    "a member condition without a superlative",
-                )?;
-                Ok(json!({
+                let mut lowered = json!({
                     "kind": "player",
                     "player": event_actor_player(*actor),
-                    "where": condition,
-                }))
+                });
+                for field in ["where", "superlative"] {
+                    if let Some(value) = population.get(field) {
+                        lowered[field] = value.clone();
+                    }
+                }
+                cursor.require(
+                    lowered.get("where").is_some() || lowered.get("superlative").is_some(),
+                    "a member condition or superlative of the attacked player",
+                )?;
+                Ok(lowered)
             }
             AttackedRecipientNode::Permanent(query) => {
                 let mut lowered = json!({"kind": "permanents"});
@@ -2168,14 +2204,25 @@ fn lower_transition_branch(
             controller: scope,
             exclude_source,
         } => {
-            // The zone-change matcher filters the moved object's
-            // characteristics; it has no owner relation (`you don't own`).
-            if predicate_reads_ownership(predicate) {
-                return Err(engine_gap(
-                    cursor,
-                    "a zone-change object filter without an ownership relation",
-                ));
-            }
+            // `you own` / `you don't own` (CR 108.3): the moved object's
+            // owner relative to the ability controller is a relation of the
+            // zone-change pattern (`ownership`), never a characteristic. Only
+            // a top-level relation is one; a nested one (`a creature you own
+            // or a token`) has no single relation and stays an engine gap.
+            let (predicate, ownership) = if predicate_reads_ownership(predicate) {
+                match split_collection_ownership(predicate) {
+                    Some((rest, Some(ownership))) => (rest, Some(ownership)),
+                    _ => {
+                        return Err(engine_gap(
+                            cursor,
+                            "a zone-change ownership relation at the top level of the object filter",
+                        ));
+                    }
+                }
+            } else {
+                (predicate.clone(), None)
+            };
+            let predicate = &predicate;
             // `dealt damage by this creature this turn`: the departing
             // object's damage history, read by the zone-change matcher.
             let (predicate, damaged_by_source) = match split_source_damage_history(predicate) {
@@ -2192,6 +2239,9 @@ fn lower_transition_branch(
                 json!({"kind": kind, "where": lower_permanent_object_predicate(&predicate)});
             if damaged_by_source {
                 lowered["damagedBySourceThisTurn"] = json!(true);
+            }
+            if let Some(ownership) = ownership {
+                lowered["ownership"] = json!(ownership);
             }
             match scope {
                 Some(ObjectControllerScope::AbilityController) => lowered["player"] = controller(),
@@ -2409,6 +2459,7 @@ fn lower_local_event(
             role: _,
             action,
             alone,
+            attacked,
             ..
         } => {
             if *alone && *action != AttachedObjectEventAction::Attack {
@@ -2416,6 +2467,20 @@ fn lower_local_event(
                     cursor,
                     "an engine event matcher for `alone` on an attached event other than an attack",
                 ));
+            }
+            // `equipped creature attacks RECIPIENT`: the generic attack
+            // pattern of the attached attacker with its attacked object
+            // (CR 506.2, 508.1b), the record the attachment observes.
+            if !attacked.is_empty() {
+                return Ok(json!({
+                    "kind": "eventPattern",
+                    "lemma": "attack",
+                    "subject": {
+                        "role": "attacker",
+                        "object": {"kind": "attachedPermanent", "attachment": self_ref()},
+                    },
+                    "attacked": lower_attacked_recipients(cursor, attacked)?,
+                }));
             }
             // The runtime resolves the subject from the source's attachment;
             // Aura and Equipment attachments share the same matcher.
@@ -2778,7 +2843,11 @@ fn lower_fixed_player_event(
             | PlayerEventAction::BecomeMonarch
             | PlayerEventAction::SearchLibrary
             | PlayerEventAction::CopySpell
-            | PlayerEventAction::GetEnergy,
+            | PlayerEventAction::GetEnergy
+            | PlayerEventAction::RingTempted
+            | PlayerEventAction::MillCard
+            | PlayerEventAction::LoseGame
+            | PlayerEventAction::ShuffleLibrary,
             _,
         ) => unreachable!(
             "lowered by the received-damage, action-union, action-frame or outcome branches"

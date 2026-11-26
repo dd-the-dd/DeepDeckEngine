@@ -17,6 +17,9 @@
 //! search their library    librarySearched  CR 701.23 (player relation)
 //! get one or more {E}     playerCountersAdded CR 122.1 (counter `energy`)
 //! copy a SPELL            spellCopied      CR 707.10 (where)
+//! the Ring tempts PLAYER  ringTempted      CR 701.54a
+//! mill a CARD             cardMilled       CR 701.17 (where, one per card)
+//! mill one or more CARDS  cardsMilled      CR 701.17 (where, one per action)
 //! When CONDITION          stateConditionMet CR 603.8
 //! ```
 //!
@@ -157,6 +160,28 @@ pub(in crate::oracle::canonical) fn lower_player_lexicon_event(
         PlayerEventAction::SearchLibrary => "librarySearched",
         PlayerEventAction::GetEnergy => "playerCountersAdded",
         PlayerEventAction::CopySpell => "spellCopied",
+        PlayerEventAction::RingTempted => "ringTempted",
+        PlayerEventAction::MillCard => {
+            if card.is_some_and(PlayerEventCardObject::is_batch) {
+                "cardsMilled"
+            } else {
+                "cardMilled"
+            }
+        }
+        // Recognized player actions whose occurrence no runtime matcher
+        // publishes yet: the read event is an engine gap, never dropped.
+        PlayerEventAction::LoseGame => {
+            return Some(Err(outcome_engine_gap(
+                cursor,
+                "an engine event matcher for a player losing the game",
+            )));
+        }
+        PlayerEventAction::ShuffleLibrary => {
+            return Some(Err(outcome_engine_gap(
+                cursor,
+                "an engine event matcher for a player shuffling their library (every shuffle publishes it)",
+            )));
+        }
         _ => return None,
     };
     Some(lower_lexicon_event(
@@ -196,6 +221,24 @@ fn lower_lexicon_event(
                 "a copied-spell predicate without numeric characteristics",
             )?;
             lowered["where"] = lower_spell_object_predicate(predicate).unwrap_or(Value::Null);
+        }
+        // CR 701.17: the milled card's printed characteristics, the card
+        // in the graveyard the mill put it into.
+        PlayerEventAction::MillCard => {
+            cursor.enter("trigger.player-event.milled-card");
+            let card = card.ok_or_else(|| cursor.fail("the milled card of the event"))?;
+            let predicate = &card.query.predicate;
+            cursor.require(
+                !card.exclude_source
+                    && !predicate.contains_numeric_comparison()
+                    && domain_filter_is_representable(predicate),
+                "a representable milled-card predicate without numeric characteristics",
+            )?;
+            if *predicate != ObjectPredicate::ObjectKind(ObjectKind::Card) {
+                let filter = lower_card_object_predicate(predicate);
+                cursor.require(!filter.is_null(), "a lowered milled-card predicate")?;
+                lowered["where"] = filter;
+            }
         }
         _ => {}
     }
@@ -300,7 +343,11 @@ pub(in crate::oracle::canonical) fn lower_player_card_selection_event(
     card: Option<&PlayerEventCardObject>,
 ) -> Option<MachineResult<Value>> {
     let card = card?;
-    if card.selection == PlayerEventCardSelection::One && card.cause.is_none() {
+    // A milled card keeps its own per-card and per-action kinds (the
+    // lexicon lowering of `mill`).
+    if (card.selection == PlayerEventCardSelection::One && card.cause.is_none())
+        || actions == [PlayerEventAction::MillCard]
+    {
         return None;
     }
     Some(lower_card_selection(
@@ -529,11 +576,17 @@ pub(in crate::oracle::canonical) fn lower_attackers_attacked_player(
     if minimum > 1 {
         attackers["minimum"] = json!(minimum);
     }
-    Ok(json!({
+    let mut lowered = json!({
         "kind": "attackersAttackedPlayer",
         "attackers": attackers,
         "attacked": event_actor_player(*attacked),
-    }))
+    });
+    // `attack you and aren't blocked` (CR 509.1h): the attackers of that
+    // player left unblocked once blockers are declared.
+    if event.modifiers.not_blocked {
+        lowered["unblocked"] = json!(true);
+    }
+    Ok(lowered)
 }
 
 /// The controller of the permanent the source is attached to, as a lowered

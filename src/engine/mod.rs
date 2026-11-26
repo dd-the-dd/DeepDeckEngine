@@ -8073,6 +8073,7 @@ impl GameEngine {
             );
         }
         self.enqueue_cards_entered_graveyard_triggers_from(player_id, &milled_cards, "library");
+        self.publish_cards_milled(player_id, &milled_cards);
         Ok(milled)
     }
 

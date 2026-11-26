@@ -1,7 +1,7 @@
 //! The one modifier tail of an event clause (S5, docs/oracle-event-model.md).
 //!
 //! ```text
-//! ModifierTail := ( "and" ("isn't" | "isn’t") "blocked"
+//! ModifierTail := ( "and" ("isn't" | "aren't") "blocked"
 //!                 | "for the first time each turn"
 //!                 | "during" TurnOwner
 //!                 | "during combat" )*
@@ -185,9 +185,14 @@ pub(in crate::oracle::canonical) fn consume_alone_modifier(
     Ok(true)
 }
 
+/// `and isn't blocked` after a singular subject, `and aren't blocked` after
+/// a plural one (`one or more creatures ... attack you and aren't blocked`):
+/// the copula agrees with the event subject; the attribute is the same.
 fn not_blocked_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     word_at(cursor, 0, "and")
-        && (word_at(cursor, 1, "isn't") || word_at(cursor, 1, "isn’t"))
+        && ["isn't", "isn’t", "aren't", "aren’t"]
+            .iter()
+            .any(|copula| word_at(cursor, 1, copula))
         && word_at(cursor, 2, "blocked")
 }
 

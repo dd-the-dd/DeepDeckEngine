@@ -56,6 +56,24 @@ pub(in crate::oracle::canonical) struct SpellOriginNode {
 /// event modifier of `event_modifiers.rs`.
 pub(in crate::oracle::canonical) type SpellTurnNode = super::EventTurnOwner;
 
+/// A fact of the cast record of the observed spell, beyond its
+/// characteristics (CR 601.2b-f): what its caster chose or paid while
+/// casting it, and where the card came from. Each is a field of the one
+/// cast pattern, matched on the record's decisions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum SpellCastRecordFact {
+    /// `a kicked spell` (CR 702.33d): a kicker cost was paid.
+    Kicked,
+    /// `a prepared spell`: the cast copy of a prepared permanent's spell.
+    Prepared,
+    /// `for its spectacle cost`, `using teamwork`: the shared cast choice
+    /// of the condition grammar (`CastChoice`).
+    Choice(super::CastChoice),
+    /// `that isn't from your starting deck`: the card was created during
+    /// the game (conjured), not part of the starting deck.
+    NotFromStartingDeck,
+}
+
 /// `that targets [only] T [or T]...`: the spell's targets (CR 115.1).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct SpellTargetsNode {
@@ -80,6 +98,8 @@ pub(in crate::oracle::canonical) struct SpellCastEventNode {
     pub targets: Option<SpellTargetsNode>,
     pub origin: Option<SpellOriginNode>,
     pub turn: Option<SpellTurnNode>,
+    /// The cast-record facts the pattern requires, in written order.
+    pub record: Vec<SpellCastRecordFact>,
 }
 
 pub(in crate::oracle::canonical) enum SpellCastEventAttempt {
@@ -112,6 +132,91 @@ struct SpellCastEventFrame {
     /// The turn owner was written distributively (`during each opponent's
     /// turn`), which names the turn as the ordinal's counting period.
     distributive_turn: bool,
+    record: Vec<SpellCastRecordFact>,
+}
+
+/// Splits the cast-record statuses (`kicked`, `prepared`) off a spell
+/// query's top-level conjunction: the shared object predicate reads them as
+/// permanent designations (CR 702.33d), which a spell on the stack does not
+/// carry; the cast pattern reads them on the cast record instead. A status
+/// nested under a union or negation stays in the predicate and fails its
+/// spell-domain check explicitly.
+fn split_cast_record_status(
+    predicate: ObjectPredicate,
+) -> (ObjectPredicate, Vec<SpellCastRecordFact>) {
+    let fact = |predicate: &ObjectPredicate| match predicate {
+        ObjectPredicate::Designation(super::PermanentDesignation::Kicked) => {
+            Some(SpellCastRecordFact::Kicked)
+        }
+        ObjectPredicate::Designation(super::PermanentDesignation::Prepared) => {
+            Some(SpellCastRecordFact::Prepared)
+        }
+        _ => None,
+    };
+    match predicate {
+        ObjectPredicate::Intersection(operands) => {
+            let mut facts = Vec::new();
+            let mut rest = Vec::new();
+            for operand in operands {
+                match fact(&operand) {
+                    Some(found) => facts.push(found),
+                    None => rest.push(operand),
+                }
+            }
+            let rest = match rest.len() {
+                0 => ObjectPredicate::ObjectKind(ObjectKind::Spell),
+                1 => rest.remove(0),
+                _ => ObjectPredicate::Intersection(rest),
+            };
+            (rest, facts)
+        }
+        predicate => match fact(&predicate) {
+            Some(found) => (ObjectPredicate::ObjectKind(ObjectKind::Spell), vec![found]),
+            None => (predicate, Vec::new()),
+        },
+    }
+}
+
+/// `that isn't from your starting deck` (a lexical probe).
+fn not_from_starting_deck_at(cursor: &OracleTokenCursor<'_>) -> bool {
+    peek_word(cursor, 0, "that")
+        && (peek_word(cursor, 1, "isn't") || peek_word(cursor, 1, "isn’t"))
+        && ["from", "your", "starting", "deck"]
+            .iter()
+            .enumerate()
+            .all(|(offset, word)| peek_word(cursor, offset + 2, word))
+}
+
+/// `for its MODE cost` (CR 118.9): the alternative cost of a casting
+/// keyword the spell was cast for, read by the shared cast-choice
+/// vocabulary; `using teamwork` (CR 702.194): its paid teamwork cost. A
+/// mode outside the vocabulary fails at its own word.
+fn recognize_cast_choice_tail(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<SpellCastRecordFact>> {
+    if peek_word(cursor, 0, "for") && peek_word(cursor, 1, "its") && peek_word(cursor, 3, "cost") {
+        cursor.enter("event.spell-cast.alternative-cost");
+        cursor.consume_phrase(&["for", "its"])?;
+        let word = cursor.peek().unwrap_or_default().to_string();
+        let mode = super::AlternativeCastMode::from_word(&word).ok_or_else(|| {
+            cursor.fail(&format!(
+                "a casting keyword whose alternative cost the cast record keeps; `{word}` is not one"
+            ))
+        })?;
+        cursor.consume(&word)?;
+        cursor.consume("cost")?;
+        return Ok(Some(SpellCastRecordFact::Choice(
+            super::CastChoice::AlternativeMode(mode),
+        )));
+    }
+    if peek_word(cursor, 0, "using") && peek_word(cursor, 1, "teamwork") {
+        cursor.enter("event.spell-cast.teamwork");
+        cursor.consume_phrase(&["using", "teamwork"])?;
+        return Ok(Some(SpellCastRecordFact::Choice(
+            super::CastChoice::Teamwork,
+        )));
+    }
+    Ok(None)
 }
 
 /// Reads `from [your|a] ZONE` or `from anywhere other than your hand`.
@@ -384,11 +489,16 @@ fn read_spell_cast_event_atom(
                 SpellCastEventState::Query
             }
             SpellCastEventState::Query => {
-                let query = super::recognize_object_noun_query(
+                let mut query = super::recognize_object_noun_query(
                     cursor,
                     super::ObjectQueryContext::ORDINARY,
                 )?
                 .into_spell_cast_query(cursor)?;
+                // `a kicked spell`, `a prepared spell`: facts of the cast
+                // record, not characteristics of the spell.
+                let (predicate, facts) = split_cast_record_status(query.predicate);
+                query.predicate = predicate;
+                frame.record.extend(facts);
                 cursor.enter("event.spell-cast.caster-identity");
                 cursor.require(
                     query.caster.is_none(),
@@ -414,7 +524,13 @@ fn read_spell_cast_event_atom(
                         ordinal.basis = SpellCastOrdinalBasis::MatchingSpellsByCasterThisTurn;
                     }
                 }
-                let mut query = query;
+                // `that isn't from your starting deck`: a fact of the card,
+                // read before the other relative clauses of the query.
+                if not_from_starting_deck_at(cursor) {
+                    cursor.enter("event.spell-cast.starting-deck");
+                    cursor.advance_to(cursor.position() + 6)?;
+                    frame.record.push(SpellCastRecordFact::NotFromStartingDeck);
+                }
                 // `an Equipment spell or a spell that targets ...`: a branch
                 // that is the whole spell domain is meaningful only with its
                 // own trailing relative clause, so that clause is local to
@@ -454,6 +570,18 @@ fn read_spell_cast_event_atom(
                     frame.turn = Some(owner);
                     frame.distributive_turn = distributive;
                 }
+                if let Some(fact) = recognize_cast_choice_tail(cursor)? {
+                    frame.record.push(fact);
+                }
+                cursor.enter("event.spell-cast.record-distinct");
+                cursor.require(
+                    frame
+                        .record
+                        .iter()
+                        .enumerate()
+                        .all(|(index, fact)| !frame.record[..index].contains(fact)),
+                    "each cast-record fact at most once",
+                )?;
                 if frame.ordinal.is_some() {
                     SpellCastEventState::Period
                 } else {
@@ -482,6 +610,7 @@ fn read_spell_cast_event_atom(
                     targets: frame.targets,
                     origin: frame.origin,
                     turn: frame.turn,
+                    record: frame.record,
                 }));
             }
         };

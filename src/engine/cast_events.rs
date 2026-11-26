@@ -100,6 +100,26 @@ pub(super) fn spell_cast_modifiers_supported(event: &Value) -> bool {
                         && alternatives.iter().all(cast_target_alternative_supported)
                 })
         })
+        && event.get("kicked").is_none_or(Value::is_boolean)
+        && event.get("preparedOnly").is_none_or(Value::is_boolean)
+        && event.get("fromStartingDeck").is_none_or(Value::is_boolean)
+        && event.get("castChoice").is_none_or(|choice| {
+            value_kind(choice) == Some("castChoice")
+                && matches!(
+                    choice["choice"].as_str(),
+                    Some("teamwork" | "alternativeCost")
+                )
+                && cast_choice_flag(choice).is_some()
+        })
+}
+
+/// Whether a cast record's decisions paid a kicker cost (CR 702.33d): the
+/// single `kicked` choice or any paid cost of a multikicker list.
+pub(super) fn cast_decisions_kicked(decisions: &BTreeMap<String, Value>) -> bool {
+    decisions.get("kicked").and_then(Value::as_bool) == Some(true)
+        || decisions
+            .iter()
+            .any(|(id, value)| id.starts_with("kickerPaid:") && value.as_bool() == Some(true))
 }
 
 impl GameEngine {
@@ -330,7 +350,19 @@ impl GameEngine {
         let targets_match = event
             .get("targets")
             .is_none_or(|targets| self.cast_targets_match(targets, record, source));
+        // CR 702.33d: `a kicked spell`.
+        let kicked_matches =
+            event["kicked"].as_bool() != Some(true) || cast_decisions_kicked(cast_decisions);
+        // CR 601.2b-f: a casting choice the cast record keeps.
+        let cast_choice_matches = event.get("castChoice").is_none_or(|choice| {
+            cast_choice_flag(choice).is_some_and(|flag| {
+                self.cast_choice_flags(spell, cast_decisions)
+                    .contains(&flag)
+            })
+        });
         targets_match
+            && kicked_matches
+            && cast_choice_matches
             && own_zone_matches
             && from_zone_matches
             && turn_matches

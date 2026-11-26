@@ -491,6 +491,16 @@ pub(in crate::oracle::canonical) fn recognize_embedded_delayed_trigger(
         recognize_next_spell_cast(cursor)?
     } else {
         let object = recognize_bound_object(cursor, "delayed-trigger.object")?;
+        // `When it connives this way,`: a reflexive trigger over the result
+        // of the program's own action (CR 603.12), not a delayed trigger
+        // following the object. Only the program's typed action results
+        // produce one; any other `this way` occurrence is refused here.
+        if this_way_closes_event(cursor) {
+            cursor.enter("delayed-trigger.reflexive-result");
+            return Err(cursor.fail(
+                "a reflexive `this way` event over an action result the program types (`When you VERB OBJECTS this way`)",
+            ));
+        }
         cursor.enter("delayed-trigger.departure");
         let departure = if word_at(cursor, 0, "dies") {
             cursor.consume("dies")?;
@@ -509,6 +519,22 @@ pub(in crate::oracle::canonical) fn recognize_embedded_delayed_trigger(
         lifetime,
         repeats: false,
     })
+}
+
+/// Whether `this way ,` closes the occurrence at the cursor within its
+/// sentence (a lexical probe).
+fn this_way_closes_event(cursor: &OracleTokenCursor<'_>) -> bool {
+    (0..)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(*offset)
+                .is_some_and(|raw| raw != "." && raw != ",")
+        })
+        .any(|offset| {
+            word_at(cursor, offset, "this")
+                && word_at(cursor, offset + 1, "way")
+                && word_at(cursor, offset + 2, ",")
+        })
 }
 
 /// `you next cast SPELL` / `you cast your next SPELL`.
