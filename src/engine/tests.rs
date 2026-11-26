@@ -33319,9 +33319,6 @@ mod clause_subject_cells_runtime;
 #[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/combat_restriction_family_runtime.rs"]
 mod combat_restriction_family_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
-#[path = "tests/sequence_tails_durations_runtime.rs"]
-mod sequence_tails_durations_runtime;
 #[path = "tests/damage_prevention_runtime.rs"]
 mod damage_prevention_runtime;
 #[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
@@ -33366,6 +33363,12 @@ mod object_subject_effect_clauses_runtime;
 #[path = "tests/player_quantified_condition_runtime.rs"]
 mod player_quantified_condition_runtime;
 #[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
+#[path = "tests/sequence_tails_durations_runtime.rs"]
+mod sequence_tails_durations_runtime;
+#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
+#[path = "tests/shared_object_query_atoms_runtime.rs"]
+mod shared_object_query_atoms_runtime;
+#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/source_combat_restriction_runtime.rs"]
 mod source_combat_restriction_runtime;
 #[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
@@ -33378,6 +33381,3 @@ mod stack_and_damage_cells_runtime;
 mod static_frame_runtime;
 #[path = "tests/where_x_declaration_runtime.rs"]
 mod where_x_declaration_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
-#[path = "tests/shared_object_query_atoms_runtime.rs"]
-mod shared_object_query_atoms_runtime;

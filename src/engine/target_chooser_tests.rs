@@ -227,7 +227,7 @@ fn the_event_player_picks_a_delegated_trigger_target() {
 fn the_only_opponent_picks_an_opponents_choice_target() {
     let mut engine = engine(7);
     let rule = triggered_rule(vec![creature_target(json!({ "kind": "anOpponent" }))]);
-    let stack_id = pending_trigger(&mut engine, rule);
+    let _stack_id = pending_trigger(&mut engine, rule);
     let mut provider = RecordingProvider {
         pick: 0,
         asked: Vec::new(),

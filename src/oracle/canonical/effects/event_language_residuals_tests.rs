@@ -3,7 +3,10 @@
 //! record) and lowers to the matcher attribute that evaluates it; an event
 //! verb the frames do not observe is refused under its lexicon lemma.
 use super::*;
-use crate::oracle::{model::AbilitySource, syntax::recognize_entities};
+use crate::oracle::{
+    model::AbilitySource,
+    syntax::{AbilityInput, recognize_entities},
+};
 
 fn program(text: &str, face_type: &str) -> GenericTriggerProgramAttempt {
     let source = AbilitySource {

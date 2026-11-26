@@ -139,10 +139,10 @@ pub(in crate::oracle::canonical) fn recognize_verb_object_operand(
         cursor.enter("verb-operand.targets");
         // Every consumer keeps the slots, so each slot's chooser reaches its
         // lowering (or the sequence lowering refuses it).
-        return super::recognize_target_list_with_choosers(
+        return super::super::recognize_target_list_with_choosers(
             cursor,
             expectation.counts,
-            super::TargetChooserSupport::Delegated,
+            super::super::TargetChooserSupport::Delegated,
         )
         .map(VerbObjectOperandNode::Targets);
     }

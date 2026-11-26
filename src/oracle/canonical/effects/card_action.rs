@@ -107,16 +107,6 @@ impl CardCollectionMemory {
         self.inherited_player_targets = targets;
     }
 
-    /// A fresh card-collection scope (an `If you don't` body, which reads
-    /// no card its producer observed) that still names the player targets
-    /// this scope publishes.
-    pub(in crate::oracle::canonical) fn player_target_scope(&self) -> Self {
-        Self {
-            inherited_player_targets: self.inherited_player_targets.clone(),
-            ..Self::default()
-        }
-    }
-
     /// Marks that the outcome body sharing this scope reads a card
     /// collection reference after the sequence lowered next.
     pub(in crate::oracle::canonical) fn set_continuation_reads_cards(&mut self, reads: bool) {
