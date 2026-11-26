@@ -305,3 +305,38 @@ fn a_mass_bounce_spares_the_excepted_creature_types() {
             .any(|card| card.definition.name == "rival")
     );
 }
+
+#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
+#[test]
+fn a_collection_except_by_restriction_reaches_each_member_until_cleanup() {
+    // Dread Charge: every black creature its controller controls gains the
+    // restriction; the opponent's black creature does not.
+    let rule = compiled(
+        "Dread Charge",
+        "Sorcery",
+        "Black creatures you control can't be blocked this turn except by black creatures.",
+    )
+    .remove(0);
+    let mut engine = test_engine(2);
+    let black = |id: &str, owner: &str| {
+        let mut card = creature(id, owner);
+        card.definition.mana_cost = "{B}".to_string();
+        card
+    };
+    engine.state.players[0].battlefield = vec![black("knight", "player-0")];
+    engine.state.players[1].battlefield =
+        vec![creature("plain", "player-1"), black("shade", "player-1")];
+    resolve_from(
+        &mut engine,
+        spell_card(),
+        "spellAbility",
+        &rule,
+        BTreeMap::new(),
+    );
+    assert!(!can_block(&engine, "plain", "knight"));
+    assert!(can_block(&engine, "shade", "knight"));
+    engine
+        .cleanup(&mut EmeritusDecisionProvider)
+        .expect("cleanup runs");
+    assert!(can_block(&engine, "plain", "knight"));
+}

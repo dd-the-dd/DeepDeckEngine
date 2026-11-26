@@ -129,6 +129,21 @@
       }
     },
     {
+      "id": "dread-charge-exact-collection-except-by-black",
+      "request": {
+        "cardName": "Dread Charge",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}",
+        "oracleText": "Black creatures you control can't be blocked this turn except by black creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
       "id": "sibling-temporary-cant-be-blocked-by-query",
       "request": {
         "cardName": "Sibling Blocked By",

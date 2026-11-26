@@ -226,7 +226,9 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && (triggered_rule_supported(&effect["ability"])
                     || activated_rule_supported(&effect["ability"])
                     || mana_rule_supported(&effect["ability"])
-                    || keyword_rule_supported(&effect["ability"]));
+                    || keyword_rule_supported(&effect["ability"])
+                    || value_kind(&effect["ability"]) == Some("staticAbility")
+                        && rule_supported(&effect["ability"]));
             let temporary_single_supported = (matches!(
                 value_kind(&effect["object"]),
                 Some("self" | "abilitySource")
