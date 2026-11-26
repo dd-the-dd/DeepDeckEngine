@@ -1,0 +1,426 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "sequence-tails-and-durations-batch13",
+  "cases": [
+    {
+      "id": "gingerbrute-exact-this-turn-except-by-haste",
+      "request": {
+        "cardName": "Gingerbrute",
+        "typeLine": "Artifact Creature — Food Golem",
+        "manaCost": "{1}",
+        "oracleText": "Haste (This creature can attack and {T} as soon as it comes under your control.)\n{1}: This creature can't be blocked this turn except by creatures with haste.\n{2}, {T}, Sacrifice this creature: You gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "tin-street-dodger-exact-this-turn-except-by-defender",
+      "request": {
+        "cardName": "Tin Street Dodger",
+        "typeLine": "Creature — Goblin Rogue",
+        "manaCost": "{R}",
+        "oracleText": "Haste\n{R}: This creature can't be blocked this turn except by creatures with defender.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "joven-s-tools-exact-target-except-by-walls",
+      "request": {
+        "cardName": "Joven's Tools",
+        "typeLine": "Artifact",
+        "manaCost": "{6}",
+        "oracleText": "{4}, {T}: Target creature can't be blocked this turn except by Walls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "departed-deckhand-exact-another-target-except-by-spirits",
+      "request": {
+        "cardName": "Departed Deckhand",
+        "typeLine": "Creature — Spirit Pirate",
+        "manaCost": "{1}{U}",
+        "oracleText": "When this creature becomes the target of a spell, sacrifice it.\nThis creature can't be blocked except by Spirits.\n{3}{U}: Another target creature you control can't be blocked this turn except by Spirits.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "varchild-s-crusader-exact-except-by-walls-then-sacrifice",
+      "request": {
+        "cardName": "Varchild's Crusader",
+        "typeLine": "Creature — Human Knight",
+        "manaCost": "{3}{R}",
+        "oracleText": "{0}: This creature can't be blocked this turn except by Walls. Sacrifice this creature at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "speed-young-avenger-exact-reflexive-except-by-haste",
+      "request": {
+        "cardName": "Speed, Young Avenger",
+        "typeLine": "Legendary Creature — Mutant Hero",
+        "manaCost": "{1}{R}",
+        "oracleText": "Haste\nWhenever you cast a noncreature spell, you may pay {1}. When you do, target creature with haste can't be blocked this turn except by creatures with haste.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "fast-furious-exact-coordinated-except-by",
+      "request": {
+        "cardName": "Fast // Furious",
+        "typeLine": "Instant // Instant",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "split",
+        "faces": [
+          {
+            "id": "298a6369-1c1f-4d75-aa97-69c56323c122:face-0",
+            "name": "Fast",
+            "typeLine": "Instant",
+            "manaCost": "{1}{R}",
+            "oracleText": "Target creature gains haste until end of turn. It can't be blocked this turn except by Vehicles or by creatures with haste.\nFuse (You may cast one or both halves of this card from your hand.)",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          },
+          {
+            "id": "298a6369-1c1f-4d75-aa97-69c56323c122:face-1",
+            "name": "Furious",
+            "typeLine": "Instant",
+            "manaCost": "{2}{R}",
+            "oracleText": "Target creature gets +3/+0 until end of turn.\nFuse (You may cast one or both halves of this card from your hand.)",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "dread-charge-exact-collection-except-by-black",
+      "request": {
+        "cardName": "Dread Charge",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}",
+        "oracleText": "Black creatures you control can't be blocked this turn except by black creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-temporary-cant-be-blocked-by-query",
+      "request": {
+        "cardName": "Sibling Blocked By",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Target creature can't be blocked by Walls this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-temporary-cant-block-query",
+      "request": {
+        "cardName": "Sibling Cant Block",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Target creature can't block creatures with flying this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "unused-combination-gains-then-except-by-union",
+      "request": {
+        "cardName": "Unused Union Evasion",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Target creature gets +1/+0 until end of turn. It can't be blocked this turn except by artifact creatures or by creatures with reach.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-except-by-query-names-controller",
+      "request": {
+        "cardName": "Near Miss Controller",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Target creature can't be blocked this turn except by creatures you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.combat-restriction.marker"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-leftover-duration-after-full-query",
+      "request": {
+        "cardName": "Near Miss Tail",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Target creature can't be blocked this turn except by Walls this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "sequence.connector-or-end"
+          }
+        ]
+      }
+    },
+    {
+      "id": "whelming-wave-exact-except-for-subtypes",
+      "request": {
+        "cardName": "Whelming Wave",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Return all creatures to their owners' hands except for Krakens, Leviathans, Octopuses, and Serpents.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "slinn-voda-exact-kicked-except-for-subtypes",
+      "request": {
+        "cardName": "Slinn Voda, the Rising Deep",
+        "typeLine": "Legendary Creature — Leviathan",
+        "manaCost": "{6}{U}{U}",
+        "oracleText": "Kicker {1}{U} (You may pay an additional {1}{U} as you cast this spell.)\nWhen Slinn Voda enters, if it was kicked, return all creatures to their owners' hands except for Merfolk, Krakens, Leviathans, Octopuses, and Serpents.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "cyclone-summoner-exact-except-for-types-and-lands",
+      "request": {
+        "cardName": "Cyclone Summoner",
+        "typeLine": "Creature — Giant Wizard",
+        "manaCost": "{5}{U}{U}",
+        "oracleText": "When this creature enters, if you cast it from your hand, return all permanents to their owners' hands except for Giants, Wizards, and lands.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "unused-combination-nonland-except-for-coordinated-types",
+      "request": {
+        "cardName": "Unused Mass Exception",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Return all nonland permanents to their owners' hands except for artifacts and enchantments.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-except-for-with-controller",
+      "request": {
+        "cardName": "Near Miss Exception",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Return all creatures to their owners' hands except for creatures you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "excepted object query"
+          }
+        ]
+      }
+    },
+    {
+      "id": "leering-gargoyle-exact-gets-and-loses-until-end-of-turn",
+      "request": {
+        "cardName": "Leering Gargoyle",
+        "typeLine": "Creature — Gargoyle",
+        "manaCost": "{1}{W}{U}",
+        "oracleText": "Flying\n{T}: This creature gets -2/+2 and loses flying until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "nameless-inversion-exact-gets-and-loses-creature-types",
+      "request": {
+        "cardName": "Nameless Inversion",
+        "typeLine": "Kindred Instant — Shapeshifter",
+        "manaCost": "{1}{B}",
+        "oracleText": "Changeling (This card is every creature type.)\nTarget creature gets +3/-3 and loses all creature types until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "fear-of-falling-exact-gets-and-loses-until-next-turn",
+      "request": {
+        "cardName": "Fear of Falling",
+        "typeLine": "Enchantment Creature — Nightmare",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "Flying\nWhenever this creature attacks, target creature defending player controls gets -2/-0 and loses flying until your next turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-gets-and-becomes-until-end-of-turn",
+      "request": {
+        "cardName": "Sibling Chain Becomes",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Target creature gets +2/+2 and becomes a Zombie until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "greater-stone-spirit-exact-preposed-duration-quoted-until",
+      "request": {
+        "cardName": "Greater Stone Spirit",
+        "typeLine": "Creature — Elemental Spirit",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "This creature can't be blocked by creatures with flying.\n{2}{R}: Until end of turn, target creature gets +0/+2 and gains \"{R}: This creature gets +1/+0 until end of turn.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "dragonrage-exact-preposed-duration-quoted-until",
+      "request": {
+        "cardName": "Dragonrage",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "Add {R} for each attacking creature you control. Until end of turn, attacking creatures you control gain \"{R}: This creature gets +1/+0 until end of turn.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-preposed-and-trailing-duration",
+      "request": {
+        "cardName": "Near Miss Two Durations",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Until end of turn, target creature gets +1/+1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "no second duration"
+          }
+        ]
+      }
+    }
+  ]
+}

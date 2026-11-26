@@ -2386,10 +2386,14 @@ fn recognize_effect_sequence_attempt_scoped(
                         }) => own == duration,
                         _ => false,
                     };
-                    let own_duration = cursor
-                        .token_slice(effect_start, cursor.position())
-                        .iter()
-                        .any(|token| token.raw.eq_ignore_ascii_case("until"));
+                    // A granted quoted ability is a rule of its own (CR
+                    // 113.1): its `until end of turn` is not this effect's.
+                    let own_duration = unquoted_until_written(
+                        cursor
+                            .token_slice(effect_start, cursor.position())
+                            .iter()
+                            .map(|token| token.raw.as_str()),
+                    );
                     if !carries_duration || own_duration {
                         attempt_frame.commit();
                         cursor.enter("sequence.preposed-duration.scope");
@@ -2411,6 +2415,19 @@ fn recognize_effect_sequence_attempt_scoped(
                     && change.duration.is_none()
                 {
                     change.duration = Some(stats.duration.clone());
+                }
+                // `X gets -2/-0 and loses flying until end of turn`: the stat
+                // change deferred its duration at the chained predicate
+                // (`recognize_chainable_trailing_duration`) and receives the
+                // one the chain states; a chain ending without one leaves it
+                // indefinite (CR 611.2a).
+                if base_action_context.verb_chain_subject.is_some()
+                    && matches!(memory.connectors.last(), Some(EffectConnector::And))
+                    && let Some(chained) = verb_chain_trailing_duration(&effect)
+                    && let Some(LocalEffectNode::ModifyStats(stats)) = memory.effects.last_mut()
+                    && stats.duration == super::EffectDurationNode::Indefinite
+                {
+                    stats.duration = chained;
                 }
                 if matches!(
                     &effect,
@@ -4895,6 +4912,36 @@ fn selector_names_permanents(selector: &super::TargetSelector) -> bool {
         | super::TargetSelector::Player(_)
         | super::TargetSelector::StackItem(_) => false,
     }
+}
+
+/// Whether `until` occurs among the words of an effect outside its quoted
+/// abilities. A quotation opens at `"` or `\u{201C}` and closes at the next
+/// `"` or `\u{201D}`.
+fn unquoted_until_written<'a>(words: impl Iterator<Item = &'a str>) -> bool {
+    let mut quoted = false;
+    for word in words {
+        match word {
+            "\"" => quoted = !quoted,
+            "\u{201C}" => quoted = true,
+            "\u{201D}" => quoted = false,
+            _ if !quoted && word.eq_ignore_ascii_case("until") => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// The trailing duration a chained continuous predicate stated for its
+/// verb chain: a stat change, a keyword grant or a characteristic change of
+/// the same subject. `None` when the predicate stated none.
+fn verb_chain_trailing_duration(effect: &LocalEffectNode) -> Option<super::EffectDurationNode> {
+    let duration = match effect {
+        LocalEffectNode::ModifyStats(node) => Some(&node.duration),
+        LocalEffectNode::TemporaryKeywordGrant(node) => Some(&node.duration),
+        LocalEffectNode::BecomeTypes(node) => node.duration.as_ref(),
+        _ => None,
+    }?;
+    (*duration != super::EffectDurationNode::Indefinite).then(|| duration.clone())
 }
 
 /// The count a preposed `for each` names, resolved once its action is read.

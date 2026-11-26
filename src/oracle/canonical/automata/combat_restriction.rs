@@ -1,10 +1,10 @@
 use super::super::{MachineFailure, MachineResult, OracleTokenCursor};
 use super::{
-    BooleanConditionNode, EffectDurationNode, GrantedKeyword, ObjectQueryNode,
-    PermanentOperandNode, PlayerEffectSubject, StaticConditionContext, StaticConditionNode,
-    TemporaryKeywordGrantNode, TemporaryKeywordGrantObjectsNode, recognize_effect_duration,
-    recognize_object_query, recognize_source_reference, recognize_static_condition,
-    recognize_target_list, recognize_trailing_or_supplied_duration,
+    BooleanConditionNode, EffectDurationNode, GrantedKeyword, ObjectPredicate, ObjectQueryNode,
+    PermanentOperandNode, PlayerEffectSubject, QuotedAbilityNode, StaticConditionContext,
+    StaticConditionNode, TemporaryKeywordGrantNode, TemporaryKeywordGrantObjectsNode,
+    recognize_effect_duration, recognize_object_query, recognize_source_reference,
+    recognize_static_condition, recognize_target_list, recognize_trailing_or_supplied_duration,
 };
 use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 
@@ -37,14 +37,12 @@ pub(in crate::oracle::canonical) fn try_recognize_temporary_combat_restriction(
         return TemporaryCombatRestrictionParseAttempt::RejectedCandidate(failure);
     }
     match recognize_temporary_combat_clause(cursor, None) {
-        Ok((keywords, duration)) => {
-            TemporaryCombatRestrictionParseAttempt::Parsed(TemporaryKeywordGrantNode {
-                objects: TemporaryKeywordGrantObjectsNode::Targets(targets),
-                keywords,
-                abilities: Vec::new(),
-                duration,
-            })
-        }
+        Ok(grant) => TemporaryCombatRestrictionParseAttempt::Parsed(TemporaryKeywordGrantNode {
+            objects: TemporaryKeywordGrantObjectsNode::Targets(targets),
+            keywords: grant.keywords,
+            abilities: grant.abilities,
+            duration: grant.duration,
+        }),
         Err(failure) => TemporaryCombatRestrictionParseAttempt::FailedCommitted(failure),
     }
 }
@@ -56,12 +54,17 @@ pub(in crate::oracle::canonical) fn try_recognize_temporary_combat_restriction(
 /// ```
 ///
 /// Each clause becomes the restriction marker of the affected objects for
-/// the duration. A clause without a per-object marker (`by QUERY`, `except
-/// by`, `only`, `can't attack you`) fails here explicitly.
+/// the duration. A pair restriction (`by QUERY`, `except by QUERY`, `can't
+/// block QUERY`, `can block only QUERY`) has no per-object marker: each
+/// affected object gains the static rule that states it about itself, the
+/// rule the static frame lowers (`self` is the object that has the rule).
+/// A query naming the ability's source or controller would change meaning
+/// inside a rule of another object and fails explicitly, as do the defender
+/// restriction (`can't attack you`) and a written block capacity.
 pub(in crate::oracle::canonical) fn recognize_temporary_combat_clause(
     cursor: &mut OracleTokenCursor<'_>,
     preposed_duration: Option<&EffectDurationNode>,
-) -> MachineResult<(Vec<GrantedKeyword>, EffectDurationNode)> {
+) -> MachineResult<TemporaryCombatGrant> {
     let mut committed = false;
     let mut clauses = Vec::new();
     let mut inner_duration = None;
@@ -84,16 +87,85 @@ pub(in crate::oracle::canonical) fn recognize_temporary_combat_clause(
         None => recognize_trailing_or_supplied_duration(cursor, preposed_duration)?,
     };
     cursor.enter("effect.combat-restriction.marker");
-    let keywords = clauses
-        .iter()
-        .map(CombatClause::temporary_marker)
-        .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| {
-            cursor.fail(
-                "a temporary combat clause representable as a restriction marker on the affected objects",
-            )
-        })?;
-    Ok((keywords, duration))
+    let mut keywords = Vec::new();
+    let mut abilities = Vec::new();
+    for clause in &clauses {
+        match clause.temporary_marker() {
+            Some(keyword) => keywords.push(keyword),
+            None => abilities.push(temporary_pair_restriction_rule(cursor, clause)?),
+        }
+    }
+    Ok(TemporaryCombatGrant {
+        keywords,
+        abilities,
+        duration,
+    })
+}
+
+/// What a temporary combat clause gives each affected object for its
+/// duration: restriction markers, and one granted static rule per pair
+/// restriction without a per-object marker (CR 611.2a, 113.1).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct TemporaryCombatGrant {
+    pub keywords: Vec<GrantedKeyword>,
+    pub abilities: Vec<QuotedAbilityNode>,
+    pub duration: EffectDurationNode,
+}
+
+/// The static rule an affected object gains for a temporary pair
+/// restriction. The queried side is evaluated from the object's own rule,
+/// so it must not depend on the ability's controller or source.
+fn temporary_pair_restriction_rule(
+    cursor: &OracleTokenCursor<'_>,
+    clause: &CombatClause,
+) -> MachineResult<QuotedAbilityNode> {
+    let (query, queried_side) = match clause {
+        CombatClause::CantBeBlockedBy(query) | CombatClause::CantBeBlockedExceptBy(query) => {
+            (query, "blockers")
+        }
+        CombatClause::CantBlockObjects(query) | CombatClause::BlockOnly(query) => {
+            (query, "attackers")
+        }
+        _ => {
+            return Err(cursor.fail(
+                "a temporary combat clause representable as a restriction marker or a granted pair restriction on the affected objects",
+            ));
+        }
+    };
+    cursor.require(
+        query.controller.is_none() && !query.exclude_source,
+        "a temporary pair-restriction query without a controller or source relation",
+    )?;
+    let restricted = super::super::self_ref();
+    let modifier = super::super::lower_static_combat_clause(cursor, &restricted, clause)?;
+    cursor.require(
+        !value_reads_rule_object(&modifier[queried_side]),
+        "a temporary pair-restriction query that does not name the ability's source",
+    )?;
+    Ok(QuotedAbilityNode {
+        rule: serde_json::json!({
+            "kind": "staticAbility",
+            "source": restricted,
+            "activeWhile": super::super::active_while_battlefield(),
+            "modifiers": [modifier],
+        }),
+    })
+}
+
+/// Whether a lowered selector reads the rule's own object (`self`, or its
+/// controller through it). Oracle text means the ability source there; a
+/// granted rule would read the affected object instead.
+fn value_reads_rule_object(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Object(map) => {
+            matches!(
+                map.get("kind").and_then(serde_json::Value::as_str),
+                Some("self" | "abilitySource")
+            ) || map.values().any(value_reads_rule_object)
+        }
+        serde_json::Value::Array(items) => items.iter().any(value_reads_rule_object),
+        _ => false,
+    }
 }
 
 // One combat restriction or requirement placed on the objects of an
@@ -505,9 +577,14 @@ fn bare_block_prohibition_ends(cursor: &OracleTokenCursor<'_>) -> bool {
 /// Prohibition := "attack" ["or" "block"] ["alone"]
 ///              | "attack you" ["or planeswalkers you control"]
 ///              | "block" ["alone" | Query]
-///              | "be blocked" [("by" ("more than one creature" | Query))
-///                              | ("except by" Query)]
+///              | "be blocked" [Duration] [("by" ("more than one creature" | Blockers))
+///                                         | ("except by" Blockers)]
+/// Blockers    := Query ("or" "by" Query)*
 /// ```
+///
+/// The inner duration of `be blocked` (`can't be blocked this turn except by
+/// Walls`) is read only in a temporary clause and only when a blocker
+/// qualification follows it; otherwise the parent reads the trailing one.
 ///
 /// `committed` becomes true after the combat action word.
 pub(in crate::oracle::canonical) fn recognize_combat_clause(
@@ -679,6 +756,19 @@ pub(in crate::oracle::canonical) fn recognize_combat_clause(
             cursor.enter("static.combat-restriction.passive-action");
             cursor.consume("blocked")?;
             *committed = true;
+            if context == CombatClauseContext::Temporary
+                && duration.is_none()
+                && duration_starts_at(cursor, 0)
+            {
+                // CR 611.2a: `can't be blocked this turn except by QUERY`.
+                let mut trial = cursor.clone();
+                if let Ok(inner) = recognize_effect_duration(&mut trial)
+                    && (word_at(&trial, 0, "except") || word_at(&trial, 0, "by"))
+                {
+                    *cursor = trial;
+                    *duration = Some(inner);
+                }
+            }
             cursor.enter("static.combat-restriction.blockers");
             if word_at(cursor, 0, "by") {
                 cursor.consume("by")?;
@@ -686,15 +776,15 @@ pub(in crate::oracle::canonical) fn recognize_combat_clause(
                     cursor.consume_phrase(&["more", "than", "one", "creature"])?;
                     clauses.push(CombatClause::BlockedByAtMostOneCreature);
                 } else {
-                    clauses.push(CombatClause::CantBeBlockedBy(recognize_object_query(
+                    clauses.push(CombatClause::CantBeBlockedBy(recognize_blocker_query(
                         cursor,
                     )?));
                 }
             } else if word_at(cursor, 0, "except") {
                 cursor.consume_phrase(&["except", "by"])?;
-                clauses.push(CombatClause::CantBeBlockedExceptBy(recognize_object_query(
-                    cursor,
-                )?));
+                clauses.push(CombatClause::CantBeBlockedExceptBy(
+                    recognize_blocker_query(cursor)?,
+                ));
             } else {
                 clauses.push(CombatClause::Prohibit(GrantedKeyword::CantBeBlocked));
             }
@@ -702,6 +792,40 @@ pub(in crate::oracle::canonical) fn recognize_combat_clause(
         _ => return Err(cursor.fail("`attack`, `block`, or `be blocked`")),
     }
     Ok(())
+}
+
+/// `QUERY ("or" "by" QUERY)*`: the blockers a `be blocked` clause names.
+/// Coordinated `by` phrases name one union of blockers (`except by Vehicles
+/// or by creatures with haste`, CR 509.1b). Each alternative is the shared
+/// object query; a controller or source relation of an alternative has no
+/// representation in the union and fails.
+fn recognize_blocker_query(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<ObjectQueryNode> {
+    let first = recognize_object_query(cursor)?;
+    if !(word_at(cursor, 0, "or") && word_at(cursor, 1, "by")) {
+        return Ok(first);
+    }
+    let mut alternatives = vec![first];
+    while word_at(cursor, 0, "or") && word_at(cursor, 1, "by") {
+        cursor.enter("static.combat-restriction.blockers.alternative");
+        cursor.consume_phrase(&["or", "by"])?;
+        alternatives.push(recognize_object_query(cursor)?);
+    }
+    cursor.require(
+        alternatives
+            .iter()
+            .all(|query| query.controller.is_none() && !query.exclude_source),
+        "coordinated blocker queries without a controller or source relation",
+    )?;
+    Ok(ObjectQueryNode {
+        predicate: ObjectPredicate::Union(
+            alternatives
+                .into_iter()
+                .map(|query| query.predicate)
+                .collect(),
+        ),
+        controller: None,
+        exclude_source: false,
+    })
 }
 
 /// The window of an effect-created combat requirement (CR 611.2a): an

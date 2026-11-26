@@ -1196,6 +1196,47 @@ fn target_collection_is_plural(target: Option<&super::TargetListNode>) -> bool {
     })
 }
 
+/// `except for QUERY` closing a mass operand (`return all creatures to
+/// their owners' hands except for Merfolk, Krakens, and Serpents`): the
+/// excepted objects are removed from the whole collection (CR 608.2c). The
+/// exception is the shared object query, coordinated lists included, and
+/// becomes the complement conjunct of the collection's predicate. It
+/// applies to `all QUERY` only: a counted choice has no exception, and an
+/// exception with a controller relation or a source exclusion of its own
+/// fails explicitly instead of being dropped. Without `except for` the
+/// operand is returned unchanged with the cursor in place.
+pub(in crate::oracle::canonical) fn recognize_mass_exception_tail(
+    cursor: &mut OracleTokenCursor<'_>,
+    mut operand: super::PermanentSelectionOperandNode,
+) -> MachineResult<super::PermanentSelectionOperandNode> {
+    let starts = cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("except"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("for"));
+    if !starts {
+        return Ok(operand);
+    }
+    cursor.enter("effect.mass-exception.introducer");
+    cursor.require(
+        operand.bounds.is_none(),
+        "`except for` after a collection of all matching objects",
+    )?;
+    cursor.consume_phrase(&["except", "for"])?;
+    cursor.enter("effect.mass-exception.query");
+    let excepted = super::recognize_object_query(cursor)?;
+    cursor.require(
+        excepted.controller.is_none() && !excepted.exclude_source,
+        "an excepted object query without its own controller or source relation",
+    )?;
+    operand.query.predicate = super::ObjectPredicate::Intersection(vec![
+        operand.query.predicate,
+        super::ObjectPredicate::Not(Box::new(excepted.predicate)),
+    ]);
+    Ok(operand)
+}
+
 #[path = "verb_object_operand.rs"]
 mod verb_object_operand;
 pub(in crate::oracle::canonical) use verb_object_operand::*;

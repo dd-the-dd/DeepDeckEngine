@@ -185,9 +185,18 @@ fn unrepresentable_neighbours_fail_at_their_own_states() {
             "Creatures you control attack if able.",
             "static.continuous.predicate",
         ),
+        // A temporary pair restriction is granted as the object's own rule:
+        // a query naming the ability's controller would read the affected
+        // object's controller there, and a defender restriction names the
+        // ability's controller.
         (
             "Sorcery",
-            "Target creature can't be blocked by Walls this turn.",
+            "Target creature can't be blocked by creatures you control this turn.",
+            "effect.combat-restriction.marker",
+        ),
+        (
+            "Sorcery",
+            "Target creature can't attack you this turn.",
             "effect.combat-restriction.marker",
         ),
         (
