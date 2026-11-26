@@ -249,6 +249,25 @@ pub(in crate::oracle::canonical) fn recognize_target_list_with_counts(
     cursor: &mut OracleTokenCursor<'_>,
     counts: TargetCountSupport,
 ) -> MachineResult<TargetListNode> {
+    recognize_target_list_with_choosers(cursor, counts, TargetChooserSupport::ControllerOnly)
+}
+
+/// Whether a parent keeps each slot of its target list in its own node, so
+/// that a slot's chooser (`of an opponent's choice`, `chosen at random`)
+/// reaches the slot lowering. Every other parent reads no chooser and keeps
+/// its own diagnostic at the unread phrase.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum TargetChooserSupport {
+    ControllerOnly,
+    Delegated,
+}
+
+/// The target list of a parent that admits each slot's chooser.
+pub(in crate::oracle::canonical) fn recognize_target_list_with_choosers(
+    cursor: &mut OracleTokenCursor<'_>,
+    counts: TargetCountSupport,
+    choosers: TargetChooserSupport,
+) -> MachineResult<TargetListNode> {
     let mut state = TargetListState::Start;
     let mut frame = TargetListAttemptFrame::default();
 
@@ -260,14 +279,14 @@ pub(in crate::oracle::canonical) fn recognize_target_list_with_counts(
             }
             TargetListState::FirstSlot => {
                 cursor.enter("target-list.first-slot");
-                frame
-                    .slots
-                    .push(recognize_target_slot(cursor, true, false, counts)?);
+                frame.slots.push(recognize_target_slot(
+                    cursor, true, false, counts, choosers,
+                )?);
                 TargetListState::Continuation
             }
             TargetListState::Continuation => {
                 cursor.enter("target-list.continuation");
-                if let Some(slot) = try_recognize_additional_slot(cursor, counts)? {
+                if let Some(slot) = try_recognize_additional_slot(cursor, counts, choosers)? {
                     frame.slots.push(slot);
                     TargetListState::Continuation
                 } else {
@@ -312,8 +331,114 @@ pub(in crate::oracle::canonical) fn recognize_possessive_target_player(
             cardinality: TargetCardinality::EXACTLY_ONE,
             exclude_source: false,
             count: None,
+            chooser: TargetChooser::Controller,
         }],
     })
+}
+
+/// Who picks the objects or players of one declared target slot. The
+/// ability's controller targets in every case (CR 115.1, 601.2c); a slot
+/// `of an opponent's choice` / `of their choice` is picked by another
+/// player as the ability is put on the stack, and a slot `chosen at random`
+/// by the game among its legal targets. The chooser is independent of the
+/// slot's query: `target creature of an opponent's choice` and `target
+/// creature` name the same legal targets.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum TargetChooser {
+    #[default]
+    Controller,
+    DelegatedTo(TargetChooserPlayer),
+    AtRandom,
+}
+
+/// The player a delegated target slot names as its chooser.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum TargetChooserPlayer {
+    /// `of an opponent's choice`: an opponent of the controller, picked by
+    /// the controller when there are several.
+    AnOpponent,
+    /// `of their choice`, `of that player's choice`: the player the
+    /// triggering event records, when no nearer player antecedent exists.
+    EventPlayer,
+}
+
+/// The lowercase word at `offset`, with a typographic apostrophe read as `'`.
+fn chooser_word(cursor: &OracleTokenCursor<'_>, offset: usize) -> String {
+    cursor
+        .peek_ahead(offset)
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .replace('\u{2019}', "'")
+}
+
+/// `of your choice` (the controller's own, redundant), `of an opponent's
+/// choice`, `of their choice` / `of that player's choice`, or `chosen at
+/// random` after a target slot's query. Nothing is consumed when none
+/// starts. A delegated or random chooser is read only inside an effect
+/// program, whose lowering proves that the chooser reaches the slot's
+/// declaration; `their` must name the event's player; and a controller
+/// relation written after the chooser (`of an opponent's choice they
+/// control`) names the choosing player, which no query relation reads, so
+/// it fails here.
+fn recognize_target_chooser(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<TargetChooser> {
+    let (width, chooser) = if chooser_word(cursor, 0) == "chosen"
+        && chooser_word(cursor, 1) == "at"
+        && chooser_word(cursor, 2) == "random"
+    {
+        (3, TargetChooser::AtRandom)
+    } else if chooser_word(cursor, 0) != "of" {
+        return Ok(TargetChooser::Controller);
+    } else if chooser_word(cursor, 1) == "your" && chooser_word(cursor, 2) == "choice" {
+        // CR 601.2c: the controller chooses every target anyway.
+        cursor.enter("target-list.slot.chooser.controller");
+        cursor.consume_phrase(&["of", "your", "choice"])?;
+        return Ok(TargetChooser::Controller);
+    } else if chooser_word(cursor, 1) == "an"
+        && chooser_word(cursor, 2) == "opponent's"
+        && chooser_word(cursor, 3) == "choice"
+    {
+        (
+            4,
+            TargetChooser::DelegatedTo(TargetChooserPlayer::AnOpponent),
+        )
+    } else if chooser_word(cursor, 1) == "their" && chooser_word(cursor, 2) == "choice" {
+        (
+            3,
+            TargetChooser::DelegatedTo(TargetChooserPlayer::EventPlayer),
+        )
+    } else if chooser_word(cursor, 1) == "that"
+        && chooser_word(cursor, 2) == "player's"
+        && chooser_word(cursor, 3) == "choice"
+    {
+        (
+            4,
+            TargetChooser::DelegatedTo(TargetChooserPlayer::EventPlayer),
+        )
+    } else {
+        return Ok(TargetChooser::Controller);
+    };
+    cursor.enter("target-list.slot.chooser");
+    let environment = super::installed_binding_environment(cursor);
+    cursor.require(
+        environment.effect_index.is_some(),
+        "a delegated or random target chooser of an action of an effect program",
+    )?;
+    if chooser == TargetChooser::DelegatedTo(TargetChooserPlayer::EventPlayer) {
+        cursor.enter("target-list.slot.chooser.antecedent");
+        cursor.require(
+            environment.player.is_none()
+                && environment.player_target.is_none()
+                && environment.frame.event_player,
+            "the player the triggering event records as the chooser `their` names",
+        )?;
+    }
+    cursor.advance_to(cursor.position() + width)?;
+    cursor.enter("target-list.slot.chooser.trailing-relation");
+    cursor.require(
+        !matches!(chooser_word(cursor, 0).as_str(), "they" | "you" | "that"),
+        "the end of the target slot; a controller relation of the choosing player is not read",
+    )?;
+    Ok(chooser)
 }
 
 fn recognize_target_slot(
@@ -321,12 +446,14 @@ fn recognize_target_slot(
     allow_any_target: bool,
     allow_determined_head: bool,
     counts: TargetCountSupport,
+    choosers: TargetChooserSupport,
 ) -> MachineResult<TargetSlot> {
     let mut state = TargetSlotState::Start;
     let mut cardinality = None;
     let mut count = None;
     let mut selector = None;
     let mut exclude_source = false;
+    let mut chooser = TargetChooser::Controller;
 
     loop {
         state = match state {
@@ -486,6 +613,9 @@ fn recognize_target_slot(
                         read
                     },
                 );
+                if choosers == TargetChooserSupport::Delegated {
+                    chooser = recognize_target_chooser(cursor)?;
+                }
                 TargetSlotState::Complete
             }
             TargetSlotState::Complete => {
@@ -511,6 +641,7 @@ fn recognize_target_slot(
                     cardinality,
                     exclude_source,
                     count,
+                    chooser,
                 });
             }
         };
@@ -913,6 +1044,7 @@ pub(in crate::oracle::canonical) fn recognize_expressed_target_cardinality(
 fn try_recognize_additional_slot(
     cursor: &mut OracleTokenCursor<'_>,
     counts: TargetCountSupport,
+    choosers: TargetChooserSupport,
 ) -> MachineResult<Option<TargetSlot>> {
     if !cursor
         .peek()
@@ -932,7 +1064,7 @@ fn try_recognize_additional_slot(
     }
 
     cursor.enter("target-list.continuation.committed");
-    recognize_target_slot(cursor, true, true, counts).map(Some)
+    recognize_target_slot(cursor, true, true, counts, choosers).map(Some)
 }
 
 /// The first-slot target head is shared with targeted-effect parent admission.
@@ -1026,3 +1158,7 @@ fn is_literal_quantity(cursor: &OracleTokenCursor<'_>) -> bool {
 #[cfg(test)]
 #[path = "target_list_scope_tests.rs"]
 mod scope_tests;
+
+#[cfg(test)]
+#[path = "target_list_chooser_tests.rs"]
+mod chooser_tests;

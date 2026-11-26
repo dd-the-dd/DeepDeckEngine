@@ -257,7 +257,9 @@ pub(in crate::oracle::canonical) fn try_lower_local_effect_sequence_with_collect
     context: EffectSequenceLoweringContext,
     collections: &mut CardCollectionMemory,
 ) -> EffectSequenceLoweringAttempt {
-    match lower_local_effect_sequence_with_collections(cursor, sequence, context, collections) {
+    match lower_local_effect_sequence_with_collections(cursor, sequence, context, collections)
+        .and_then(|lowered| with_lowered_target_choosers(cursor, sequence, lowered))
+    {
         Ok(lowered) => EffectSequenceLoweringAttempt::Lowered(lowered),
         Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(failure)) => {
             EffectSequenceLoweringAttempt::UnsupportedSupportLimit(failure)
@@ -349,6 +351,19 @@ fn lower_local_effect_sequence_attempt(
         context,
         &mut CardCollectionMemory::default(),
     )
+    .and_then(|lowered| with_lowered_target_choosers(cursor, sequence, lowered))
+}
+
+/// A delegated or random target slot is lowered only onto a declaration
+/// that carries its chooser (`target_chooser.rs`).
+fn with_lowered_target_choosers(
+    cursor: &mut OracleTokenCursor<'_>,
+    sequence: &EffectSequenceNode,
+    lowered: LoweredEffectSequence,
+) -> Result<LoweredEffectSequence, EffectSequenceLoweringFailure> {
+    super::require_lowered_target_choosers(cursor, sequence, &lowered.decisions)
+        .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
+    Ok(lowered)
 }
 
 fn lower_local_effect_sequence_with_collections(

@@ -1642,6 +1642,9 @@ pub(super) struct TargetSlot {
     /// target`, `any number of target`); `cardinality` is then
     /// `TargetCardinality::EXPRESSED`. Only count-aware parents produce it.
     pub count: Option<TargetCount>,
+    /// Who picks this slot's targets (`of an opponent's choice`, `chosen
+    /// at random`); the controller by default.
+    pub chooser: TargetChooser,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

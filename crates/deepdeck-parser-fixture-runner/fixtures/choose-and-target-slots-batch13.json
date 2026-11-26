@@ -1,0 +1,591 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "choose-and-target-slots-batch13",
+  "cases": [
+    {
+      "id": "gala-greeters-exact-mode-history-this-turn",
+      "request": {
+        "cardName": "Gala Greeters",
+        "typeLine": "Creature — Elf Druid",
+        "manaCost": "{1}{G}",
+        "oracleText": "Alliance — Whenever another creature you control enters, choose one that hasn't been chosen this turn —\n• Put a +1/+1 counter on this creature.\n• Create a tapped Treasure token.\n• You gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/kind",
+                "equals": "chooseModes"
+              },
+              {
+                "pointer": "/declaration/decisions/0/history/scope",
+                "equals": "sourceObjectThisTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "kimoyo-beads-exact-mode-history-object",
+      "request": {
+        "cardName": "Kimoyo Beads",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "At the beginning of your end step, choose one that hasn't been chosen —\n• AV Bead — Draw a card.\n• Communication Bead — Create two 1/1 white Soldier creature tokens.\n• Prime Bead — You gain 3 life. Exile this artifact, then return it to the battlefield under its owner's control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/history/scope",
+                "equals": "sourceObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "kargan-intimidator-exact-activated-mode-history",
+      "request": {
+        "cardName": "Kargan Intimidator",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{1}{R}",
+        "oracleText": "Cowards can't block Warriors.\n{1}: Choose one that hasn't been chosen this turn —\n• This creature gets +1/+1 until end of turn.\n• Target creature becomes a Coward until end of turn.\n• Target Warrior gains trample until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/history/scope",
+                "equals": "sourceObjectThisTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "three-bowls-sibling-activated-mode-history",
+      "request": {
+        "cardName": "Three Bowls of Porridge",
+        "typeLine": "Artifact — Food",
+        "manaCost": "{2}",
+        "oracleText": "{2}, {T}: Choose one that hasn't been chosen —\n• This artifact deals 2 damage to target creature.\n• Tap target creature.\n• Sacrifice this artifact. You gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/history/scope",
+                "equals": "sourceObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "lita-sibling-period-closed-header",
+      "request": {
+        "cardName": "Lita, Little Orphan Amphibian",
+        "typeLine": "Legendary Creature — Mutant Ninja Turtle",
+        "manaCost": "{1}{W}",
+        "oracleText": "Alliance — Whenever another creature you control enters, choose one that hasn't been chosen this turn.\n• Put a +1/+1 counter on Lita.\n• Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n• Scry 1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/history/scope",
+                "equals": "sourceObjectThisTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cult-of-skaro-exact-random-mode",
+      "request": {
+        "cardName": "Cult of Skaro",
+        "typeLine": "Legendary Artifact Creature — Dalek",
+        "manaCost": "{1}{U}{B}{R}",
+        "oracleText": "Whenever Cult of Skaro attacks, choose one at random —\n• Thay — Put a +1/+1 counter on each artifact creature you control.\n• Caan — Draw two cards.\n• Sec — Create a 3/3 black Dalek artifact creature token with menace.\n• Jast — Each opponent loses 4 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/chooser/kind",
+                "equals": "random"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "umaro-sibling-random-mode",
+      "request": {
+        "cardName": "Umaro, Raging Yeti",
+        "typeLine": "Legendary Creature — Yeti Berserker",
+        "manaCost": "{5}{R}",
+        "oracleText": "Trample\nAt the beginning of combat on your turn, choose one at random —\n• Other creatures you control get +3/+0 and gain trample until end of turn.\n• Discard your hand, then draw four cards.\n• Umaro deals 5 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/chooser/kind",
+                "equals": "random"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-two-random-modes-on-attack",
+      "request": {
+        "cardName": "Test Raider",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature attacks, choose two at random —\n• Draw a card.\n• You gain 2 life.\n• Create a Treasure token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/chooser/kind",
+                "equals": "random"
+              },
+              {
+                "pointer": "/declaration/decisions/0/minimum",
+                "equals": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-another-mode-history-window",
+      "request": {
+        "cardName": "Test Courier",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature attacks, choose one that wasn't chosen during your last combat —\n• Draw a card.\n• You gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "modal.header.qualifier.history"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-random-mode-spell",
+      "request": {
+        "cardName": "Test Gamble",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Choose one at random —\n• Draw a card.\n• You gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "modal.lower.spell-mode-choice"
+          }
+        ]
+      }
+    },
+    {
+      "id": "depth-defiler-exact-instructed-upgrade",
+      "request": {
+        "cardName": "Depth Defiler",
+        "typeLine": "Creature — Eldrazi",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "Devoid (This card has no color.)\nKicker {C} (You may pay an additional {C} as you cast this spell.)\nWhen you cast this spell, choose one. If it was kicked, choose both instead.\n• Return target creature to its owner's hand.\n• Target player draws two cards, then discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/minimum/kind",
+                "equals": "conditionalValue"
+              },
+              {
+                "pointer": "/declaration/decisions/0/minimum/ifTrue/value",
+                "equals": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "widows-bite-sibling-teamwork-instructed-upgrade",
+      "request": {
+        "cardName": "Widow's Bite",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Teamwork 3 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 3 or more.)\nChoose one. If this spell was cast using teamwork, choose both instead.\n• Target creature gains deathtouch until end of turn.\n• Target creature gets -2/-2 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/minimum/kind",
+                "equals": "conditionalValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "inscription-of-ruin-exact-any-number-upgrade",
+      "request": {
+        "cardName": "Inscription of Ruin",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Kicker {2}{B}{B}\nChoose one. If this spell was kicked, choose any number instead.\n• Target opponent discards two cards.\n• Return target creature card with mana value 2 or less from your graveyard to the battlefield.\n• Destroy target creature with mana value 3 or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/minimum",
+                "equals": 1
+              },
+              {
+                "pointer": "/declaration/decisions/0/maximum/ifTrue/value",
+                "equals": 3
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "prophetic-titan-sibling-delirium-instructed-upgrade",
+      "request": {
+        "cardName": "Prophetic Titan",
+        "typeLine": "Creature — Giant Wizard",
+        "manaCost": "{4}{U}{R}",
+        "oracleText": "Delirium — When this creature enters, choose one. If there are four or more card types among cards in your graveyard, choose both instead.\n• This creature deals 4 damage to any target.\n• Look at the top four cards of your library. Put one of them into your hand and the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/minimum/ifTrue/value",
+                "equals": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-abyss-exact-event-player-chooser",
+      "request": {
+        "cardName": "The Abyss",
+        "typeLine": "World Enchantment",
+        "manaCost": "{3}{B}",
+        "oracleText": "At the beginning of each player's upkeep, destroy target nonartifact creature that player controls of their choice. It can't be regenerated.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/chooser/kind",
+                "equals": "triggeringPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "magus-of-the-abyss-sibling-event-player-chooser",
+      "request": {
+        "cardName": "Magus of the Abyss",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{3}{B}",
+        "oracleText": "At the beginning of each player's upkeep, destroy target nonartifact creature that player controls of their choice. It can't be regenerated.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/chooser/kind",
+                "equals": "triggeringPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "knight-rampager-exact-random-player-target",
+      "request": {
+        "cardName": "Knight Rampager",
+        "typeLine": "Artifact Creature — Knight",
+        "manaCost": "{4}{R}",
+        "oracleText": "Trample\nFrenzied Rampage — At the beginning of combat on your turn, choose an opponent at random. This creature attacks that player this combat if able.\nWhen this creature dies, it deals 4 damage to target opponent chosen at random.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/chooser/kind",
+                "equals": "random"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scab-clan-giant-exact-random-fight-target",
+      "request": {
+        "cardName": "Scab-Clan Giant",
+        "typeLine": "Creature — Giant Warrior",
+        "manaCost": "{4}{R}{G}",
+        "oracleText": "When this creature enters, it fights target creature an opponent controls chosen at random.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/chooser/kind",
+                "equals": "random"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-random-artifact-destruction",
+      "request": {
+        "cardName": "Test Saboteur",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, destroy target artifact an opponent controls chosen at random.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/chooser/kind",
+                "equals": "random"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-redundant-controller-choice",
+      "request": {
+        "cardName": "Test Duelist",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, it deals 2 damage to target creature of your choice.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/kind",
+                "equals": "chooseTargets"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-chooser-relation-of-the-choosing-player",
+      "request": {
+        "cardName": "Test Envoy",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, destroy target creature of an opponent's choice they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "target-list.slot.chooser.trailing-relation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-random-non-target-selection",
+      "request": {
+        "cardName": "Test Purge",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Destroy a creature chosen at random.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -552,7 +552,11 @@ pub(in crate::oracle::canonical) fn recognize_damage_recipient_group(
             },
         ));
     }
-    let targets = recognize_target_list(cursor)?;
+    let targets = super::recognize_target_list_with_choosers(
+        cursor,
+        super::TargetCountSupport::Literal,
+        super::TargetChooserSupport::Delegated,
+    )?;
     cursor.enter("effect.damage.selector.validation");
     cursor.require(
         targets.slots.len() == 1,
@@ -748,7 +752,11 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
                         }
                     }
                 } else {
-                    recognize_target_list(cursor)?
+                    super::recognize_target_list_with_choosers(
+                        cursor,
+                        super::TargetCountSupport::Literal,
+                        super::TargetChooserSupport::Delegated,
+                    )?
                 };
                 cursor.enter("effect.zone-change.target.validation");
                 // CR 601.2c: one instruction may name several target slots

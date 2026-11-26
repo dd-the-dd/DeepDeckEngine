@@ -4,7 +4,9 @@
 //!
 //! ```text
 //! ModalBody   := Header Mode{2,}
-//! Header      := "choose" ModeCount ("—" | "." RepeatPermission)
+//! Header      := "choose" ModeCount [Qualifier] ("—" | "." [RepeatPermission])
+//! Qualifier   := "at" "random"                     (CR 700.2: the game picks)
+//!              | "that" ("hasn't" | "has" "not") "been" "chosen" ["this" "turn"]
 //! ModeCount   := Number                       exactly N
 //!              | Number "or" "both"           one or both (two modes)
 //!              | Number "or" "more"           N or more
@@ -12,8 +14,8 @@
 //!              | "any" "number"               zero to every mode
 //! RepeatPermission := "you may choose the same mode more than once" "."   (CR 700.2d)
 //!              | "if" Condition ["as" "you" "cast" "this" "spell"] ","
-//!                "you" "may" "choose" UpgradedCount "instead" "."
-//! UpgradedCount := "both" | Number | "one" "or" "more"
+//!                ["you" "may"] "choose" UpgradedCount "instead" "."
+//! UpgradedCount := "both" | Number | "one" "or" "more" | "any" "number"
 //! Mode        := "•" [FlavorWord "—"] EffectProgram
 //!
 //! SpreeBody   := "Spree" [Reminder] SpreeMode{2,}                    (CR 702.172)
@@ -26,9 +28,13 @@
 //!
 //! Commitment is structural: a body is modal only when it starts with
 //! `choose` and contains a mode bullet. `a`/`an` are articles, never a mode
-//! count (`choose a creature` is an instruction). Mode-history constraints
-//! (`that hasn't been chosen`), random choice and conditional count upgrades
-//! are explicit failures of the header, never approximated.
+//! count (`choose a creature` is an instruction). A mode-history constraint
+//! (`that hasn't been chosen [this turn]`) and a random pick (`at random`)
+//! are typed attributes of the mode choice, separate from its count; any
+//! other qualifier (`that wasn't chosen during your last combat`) fails in
+//! its own state. A conditional count upgrade is a permission (`you may
+//! choose both instead`: a larger maximum) or an instruction (`choose both
+//! instead`: the minimum rises too).
 use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 
 use super::super::{MachineResult, OracleTokenCursor, parse_number_word};
@@ -52,15 +58,46 @@ pub(in crate::oracle::canonical) struct EffectSequenceModalNode {
     pub mode_costs: Vec<ManaCostNode>,
     /// `If CONDITION, you may choose both instead.`: a larger maximum the
     /// chooser may use when the condition holds as the modes are chosen
-    /// (CR 700.2, 601.2b). The minimum never changes.
+    /// (CR 700.2, 601.2b). A mandatory upgrade (`choose both instead`)
+    /// raises the minimum too.
     pub upgrade: Option<ModeCountUpgradeNode>,
+    /// Who picks the modes: the controller, or the game at random.
+    pub chooser: ModeChooserNode,
+    /// `that hasn't been chosen [this turn]`: the modes this ability of the
+    /// same object already chose are not available.
+    pub history: Option<ModeHistoryNode>,
 }
 
-/// A conditional permission to choose more modes. `maximum` is resolved
-/// against the printed modes and always exceeds the header's maximum.
+/// Who picks the modes of a modal ability (CR 700.2). `choose one at
+/// random` leaves the pick to the game among the modes that can be chosen;
+/// the controller still makes every other declaration of the picked mode.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ModeChooserNode {
+    #[default]
+    Controller,
+    Random,
+}
+
+/// `choose one that hasn't been chosen [this turn]`: a mode this ability of
+/// the same object already chose (since that object became that object, CR
+/// 400.7, or during this turn) cannot be chosen again. When no mode is
+/// left, no mode can be chosen: a triggered ability is removed (CR 603.3c)
+/// and an activated ability cannot be activated (CR 601.2b, 602.2b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ModeHistoryNode {
+    SourceObject,
+    SourceObjectThisTurn,
+}
+
+/// A conditional change of the mode count. `maximum` is resolved against
+/// the printed modes and always exceeds the header's maximum; `minimum` is
+/// the header's own for a permission (`you may choose both instead`) or an
+/// open count, and the upgraded exact count for an instruction (`choose
+/// both instead`).
 #[derive(Clone, Debug)]
 pub(in crate::oracle::canonical) struct ModeCountUpgradeNode {
     pub condition: ConditionNode,
+    pub minimum: u32,
     pub maximum: u32,
 }
 
@@ -68,7 +105,16 @@ pub(in crate::oracle::canonical) struct ModeCountUpgradeNode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum UpgradedModeCount {
     Exactly(u32),
+    /// `one or more`, `any number`: up to every mode, at least the header's.
     OneOrMore,
+}
+
+/// A read mode-count upgrade: its condition, printed count, and whether the
+/// count is an instruction (`choose both instead`) or a permission.
+struct ReadModeCountUpgrade {
+    condition: ConditionNode,
+    count: UpgradedModeCount,
+    mandatory: bool,
 }
 
 impl EffectSequenceModalNode {
@@ -99,6 +145,8 @@ pub(in crate::oracle::canonical) struct ModalHeaderNode {
     pub count: ModeCountNode,
     /// CR 700.2d: `You may choose the same mode more than once.`
     pub allow_repeated: bool,
+    pub chooser: ModeChooserNode,
+    pub history: Option<ModeHistoryNode>,
 }
 
 fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
@@ -190,15 +238,7 @@ pub(in crate::oracle::canonical) fn recognize_modal_header_with_sentence(
     cursor.enter("modal.header.action");
     cursor.consume("choose")?;
     let count = recognize_mode_count(cursor)?;
-    cursor.enter("modal.header.qualifier");
-    cursor.require(
-        !word_at(cursor, 0, "that"),
-        "a modal header without a mode-history constraint (`that hasn't been chosen` is not lowered)",
-    )?;
-    cursor.require(
-        !(word_at(cursor, 0, "at") && word_at(cursor, 1, "random")),
-        "a modal header chosen by a player (`at random` is not lowered)",
-    )?;
+    let (chooser, history) = recognize_mode_choice_qualifier(cursor, count)?;
     cursor.enter("modal.header.terminator");
     let allow_repeated = if cursor.peek() == Some(HEADER_DASH) {
         cursor.consume(HEADER_DASH)?;
@@ -206,7 +246,10 @@ pub(in crate::oracle::canonical) fn recognize_modal_header_with_sentence(
     } else if cursor.peek() == Some(".") {
         cursor.consume(".")?;
         cursor.enter("modal.header.parent-sentence");
-        if header_sentence(cursor)? {
+        // `Choose one. • ...`: the period closes the header like a dash.
+        if cursor.peek() == Some(MODE_BULLET) {
+            false
+        } else if header_sentence(cursor)? {
             false
         } else {
             cursor.enter("modal.header.repeat-permission");
@@ -224,6 +267,10 @@ pub(in crate::oracle::canonical) fn recognize_modal_header_with_sentence(
     } else {
         return Err(cursor.fail("an em dash or period closing the modal header"));
     };
+    cursor.require(
+        !(allow_repeated && (history.is_some() || chooser == ModeChooserNode::Random)),
+        "a repeatable mode choice made by the controller without a mode history",
+    )?;
     cursor.enter("modal.header.first-mode");
     cursor.require(
         cursor.peek() == Some(MODE_BULLET),
@@ -232,7 +279,67 @@ pub(in crate::oracle::canonical) fn recognize_modal_header_with_sentence(
     Ok(ModalHeaderNode {
         count,
         allow_repeated,
+        chooser,
+        history,
     })
+}
+
+/// The lowercase word at `offset`, with a typographic apostrophe read as `'`.
+fn normalized_word_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> String {
+    cursor
+        .peek_ahead(offset)
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .replace('\u{2019}', "'")
+}
+
+/// `at random` (CR 700.2: the game picks the modes) or `that hasn't been
+/// chosen [this turn]` (the mode history of this ability of this object)
+/// after the mode count. Nothing is consumed when neither starts; any other
+/// `that ...` qualifier fails in its own state. Both read an exact count.
+fn recognize_mode_choice_qualifier(
+    cursor: &mut OracleTokenCursor<'_>,
+    count: ModeCountNode,
+) -> MachineResult<(ModeChooserNode, Option<ModeHistoryNode>)> {
+    cursor.enter("modal.header.qualifier");
+    if word_at(cursor, 0, "at") && word_at(cursor, 1, "random") {
+        cursor.enter("modal.header.qualifier.random");
+        cursor.require(
+            matches!(count, ModeCountNode::Exactly(_)),
+            "an exact mode count picked at random",
+        )?;
+        cursor.consume_phrase(&["at", "random"])?;
+        return Ok((ModeChooserNode::Random, None));
+    }
+    if !word_at(cursor, 0, "that") {
+        return Ok((ModeChooserNode::Controller, None));
+    }
+    cursor.enter("modal.header.qualifier.history");
+    const WINDOW: &str =
+        "`that hasn't been chosen [this turn]`; another mode-history window is not read";
+    let negation = if normalized_word_at(cursor, 1) == "hasn't" {
+        1
+    } else if word_at(cursor, 1, "has") && word_at(cursor, 2, "not") {
+        2
+    } else {
+        return Err(cursor.fail(WINDOW));
+    };
+    cursor.require(
+        word_at(cursor, 1 + negation, "been") && word_at(cursor, 2 + negation, "chosen"),
+        WINDOW,
+    )?;
+    cursor.require(
+        matches!(count, ModeCountNode::Exactly(_)),
+        "an exact mode count restricted by the mode history",
+    )?;
+    cursor.advance_to(cursor.position() + 3 + negation)?;
+    let history = if word_at(cursor, 0, "this") && word_at(cursor, 1, "turn") {
+        cursor.consume_phrase(&["this", "turn"])?;
+        ModeHistoryNode::SourceObjectThisTurn
+    } else {
+        ModeHistoryNode::SourceObject
+    };
+    Ok((ModeChooserNode::Controller, Some(history)))
 }
 
 /// Resolves the printed count against the printed modes (CR 700.2). A
@@ -364,18 +471,36 @@ pub(in crate::oracle::canonical) fn recognize_effect_sequence_modal_with_header_
     cursor.enter("modal.effect-sequence.complete");
     let cardinality = resolve_cardinality(cursor, header, modes.len())?;
     let upgrade = match upgrade {
-        Some((condition, count)) => Some(ModeCountUpgradeNode {
-            condition,
-            maximum: resolve_upgraded_maximum(cursor, header, cardinality, count, modes.len())?,
-        }),
+        Some(read) => {
+            let maximum =
+                resolve_upgraded_maximum(cursor, header, cardinality, read.count, modes.len())?;
+            // An instructed exact count (`choose both instead`) is also the
+            // minimum; `one or more` / `any number` keep the header's.
+            let minimum = match (read.mandatory, read.count) {
+                (true, UpgradedModeCount::Exactly(count)) => count,
+                _ => cardinality.minimum,
+            };
+            Some(ModeCountUpgradeNode {
+                condition: read.condition,
+                minimum,
+                maximum,
+            })
+        }
         None => None,
     };
+    cursor.require(
+        upgrade.is_none()
+            || (header.chooser == ModeChooserNode::Controller && header.history.is_none()),
+        "a mode-count upgrade of modes the controller chooses without a mode history",
+    )?;
     cursor.finish()?;
     Ok(EffectSequenceModalNode {
         cardinality,
         modes,
         mode_costs: Vec::new(),
         upgrade,
+        chooser: header.chooser,
+        history: header.history,
     })
 }
 
@@ -384,16 +509,16 @@ pub(in crate::oracle::canonical) fn recognize_effect_sequence_modal_with_header_
 /// time the header's count is ever read.
 const CAST_TIMING: [&str; 5] = ["as", "you", "cast", "this", "spell"];
 
-/// Reads `If CONDITION [as you cast this spell], you may choose COUNT
+/// Reads `If CONDITION [as you cast this spell], [you may] choose COUNT
 /// instead.` after the header's period. The condition is the shared
-/// sentence-condition program, bounded to its own tokens; a mandatory
-/// upgrade (`choose both instead`) would raise the minimum too and fails.
+/// sentence-condition program, bounded to its own tokens; an instructed
+/// upgrade (`choose both instead`) raises the minimum too.
 fn recognize_mode_count_upgrade(
     cursor: &mut OracleTokenCursor<'_>,
     name_links: &[ResolvedNameLink],
     name_failure: Option<&NameResolutionFailure>,
     context: &EffectRecognitionContext,
-) -> MachineResult<(ConditionNode, UpgradedModeCount)> {
+) -> MachineResult<ReadModeCountUpgrade> {
     cursor.enter("modal.header.upgrade.condition");
     let start = cursor.position();
     let tokens = cursor.token_slice(start, usize::MAX);
@@ -440,11 +565,15 @@ fn recognize_mode_count_upgrade(
     .map_err(|failure| rebase_machine_failure(failure, start))?;
     cursor.advance_to(start + comma + 1)?;
     cursor.enter("modal.header.upgrade.permission");
+    let mandatory = !(word_at(cursor, 0, "you") && word_at(cursor, 1, "may"));
+    if !mandatory {
+        cursor.consume_phrase(&["you", "may"])?;
+    }
     cursor.require(
-        word_at(cursor, 0, "you") && word_at(cursor, 1, "may"),
-        "`you may choose ... instead`; a mandatory mode-count upgrade also raises the minimum and is not lowered",
+        word_at(cursor, 0, "choose"),
+        "`[you may] choose COUNT instead`",
     )?;
-    cursor.consume_phrase(&["you", "may", "choose"])?;
+    cursor.consume("choose")?;
     cursor.enter("modal.header.upgrade.count");
     let count = if word_at(cursor, 0, "both") {
         cursor.consume("both")?;
@@ -452,13 +581,21 @@ fn recognize_mode_count_upgrade(
     } else if word_at(cursor, 0, "one") && word_at(cursor, 1, "or") && word_at(cursor, 2, "more") {
         cursor.consume_phrase(&["one", "or", "more"])?;
         UpgradedModeCount::OneOrMore
+    } else if word_at(cursor, 0, "any") && word_at(cursor, 1, "number") {
+        // `any number` of the modes after a header of one: one or more.
+        cursor.consume_phrase(&["any", "number"])?;
+        UpgradedModeCount::OneOrMore
     } else {
         UpgradedModeCount::Exactly(recognize_mode_count_number(cursor)?)
     };
     cursor.enter("modal.header.upgrade.terminator");
     cursor.consume("instead")?;
     cursor.consume(".")?;
-    Ok((condition, count))
+    Ok(ReadModeCountUpgrade {
+        condition,
+        count,
+        mandatory,
+    })
 }
 
 /// The upgraded maximum against the printed modes: `both` names two modes,
@@ -602,6 +739,8 @@ pub(in crate::oracle::canonical) fn recognize_spree_modal(
         ModalHeaderNode {
             count: ModeCountNode::AtLeast(1),
             allow_repeated: false,
+            chooser: ModeChooserNode::Controller,
+            history: None,
         },
         modes.len(),
     )?;
@@ -611,6 +750,8 @@ pub(in crate::oracle::canonical) fn recognize_spree_modal(
         modes,
         mode_costs,
         upgrade: None,
+        chooser: ModeChooserNode::Controller,
+        history: None,
     })
 }
 
