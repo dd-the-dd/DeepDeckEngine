@@ -472,6 +472,57 @@
       }
     },
     {
+      "id": "exact-syndicate-infiltrator-five-mana-values-among-graveyard-cards",
+      "request": {
+        "cardName": "Syndicate Infiltrator",
+        "typeLine": "Creature — Vampire Wizard",
+        "manaCost": "{2}{U}{B}",
+        "oracleText": "Flying\nAs long as there are five or more mana values among cards in your graveyard, this creature gets +2/+2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-different-mana-values-among-permanents-you-control",
+      "request": {
+        "cardName": "Mana Value Probe",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "As long as there are three or more different mana values among nonland permanents you control, this creature gets +1/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-mana-value-singular-without-different",
+      "request": {
+        "cardName": "Mana Value Near Miss",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "As long as there are three or more mana value among cards in your graveyard, this creature gets +1/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
       "id": "exact-kjeldoran-home-guard-attacked-or-blocked-this-combat",
       "request": {
         "cardName": "Kjeldoran Home Guard",
