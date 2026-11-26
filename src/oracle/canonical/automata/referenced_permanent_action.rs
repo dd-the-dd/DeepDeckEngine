@@ -195,6 +195,13 @@ pub(in crate::oracle::canonical) fn recognize_referenced_permanent_action(
                 super::PermanentOperandNode::Reference(source),
                 ReferencedPermanentAction::PutOnOwnerLibrary(_),
             ) => super::PermanentEffectReference::Source(source),
+            // `destroy this Aura` (CR 701.8a): the source permanent is the
+            // one object destroyed; its last known information is not
+            // destroyed once it has left the battlefield (CR 400.7).
+            (
+                super::PermanentOperandNode::Reference(source),
+                ReferencedPermanentAction::Destroy,
+            ) => super::PermanentEffectReference::Source(source),
             _ => return Err(cursor.fail("a bound permanent reference")),
         }
     };

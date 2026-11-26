@@ -344,7 +344,11 @@ impl GameEngine {
             && single_target_matches
             && mana_symbol_matches
             && caster_matches
-            && self.cast_spell_matches(&event["where"], record)
+            // A comparison amount relative to the source is read now.
+            && self.cast_spell_matches(
+                &self.bind_source_relative_filter(&event["where"], source),
+                record,
+            )
     }
 }
 

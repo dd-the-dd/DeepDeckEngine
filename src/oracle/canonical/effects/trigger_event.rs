@@ -46,12 +46,14 @@ pub(in crate::oracle::canonical) fn lower_generic_trigger_event(
         GenericTriggerEventNode::SpellCast(event) => {
             // Numeric characteristics are read on the cast record: mana
             // value with the announced X (CR 202.3e), the card's power and
-            // toughness. The right side must be a literal (no other producer).
+            // toughness. The right side is a literal or an amount the engine
+            // binds for the source as the event is matched (its counters,
+            // an amount relative to its controller).
             if event.query.predicate.contains_numeric_comparison() {
                 cursor.enter("trigger.spell-cast.numeric-stack-context");
                 cursor.require(
-                    literal_numeric_comparisons(&event.query.predicate),
-                    "a spell characteristic compared with a literal number",
+                    source_bound_numeric_comparisons(&event.query.predicate),
+                    "a spell characteristic compared with a literal number or a source-bound amount",
                 )?;
             }
             let predicate =
@@ -1997,20 +1999,6 @@ fn lower_spell_targets(
         })
         .collect::<MachineResult<Vec<_>>>()?;
     Ok(json!({"only": targets.only, "anyOf": alternatives}))
-}
-
-/// Every numeric comparison of the predicate has a literal right side.
-fn literal_numeric_comparisons(predicate: &ObjectPredicate) -> bool {
-    match predicate {
-        ObjectPredicate::NumericComparison { right, .. } => {
-            matches!(**right, NumericExpression::Atom(NumericAtom::Integer(_)))
-        }
-        ObjectPredicate::Not(child) => literal_numeric_comparisons(child),
-        ObjectPredicate::Intersection(children) | ObjectPredicate::Union(children) => {
-            children.iter().all(literal_numeric_comparisons)
-        }
-        _ => true,
-    }
 }
 
 /// The characteristics the spell-cast history records for each spell: its

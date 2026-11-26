@@ -384,9 +384,11 @@ fn read_spell_cast_event_atom(
                 SpellCastEventState::Query
             }
             SpellCastEventState::Query => {
+                // The engine binds a source-relative comparison amount each
+                // time the event is matched (`bind_source_relative_filter`).
                 let query = super::recognize_object_noun_query(
                     cursor,
-                    super::ObjectQueryContext::ORDINARY,
+                    super::ObjectQueryContext::SOURCE_BOUND_EVENT,
                 )?
                 .into_spell_cast_query(cursor)?;
                 cursor.enter("event.spell-cast.caster-identity");

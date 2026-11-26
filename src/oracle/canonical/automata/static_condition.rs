@@ -1764,7 +1764,9 @@ pub(in crate::oracle::canonical) fn recognize_object_event_history_atom(
         let predicate = cursor.bounded(verb_position, recognize_counted_cards)?;
         (predicate, HistoryPlayer::Any, ObjectKind::Card)
     } else {
-        let query = cursor.bounded(verb_position, recognize_object_query)?;
+        // The record keeps the controller as the event happened (CR
+        // 603.10a): `a permanent you controlled left the battlefield`.
+        let query = cursor.bounded(verb_position, super::recognize_recorded_object_query)?;
         cursor.require(
             !query.exclude_source,
             "a counted object with `another`, not `other`",

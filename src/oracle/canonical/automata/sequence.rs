@@ -4099,7 +4099,17 @@ fn recognize_destroy_frame(
             )
             .map(LocalEffectNode::ReferencedPermanentAction)
         }
-        super::OperandDeterminer::Other if super::attached_object_operand_follows_verb(cursor) => {
+        // `destroy this enchantment`: the source self-reference, read before
+        // the object query of a target collection.
+        super::OperandDeterminer::Other
+            if super::attached_object_operand_follows_verb(cursor)
+                || source_reference_starts_at(
+                    cursor.position() + 1,
+                    cursor.peek_ahead(1),
+                    inputs.name_links,
+                    inputs.name_failure,
+                ) =>
+        {
             super::recognize_destroy_reference_effect(
                 cursor,
                 inputs.name_links,
