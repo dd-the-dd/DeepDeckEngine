@@ -83,6 +83,20 @@ fn cast_target_alternative_supported(target: &Value) -> bool {
 }
 
 /// Modifiers of a `spellCast` pattern beyond its historical fields.
+/// The spell predicate of a cast event: a card filter of the spell's
+/// definition, or the kicked status its cast record keeps (`a kicked spell`,
+/// CR 702.33d), composed with `and`, `or` and `not`.
+pub(super) fn cast_spell_filter_supported(filter: &Value) -> bool {
+    match value_kind(filter) {
+        Some("and" | "or") => filter["operands"].as_array().is_some_and(|operands| {
+            !operands.is_empty() && operands.iter().all(cast_spell_filter_supported)
+        }),
+        Some("not") => cast_spell_filter_supported(&filter["operand"]),
+        Some("hasDesignation") => filter["designation"].as_str() == Some("kicked"),
+        _ => card_filter_supported(filter),
+    }
+}
+
 pub(super) fn spell_cast_modifiers_supported(event: &Value) -> bool {
     event.get("fromOwnZone").is_none_or(Value::is_boolean)
         && event.get("fromZone").is_none_or(Value::is_string)
@@ -187,6 +201,10 @@ impl GameEngine {
                     .any(|operand| self.cast_spell_matches(operand, record))
             }),
             Some("not") => !self.cast_spell_matches(&filter["operand"], record),
+            // CR 702.33d: the spell's own kick record.
+            Some("hasDesignation") if filter["designation"].as_str() == Some("kicked") => {
+                super::casting_cost::KickRecord::of(record.decisions).count > 0
+            }
             Some("compare") if value_kind(&filter["left"]["object"]) == Some("candidate") => {
                 let (Some(left), Some(right)) = (
                     Self::spell_numeric_property(record, &filter["left"]),

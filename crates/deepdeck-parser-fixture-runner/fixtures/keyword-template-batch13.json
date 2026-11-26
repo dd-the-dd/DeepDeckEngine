@@ -763,6 +763,85 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-merfolk-falconer-kicked-spell-cast",
+      "request": {
+        "cardName": "Merfolk Falconer",
+        "typeLine": "Creature — Merfolk Wizard",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "Flying\nWhenever you cast a kicked spell, scry 2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-lullmages-familiar-kicked-spell-life",
+      "request": {
+        "cardName": "Lullmage's Familiar",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{1}{G}{U}",
+        "oracleText": "{T}: Add {G} or {U}.\nWhenever you cast a kicked spell, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-renowned-spell-cast",
+      "request": {
+        "cardName": "Generic Renowned Watcher",
+        "typeLine": "Creature — Human",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever you cast a renowned spell, scry 2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "event.spell-cast.spell-domain"
+          }
+        ]
+      }
     }
   ]
 }

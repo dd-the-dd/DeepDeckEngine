@@ -5178,7 +5178,7 @@ fn triggered_event_supported(event: &Value) -> bool {
         Some("spellCast") => {
             event["anyPlayer"].as_bool() == Some(true)
                 || (event["opponentOfSourceController"].as_bool() == Some(true)
-                    && card_filter_supported(&event["where"])
+                    && cast_events::cast_spell_filter_supported(&event["where"])
                     && event.get("spellCastOrdinal").is_none_or(|ordinal| {
                         integer_value(ordinal).is_some_and(|value| value > 0)
                     })
@@ -5186,7 +5186,7 @@ fn triggered_event_supported(event: &Value) -> bool {
                         .get("manaValueParityDecisionId")
                         .is_none_or(Value::is_string))
                 || (player_reference_supported(&event["player"])
-                    && card_filter_supported(&event["where"])
+                    && cast_events::cast_spell_filter_supported(&event["where"])
                     && event.get("fromZone").is_none_or(Value::is_string)
                     && event.get("fromZoneNot").is_none_or(Value::is_string)
                     && event.get("fromStartingDeck").is_none_or(Value::is_boolean)

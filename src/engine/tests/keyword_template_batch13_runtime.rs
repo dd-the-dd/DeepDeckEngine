@@ -314,3 +314,42 @@ fn rampage_scales_its_bonus_by_the_blockers_beyond_the_first() {
     assert!(rampage.contains("\"maximum\""), "{rampage}");
     assert!(rampage.contains("\"subtract\""), "{rampage}");
 }
+
+/// CR 702.33d: `Whenever you cast a kicked spell` reads the cast spell's own
+/// kick record; the filter is admitted only for cast events.
+#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
+#[test]
+fn a_cast_trigger_reads_the_kick_record_of_the_cast_spell() {
+    use super::super::cast_events::{CastEventRecord, cast_spell_filter_supported};
+    let engine = test_engine(2);
+    let spell = test_definition("burst", "Instant");
+    let targets = BTreeMap::new();
+    let filter = json!({
+        "kind": "and",
+        "operands": [
+            { "kind": "hasDesignation", "designation": "kicked" },
+            { "kind": "cardTypeContains", "value": "Instant" },
+        ],
+    });
+    assert!(cast_spell_filter_supported(&filter));
+    assert!(!cast_spell_filter_supported(
+        &json!({ "kind": "hasDesignation", "designation": "renowned" })
+    ));
+    let matches = |cast: &BTreeMap<String, Value>| {
+        engine.cast_spell_matches(
+            &filter,
+            &CastEventRecord {
+                caster: "player-0",
+                owner: Some("player-0"),
+                spell: &spell,
+                decisions: cast,
+                targets: &targets,
+            },
+        )
+    };
+    assert!(matches(&decisions(&[("kicked", json!(true))])));
+    assert!(matches(&decisions(&[("kickCount", json!(2))])));
+    assert!(matches(&decisions(&[("kickerPaid:{R}", json!(true))])));
+    assert!(!matches(&decisions(&[("kicked", json!(false))])));
+    assert!(!matches(&BTreeMap::new()));
+}

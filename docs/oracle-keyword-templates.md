@@ -764,6 +764,16 @@ Débloque aussi les textes imprimés (Johtull Wurm, Jungle Wurm). Une autre
 borne (`beyond the second`) échoue explicitement
 (`numeric.for-each.beyond-the-first`).
 
+### Sort lancé « kicked » (CR 702.33d)
+
+`Whenever you cast a kicked spell` : la désignation partagée `kicked`
+(`designation.rs`) admet aussi le domaine des sorts ; le filtre d'un
+événement de lancement (`cast_events.rs`, `cast_spell_filter_supported`)
+lit l'enregistrement du sort lancé (`KickRecord`). Les autres désignations
+restent des permanents (quasi-échec `a renowned spell`). `Spend this mana
+only to cast kicked spells` et `the number of times that spell was kicked`
+(sort observé) restent explicites.
+
 Preuves : fixtures `keyword-template-batch13.json` (carte exacte, sœur,
 quasi-échec par ligne), unités `cast_payment_record_tests.rs`, runtime
 `keyword_template_batch13_runtime.rs` (calice payé trois fois : trois
