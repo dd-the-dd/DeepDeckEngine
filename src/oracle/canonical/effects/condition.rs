@@ -289,7 +289,9 @@ fn lower_player_designation(node: &PlayerDesignationNode) -> Lowered {
                 PlayerQuantifier::None => not(quantified("some")),
             })
         }
-        ConditionPlayerSubject::DefendingPlayer | ConditionPlayerSubject::OpponentsTogether => {
+        ConditionPlayerSubject::DefendingPlayer
+        | ConditionPlayerSubject::OpponentsTogether
+        | ConditionPlayerSubject::ObjectController(_) => {
             Err("a designation holder the condition lowering binds")
         }
     }
@@ -423,6 +425,15 @@ fn lower_comparison(
                 lower_condition_number(&comparison.right, player())?,
             ))
         }
+        // `its controller ...`: the controller of the resolved object.
+        ConditionPlayerSubject::ObjectController(reference) => {
+            let player = object_controller(reference, bindings)?;
+            Ok(compare(
+                operator,
+                lower_condition_number(&comparison.left, player.clone())?,
+                lower_condition_number(&comparison.right, player)?,
+            ))
+        }
         // `defending player ...` in a static combat restriction: the
         // defending player the runtime binds for each combat check.
         ConditionPlayerSubject::DefendingPlayer => {
@@ -486,6 +497,27 @@ fn lower_comparison(
             })
         }
     }
+}
+
+/// The controller of one object a condition names (CR 108.4): the permanent
+/// the source is attached to, or the object's own reference (the source, a
+/// declared target the program bound, the event's object, an action
+/// result), which the runtime reads live and else as last known
+/// information. A target without its declaration in scope has no value.
+fn object_controller(
+    reference: PermanentEffectReference,
+    bindings: Option<&ConditionObjectBindings<'_>>,
+) -> Lowered {
+    if let PermanentEffectReference::Attached(_) = reference {
+        return Ok(json!({
+            "kind": "controllerOfAttachedPermanent",
+            "attachment": self_ref(),
+        }));
+    }
+    let targets = bindings.map_or(&[][..], |bindings| bindings.permanent_targets);
+    let object = bound_permanent_reference_value(reference, targets)
+        .ok_or("the previously declared object whose controller the condition reads")?;
+    Ok(json!({ "kind": "controllerOf", "object": object }))
 }
 
 fn lower_condition_number(

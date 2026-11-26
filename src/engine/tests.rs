@@ -318,6 +318,9 @@ mod saga_chapter_program_runtime;
 #[path = "tests/aggregate_numeric_runtime.rs"]
 mod aggregate_numeric_runtime;
 
+#[path = "tests/quantified_condition_runtime.rs"]
+mod quantified_condition_runtime;
+
 #[path = "tests/numeric_aggregate_runtime.rs"]
 mod numeric_aggregate_runtime;
 
