@@ -229,3 +229,49 @@ fn a_saga_chapter_label_is_not_a_trigger_label() {
         GenericTriggerProgramAttempt::FailedCommitted(_)
     ));
 }
+
+#[test]
+fn an_occurrence_union_elides_the_source_subject_of_a_frame_its_reader_does_not_join() {
+    let self_ref = json!({"kind": "self"});
+    assert_eq!(
+        event("Whenever this creature enters or deals combat damage to a player, draw a card."),
+        json!({"kind": "oneOf", "events": [
+            {"kind": "enterBattlefield", "object": self_ref},
+            {"kind": "combatDamageToPlayer", "source": self_ref},
+        ]})
+    );
+    let reversed =
+        event("Whenever this creature deals combat damage to a player or dies, draw a card.");
+    assert_eq!(reversed["kind"], json!("oneOf"));
+    assert_eq!(
+        reversed["events"][0],
+        json!({"kind": "combatDamageToPlayer", "source": self_ref})
+    );
+    // A union its own source reader types keeps its established IR.
+    let established = event("Whenever this creature enters or attacks, draw a card.");
+    assert_ne!(established["kind"], json!("oneOf"), "{established}");
+}
+
+#[test]
+fn playing_a_card_is_the_land_play_or_the_spell_cast_of_it() {
+    let played = event("Whenever you play a card from exile, draw a card.");
+    assert_eq!(played["kind"], json!("oneOf"));
+    assert_eq!(
+        played["events"][0],
+        json!({"kind": "landPlayedFromExile", "player": controller()})
+    );
+    assert_eq!(played["events"][1]["kind"], json!("spellCast"));
+    assert_eq!(played["events"][1]["fromZone"], json!("exile"));
+    assert_eq!(
+        event("Whenever you play a card, draw a card.")["events"][0],
+        json!({"kind": "landPlayed", "player": controller()})
+    );
+    // A card predicate neither record keeps is refused.
+    assert!(matches!(
+        program(
+            "Whenever you play a card with two or more card types, draw a card.",
+            "Creature"
+        ),
+        GenericTriggerProgramAttempt::FailedCommitted(_)
+    ));
+}

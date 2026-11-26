@@ -278,6 +278,21 @@ fn read_occurrence_union(
         }
         return Ok(GenericTriggerEventNode::Compound(members));
     }
+    // `SOURCE enters or deals combat damage to a player`, `SOURCE deals
+    // combat damage to a player or dies` (CR 603.2): the source subject is
+    // elided before a verb frame its own union reader does not join (the
+    // damage clause after a transition, a source verb after the damage
+    // atom). Unions the source readers type themselves (`enters or
+    // attacks`) never reach this point.
+    if let Some(member) = read_elided_source_occurrence(cursor, &first, name_links)? {
+        let member = close_occurrence(cursor, member, boundary, name_links, name_failure)?;
+        let mut members = vec![first];
+        match member {
+            GenericTriggerEventNode::Compound(rest) => members.extend(rest),
+            member => members.push(member),
+        }
+        return Ok(GenericTriggerEventNode::Compound(members));
+    }
     // A second verb frame of the first occurrence's subject (`a creature you
     // control enters or attacks`), when one starts after `or`.
     let shared_subject = match &first {
@@ -313,6 +328,71 @@ fn read_occurrence_union(
         member => members.push(member),
     }
     Ok(GenericTriggerEventNode::Compound(members))
+}
+
+/// The occurrence after `or` whose subject is the source of the first one:
+/// the source's damage clause after a source transition or event, or a
+/// source verb after the source's damage atom. `None` when neither starts
+/// (nothing consumed); a started frame that fails is the union's failure.
+fn read_elided_source_occurrence(
+    cursor: &mut OracleTokenCursor<'_>,
+    first: &GenericTriggerEventNode,
+    name_links: &[ResolvedNameLink],
+) -> MachineResult<Option<GenericTriggerEventNode>> {
+    let deals_at = cursor.peek().is_some_and(|raw| {
+        super::is_verb_form(
+            raw,
+            super::VerbLemma::Deal,
+            super::VerbForm::ThirdPersonSingular,
+        )
+    });
+    match first {
+        // `this creature enters or transforms into FACE` (CR 701.28): the
+        // source's transformation, the same transition the source reader
+        // types for a lone `transforms into FACE`.
+        GenericTriggerEventNode::SourceTransition(node)
+            if !node.is_union() && super::transformed_into_starts(cursor) =>
+        {
+            cursor.enter("trigger.envelope.occurrence-union.elided-source");
+            let face = super::recognize_transformed_into(cursor, name_links)?;
+            Ok(Some(GenericTriggerEventNode::SourceTransition(
+                super::SourceTriggerEnvelopeNode {
+                    source: node.source,
+                    event: super::SourceTriggerEventKind::Transformed,
+                    alternative: None,
+                    transformed_into: Some(face),
+                    body_start: cursor.position(),
+                },
+            )))
+        }
+        GenericTriggerEventNode::SourceTransition(node) if deals_at => {
+            cursor.enter("trigger.envelope.occurrence-union.elided-source");
+            Ok(
+                super::recognize_source_damage_predicate(cursor, node.source)?
+                    .map(GenericTriggerEventNode::Local),
+            )
+        }
+        GenericTriggerEventNode::SourceEvent(node) if deals_at => {
+            cursor.enter("trigger.envelope.occurrence-union.elided-source");
+            Ok(
+                super::recognize_source_damage_predicate(cursor, node.source)?
+                    .map(GenericTriggerEventNode::Local),
+            )
+        }
+        GenericTriggerEventNode::Local(
+            LocalTriggerEventNode::CombatDamageToPlayer { source, .. }
+            | LocalTriggerEventNode::DamageDealt {
+                subject: super::DamageDealer::Source(source),
+                ..
+            },
+        ) if super::source_verb_starts(cursor) => {
+            cursor.enter("trigger.envelope.occurrence-union.elided-source");
+            Ok(Some(GenericTriggerEventNode::SourceEvent(
+                super::recognize_source_event_predicate(cursor, *source)?,
+            )))
+        }
+        _ => Ok(None),
+    }
 }
 
 /// The player actor of a completed occurrence that a following `or VERB`
@@ -956,6 +1036,16 @@ fn read_occurrence_alternatives(
             }
             Err(failure) => reading.reject(cursor, failure),
         }
+    }
+    // `you play a card [from exile]`: the land play or the spell cast of
+    // one card (CR 305.1, 601.2a), one union of the two events.
+    match super::recognize_card_played_event(cursor) {
+        Ok(event) => {
+            return reading
+                .finish(cursor, event, BoundaryPolicy::Commit)
+                .expect("a committed alternative always concludes");
+        }
+        Err(failure) => reading.reject(cursor, failure),
     }
     // The attached object as subject (`enchanted creature attacks or
     // blocks`): one subject with one or more verb frames.

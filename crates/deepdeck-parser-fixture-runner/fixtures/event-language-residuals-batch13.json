@@ -793,6 +793,333 @@
           }
         ]
       }
+    },
+    {
+      "id": "real-misfortune-teller-enters-or-deals-combat-damage",
+      "request": {
+        "cardName": "Misfortune Teller",
+        "typeLine": "Creature — Human Warlock",
+        "manaCost": "{3}{B}",
+        "oracleText": "Deathtouch\nWhenever this creature enters or deals combat damage to a player, exile target card from a graveyard. If it was a creature card, create a 2/2 black Rogue creature token. If it was a land card, create a Treasure token. Otherwise, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "oneOf"
+              },
+              {
+                "pointer": "/event/events/0",
+                "equals": {
+                  "kind": "enterBattlefield",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              {
+                "pointer": "/event/events/1",
+                "equals": {
+                  "kind": "combatDamageToPlayer",
+                  "source": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-tomebound-lich-enters-or-deals-combat-damage",
+      "request": {
+        "cardName": "Tomebound Lich",
+        "typeLine": "Creature — Zombie Wizard",
+        "manaCost": "{1}{U}{B}",
+        "oracleText": "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nWhenever this creature enters or deals combat damage to a player, draw a card, then discard a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/events/1",
+                "equals": {
+                  "kind": "combatDamageToPlayer",
+                  "source": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-ulrich-enters-or-transforms-into-the-face",
+      "request": {
+        "cardName": "Ulrich of the Krallenhorde // Ulrich, Uncontested Alpha",
+        "typeLine": "Legendary Creature — Human Werewolf // Legendary Creature — Werewolf",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "321bbf60-14a3-49b7-9401-0f2bb0660908:face-0",
+            "name": "Ulrich of the Krallenhorde",
+            "typeLine": "Legendary Creature — Human Werewolf",
+            "manaCost": "{3}{R}{G}",
+            "oracleText": "Whenever this creature enters or transforms into Ulrich of the Krallenhorde, target creature gets +4/+4 until end of turn.\nAt the beginning of each upkeep, if no spells were cast last turn, transform Ulrich of the Krallenhorde.",
+            "power": "4",
+            "toughness": "4",
+            "loyalty": null
+          },
+          {
+            "id": "321bbf60-14a3-49b7-9401-0f2bb0660908:face-1",
+            "name": "Ulrich, Uncontested Alpha",
+            "typeLine": "Legendary Creature — Werewolf",
+            "manaCost": "",
+            "oracleText": "Whenever this creature transforms into Ulrich, Uncontested Alpha, you may have it fight target non-Werewolf creature you don't control.\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform Ulrich.",
+            "power": "6",
+            "toughness": "6",
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "oneOf"
+              },
+              {
+                "pointer": "/event/events/1",
+                "equals": {
+                  "kind": "permanentTransformed",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-deals-combat-damage-or-dies",
+      "request": {
+        "cardName": "Event Residual Probe",
+        "typeLine": "Creature — Rogue",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature deals combat damage to a player or dies, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "oneOf"
+              },
+              {
+                "pointer": "/event/events/0",
+                "equals": {
+                  "kind": "combatDamageToPlayer",
+                  "source": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-prosper-play-a-card-from-exile",
+      "request": {
+        "cardName": "Prosper, Tome-Bound",
+        "typeLine": "Legendary Creature — Tiefling Warlock",
+        "manaCost": "{2}{B}{R}",
+        "oracleText": "Deathtouch\nMystic Arcanum — At the beginning of your end step, exile the top card of your library. Until the end of your next turn, you may play that card.\nPact Boon — Whenever you play a card from exile, create a Treasure token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "oneOf"
+              },
+              {
+                "pointer": "/event/events/0",
+                "equals": {
+                  "kind": "landPlayedFromExile",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/event/events/1/kind",
+                "equals": "spellCast"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-recycle-play-a-card",
+      "request": {
+        "cardName": "Recycle",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{G}{G}",
+        "oracleText": "Skip your draw step.\nWhenever you play a card, draw a card.\nYour maximum hand size is two.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "oneOf"
+              },
+              {
+                "pointer": "/event/events/0",
+                "equals": {
+                  "kind": "landPlayed",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/event/events/1/kind",
+                "equals": "spellCast"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-null-profusion-play-a-card",
+      "request": {
+        "cardName": "Null Profusion",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{B}{B}",
+        "oracleText": "Skip your draw step.\nWhenever you play a card, draw a card.\nYour maximum hand size is two.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "oneOf"
+              },
+              {
+                "pointer": "/event/events/0",
+                "equals": {
+                  "kind": "landPlayed",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/event/events/1/kind",
+                "equals": "spellCast"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-play-a-card-with-a-card-predicate",
+      "request": {
+        "cardName": "Event Residual Near Miss",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you play a card with two or more card types, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }

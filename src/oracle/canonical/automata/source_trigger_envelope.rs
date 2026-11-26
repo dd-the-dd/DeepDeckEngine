@@ -126,7 +126,9 @@ pub(in crate::oracle::canonical) fn try_recognize_source_trigger_event(
 
 /// `transforms into FACE`: the third-person `transform` lemma, `into` and
 /// a name the ability's links resolve to a face of this card.
-fn transformed_into_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+pub(in crate::oracle::canonical) fn transformed_into_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
     cursor.peek().is_some_and(|raw| {
         super::is_verb_form(
             raw,
@@ -138,7 +140,7 @@ fn transformed_into_starts(cursor: &OracleTokenCursor<'_>) -> bool {
         .is_some_and(|raw| raw.eq_ignore_ascii_case("into"))
 }
 
-fn recognize_transformed_into(
+pub(in crate::oracle::canonical) fn recognize_transformed_into(
     cursor: &mut OracleTokenCursor<'_>,
     name_links: &[ResolvedNameLink],
 ) -> Result<String, MachineFailure> {
