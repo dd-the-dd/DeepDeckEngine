@@ -147,6 +147,74 @@
       }
     },
     {
+      "id": "exact-worlds-within-worlds-optional-body-keeps-enclosing-exile-antecedent",
+      "request": {
+        "cardName": "Worlds Within Worlds",
+        "typeLine": "Sorcery",
+        "manaCost": "{5}{G}{U}",
+        "oracleText": "Exile all creatures. Each player may put any number of creature cards from their hand onto the battlefield. Then put all cards exiled this way into their owners' hands. Exile Worlds Within Worlds.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exact-pondering-mage-optional-shuffle-observation-ends",
+      "request": {
+        "cardName": "Pondering Mage",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "When this creature enters, look at the top three cards of your library, then put them back in any order. You may shuffle. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exact-kefnet-the-mindful-optional-choice-distinct-names",
+      "request": {
+        "cardName": "Kefnet the Mindful",
+        "typeLine": "Legendary Creature — God",
+        "manaCost": "{2}{U}",
+        "oracleText": "Flying, indestructible\nKefnet can't attack or block unless you have seven or more cards in hand.\n{3}{U}: Draw a card, then you may return a land you control to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-library-observation-after-optional-shuffle",
+      "request": {
+        "cardName": "Shuffle Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Look at the top three cards of your library. You may shuffle. Put one of those cards into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
       "id": "sibling-unused-surveil-then-optional-put-from-among-those-cards",
       "request": {
         "cardName": "Surveil Probe",

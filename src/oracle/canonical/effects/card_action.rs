@@ -762,10 +762,6 @@ impl CardCollectionMemory {
         outer_names: &std::collections::BTreeSet<String>,
         nested_names: &mut std::collections::BTreeMap<String, usize>,
     ) -> MachineResult<Vec<Value>> {
-        cursor.require(
-            self.view == before.view,
-            "an optional block whose observation scope does not escape conditionally",
-        )?;
         // The decisions and bindings the nested body defines from its own
         // action positions (not allocated by this scope) share the
         // resolution's names with the enclosing sequence: each must be
@@ -781,6 +777,36 @@ impl CardCollectionMemory {
         )?;
         for (name, count) in local {
             *nested_names.entry(name).or_insert(0) += count;
+        }
+        if self.view != before.view {
+            // What the optional body observed runs on one path only: it is
+            // no antecedent afterwards (CR 608.2c), and nothing is exported.
+            // A body that made no observation of its own and never read the
+            // enclosing one (`Each player may put any number of creature
+            // cards from their hand onto the battlefield`) leaves that
+            // enclosing observation the nearest antecedent.
+            fn mentions(value: &Value, needle: &Value) -> bool {
+                value == needle
+                    || match value {
+                        Value::Array(items) => items.iter().any(|item| mentions(item, needle)),
+                        Value::Object(map) => map.values().any(|item| mentions(item, needle)),
+                        _ => false,
+                    }
+            }
+            // Library cards may have been shuffled or drawn by the body: they
+            // are never restored.
+            let untouched = self.view.is_none()
+                && !before.view_from_library_top
+                && before
+                    .view
+                    .as_ref()
+                    .is_some_and(|view| !body.iter().any(|effect| mentions(effect, view)));
+            if untouched {
+                self.restore_scope(before);
+            } else {
+                self.clear_antecedent();
+            }
+            return Ok(Vec::new());
         }
         let Some(view) = self.view.clone() else {
             return Ok(Vec::new());
