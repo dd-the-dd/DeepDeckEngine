@@ -1799,7 +1799,7 @@ impl GameEngine {
                 .any(|event| {
                     value_kind(event) == Some("cardsMilled")
                         && self.event_player_reference_matches(&event["player"], source, player_id)
-                        && matching(event) > 0
+                        && matching(*event) > 0
                 })
         };
         let mut triggers = self

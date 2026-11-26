@@ -1120,6 +1120,27 @@
           }
         ]
       }
+    },
+    {
+      "id": "near-miss-this-way-reflexive-without-a-typed-action-result",
+      "request": {
+        "cardName": "Event Residual Near Miss",
+        "typeLine": "Creature — Rogue",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, it connives. When it connives this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }
