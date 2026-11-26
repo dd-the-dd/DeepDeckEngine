@@ -39,6 +39,9 @@ fn supports_known_effect(effect: &Value) -> bool {
                     || entry_observation::observed_object_reference_supported(&effect["value"])
                     || target_reference_supported(&effect["value"])
                     || object_expression_supported(&effect["value"])
+                    // A battlefield collection with a relation, prepared by
+                    // the shared runtime collection the binding reads.
+                    || object_relation_eval::related_collection_supported(&effect["value"])
                     || numeric_expression_supported(&effect["value"]))
         }
         Some("optionalAction") => {

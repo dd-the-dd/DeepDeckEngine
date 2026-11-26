@@ -37,7 +37,10 @@ fn only_fields(value: &Value, fields: &[&str]) -> bool {
 fn observed_object_supported(object: &Value) -> bool {
     value_kind(object) == Some("permanents")
         && only_fields(object, &OBJECT_FIELDS)
-        && object.get("where").is_none_or(card_filter_supported)
+        // The observed permanent is read on the battlefield
+        // (`permanent_matches_effective_filter`): its counters and
+        // designations are state atoms of that reader.
+        && object.get("where").is_none_or(permanent_filter_supported)
         && object
             .get("controller")
             .is_none_or(player_action_events::event_player_reference_supported)

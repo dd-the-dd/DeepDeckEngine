@@ -803,6 +803,76 @@ fn prepared_card_atoms_complete_the_cohort_of_card_collection_readers() {
 }
 
 #[test]
+fn relation_and_population_readers_complete_the_battlefield_cohort() {
+    // A permanent-state observed tap (Mine Layer), a related binding
+    // (Brine Hag), a related sacrifice (Papalymo Totolymo) and a counter
+    // collection scoped by `you don't control` (Liliana's Influence).
+    for (name, type_line, mana_cost, oracle) in [
+        (
+            "Mine Layer",
+            "Creature \u{2014} Dwarf",
+            "{3}{R}",
+            "{1}{R}, {T}: Put a mine counter on target land.\nWhenever a land with a mine counter on it becomes tapped, destroy it.\nWhen this creature leaves the battlefield, remove all mine counters from all lands.",
+        ),
+        (
+            "Brine Hag",
+            "Creature \u{2014} Hag",
+            "{2}{U}{U}",
+            "When this creature dies, the base power and toughness of each creature that dealt damage to it this turn become 0/2. (This effect lasts indefinitely.)",
+        ),
+        (
+            "Papalymo Totolymo",
+            "Legendary Creature \u{2014} Dwarf Wizard",
+            "{W}{B}",
+            "Whenever you cast a noncreature spell, Papalymo Totolymo deals 1 damage to each opponent and you gain 1 life.\n{4}, {T}, Sacrifice Papalymo Totolymo: Each opponent who lost life this turn sacrifices a creature with the greatest power among creatures they control.",
+        ),
+    ] {
+        parsed_rules(name, type_line, mana_cost, oracle);
+    }
+    let rules = parsed_rules(
+        "Liliana's Influence",
+        "Sorcery",
+        "{4}{B}{B}",
+        "Put a -1/-1 counter on each creature you don't control. You may search your library and/or graveyard for a card named Liliana, Death Wielder, reveal it, and put it into your hand. If you search your library this way, shuffle.",
+    );
+    let counters = find_effect(&rules, "putCounters");
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield = vec![creature("mine", "player-0", 2, 2)];
+    engine.state.players[1].battlefield = vec![creature("theirs", "player-1", 2, 2)];
+    let source = stack_source(
+        test_instance(
+            "influence",
+            test_definition("influence", "Sorcery"),
+            "player-0",
+        ),
+        "player-0",
+        "spellAbility",
+    );
+    run_effect(&mut engine, &counters, &source);
+    let minus = |engine: &GameEngine, player: usize| {
+        engine.state.players[player].battlefield[0]
+            .counters
+            .get("-1/-1")
+            .copied()
+            .unwrap_or(0)
+    };
+    assert_eq!(
+        minus(&engine, 1),
+        1,
+        "a creature its controller doesn't control"
+    );
+    assert_eq!(minus(&engine, 0), 0, "its controller's own creature");
+
+    // Near miss: a complement of a population is no singular anchor.
+    let mut refused = counters.clone();
+    refused["permanent"]["player"] = json!({
+        "kind": "playersExcept",
+        "player": { "kind": "eachPlayer" },
+    });
+    assert!(!effect_supported(&refused));
+}
+
+#[test]
 fn a_battlefield_relation_in_a_card_zone_query_stays_refused() {
     // `attachedTo` reads an attachment that a card in a zone has not.
     assert!(!object_expression_supported(&json!({
