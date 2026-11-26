@@ -79,11 +79,24 @@ fn card_noun_then_owned_zone(cursor: &OracleTokenCursor<'_>) -> bool {
     })
 }
 
-/// A word that begins an owned-zone phrase after `from|in`.
+/// A word that begins an owned-zone phrase after `from|in`: the controller,
+/// a declared or populated owner, or a bound player's possessive (`that
+/// player's`, `defending player's`, `its owner's`), which the shared bound
+/// player resolver proves.
 fn zone_owner_head(raw: &str) -> bool {
-    ["your", "target", "a", "an", "all", "each"]
-        .iter()
-        .any(|word| raw.eq_ignore_ascii_case(word))
+    [
+        "your",
+        "target",
+        "a",
+        "an",
+        "all",
+        "each",
+        "that",
+        "defending",
+        "its",
+    ]
+    .iter()
+    .any(|word| raw.eq_ignore_ascii_case(word))
 }
 
 /// `a graveyard`, `an opponent's graveyard`, `all graveyards`, `each
@@ -224,6 +237,12 @@ pub(in crate::oracle::canonical) fn try_recognize_card_zone_collection(
         let owner = if trial.peek().is_some_and(|v| v.eq_ignore_ascii_case("your")) {
             trial.consume("your")?;
             CardZoneOwnerNode::Player(LocalPlayerReference::Controller)
+        } else if let Some(player) = super::try_recognize_bound_possessive_player(&mut trial)? {
+            // `from that player's graveyard`, `in its owner's hand`: the zone
+            // of the player the binding environment names (CR 400.1: a
+            // personal zone's holder); the zone's cards are not filtered by
+            // that player's ownership or control.
+            CardZoneOwnerNode::Player(LocalPlayerReference::Bound(player))
         } else if let Some(population) = recognize_zone_owner_population(&mut trial)? {
             CardZoneOwnerNode::Players(population)
         } else {

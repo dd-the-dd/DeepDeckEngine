@@ -293,6 +293,51 @@ pub(super) fn reads_card_collection_reference(following: &[LocalEffectNode]) -> 
     }) == Some(true)
 }
 
+/// Whether the next card action of `effects` reads the observed card
+/// collection: a lexical collection reference (`those cards`, `that card`),
+/// a selection from among it, a restated antecedent or a choice from it,
+/// directly or as the first card action of an optional sequence (`Then you
+/// may put a creature card from among those cards ...`), or a player's
+/// action on referenced cards. A pronoun naming a typed object is not such
+/// a read: no observation is created for it.
+pub(super) fn next_action_reads_observed_cards(effects: &[LocalEffectNode]) -> bool {
+    effects.iter().find_map(|effect| match effect {
+        LocalEffectNode::OptionalSequence(inner) => {
+            Some(next_action_reads_observed_cards(&inner.effects))
+        }
+        LocalEffectNode::CardAction(CardActionNode::Choose(_)) => Some(true),
+        LocalEffectNode::CardAction(
+            CardActionNode::Move { cards, .. }
+            | CardActionNode::Reveal(cards)
+            | CardActionNode::Copy { cards, .. }
+            | CardActionNode::Permit(CardPermissionNode { cards, .. }),
+        ) => Some(matches!(
+            cards,
+            CardOperandNode::Reference(_)
+                | CardOperandNode::Selection(_)
+                | CardOperandNode::RestatedAntecedent { .. }
+        )),
+        LocalEffectNode::CardAction(_) => Some(false),
+        LocalEffectNode::PlayerAction(PlayerActionNode {
+            action: SingularPlayerAction::ReferencedCards { .. },
+            ..
+        }) => Some(true),
+        _ => None,
+    }) == Some(true)
+}
+
+/// Whether the cards the action at `effect_index` observes are read after
+/// it: by the next card action of the sequence, or by the sentence or
+/// outcome body that continues it in the same lexical scope.
+fn observation_read_after(
+    sequence: &EffectSequenceNode,
+    effect_index: usize,
+    collections: &CardCollectionMemory,
+) -> bool {
+    next_action_reads_observed_cards(&sequence.effects[effect_index + 1..])
+        || collections.continuation_reads_cards_after(effect_index, sequence.effects.len())
+}
+
 fn lower_local_effect_sequence_attempt(
     cursor: &mut OracleTokenCursor<'_>,
     sequence: &EffectSequenceNode,
@@ -342,6 +387,11 @@ fn lower_local_effect_sequence_with_collections(
     let mut pending_performer: Option<(usize, usize, PerformerNode)> = None;
     // The choices of optional deployments onto the battlefield, in order.
     let mut deployed_choices = Vec::<String>::new();
+    // The target declarations and the position-derived names an optional
+    // sentence of this sequence defined: each must stay the only one of its
+    // name once the whole sequence is lowered.
+    let mut optional_declarations = Vec::<String>::new();
+    let mut nested_names = std::collections::BTreeMap::<String, usize>::new();
     let permanent_target_base_ids = sequence
         .effects
         .iter()
@@ -1014,7 +1064,9 @@ fn lower_local_effect_sequence_with_collections(
                 // `mill N cards. Put a card from among them ...`: the milled
                 // cards are the observed collection of the next card action.
                 if let SingularPlayerAction::Mill(count) = &action.action
-                    && milled_cards_are_next_antecedent(sequence, effect_index)
+                    && (milled_cards_are_next_antecedent(sequence, effect_index)
+                        || collections
+                            .continuation_reads_cards_after(effect_index, sequence.effects.len()))
                 {
                     let maximum = match count {
                         NumericExpression::Atom(NumericAtom::Integer(value)) => Some(*value),
@@ -1199,16 +1251,41 @@ fn lower_local_effect_sequence_with_collections(
                     context,
                     collections,
                 )?;
-                // Nested mandatory declarations need a common declaration-ID
-                // allocator before they can safely cross this new scope.
+                // CR 601.2c: the targets of an optional sentence are declared
+                // with the enclosing ability, whether or not the player later
+                // performs it; only execution is optional. A declaration
+                // named like one of this sequence would alias it: refused
+                // here, and against the later ones once the sequence ends.
+                cursor.enter("lower.optional-sequence.declarations");
+                let outer_declarations = decisions
+                    .iter()
+                    .filter_map(|decision| decision["id"].as_str())
+                    .map(str::to_owned)
+                    .collect::<std::collections::BTreeSet<_>>();
                 cursor.require(
-                    lowered.decisions.is_empty(),
-                    "an optional sentence without new target declarations",
+                    lowered.decisions.iter().all(|decision| {
+                        decision["id"]
+                            .as_str()
+                            .is_some_and(|id| !outer_declarations.contains(id))
+                    }),
+                    "target declarations of an optional sentence distinct from the sequence's",
                 )?;
+                optional_declarations.extend(
+                    lowered
+                        .decisions
+                        .iter()
+                        .filter_map(|decision| decision["id"].as_str())
+                        .map(str::to_owned),
+                );
+                decisions.append(&mut lowered.decisions);
+                let mut outer_names = outer_declarations;
+                outer_names.extend(defined_binding_names(&effects).into_keys());
                 effects.extend(collections.export_optional_outputs(
                     cursor,
                     &before,
                     &mut lowered.effects,
+                    &outer_names,
+                    &mut nested_names,
                 )?);
                 // `you may pay any amount of R`: no separate decision (`cost.rs`).
                 if optional_payment_admits_zero(body) {
@@ -3232,6 +3309,31 @@ fn lower_local_effect_sequence_with_collections(
                     };
                     draw_effect["bind"] = json!(collections.observe_drawn_cards(maximum));
                 }
+                // `Surveil 2. Then you may put a creature card from among
+                // those cards onto the battlefield`: the cards the surveil
+                // or scry looked at, fixed when it began (CR 608.2c), are the
+                // observed collection a later reader names, wherever the
+                // player put each of them (CR 701.18a, 701.25a).
+                let partition = match effect {
+                    LocalEffectNode::Surveil(node) => Some((&node.player, &node.count)),
+                    LocalEffectNode::Scry(node) => Some((&node.player, &node.count)),
+                    _ => None,
+                };
+                if let Some((player, count)) = partition
+                    && *player == LocalPlayerReference::Controller
+                    && observation_read_after(sequence, effect_index, collections)
+                    && let Some(looked) = lowered
+                        .iter()
+                        .find(|value| value["kind"] == "lookAtTopCards")
+                        .and_then(|value| value["bind"].as_str())
+                        .map(str::to_owned)
+                {
+                    let maximum = match count {
+                        NumericExpression::Atom(NumericAtom::Integer(value)) => Some(*value),
+                        _ => None,
+                    };
+                    collections.observe_library_partition(&looked, maximum);
+                }
                 // `exile all creatures. Return those cards ...`: the
                 // permanents a collection exile moved are the observed exile
                 // collection of the next card action (CR 400.7: the cards
@@ -3245,6 +3347,25 @@ fn lower_local_effect_sequence_with_collections(
                             .continuation_reads_cards_after(effect_index, sequence.effects.len()))
                     && let [exile] = lowered.as_mut_slice()
                     && exile["kind"] == "exilePermanent"
+                {
+                    exile["bind"] = json!(collections.observe_exiled_objects(None));
+                }
+                // `exile any number of creatures you control. Return those
+                // cards ...`: the chosen permanents the card mover exiled are
+                // the same observed exile collection (CR 400.7), recorded by
+                // that move only when read.
+                if let LocalEffectNode::SelectedPermanents(selected) = effect
+                    && selected.action == SelectedPermanentAction::Exile
+                    && selected.operand.bounds.is_some()
+                    && selected.until.is_none()
+                    && (reads_card_collection_reference(&sequence.effects[effect_index + 1..])
+                        || collections
+                            .continuation_reads_cards_after(effect_index, sequence.effects.len()))
+                    && let [choice, exile] = lowered.as_mut_slice()
+                    && choice["kind"] == "choosePermanents"
+                    && exile["kind"] == "moveCards"
+                    && exile["to"]["kind"] == "exile"
+                    && exile.get("bind").is_none()
                 {
                     exile["bind"] = json!(collections.observe_exiled_objects(None));
                 }
@@ -3382,6 +3503,26 @@ fn lower_local_effect_sequence_with_collections(
     resolve_action_result_objects(&result_object_plans, &mut effects).map_err(|expected| {
         EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
     })?;
+    // The names an optional sentence defined are still its own once every
+    // later action of the sequence is lowered: no later declaration or
+    // binding of the sequence reuses one.
+    cursor.enter("lower.optional-sequence.declarations");
+    let defined = defined_binding_names(&effects);
+    let distinct_declarations = optional_declarations.iter().all(|id| {
+        decisions
+            .iter()
+            .filter(|decision| decision["id"].as_str() == Some(id.as_str()))
+            .count()
+            == 1
+    });
+    let distinct_names = nested_names
+        .iter()
+        .all(|(name, count)| defined.get(name).copied().unwrap_or(0) <= *count);
+    if !distinct_declarations || !distinct_names {
+        return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(
+            "names an optional sentence declared or bound that no later action of its sequence reuses",
+        )));
+    }
 
     Ok(LoweredEffectSequence { decisions, effects })
 }
@@ -3951,6 +4092,19 @@ fn install_action_result_quantities(
                         .then_some((position, field))
                 })
                 .collect::<Vec<_>>();
+            // `that much` restates an amount the action produced before a
+            // number of objects it affected.
+            let producers = if producers
+                .iter()
+                .any(|(_, field)| *field == ActionResultField::Integer)
+            {
+                producers
+                    .into_iter()
+                    .filter(|(_, field)| *field == ActionResultField::Integer)
+                    .collect()
+            } else {
+                producers
+            };
             (!producers.is_empty()).then_some((index, producers))
         });
         let Some((producer_index, producers)) = producer else {

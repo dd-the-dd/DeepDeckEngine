@@ -40,6 +40,9 @@ mod antecedent_producers_runtime;
 #[path = "tests/antecedent_producers_batch11_runtime.rs"]
 mod antecedent_producers_batch11_runtime;
 #[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
+#[path = "tests/card_collections_lowering_batch13_runtime.rs"]
+mod card_collections_lowering_batch13_runtime;
+#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/card_zone_operands_runtime.rs"]
 mod card_zone_operands_runtime;
 

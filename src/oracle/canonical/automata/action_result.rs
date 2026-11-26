@@ -364,6 +364,18 @@ impl ActionResultQuantity {
                 | "sacrificePermanents"
                 | "createTokens",
             ) => Some(ActionResultField::Objects),
+            // `Sacrifice any number of Mountains. NAME deals that much
+            // damage ...`: after an action that affects objects, `that
+            // much` restates how many it affected, as `that many` does.
+            (
+                Self::Amount,
+                "discardCards"
+                | "mill"
+                | "moveCards"
+                | "exilePermanent"
+                | "sacrificePermanent"
+                | "sacrificePermanents",
+            ) => Some(ActionResultField::Objects),
             (Self::ObjectCount, "discardHand") => Some(ActionResultField::Count),
             (Self::ExcessDamage, "dealDamage") => Some(ActionResultField::Excess),
             _ => None,

@@ -43,6 +43,10 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     singular_focus: Option<(Value, Option<i64>)>,
     plural_focus: Option<(Value, Option<i64>)>,
     allocated_ids: std::collections::BTreeSet<String>,
+    /// The instruction IDs the current program step claimed from its own
+    /// action positions (`claim_instruction_ids`); released when the next
+    /// step begins (`begin_program_step`).
+    step_instruction_ids: std::collections::BTreeSet<String>,
     // A lower bound on how many members were removed, bounded by view size.
     removed_up_to_size: i64,
     next_view: usize,
@@ -96,6 +100,39 @@ impl CardCollectionMemory {
     ) -> bool {
         self.continuation_reads_cards && index + 1 == length
     }
+
+    /// Starts the next top-level step of a program over this same lexical
+    /// scope: the antecedents and every observation binding stay readable
+    /// (CR 608.2c), while the per-sentence allocations (the decisions a
+    /// sentence derived from its own action positions, and the one
+    /// battlefield-move binding a sentence claims) are released, as each
+    /// sentence's lowering numbers them from its own first action.
+    pub(in crate::oracle::canonical) fn begin_program_step(&mut self) {
+        for id in std::mem::take(&mut self.step_instruction_ids) {
+            self.allocated_ids.remove(&id);
+        }
+        self.allocated_ids.remove(MOVED_ONTO_BATTLEFIELD_BINDING);
+        self.continuation_reads_cards = false;
+    }
+
+    /// The antecedent scope after a block whose `paths` are its alternative
+    /// executions from `before` (an optional instruction and its outcomes, a
+    /// resolution cost and its complement): a later sentence reads only the
+    /// antecedents every path left as they were (CR 608.2c). An
+    /// observation made or narrowed on one path only is no antecedent
+    /// afterwards; the allocator keeps every identifier it handed out.
+    pub(in crate::oracle::canonical) fn continue_after_paths(
+        &mut self,
+        before: &Self,
+        paths: &[&Self],
+    ) {
+        if paths.iter().all(|path| path.same_scope(before)) {
+            self.restore_scope(before);
+            self.keep_common_location_facts(paths);
+        } else {
+            self.clear_antecedent();
+        }
+    }
 }
 
 /// The card collection this program put onto the battlefield; `it` after
@@ -114,6 +151,37 @@ fn fresh(base: &str, next: &mut usize) -> String {
 
 /// The largest literal number of card copies one copy action creates.
 const MAXIMUM_CARD_COPIES: i64 = 10;
+
+/// The runtime decision and binding names (`id`, `bind`) lowered `effects`
+/// define, with how many times each is defined. A declared-target reference
+/// (`chosenTarget`, `chosenTargets`) names its declaration and defines none.
+pub(in crate::oracle::canonical) fn defined_binding_names(
+    effects: &[Value],
+) -> std::collections::BTreeMap<String, usize> {
+    fn walk(value: &Value, names: &mut std::collections::BTreeMap<String, usize>) {
+        match value {
+            Value::Object(map) => {
+                let reference = matches!(
+                    map.get("kind").and_then(Value::as_str),
+                    Some("chosenTarget" | "chosenTargets")
+                );
+                for (key, child) in map {
+                    if let ("bind" | "id", Value::String(name)) = (key.as_str(), child)
+                        && !reference
+                    {
+                        *names.entry(name.clone()).or_insert(0) += 1;
+                    }
+                    walk(child, names);
+                }
+            }
+            Value::Array(items) => items.iter().for_each(|item| walk(item, names)),
+            _ => {}
+        }
+    }
+    let mut names = std::collections::BTreeMap::new();
+    effects.iter().for_each(|effect| walk(effect, &mut names));
+    names
+}
 
 fn value_kind_name(value: &Value) -> Option<&str> {
     value.get("kind").and_then(Value::as_str)
@@ -278,6 +346,8 @@ impl CardCollectionMemory {
         if !unique || ids.iter().any(|id| self.allocated_ids.contains(*id)) {
             return false;
         }
+        self.step_instruction_ids
+            .extend(ids.iter().map(|id| (*id).to_owned()));
         self.allocated_ids
             .extend(ids.into_iter().map(ToOwned::to_owned));
         true
@@ -434,6 +504,21 @@ impl CardCollectionMemory {
         self.view_verb = Some(CardCollectionVerb::Milled);
         self.view_zone = Some(CardZoneName::Graveyard);
         id
+    }
+
+    /// The cards a surveil or scry of the controller's library looked at
+    /// (`looked`, the binding its look recorded when it began, CR 608.2c)
+    /// become the observed collection: `those cards`, `one of them` and
+    /// `from among them` name exactly those cards, wherever the player put
+    /// each of them. No single zone holds them all.
+    pub(in crate::oracle::canonical) fn observe_library_partition(
+        &mut self,
+        looked: &str,
+        maximum: Option<i64>,
+    ) {
+        self.allocated_ids.insert(looked.to_owned());
+        self.observe(looked, maximum);
+        self.view_from_library_top = true;
     }
 
     /// The cards a controller draw just put into hand become the observed
@@ -674,36 +759,29 @@ impl CardCollectionMemory {
         cursor: &OracleTokenCursor<'_>,
         before: &Self,
         body: &mut Vec<Value>,
+        outer_names: &std::collections::BTreeSet<String>,
+        nested_names: &mut std::collections::BTreeMap<String, usize>,
     ) -> MachineResult<Vec<Value>> {
         cursor.require(
             self.view == before.view,
             "an optional block whose observation scope does not escape conditionally",
         )?;
-        // Local IDs from old children are not globally allocated yet. Refuse
-        // such nested output rather than aliasing an outer choice accidentally.
-        fn ids_are_allocated(
-            value: &Value,
-            allocated: &std::collections::BTreeSet<String>,
-        ) -> bool {
-            match value {
-                Value::Array(items) => items.iter().all(|item| ids_are_allocated(item, allocated)),
-                Value::Object(object) => {
-                    object
-                        .get("id")
-                        .and_then(Value::as_str)
-                        .is_none_or(|id| allocated.contains(id))
-                        && object
-                            .values()
-                            .all(|item| ids_are_allocated(item, allocated))
-                }
-                _ => true,
-            }
-        }
+        // The decisions and bindings the nested body defines from its own
+        // action positions (not allocated by this scope) share the
+        // resolution's names with the enclosing sequence: each must be
+        // distinct from every name the sequence defined before it. The
+        // caller proves the ones defined after it (`nested_names`).
+        let local = defined_binding_names(body)
+            .into_iter()
+            .filter(|(name, _)| !self.allocated_ids.contains(name))
+            .collect::<std::collections::BTreeMap<_, _>>();
         cursor.require(
-            body.iter()
-                .all(|effect| ids_are_allocated(effect, &self.allocated_ids)),
+            local.keys().all(|name| !outer_names.contains(name)),
             "shared lexical ID allocation for every nested optional decision",
         )?;
+        for (name, count) in local {
+            *nested_names.entry(name).or_insert(0) += count;
+        }
         let Some(view) = self.view.clone() else {
             return Ok(Vec::new());
         };
@@ -1424,6 +1502,13 @@ impl CardCollectionMemory {
                     ObjectPlayerRelation::Owner => "ownerOf",
                 }, "object":object}))
             }
+            // `that player's graveyard` after an earlier declared player of
+            // this program (`Target opponent mills three cards. Put a land
+            // card from that player's graveyard ...`): the declared player,
+            // resolved once the sequence's declarations are known.
+            CardZoneOwnerNode::Player(LocalPlayerReference::Bound(
+                BoundPlayerReference::Bound(binding),
+            )) => Ok(bound_player_anchor(*binding)),
             // The player the triggering event records (`that player's hand`
             // after `deals combat damage to a player`, `defending player's`).
             CardZoneOwnerNode::Player(LocalPlayerReference::Bound(player)) => {
