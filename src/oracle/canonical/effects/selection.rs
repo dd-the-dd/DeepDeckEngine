@@ -72,6 +72,9 @@ pub(in crate::oracle::canonical) fn lower_target_slot_candidates(
     if slot.exclude_source {
         crate::oracle::canonical::automata::mark_other_target_slot(&mut candidates);
     }
+    if let Some(chooser) = super::lower_target_chooser(slot.chooser) {
+        candidates[super::TARGET_CHOOSER_KEY] = chooser;
+    }
     Some((id, candidates))
 }
 
@@ -96,13 +99,15 @@ pub(in crate::oracle::canonical) fn target_decision(
     } else {
         json!(maximum)
     };
-    json!({
+    let mut decision = json!({
         "id": id,
         "kind": "chooseTargets",
         "minimum": minimum,
         "maximum": maximum,
         "candidates": candidates,
-    })
+    });
+    super::hoist_target_chooser(&mut decision);
+    decision
 }
 
 pub(in crate::oracle::canonical) fn chosen_target(id: &str) -> Value {

@@ -316,6 +316,9 @@ impl GameEngine {
                         &stack_object.decisions,
                     )?
                     .unwrap_or_default();
+                let (chooser, declarations) =
+                    self.settle_trigger_choosers(provider, rule, &stack_object, declarations)?;
+                let chooser = chooser.unwrap_or_else(|| stack_object.controller.clone());
                 if declarations.is_empty() {
                     self.retain_stack_objects_with_lki(|object| object.id != stack_id);
                     self.record_event(
@@ -332,7 +335,7 @@ impl GameEngine {
                     .map(|(index, declaration)| LegalAction {
                         id: format!("triggerTargets:{stack_id}:{index}"),
                         kind: ActionKind::ChooseResolution,
-                        player_id: stack_object.controller.clone(),
+                        player_id: chooser.clone(),
                         label: format!("Choose targets for {}", stack_object.card.definition.name),
                         card_instance_id: Some(stack_object.card.instance_id.clone()),
                         payment_sources: Vec::new(),
@@ -348,7 +351,7 @@ impl GameEngine {
                     EngineDecisionRequest {
                         id: format!("triggerTargets:{stack_id}"),
                         kind: DecisionKind::ResolutionChoice,
-                        player_id: stack_object.controller.clone(),
+                        player_id: chooser.clone(),
                         source_card: Some(stack_object.card.clone()),
                         source_card_instance_id: Some(stack_object.card.instance_id.clone()),
                         choice: None,
@@ -356,6 +359,12 @@ impl GameEngine {
                     },
                 )?;
                 self.validate_target_cost_programs(&stack_object.controller, &choice.targets)?;
+                self.record_mode_choice(
+                    rule,
+                    &stack_object.card,
+                    &stack_object.controller,
+                    &choice.decisions,
+                );
                 let mut committed_targets = BTreeMap::new();
                 if let Some(pending) = self
                     .state

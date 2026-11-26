@@ -134,25 +134,37 @@ fn the_modal_claim_commits_only_on_structural_markers() {
 }
 
 #[test]
-fn unlowered_header_qualifiers_fail_explicitly() {
+fn a_spells_mode_choice_has_no_random_pick_or_mode_history() {
+    // CR 601.2b: a spell's modes are its caster's casting declaration; the
+    // mode history and the random pick belong to abilities of permanents.
     for (text, state) in [
         (
             "Choose one that hasn't been chosen \u{2014} \u{2022} Destroy all artifacts. \u{2022} Destroy all creatures.",
-            "modal.header.qualifier",
+            "modal.lower.spell-mode-choice",
         ),
         (
             "Choose one at random. \u{2022} Destroy all artifacts. \u{2022} Destroy all creatures.",
-            "modal.header.qualifier",
+            "modal.lower.spell-mode-choice",
         ),
-        // A mandatory upgrade would raise the minimum too.
+        // Another history window is not read.
         (
-            "Choose one. If you control a commander, choose both instead. \u{2022} Destroy all artifacts. \u{2022} Destroy all creatures.",
-            "modal.header.upgrade.permission",
+            "Choose one that wasn't chosen during your last combat \u{2014} \u{2022} Destroy all artifacts. \u{2022} Destroy all creatures.",
+            "modal.header.qualifier.history",
         ),
     ] {
         let failure = modal_rule(text).expect_err(text);
         assert_eq!(failure.state, state, "{text}");
     }
+    // An instructed upgrade raises the minimum under the same condition.
+    let rule = modal_rule(
+        "Choose one. If you control a commander, choose both instead. \u{2022} Destroy all artifacts. \u{2022} Destroy all creatures.",
+    )
+    .expect("an instructed mode-count upgrade lowers");
+    let modes = &rule["declaration"]["decisions"][0];
+    assert_eq!(modes["minimum"]["kind"], "conditionalValue");
+    assert_eq!(modes["minimum"]["ifTrue"]["value"], 2);
+    assert_eq!(modes["minimum"]["ifFalse"]["value"], 1);
+    assert_eq!(modes["maximum"]["ifTrue"]["value"], 2);
     // A permitted upgrade is a conditional maximum over the same minimum.
     let rule = modal_rule(
         "Choose one. If you control a commander, you may choose both instead. \u{2022} Destroy all artifacts. \u{2022} Destroy all creatures.",

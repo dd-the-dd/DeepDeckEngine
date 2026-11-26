@@ -1434,8 +1434,11 @@ pub(in crate::oracle::canonical) fn recognize_contextual_permanent_operand(
     {
         // The shared lowering reads a slot's typed count (`X target`, `any
         // number of target`); see `lower_ordinary_permanent_subject`.
-        let targets =
-            super::recognize_target_list_with_counts(cursor, super::TargetCountSupport::Expressed)?;
+        let targets = super::recognize_target_list_with_choosers(
+            cursor,
+            super::TargetCountSupport::Expressed,
+            super::TargetChooserSupport::Delegated,
+        )?;
         cursor.require(
             targets
                 .slots

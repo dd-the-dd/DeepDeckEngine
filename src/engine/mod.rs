@@ -299,6 +299,7 @@ mod object_identity_tests;
 mod object_lki;
 mod object_relation_lki;
 mod source_bound_operands;
+mod target_chooser;
 mod target_legality;
 mod target_numeric_runtime;
 mod target_reassignment;
@@ -4767,7 +4768,8 @@ fn declaration_shape_supported(rule: &Value) -> bool {
                 let minimum = integer_value(&decision["minimum"]);
                 decision["id"].is_string()
                     && decision.get("allowRepeated").is_none_or(Value::is_boolean)
-                    && matches!(minimum, Some(value) if value >= 1)
+                    && (matches!(minimum, Some(value) if value >= 1)
+                        || target_chooser::conditional_mode_minimum_supported(&decision["minimum"]))
                     && numeric_expression_supported(&decision["maximum"])
                     && integer_value(&decision["maximum"])
                         .is_none_or(|maximum| minimum.is_some_and(|minimum| maximum >= minimum))
@@ -17195,6 +17197,8 @@ impl GameEngine {
                     &declaration.targets,
                 )
         });
+        let declarations =
+            self.retain_unchosen_activated_modes(rule, source_instance_id, declarations);
         Ok(declarations)
     }
 
@@ -27935,6 +27939,7 @@ impl GameEngine {
                     })?;
                 let pending_counter_cost_triggers = self.state.stack.split_off(cost_trigger_start);
                 self.state.stack.push(pending_activation);
+                self.record_mode_choice(&rule, &source, &action.player_id, &action.decisions);
                 self.record_random_discard_cost_object(&rule);
                 self.apply_activated_exile_source_costs(action, &rule)?;
                 self.apply_activated_exile_object_costs(action, &rule)?;
