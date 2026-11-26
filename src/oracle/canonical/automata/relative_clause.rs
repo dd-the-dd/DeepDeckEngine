@@ -1249,7 +1249,22 @@ pub(in crate::oracle::canonical) fn recognize_relative_predicate(
         )];
     }
     cursor.enter("selector.relative-clause.period");
-    cursor.consume_phrase(&["this", "turn"])?;
+    if word_at(cursor, 0, "this") && word_at(cursor, 1, "combat") {
+        // `attacked or blocked this combat` (CR 506.1): the same facts,
+        // since the current combat phase began. A fact without a combat
+        // record (`entered`, `was dealt damage`) has no such period.
+        cursor.enter("selector.relative-clause.period.this-combat");
+        members = cursor.require_value(
+            members
+                .into_iter()
+                .map(this_combat_fact)
+                .collect::<Option<Vec<_>>>(),
+            "`attacked` or `blocked` facts for the `this combat` period",
+        )?;
+        cursor.consume_phrase(&["this", "combat"])?;
+    } else {
+        cursor.consume_phrase(&["this", "turn"])?;
+    }
     // `didn't attack or enter` is `not attacked and not entered`.
     let all_negated = members
         .iter()
@@ -1259,6 +1274,22 @@ pub(in crate::oracle::canonical) fn recognize_relative_predicate(
         _ if all_negated => ObjectPredicate::Intersection(members),
         _ => ObjectPredicate::Union(members),
     })
+}
+
+/// The combat-period counterpart of a this-turn attack or block fact.
+fn this_combat_fact(member: ObjectPredicate) -> Option<ObjectPredicate> {
+    match member {
+        ObjectPredicate::Status(ObjectStatus::AttackedThisTurn) => {
+            Some(ObjectPredicate::Status(ObjectStatus::AttackedThisCombat))
+        }
+        ObjectPredicate::Status(ObjectStatus::BlockedThisTurn) => {
+            Some(ObjectPredicate::Status(ObjectStatus::BlockedThisCombat))
+        }
+        ObjectPredicate::Not(operand) => {
+            this_combat_fact(*operand).map(|fact| ObjectPredicate::Not(Box::new(fact)))
+        }
+        _ => None,
+    }
 }
 
 /// `your control` / `an opponent's control` at `offset`: the entering

@@ -38,6 +38,11 @@ pub(in crate::oracle::canonical) enum ObjectStatus {
     /// `that was blocked this turn` (CR 509.1h): a blocker was declared for
     /// the attacking object this turn.
     WasBlockedThisTurn,
+    /// `attacked this combat` / `blocked this combat` (CR 506.1, 508.1a,
+    /// 509.1a): the object was declared as an attacker or a blocker since
+    /// the current combat phase began.
+    AttackedThisCombat,
+    BlockedThisCombat,
     WasDealtDamageThisTurn,
     DealtDamageThisTurn,
     /// `[cards in a zone] that were put there from the battlefield this
@@ -87,6 +92,8 @@ impl ObjectStatus {
             Self::AttackedThisTurn => ("attackedThisTurn", false),
             Self::BlockedThisTurn => ("blockedThisTurn", false),
             Self::WasBlockedThisTurn => ("wasBlockedThisTurn", false),
+            Self::AttackedThisCombat => ("attackedThisCombat", false),
+            Self::BlockedThisCombat => ("blockedThisCombat", false),
             Self::WasDealtDamageThisTurn => ("wasDealtDamageThisTurn", false),
             Self::DealtDamageThisTurn => ("dealtDamageThisTurn", false),
             Self::PutThereFromBattlefieldThisTurn => ("putThereFromBattlefieldThisTurn", false),

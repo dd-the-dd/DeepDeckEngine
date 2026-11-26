@@ -53,19 +53,33 @@ pub(in crate::oracle::canonical) fn recognize_destroy_permanent_collection_effec
             }
             DestroyCollectionState::ObjectCollection => {
                 cursor.enter("destroy.collection.objects");
+                // The destroyed collection is evaluated as the effect
+                // resolves (CR 608.2c): a comparison may read any amount the
+                // resolving ability binds (`with that spell's mana value`),
+                // and the source's own counters only when the parent proves
+                // its source or last-known information.
                 let collection = match cursor.attempt(recognize_object_collection) {
                     Ok(objects) => objects,
-                    Err(_) if source_numeric_reads => {
-                        cursor.enter("destroy.collection.source-numeric-objects");
-                        super::recognize_query_excluding_source(cursor, |cursor| {
-                            recognize_object_noun_query(
-                                cursor,
-                                ObjectQueryContext::resolution(true),
-                            )?
-                            .into_object_query(cursor)
-                        })?
+                    Err(failure) => {
+                        cursor.enter("destroy.collection.resolution-objects");
+                        let resolution = cursor.attempt(|cursor| {
+                            super::recognize_query_excluding_source(cursor, |cursor| {
+                                recognize_object_noun_query(
+                                    cursor,
+                                    ObjectQueryContext::resolution(source_numeric_reads),
+                                )?
+                                .into_object_query(cursor)
+                            })
+                        });
+                        match resolution {
+                            Ok(objects) => objects,
+                            // A proved source reports the resolution reading;
+                            // otherwise the ordinary reading's diagnostic
+                            // stands.
+                            Err(resolution) if source_numeric_reads => return Err(resolution),
+                            Err(_) => return Err(failure),
+                        }
                     }
-                    Err(failure) => return Err(failure),
                 };
                 exclude_source = collection.exclude_source;
                 objects = Some(collection);

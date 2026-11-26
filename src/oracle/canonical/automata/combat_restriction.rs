@@ -114,6 +114,11 @@ pub(in crate::oracle::canonical) enum CombatClause {
     CantBeBlockedExceptBy(ObjectQueryNode),
     /// `can't block QUERY`: the objects may not block attackers matching QUERY.
     CantBlockObjects(ObjectQueryNode),
+    /// `can't block it` / `can't block this creature` in a static ability
+    /// whose subject is not its source: the objects may not block the
+    /// source (CR 509.1b). The operand is the source self-reference, read
+    /// before the object query, never a query matching the source.
+    CantBlockSource,
     /// `can block only QUERY`: the objects may block only attackers matching QUERY.
     BlockOnly(ObjectQueryNode),
     /// `can't attack you [or planeswalkers you control]` (CR 508.1c): the
@@ -174,6 +179,7 @@ impl CombatClause {
             | Self::CantBeBlockedBy(_)
             | Self::CantBeBlockedExceptBy(_)
             | Self::CantBlockObjects(_)
+            | Self::CantBlockSource
             | Self::BlockOnly(_)
             | Self::CantAttackController { .. } => return None,
         })
@@ -652,6 +658,15 @@ pub(in crate::oracle::canonical) fn recognize_combat_clause(
                 clauses.push(CombatClause::CantBlockAlone);
             } else if bare_block_prohibition_ends(cursor) {
                 clauses.push(CombatClause::Prohibit(GrantedKeyword::CantBlock));
+            } else if context == CombatClauseContext::Static
+                && super::blocked_source_operand_width(cursor).is_some()
+            {
+                // `Creatures with power less than this creature's power
+                // can't block it`: the source self-reference, read before
+                // the object query (selector_atom.rs).
+                cursor.enter("static.combat-restriction.blocked-source");
+                super::recognize_blocked_source_operand(cursor)?;
+                clauses.push(CombatClause::CantBlockSource);
             } else {
                 cursor.enter("static.combat-restriction.blocked-attackers");
                 clauses.push(CombatClause::CantBlockObjects(recognize_object_query(

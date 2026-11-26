@@ -131,6 +131,19 @@ pub(in crate::oracle::canonical) fn lower_static_combat_clause(
             "attackers":lower_combat_object_selector(cursor, query, None)?,
             "blockers":objects.clone(),
         }),
+        // CR 509.1b: the subject may not block the ability's source. The
+        // source is never one of its own restricted blockers.
+        CombatClause::CantBlockSource => {
+            cursor.require(
+                *objects != self_ref(),
+                "blockers other than the source the clause names as the blocked attacker",
+            )?;
+            json!({
+                "kind":"blockRestriction",
+                "attackers":self_ref(),
+                "blockers":objects.clone(),
+            })
+        }
         CombatClause::BlockOnly(query) => json!({
             "kind":"blockRestriction",
             "attackers":lower_combat_object_selector(

@@ -1191,7 +1191,8 @@ fn recognize_distinct_among(
 
 /// The width of a distinct-value measure before its relation word (`among`,
 /// `on`) and the property it counts: `creature type(s)`, `different
-/// power(s)`, `[different] kind(s) of counter(s)` (`on` only for counters).
+/// power(s)`, `[different] mana values`, `[different] kind(s) of
+/// counter(s)` (`on` only for counters).
 fn distinct_measure_at(cursor: &OracleTokenCursor<'_>) -> Option<(usize, AggregateProperty)> {
     let types = |offset: usize| word_at(cursor, offset, "type") || word_at(cursor, offset, "types");
     let different = usize::from(word_at(cursor, 0, "different"));
@@ -1199,6 +1200,13 @@ fn distinct_measure_at(cursor: &OracleTokenCursor<'_>) -> Option<(usize, Aggrega
         (2, AggregateProperty::CreatureTypes)
     } else if different == 1 && (word_at(cursor, 1, "power") || word_at(cursor, 1, "powers")) {
         (2, AggregateProperty::Power)
+    } else if word_at(cursor, different, "mana")
+        && (word_at(cursor, different + 1, "values")
+            || (different == 1 && word_at(cursor, different + 1, "value")))
+    {
+        // `five or more mana values among cards in your graveyard` (CR
+        // 202.3): the distinct mana values of the set, 0 included.
+        (different + 2, AggregateProperty::ManaValue)
     } else if (word_at(cursor, different, "kind") || word_at(cursor, different, "kinds"))
         && word_at(cursor, different + 1, "of")
         && (word_at(cursor, different + 2, "counter") || word_at(cursor, different + 2, "counters"))

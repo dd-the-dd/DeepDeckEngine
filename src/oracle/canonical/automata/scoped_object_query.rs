@@ -143,6 +143,100 @@ pub(in crate::oracle::canonical) fn recognize_scoped_object_query(
     })
 }
 
+/// The introducer width of `there is|are` / `there's` and the offset of the
+/// `on the battlefield` tail closing the counted object phrase, before the
+/// end of the clause. Lexical lookahead only.
+fn existential_battlefield_count_shape(cursor: &OracleTokenCursor<'_>) -> Option<(usize, usize)> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    let contracted = cursor
+        .peek()
+        .is_some_and(|raw| raw.replace('\u{2019}', "'").eq_ignore_ascii_case("there's"));
+    let introducer = if contracted {
+        1
+    } else if word(0, "there") && (word(1, "is") || word(1, "are")) {
+        2
+    } else {
+        return None;
+    };
+    (introducer + 1..introducer + 16)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(offset - 1)
+                .is_some_and(|raw| !matches!(raw, "." | "," | ";" | ":"))
+        })
+        .find(|offset| {
+            word(*offset, "on") && word(offset + 1, "the") && word(offset + 2, "battlefield")
+        })
+        .map(|on| (introducer, on))
+}
+
+/// Lexical lookahead for `there is|are QUANTITY OBJECTS on the battlefield`.
+pub(in crate::oracle::canonical) fn existential_battlefield_count_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    existential_battlefield_count_shape(cursor).is_some()
+}
+
+/// `there are thirteen or more creatures on the battlefield`, `there are no
+/// creatures on the battlefield`, `there is a Mountain on the battlefield`,
+/// `there are five or more other creatures on the battlefield`: the
+/// existential form of a located count (CR 110.1). The counted phrase is the
+/// shared object query over every player's permanents unless it names a
+/// controller; the quantity is the shared threshold and `other` excludes the
+/// source. The comparison is the same `Compare(count(QUERY), op, N)` as
+/// `N OBJECTS are on the battlefield`, never a card count of a zone.
+pub(in crate::oracle::canonical) fn recognize_existential_battlefield_count_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.existential-battlefield-count.introducer");
+    let (introducer, on) = existential_battlefield_count_shape(cursor)
+        .ok_or_else(|| cursor.fail("`there is|are` QUANTITY OBJECTS `on the battlefield`"))?;
+    let location = cursor.position() + on;
+    for _ in 0..introducer {
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+    }
+    cursor.enter("condition.existential-battlefield-count.quantity");
+    let threshold = recognize_count_threshold(cursor, true)?;
+    cursor.enter("condition.existential-battlefield-count.objects");
+    let query = cursor.bounded(location, |cursor| {
+        recognize_query_excluding_source(cursor, recognize_object_query)
+    })?;
+    cursor.enter("condition.existential-battlefield-count.domain");
+    cursor.require(
+        query.denotes_battlefield_permanents(),
+        "a selector that establishes the permanent domain",
+    )?;
+    cursor.require(
+        matches!(
+            query.controller,
+            None | Some(ObjectControllerScope::AbilityController)
+                | Some(ObjectControllerScope::OpponentOfAbilityController)
+        ),
+        "permanents of every player, of the controller or of the opponents",
+    )?;
+    cursor.enter("condition.existential-battlefield-count.location");
+    cursor.consume_phrase(&["on", "the", "battlefield"])?;
+    let (operator, value) = threshold_comparison(threshold);
+    Ok(ConditionAtom::Compare(ConditionComparison {
+        subject: ConditionPlayerSubject::Controller,
+        left: ConditionNumber::Expression(NumericExpression::PermanentCount(Box::new(
+            PermanentCountNode {
+                predicate: query.predicate,
+                controller: query.controller,
+                exclude_source: query.exclude_source,
+                measure: PermanentCountMeasure::Objects,
+            },
+        ))),
+        operator,
+        right: ConditionNumber::Integer(value),
+    }))
+}
+
 /// Shared syntax is retained first; this consumer has not proved card P/T,
 /// colors, nominal subtype identity or source-dependent characteristic reads.
 fn card_count_predicate_supported(predicate: &ObjectPredicate) -> bool {

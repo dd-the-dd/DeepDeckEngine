@@ -345,6 +345,53 @@ fn recognize_positive_atom(
         .map(|subtype| (ObjectPredicate::Subtype(subtype.to_string()), 1))
 }
 
+/// The source self-reference as the object operand of a static clause whose
+/// subject is not its source (`Creatures with power less than this
+/// creature's power can't block it`, `... can't block this creature`): `it`
+/// or `this NOUN` (CR 109.2, 201.5) closing the clause. It is read before the
+/// object query, which has no atom for the source itself. Pure lookahead:
+/// the operand's width, or `None` when the clause subject is the source
+/// (`it` would then name the subject) or the clause continues.
+pub(in crate::oracle::canonical) fn blocked_source_operand_width(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<usize> {
+    let environment = super::installed_binding_environment(cursor);
+    if matches!(
+        environment.subject,
+        Some(super::PermanentEffectReference::Source(_))
+    ) {
+        return None;
+    }
+    let width = if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("it"))
+    {
+        1
+    } else {
+        let mut trial = cursor.clone();
+        super::recognize_source_reference(&mut trial, &[], None).ok()?;
+        trial.position().checked_sub(cursor.position())?
+    };
+    let closes = cursor.peek_ahead(width).is_none_or(|raw| {
+        matches!(
+            raw.to_ascii_lowercase().as_str(),
+            "." | "," | ";" | "and" | "unless" | "if" | "as"
+        )
+    });
+    (width > 0 && closes).then_some(width)
+}
+
+/// Reads the operand [`blocked_source_operand_width`] found: the ability's
+/// source, never a query of permanents.
+pub(in crate::oracle::canonical) fn recognize_blocked_source_operand(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<super::LocalObjectReference> {
+    let width = blocked_source_operand_width(cursor)
+        .ok_or_else(|| cursor.fail("`it` or `this NOUN` naming the ability's source"))?;
+    cursor.advance_to(cursor.position() + width)?;
+    Ok(super::LocalObjectReference::SourceSelf)
+}
+
 #[cfg(test)]
 #[path = "selector_atom_tests.rs"]
 mod tests;

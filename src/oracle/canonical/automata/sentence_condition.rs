@@ -620,6 +620,10 @@ fn read_condition_atom(
     if super::distinct_measure_atom_starts(cursor) {
         return super::recognize_distinct_measure_atom(cursor);
     }
+    // Compare: `there are N or more OBJECTS on the battlefield`.
+    if super::existential_battlefield_count_starts(cursor) {
+        return super::recognize_existential_battlefield_count_atom(cursor);
+    }
     // Compare: `there are N or more CARDS in your graveyard`.
     if word_is(cursor, 0, "there") || contraction_is(cursor, 0, "there", "s") {
         return super::recognize_graveyard_count_atom(cursor);

@@ -109,6 +109,7 @@ mod casting_permission_modes;
 mod characteristic_observation;
 mod chosen_object_costs;
 mod city_blessing;
+mod combat_history;
 mod combat_requirements;
 mod condition_durations;
 mod copy_program;
@@ -2449,6 +2450,7 @@ fn card_filter_supported(filter: &Value) -> bool {
             | "blockedThisTurn"
             | "wasBlockedThisTurn",
         ) => true,
+        Some(kind) if combat_history::is_combat_history_kind(kind) => true,
         Some("or" | "and") => filter["operands"]
             .as_array()
             .is_some_and(|values| !values.is_empty() && values.iter().all(card_filter_supported)),
@@ -5388,6 +5390,7 @@ fn filter_reads_object_history(filter: &Value) -> bool {
             | "dealtDamageToPlayerThisTurn"
             | "isBlocked",
         ) => true,
+        Some(kind) if combat_history::is_combat_history_kind(kind) => true,
         Some("and" | "or") => filter["operands"]
             .as_array()
             .is_some_and(|operands| operands.iter().any(filter_reads_object_history)),
@@ -11138,6 +11141,9 @@ impl GameEngine {
                 | "dealtDamageThisTurn"
                 | "wasDealtDamageThisTurn"),
             ) => self.permanent_history_this_turn(permanent, kind),
+            Some(kind) if combat_history::is_combat_history_kind(kind) => {
+                self.permanent_history_this_turn(permanent, kind)
+            }
             _ => matches_card_filter(
                 object_predicate::DefinitionView::for_permanent(permanent),
                 filter,
@@ -11167,6 +11173,9 @@ impl GameEngine {
                 | "dealtDamageThisTurn"
                 | "wasDealtDamageThisTurn"),
             ) => self.permanent_history_this_turn(card, kind),
+            Some(kind) if combat_history::is_combat_history_kind(kind) => {
+                self.permanent_history_this_turn(card, kind)
+            }
             Some(kind) if object_predicate_eval::combat_block_status_kind(kind) => {
                 self.combat_block_status_matches(card, kind) == Some(true)
             }
@@ -11176,6 +11185,9 @@ impl GameEngine {
 
     /// Whether this incarnation of `permanent` has the this-turn fact `kind`.
     fn permanent_history_this_turn(&self, permanent: &CardInstance, kind: &str) -> bool {
+        if let Some(combat) = self.permanent_history_this_combat(permanent, kind) {
+            return combat;
+        }
         let current = self.object_identity_value(&permanent.instance_id);
         let same_object = |detail: &Value| {
             detail
