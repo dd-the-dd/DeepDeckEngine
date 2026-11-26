@@ -160,14 +160,21 @@ fn lower_unlimited_program_step<E>(
                     &body.inner_sequence().effects,
                 ),
         );
-        let action = lower_with(cursor, action.inner_sequence(), &mut producer_scope)?;
+        let producer = action.inner_sequence();
+        let mut action = lower_with(cursor, producer, &mut producer_scope)?;
         producer_scope.set_continuation_reads_cards(false);
         let mut body_scope = if *outcome == PerformanceOutcome::Performed {
             producer_scope
         } else {
             CardCollectionMemory::default()
         };
-        let body = lower_with(cursor, body.inner_sequence(), &mut body_scope)?;
+        let mut body = lower_with(cursor, body.inner_sequence(), &mut body_scope)?;
+        // `If you do, ... that creature's power`: the body's reads of the
+        // object the instruction selected or moved name its recording.
+        cursor.enter("lower.program.outcome.producer-result");
+        resolve_prior_step_result_readers(producer, &mut action.effects, &mut body.effects)
+            .and_then(|()| resolve_prior_step_target_readers(&action.decisions, &mut body.effects))
+            .map_err(|expected| program_failure(cursor.fail(expected)))?;
         // `You may copy the exiled card. If you do, you may cast the copy`:
         // the body casts the copies its producer created (CR 707.12).
         cursor.enter("lower.program.outcome.card-copies");

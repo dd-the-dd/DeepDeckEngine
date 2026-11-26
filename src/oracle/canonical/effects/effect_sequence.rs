@@ -5490,6 +5490,13 @@ fn operand_on_battlefield(operand: &PermanentOperandNode, sequence: &EffectSeque
         | PermanentOperandNode::Chosen(_) => true,
         PermanentOperandNode::BoundReference(reference) => match reference {
             PermanentEffectReference::Source(_) | PermanentEffectReference::Attached(_) => true,
+            // The permanent target an outcome's producing instruction
+            // declared (`with_prior_step_target`) guarantees a permanent.
+            PermanentEffectReference::Target(binding)
+                if binding.effect_index >= PRIOR_STEP_RESULT_OFFSET =>
+            {
+                true
+            }
             PermanentEffectReference::Target(binding)
             | PermanentEffectReference::TargetSet(binding) => sequence
                 .effects

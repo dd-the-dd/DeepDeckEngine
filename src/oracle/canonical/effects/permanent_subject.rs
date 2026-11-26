@@ -44,15 +44,32 @@ pub(in crate::oracle::canonical) fn bound_permanent_reference_value(
             "kind": "singleBoundObject",
             "binding": action_result_binding(result.effect_index),
         })),
+        // The one permanent target the producing instruction of an outcome
+        // declared (`with_prior_step_target`) is named by the outcome
+        // lowering (`resolve_prior_step_target_readers`).
+        PermanentEffectReference::Target(target)
+            if target.effect_index >= PRIOR_STEP_RESULT_OFFSET =>
+        {
+            Some(chosen_target(PRIOR_STEP_TARGET_PLACEHOLDER))
+        }
         PermanentEffectReference::Target(target) => bindings
             .iter()
             .find_map(|(binding, id)| (*binding == target).then(|| chosen_target(id))),
         // `those creatures`: every object the plural slot declared.
+        // A slot declared once per member of a player frame keeps its
+        // singular key; after the frame it holds every member's permanent
+        // (`selector_declared_per_member`), the same declaration's set.
         PermanentEffectReference::TargetSet(target) => {
             let key = target_set_binding_key(target);
-            bindings.iter().find_map(|(binding, id)| {
-                (*binding == key).then(|| json!({"kind":"chosenTargets","id":id}))
-            })
+            bindings
+                .iter()
+                .find_map(|(binding, id)| (*binding == key).then_some(id))
+                .or_else(|| {
+                    bindings
+                        .iter()
+                        .find_map(|(binding, id)| (*binding == target).then_some(id))
+                })
+                .map(|id| json!({"kind":"chosenTargets","id":id}))
         }
     }
 }

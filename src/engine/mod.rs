@@ -32112,6 +32112,7 @@ impl GameEngine {
             value_kind(value),
             Some(
                 "boundObjects"
+                    | "singleBoundObject"
                     | "boundValue"
                     | "randomOutcomeValue"
                     | "countBoundObjects"
