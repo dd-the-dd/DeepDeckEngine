@@ -266,6 +266,7 @@ pub(in crate::oracle::canonical) fn recognize_return_selected_permanents_effect(
             && destination.order.is_none(),
         "each selected permanent's owner's hand",
     )?;
+    let operand = super::recognize_mass_exception_tail(cursor, operand)?;
     Ok(RecognizedEffectFragment {
         node: SelectedPermanentsEffectNode {
             action: SelectedPermanentAction::ReturnToOwnerHand,

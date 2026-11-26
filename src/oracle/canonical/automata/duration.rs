@@ -158,6 +158,43 @@ pub(in crate::oracle::canonical) fn recognize_trailing_or_supplied_duration(
     }
 }
 
+/// The trailing duration of the first predicate of a verb chain (`target
+/// creature gets -2/-0 and loses flying until end of turn`, CR 611.2a): one
+/// trailing duration scopes every coordinated predicate of the same
+/// subject. At `and` followed by a chained `lose` or `become` predicate the
+/// first predicate states no duration of its own yet: it is read as
+/// indefinite here and the sequence gives it the chain's trailing duration
+/// once the chained predicate has read it (a chain that ends without one
+/// stays indefinite, CR 611.2a). Anywhere else this is
+/// `recognize_trailing_or_supplied_duration`.
+pub(in crate::oracle::canonical) fn recognize_chainable_trailing_duration(
+    cursor: &mut OracleTokenCursor<'_>,
+    supplied: Option<&EffectDurationNode>,
+) -> MachineResult<EffectDurationNode> {
+    if supplied.is_none() && chained_predicate_follows(cursor) {
+        cursor.enter("duration.verb-chain.deferred");
+        return Ok(EffectDurationNode::Indefinite);
+    }
+    recognize_trailing_or_supplied_duration(cursor, supplied)
+}
+
+/// `and` followed by a third-person `loses` / `becomes` (or the base form
+/// after a plural subject) continuing the same subject.
+pub(in crate::oracle::canonical) fn chained_predicate_follows(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    use super::{VerbForm, VerbLemma, is_verb_form};
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("and"))
+        && cursor.peek_ahead(1).is_some_and(|raw| {
+            [VerbLemma::Lose, VerbLemma::Become].iter().any(|lemma| {
+                is_verb_form(raw, *lemma, VerbForm::ThirdPersonSingular)
+                    || is_verb_form(raw, *lemma, VerbForm::Base)
+            })
+        })
+}
+
 /// Whether the cursor stands on a written duration introducer that excludes
 /// a second, sentence-level one: `until` or `for as long as`. Lexical only;
 /// it commits nothing and says nothing about the window being supported.

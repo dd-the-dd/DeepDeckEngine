@@ -273,14 +273,14 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
                 &mut trial,
                 context.preposed_duration.as_ref(),
             ) {
-                Ok((keywords, duration)) => {
+                Ok(grant) => {
                     *cursor = trial;
                     PermanentActionAttempt::Parsed(LocalEffectNode::TemporaryKeywordGrant(
                         TemporaryKeywordGrantNode {
                             objects: subject,
-                            keywords,
-                            abilities: Vec::new(),
-                            duration,
+                            keywords: grant.keywords,
+                            abilities: grant.abilities,
+                            duration: grant.duration,
                         },
                     ))
                 }
@@ -596,12 +596,12 @@ fn recognize_verb_chain_action(
         .map(|fragment| LocalEffectNode::ModifyStats(fragment.node))
     } else if super::combat_clause_starts(cursor) {
         super::recognize_temporary_combat_clause(&mut trial, context.preposed_duration.as_ref())
-            .map(|(keywords, duration)| {
+            .map(|grant| {
                 LocalEffectNode::TemporaryKeywordGrant(TemporaryKeywordGrantNode {
                     objects: subject.clone(),
-                    keywords,
-                    abilities: Vec::new(),
-                    duration,
+                    keywords: grant.keywords,
+                    abilities: grant.abilities,
+                    duration: grant.duration,
                 })
             })
     } else if super::become_types::possessed_base_power_toughness_starts(cursor) {
