@@ -158,7 +158,7 @@ fn the_gate_admits_each_attribute_only_where_its_declaration_path_applies_it() {
             "options": ["mode1", "mode2"], "allowRepeated": false,
         });
         for (key, value) in attributes.as_object().expect("attributes") {
-            decision[key] = value.clone();
+            decision[key.as_str()] = value.clone();
         }
         decision
     };
