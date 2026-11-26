@@ -144,3 +144,24 @@ fn lower_performance_population(
     effects.push(lowered);
     Ok(())
 }
+
+/// The player targets `declared` (one sequence's own declarations and the
+/// ones it inherited) keyed as a sequence of an enclosed scope names them:
+/// each binding `i` becomes the inherited binding `BASE + i`
+/// (`player_antecedent::inherited_player_binding`, CR 608.2c). The enclosed
+/// sequence starts with them; it never declares them again.
+pub(in crate::oracle::canonical) fn inherited_player_target_ids(
+    declared: &[(PlayerTargetBinding, String)],
+) -> Vec<(PlayerTargetBinding, String)> {
+    declared
+        .iter()
+        .map(|(binding, id)| {
+            (
+                PlayerTargetBinding {
+                    effect_index: inherited_player_binding(binding.effect_index).0,
+                },
+                id.clone(),
+            )
+        })
+        .collect()
+}

@@ -162,10 +162,13 @@ fn lower_unlimited_program_step<E>(
         );
         let action = lower_with(cursor, action.inner_sequence(), &mut producer_scope)?;
         producer_scope.set_continuation_reads_cards(false);
+        // Every outcome sentence names the producer's player targets (`If
+        // you don't, that player ...`); only `If you do` reads its cards.
+        let player_scope = producer_scope.player_target_scope();
         let mut body_scope = if *outcome == PerformanceOutcome::Performed {
             producer_scope
         } else {
-            CardCollectionMemory::default()
+            player_scope.clone()
         };
         let body = lower_with(cursor, body.inner_sequence(), &mut body_scope)?;
         // `You may copy the exiled card. If you do, you may cast the copy`:
@@ -182,7 +185,7 @@ fn lower_unlimited_program_step<E>(
                 let lowered = lower_with(
                     cursor,
                     otherwise.inner_sequence(),
-                    &mut CardCollectionMemory::default(),
+                    &mut player_scope.clone(),
                 )?;
                 // A declined branch written as its own permission keeps its
                 // optional wrapper (`Otherwise, you may ...`), and one written

@@ -1059,7 +1059,12 @@ fn recognize_optional_action_block(
         &if outcome == PerformanceOutcome::Reflexive {
             reflexive_body_context(context, reading.result.as_ref())
         } else {
-            inherit_sequence_antecedents(context, &action)
+            // `If you do|don't, that player ...`: the outcome sentence reads
+            // the player the producer declared (CR 608.2c).
+            inherit_sequence_antecedents(
+                &inherit_producer_player_antecedent(context, &action),
+                &action,
+            )
         },
     )?;
     let otherwise = recognize_complementary_outcome(
@@ -1070,7 +1075,7 @@ fn recognize_optional_action_block(
         (body_start, &body),
         name_links,
         name_failure,
-        context,
+        &inherit_producer_player_antecedent(context, &action),
     )?;
     Ok(EffectProgramNode::Outcome {
         permission: Some(player),
@@ -1273,13 +1278,20 @@ fn recognize_instruction_outcome_block(
         &if outcome == PerformanceOutcome::Reflexive {
             reflexive_body_context(context, reading.result.as_ref())
         } else {
-            inherit_sequence_antecedents(context, &action)
+            // `If you do|don't, that player ...`: the outcome sentence reads
+            // the player the producer declared (CR 608.2c).
+            inherit_sequence_antecedents(
+                &inherit_producer_player_antecedent(context, &action),
+                &action,
+            )
         },
     )?;
     // Only a permission has a declined branch written `If you don't`; the
     // measured performance of a mandatory instruction has one written
     // `Otherwise` (`Exile a creature card from your graveyard. If you do,
     // ... Otherwise, sacrifice it.`, CR 608.2c).
+    // The complementary sentence reads the producer's player too.
+    let complement_context = inherit_producer_player_antecedent(context, &action);
     let otherwise = if permits {
         recognize_complementary_outcome(
             cursor,
@@ -1289,7 +1301,7 @@ fn recognize_instruction_outcome_block(
             (body_start, &body),
             name_links,
             name_failure,
-            context,
+            &complement_context,
         )?
     } else {
         recognize_otherwise_complement(
@@ -1298,7 +1310,7 @@ fn recognize_instruction_outcome_block(
             (body_start, &body),
             name_links,
             name_failure,
-            context,
+            &complement_context,
         )?
     };
     Ok(EffectProgramNode::Outcome {

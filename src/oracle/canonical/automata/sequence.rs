@@ -731,6 +731,12 @@ fn recognize_effect_sequence_attempt_scoped(
     let mut stopped_at_activation_restriction = false;
     let mut memory = SequenceMemory {
         permanent_subject_scope: context.permanent_subject_scope,
+        // The enclosing scope's player (`If you do, that player ...`).
+        last_player_target: context
+            .inherited_player_target
+            .map(|binding| PlayerTargetBinding {
+                effect_index: binding.0,
+            }),
         ..SequenceMemory::default()
     };
     memory.sentence_anaphors = Some(memory.anaphor_snapshot());
@@ -1450,6 +1456,13 @@ fn recognize_effect_sequence_attempt_scoped(
                                 let mut permission_context = action_context.clone();
                                 permission_context.unless_frames =
                                     super::UnlessFrameSupport::Unsupported;
+                                // The sentence is read as its own sequence:
+                                // `that player` names this sequence's player
+                                // (`You may have that player shuffle.`).
+                                permission_context.inherited_player_target =
+                                    memory.last_player_target.map(|binding| {
+                                        super::inherited_player_binding(binding.effect_index)
+                                    });
                                 attempt
                                     .attempt(|body| {
                                         super::recognize_optional_sequence(
@@ -4580,7 +4593,9 @@ fn object_player_mention(
 
 /// True when a card action declares the one player whose hand or library it
 /// reads (`target player's hand`, `target opponent's library`).
-fn card_action_declares_zone_owner(action: &super::CardActionNode) -> bool {
+pub(in crate::oracle::canonical) fn card_action_declares_zone_owner(
+    action: &super::CardActionNode,
+) -> bool {
     let operand = match action {
         super::CardActionNode::LookAt(operand)
         | super::CardActionNode::Reveal(operand)

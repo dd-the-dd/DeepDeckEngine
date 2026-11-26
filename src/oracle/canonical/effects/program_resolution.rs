@@ -416,7 +416,12 @@ fn resolve_sequence(
                         }
                         players.insert(binding.0);
                     }
-                    PlayerEffectSubject::Bound(binding) if !players.contains(&binding.0) => {
+                    // A player the enclosing scope declared (`If you do,
+                    // that player ...`) is bound before this sequence.
+                    PlayerEffectSubject::Bound(binding)
+                        if !players.contains(&binding.0)
+                            && !is_inherited_player_binding(binding.0) =>
+                    {
                         return Err(error(
                             "lower.player-action.subject",
                             "an earlier declared player subject target slot",
@@ -438,7 +443,9 @@ fn resolve_sequence(
                 if life.declares_target {
                     players.insert(life.player.effect_index);
                 }
-                if !players.contains(&life.player.effect_index) {
+                if !players.contains(&life.player.effect_index)
+                    && !is_inherited_player_binding(life.player.effect_index)
+                {
                     return Err(error(
                         "lower.target-player-life.binding",
                         "an earlier declared player target binding",
