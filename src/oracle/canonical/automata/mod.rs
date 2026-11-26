@@ -327,7 +327,9 @@ pub(super) use cast_prohibition::*;
 pub(super) use cast_quota::*;
 pub(super) use casting_permission::*;
 pub(super) use casting_reduction::*;
-pub(in crate::oracle::canonical) use causative::causative_action_starts;
+pub(in crate::oracle::canonical) use causative::{
+    causative_action_starts, causative_performer_agreement, causative_performer_starts,
+};
 pub(super) use characteristic::*;
 pub(super) use choose_instruction::*;
 pub(super) use chosen_card_name::*;

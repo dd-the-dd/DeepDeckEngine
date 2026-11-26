@@ -1066,14 +1066,24 @@ fn recognize_effect_sequence_attempt_scoped(
                     // ordinary subject-verb readers own the action with the
                     // bare verb form. Its failure stays transactional.
                     causative = super::causative_action_starts(cursor);
+                    // The finite reading of a performer's own instruction
+                    // after a causative names its player (`have that player
+                    // shuffle`): the performer reader reads the subject.
+                    let performer_action_context = action_context.clone();
                     if causative {
                         action_context.subject_verb_agreement =
                             super::SubjectVerbAgreement::BareInfinitive;
                     }
                     let mut read_action = |attempt: &mut OracleTokenCursor<'_>,
                                            inherited: Option<&super::PlayerEffectSubject>,
-                                           attempt_frame: &mut SequenceAttemptFrame|
+                                           attempt_frame: &mut SequenceAttemptFrame,
+                                           causative: bool|
                      -> MachineResult<LocalEffectNode> {
+                        let action_context = if causative {
+                            &action_context
+                        } else {
+                            &performer_action_context
+                        };
                         if causative {
                             attempt.enter("effect.causative.verb");
                             attempt.consume("have")?;
@@ -1486,6 +1496,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                 attempt,
                                 memory.current_player_subject.as_ref(),
                                 attempt_frame,
+                                causative,
                             )
                         })
                     };
@@ -1505,8 +1516,8 @@ fn recognize_effect_sequence_attempt_scoped(
                                     attempt.enter("effect.subject.controller");
                                     attempt.consume("you")?;
                                     let verb = attempt.clone();
-                                    read_action(attempt, Some(&controller), attempt_frame).map_err(
-                                        |retry| {
+                                    read_action(attempt, Some(&controller), attempt_frame, false)
+                                        .map_err(|retry| {
                                             if retry.state == "effect.start"
                                                 && retry.expected == "a supported effect subject"
                                             {
@@ -1517,8 +1528,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                             } else {
                                                 retry
                                             }
-                                        },
-                                    )
+                                        })
                                 })
                                 .map_err(|retry| {
                                     // The original reader's failure stands
@@ -1564,7 +1574,7 @@ fn recognize_effect_sequence_attempt_scoped(
                     // as that player's own instruction.
                     let parsed = match parsed {
                         Err(failure)
-                            if !causative
+                            if (!causative || super::causative_performer_starts(cursor))
                                 && (!attempt_frame.is_committed()
                                     || matches!(
                                         failure.state,
@@ -1614,12 +1624,22 @@ fn recognize_effect_sequence_attempt_scoped(
                                 ),
                             };
                             let mut head = cursor.clone();
+                            // `have PLAYER VERB` (CR 608.2c): the causative
+                            // names the performer, whose verb is the bare
+                            // infinitive; it never continues another one.
+                            if causative {
+                                head.enter("effect.causative.performer");
+                                let _ = head.consume("have");
+                            }
+                            let after_have = head.clone();
                             // A subjectless verb continues the performer of
                             // the previous action of its sentence.
                             let continued = memory
                                 .current_performer
                                 .clone()
-                                .filter(|(_, _, sentence)| *sentence == memory.sentence_start)
+                                .filter(|(_, _, sentence)| {
+                                    !causative && *sentence == memory.sentence_start
+                                })
                                 .map(|(performer, agreement, _)| Ok((performer, agreement)));
                             // The performer slot may declare a target player
                             // or choose an opponent under this action's index.
@@ -1629,8 +1649,16 @@ fn recognize_effect_sequence_attempt_scoped(
                                 Some(super::PlayerBinding(effect_index)),
                             )
                             .or_else(|| {
-                                head = cursor.clone();
+                                head = after_have.clone();
                                 continued
+                            })
+                            .map(|performer| {
+                                performer.map(|(performer, agreement)| {
+                                    (
+                                        performer,
+                                        super::causative_performer_agreement(causative, agreement),
+                                    )
+                                })
                             });
                             match performer {
                                 None => Err(failure),
@@ -1733,6 +1761,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                                 &mut shifted,
                                                 Some(&controller),
                                                 attempt_frame,
+                                                false,
                                             );
                                             match read {
                                                 Ok(effect) => {
