@@ -74,3 +74,7 @@ pub(in crate::oracle::canonical) fn causative_performer_agreement(
 #[cfg(test)]
 #[path = "causative_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "causative_performer_tests.rs"]
+mod performer_tests;

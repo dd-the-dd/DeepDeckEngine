@@ -1476,3 +1476,7 @@ mod tests;
 #[cfg(test)]
 #[path = "base_stats_of_tests.rs"]
 mod base_stats_of_tests;
+
+#[cfg(test)]
+#[path = "effect_copula_tests.rs"]
+mod effect_copula_tests;

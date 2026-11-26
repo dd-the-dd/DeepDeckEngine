@@ -235,3 +235,7 @@ pub(in crate::oracle::canonical) fn inherit_producer_player_antecedent(
     }
     inherited
 }
+
+#[cfg(test)]
+#[path = "player_antecedent_tests.rs"]
+mod tests;
