@@ -105,6 +105,7 @@ fn created_trigger_event_published(event: &Value) -> bool {
             || damage_variant_published(variant)
             || cast_variant_published(variant)
             || super::created_trigger_matchers::created_variant_published(variant)
+            || super::created_trigger_sites::created_site_variant_published(variant)
     })
 }
 

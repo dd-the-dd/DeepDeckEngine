@@ -913,6 +913,8 @@ impl GameEngine {
             .printed_rules()
             .iter()
             .filter(|rule| value_kind(rule) == Some("manaAbility"))
+            // A level or station band closes its mana ability (CR 711.2, 722.2).
+            .filter(|rule| band_gate::band_gate_open(permanent, rule))
             .flat_map(|rule| rule["effects"].as_array().into_iter().flatten())
             .filter(|effect| value_kind(effect) == Some("addMana"))
         {

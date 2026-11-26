@@ -245,13 +245,19 @@ pub(crate) fn band_body_source(source: AbilitySource, body: &BandBody) -> Abilit
 
 /// Attaches the band's gate to a rule compiled from its body.
 pub(crate) fn apply_band_gate(rule: &mut Value, body: &BandBody) -> Result<(), ParserDiagnostic> {
-    // The runtime consults a source's band only for battlefield statics,
-    // keywords, triggers and battlefield activations; a gated mana ability
-    // (or any other rule kind) would run ungated, so it is an engine gap.
+    // The runtime consults a source's band for battlefield statics,
+    // keywords, triggers, battlefield activations and mana abilities (the
+    // mana planner admits a mana ability only while its source's rule
+    // metadata is active); any other rule kind would run ungated, so it is
+    // an engine gap.
     let reads_gate = match rule["kind"].as_str() {
-        Some("staticAbility" | "keywordAbility" | "keywordAbilityGroup" | "triggeredAbility") => {
-            true
-        }
+        Some(
+            "staticAbility"
+            | "keywordAbility"
+            | "keywordAbilityGroup"
+            | "triggeredAbility"
+            | "manaAbility",
+        ) => true,
         Some("activatedAbility") => rule
             .get("activationZone")
             .is_none_or(|zone| zone.as_str() == Some("battlefield")),

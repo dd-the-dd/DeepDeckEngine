@@ -21,7 +21,11 @@ fn supports_known_effect(effect: &Value) -> bool {
         Some("revealFromTopUntilCount") => {
             library_zone_supported(&effect["zone"])
                 && numeric_expression_supported(&effect["count"])
-                && card_filter_supported(&effect["where"])
+                // `a card that shares a card type with that permanent`: the
+                // share is prepared on its anchor before the first reveal.
+                && super::super::prepared_card_atoms::card_filter_with_prepared_atoms_supported(
+                    &effect["where"],
+                )
                 && effect["bind"].is_string()
         }
         _ => false,
@@ -123,6 +127,19 @@ impl GameEngine {
                     .runtime_numeric_expression(&effect["count"], stack_object, bindings, decisions)
                     .unwrap_or(0)
                     .max(0) as usize;
+                let shared_filter =
+                    if super::super::prepared_card_atoms::filter_has_prepared_card_atom(
+                        &effect["where"],
+                    ) {
+                        Some(self.prepare_runtime_object_filter(
+                            &effect["where"],
+                            stack_object,
+                            bindings,
+                            decisions,
+                        )?)
+                    } else {
+                        None
+                    };
                 let mut matched = 0;
                 let mut revealed = Vec::new();
                 for card in self.state.players[player_index].library.iter().rev() {
@@ -130,7 +147,19 @@ impl GameEngine {
                         break;
                     }
                     revealed.push(card.instance_id.clone());
-                    if matches_card_filter(&card.definition, &effect["where"]) {
+                    let card_matches = match &shared_filter {
+                        Some(filter) => self.runtime_object_filter_matches(
+                            runtime_object_filter::ObjectFilterView::Definition(
+                                object_predicate::DefinitionView::new(&card.definition),
+                            ),
+                            filter,
+                            stack_object,
+                            bindings,
+                            decisions,
+                        ),
+                        None => matches_card_filter(&card.definition, &effect["where"]),
+                    };
+                    if card_matches {
                         matched += 1;
                     }
                 }

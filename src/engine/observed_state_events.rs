@@ -175,6 +175,26 @@ impl GameEngine {
                 return;
             }
         }
+        // Created triggers (CR 603.7) observing the same transition, read
+        // by the same matcher and bound to the same observed permanent.
+        let created = self.take_created_triggers(|engine, source, rule| {
+            triggered_event_variants(&rule["event"])
+                .iter()
+                .any(|event| engine.observed_state_matches(event, state, source, observed))
+        });
+        for (source, rule) in created {
+            self.publish_triggered_ability(
+                &source,
+                rule,
+                decisions.clone(),
+                None,
+                trigger_multiplicity::CapturedOccurrence::Live,
+                trigger_multiplicity::TriggerOrigin::Delayed,
+            );
+            if self.check_quantity_failure().is_err() {
+                return;
+            }
+        }
     }
 
     fn battlefield_permanent(&self, instance_id: &str) -> Option<CardInstance> {

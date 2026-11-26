@@ -101,7 +101,9 @@ pub(super) fn reference_scope_supported(rule: &Value) -> bool {
                     continue;
                 }
                 let scope = match value_kind(value) {
-                    Some("triggeredAbility") => {
+                    // A created trigger (CR 603.7) is published at the entry
+                    // site with the observed object, as a printed one is.
+                    Some("triggeredAbility" | "installCreatedTrigger") => {
                         let events = triggered_event_variants(&value["event"]);
                         !events.is_empty()
                             && events.iter().all(|event| {

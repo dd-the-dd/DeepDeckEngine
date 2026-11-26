@@ -521,6 +521,14 @@ impl GameEngine {
             ));
         }
         self.card_outside_battlefield(instance_id)
+            .or_else(|| {
+                // A spell anchor on the stack is its card (CR 112.1).
+                self.state
+                    .stack
+                    .iter()
+                    .find(|object| object.card.instance_id == instance_id)
+                    .map(|object| &object.card)
+            })
             .map(|card| Self::card_values(card, characteristic))
     }
 
@@ -602,6 +610,28 @@ impl GameEngine {
                 Some(TargetRef::Permanent { instance_id } | TargetRef::Card { instance_id }) => {
                     vec![instance_id]
                 }
+                // A targeted spell is read as its card: on the stack, or the
+                // card its counter record names once it was countered
+                // (`a spell that shares a card type with it`, CR 608.2h).
+                Some(TargetRef::StackObject { stack_id }) => self
+                    .state
+                    .stack
+                    .iter()
+                    .find(|object| object.id == stack_id)
+                    .map(|object| object.card.instance_id.clone())
+                    .or_else(|| {
+                        self.state
+                            .events
+                            .iter()
+                            .rev()
+                            .find(|event| {
+                                event.kind == "spellCountered"
+                                    && event.detail["stackId"].as_str() == Some(stack_id.as_str())
+                            })
+                            .and_then(|event| event.card_instance_id.clone())
+                    })
+                    .into_iter()
+                    .collect(),
                 _ => Vec::new(),
             },
         })

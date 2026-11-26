@@ -5,7 +5,10 @@
 //!
 //! A gate is honoured only where the runtime consults rule metadata for the
 //! source (`rule_metadata_active_for_source`): battlefield statics and
-//! keywords, triggered abilities and battlefield activated abilities. Any
+//! keywords, triggered abilities, battlefield activated abilities and mana
+//! abilities (every mana planner admits a mana ability only while
+//! `rule_active_for_source` holds, and the produced-type reader below
+//! filters by the same gate). Any
 //! other rule kind, and any gate kind without a runtime producer (the solved
 //! designation), is reported unsupported instead of running ungated.
 use std::collections::BTreeMap;
@@ -37,9 +40,15 @@ pub(super) fn band_gate_supported(rule: &Value) -> bool {
         _ => false,
     };
     let kind_reads_gate = match value_kind(rule) {
-        Some("staticAbility" | "keywordAbility" | "keywordAbilityGroup" | "triggeredAbility") => {
-            true
-        }
+        // A mana ability is admitted by every mana planner only while
+        // `rule_active_for_source` holds (CR 605.1a, 711.2, 722.2).
+        Some(
+            "staticAbility"
+            | "keywordAbility"
+            | "keywordAbilityGroup"
+            | "triggeredAbility"
+            | "manaAbility",
+        ) => true,
         // Only battlefield activations consult the source's rule metadata.
         Some("activatedAbility") => rule
             .get("activationZone")
