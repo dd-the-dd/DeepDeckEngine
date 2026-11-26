@@ -70,19 +70,17 @@ fn recognize_beyond_the_first(
     cursor: &mut OracleTokenCursor<'_>,
     count: NumericExpression,
 ) -> MachineResult<NumericExpression> {
-    let word = |offset: usize, expected: &str| {
+    let word = |cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str| {
         cursor
             .peek_ahead(offset)
             .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
     };
-    if !word(0, "beyond") {
+    if !word(cursor, 0, "beyond") {
         return Ok(count);
     }
+    let the_first = word(cursor, 1, "the") && word(cursor, 2, "first");
     cursor.enter("numeric.for-each.beyond-the-first");
-    cursor.require(
-        word(1, "the") && word(2, "first"),
-        "`beyond the first` after the counted collection",
-    )?;
+    cursor.require(the_first, "`beyond the first` after the counted collection")?;
     cursor.consume_phrase(&["beyond", "the", "first"])?;
     Ok(NumericExpression::Quantity(Box::new(
         NumericQuantity::Greatest(vec![
