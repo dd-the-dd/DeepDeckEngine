@@ -152,16 +152,7 @@ fn existential_battlefield_count_shape(cursor: &OracleTokenCursor<'_>) -> Option
             .peek_ahead(offset)
             .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
     };
-    let contracted = cursor
-        .peek()
-        .is_some_and(|raw| raw.replace('\u{2019}', "'").eq_ignore_ascii_case("there's"));
-    let introducer = if contracted {
-        1
-    } else if word(0, "there") && (word(1, "is") || word(1, "are")) {
-        2
-    } else {
-        return None;
-    };
+    let introducer = super::existential_introducer_width(cursor)?;
     (introducer + 1..introducer + 16)
         .take_while(|offset| {
             cursor
@@ -207,34 +198,10 @@ pub(in crate::oracle::canonical) fn recognize_existential_battlefield_count_atom
         recognize_query_excluding_source(cursor, recognize_object_query)
     })?;
     cursor.enter("condition.existential-battlefield-count.domain");
-    cursor.require(
-        query.denotes_battlefield_permanents(),
-        "a selector that establishes the permanent domain",
-    )?;
-    cursor.require(
-        matches!(
-            query.controller,
-            None | Some(ObjectControllerScope::AbilityController)
-                | Some(ObjectControllerScope::OpponentOfAbilityController)
-        ),
-        "permanents of every player, of the controller or of the opponents",
-    )?;
+    let atom = super::battlefield_permanent_count_atom(cursor, query, None, threshold)?;
     cursor.enter("condition.existential-battlefield-count.location");
     cursor.consume_phrase(&["on", "the", "battlefield"])?;
-    let (operator, value) = threshold_comparison(threshold);
-    Ok(ConditionAtom::Compare(ConditionComparison {
-        subject: ConditionPlayerSubject::Controller,
-        left: ConditionNumber::Expression(NumericExpression::PermanentCount(Box::new(
-            PermanentCountNode {
-                predicate: query.predicate,
-                controller: query.controller,
-                exclude_source: query.exclude_source,
-                measure: PermanentCountMeasure::Objects,
-            },
-        ))),
-        operator,
-        right: ConditionNumber::Integer(value),
-    }))
+    Ok(atom)
 }
 
 /// Shared syntax is retained first; this consumer has not proved card P/T,

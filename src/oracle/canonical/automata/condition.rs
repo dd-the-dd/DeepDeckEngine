@@ -860,7 +860,9 @@ impl ControlledPermanentCountConditionNode {
 }
 
 /// Width of the existential introducer `there is|are` / `there's`.
-fn existential_introducer_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+pub(in crate::oracle::canonical) fn existential_introducer_width(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<usize> {
     let word = |offset: usize, expected: &str| {
         cursor
             .peek_ahead(offset)
@@ -1241,38 +1243,11 @@ pub(in crate::oracle::canonical) fn recognize_located_quantity_atom(
                 "one source exclusion for one object query",
             )?;
             query.exclude_source |= another;
-            cursor.require(
-                matches!(
-                    query.controller,
-                    None | Some(super::ObjectControllerScope::AbilityController)
-                        | Some(super::ObjectControllerScope::OpponentOfAbilityController)
-                ),
-                "permanents of every player, of the controller or of the opponents",
-            )?;
-            cursor.require(
-                query.denotes_battlefield_permanents(),
-                "a selector that establishes the permanent domain",
-            )?;
-            let predicate = match &tail {
-                LocatedQuantityTail::Status(status) => {
-                    ObjectPredicate::Intersection(vec![query.predicate, status.clone()])
-                }
-                _ => query.predicate,
+            let status = match &tail {
+                LocatedQuantityTail::Status(status) => Some(status.clone()),
+                _ => None,
             };
-            let (operator, value) = threshold_comparison(threshold);
-            ConditionAtom::Compare(ConditionComparison {
-                subject: ConditionPlayerSubject::Controller,
-                left: ConditionNumber::Expression(NumericExpression::PermanentCount(Box::new(
-                    super::PermanentCountNode {
-                        predicate,
-                        controller: query.controller,
-                        exclude_source: query.exclude_source,
-                        measure: super::PermanentCountMeasure::Objects,
-                    },
-                ))),
-                operator,
-                right: ConditionNumber::Integer(value),
-            })
+            battlefield_permanent_count_atom(cursor, query, status, threshold)?
         }
     };
     cursor.enter("condition.located-quantity.location");
@@ -1281,6 +1256,49 @@ pub(in crate::oracle::canonical) fn recognize_located_quantity_atom(
         cursor.consume(&raw)?;
     }
     Ok(atom)
+}
+
+/// `Compare(count(QUERY [STATUS] on the battlefield), op, N)`: the one
+/// permanent count of a located quantity, written `N OBJECTS are on the
+/// battlefield` or existentially `there are N OBJECTS on the battlefield`.
+/// The counted query reads permanents of every player unless it names the
+/// controller or the opponents.
+pub(in crate::oracle::canonical) fn battlefield_permanent_count_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+    query: super::ObjectQueryNode,
+    status: Option<ObjectPredicate>,
+    threshold: CountThreshold,
+) -> MachineResult<ConditionAtom> {
+    cursor.require(
+        matches!(
+            query.controller,
+            None | Some(super::ObjectControllerScope::AbilityController)
+                | Some(super::ObjectControllerScope::OpponentOfAbilityController)
+        ),
+        "permanents of every player, of the controller or of the opponents",
+    )?;
+    cursor.require(
+        query.denotes_battlefield_permanents(),
+        "a selector that establishes the permanent domain",
+    )?;
+    let predicate = match status {
+        Some(status) => ObjectPredicate::Intersection(vec![query.predicate, status]),
+        None => query.predicate,
+    };
+    let (operator, value) = threshold_comparison(threshold);
+    Ok(ConditionAtom::Compare(ConditionComparison {
+        subject: ConditionPlayerSubject::Controller,
+        left: ConditionNumber::Expression(NumericExpression::PermanentCount(Box::new(
+            super::PermanentCountNode {
+                predicate,
+                controller: query.controller,
+                exclude_source: query.exclude_source,
+                measure: super::PermanentCountMeasure::Objects,
+            },
+        ))),
+        operator,
+        right: ConditionNumber::Integer(value),
+    }))
 }
 
 /// The state a quantified object phrase is said to be in, after its head.

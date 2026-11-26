@@ -139,8 +139,10 @@ struct SpellCastEventFrame {
 /// query's top-level conjunction: the shared object predicate reads them as
 /// permanent designations (CR 702.33d), which a spell on the stack does not
 /// carry; the cast pattern reads them on the cast record instead. A status
-/// nested under a union or negation stays in the predicate and fails its
-/// spell-domain check explicitly.
+/// nested under a union or negation stays in the predicate: a kicked status
+/// is admitted on spells and the engine reads the same kick record there
+/// (`cast_spell_filter_supported`); a prepared one fails its spell-domain
+/// check explicitly.
 fn split_cast_record_status(
     predicate: ObjectPredicate,
 ) -> (ObjectPredicate, Vec<SpellCastRecordFact>) {

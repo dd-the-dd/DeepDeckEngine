@@ -82,10 +82,11 @@ fn cast_target_alternative_supported(target: &Value) -> bool {
     }
 }
 
-/// Modifiers of a `spellCast` pattern beyond its historical fields.
 /// The spell predicate of a cast event: a card filter of the spell's
 /// definition, or the kicked status its cast record keeps (`a kicked spell`,
-/// CR 702.33d), composed with `and`, `or` and `not`.
+/// CR 702.33d), composed with `and`, `or` and `not`. A top-level kicked
+/// status is the pattern's `kicked` record field instead; both read the one
+/// kick record (`cast_decisions_kicked`).
 pub(super) fn cast_spell_filter_supported(filter: &Value) -> bool {
     match value_kind(filter) {
         Some("and" | "or") => filter["operands"].as_array().is_some_and(|operands| {
@@ -97,6 +98,7 @@ pub(super) fn cast_spell_filter_supported(filter: &Value) -> bool {
     }
 }
 
+/// Modifiers of a `spellCast` pattern beyond its historical fields.
 pub(super) fn spell_cast_modifiers_supported(event: &Value) -> bool {
     event.get("fromOwnZone").is_none_or(Value::is_boolean)
         && event.get("fromZone").is_none_or(Value::is_string)
@@ -128,12 +130,10 @@ pub(super) fn spell_cast_modifiers_supported(event: &Value) -> bool {
 }
 
 /// Whether a cast record's decisions paid a kicker cost (CR 702.33d): the
-/// single `kicked` choice or any paid cost of a multikicker list.
+/// casting-cost kick record (the single `kicked` choice, a paid cost of a
+/// kicker list, or a positive multikicker count).
 pub(super) fn cast_decisions_kicked(decisions: &BTreeMap<String, Value>) -> bool {
-    decisions.get("kicked").and_then(Value::as_bool) == Some(true)
-        || decisions
-            .iter()
-            .any(|(id, value)| id.starts_with("kickerPaid:") && value.as_bool() == Some(true))
+    super::casting_cost::KickRecord::of(decisions).count > 0
 }
 
 impl GameEngine {
@@ -223,7 +223,7 @@ impl GameEngine {
             Some("not") => !self.cast_spell_matches(&filter["operand"], record),
             // CR 702.33d: the spell's own kick record.
             Some("hasDesignation") if filter["designation"].as_str() == Some("kicked") => {
-                super::casting_cost::KickRecord::of(record.decisions).count > 0
+                cast_decisions_kicked(record.decisions)
             }
             Some("compare") if value_kind(&filter["left"]["object"]) == Some("candidate") => {
                 let (Some(left), Some(right)) = (
