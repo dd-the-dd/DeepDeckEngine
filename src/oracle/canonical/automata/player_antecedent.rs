@@ -7,7 +7,7 @@
 //! immediately preceding population action. Nothing is guessed: without a
 //! producer the reader's diagnostic stands.
 use super::{
-    DamageRecipientNode, LocalEffectNode, PerformerNode, PlayerSetReferenceNode,
+    DamageRecipientNode, LocalEffectNode, PerformerNode, PlayerBinding, PlayerSetReferenceNode,
     QuantifiedPlayerActionNode,
 };
 
@@ -147,3 +147,95 @@ pub(in crate::oracle::canonical) fn population_within_producer(
         || (opponents(producer.players, producer.excluding_controller)
             && opponents(players, excluding_controller))
 }
+
+/// The offset of a player binding a sequence inherits from the scope that
+/// encloses it (CR 608.2c): an `If you do` body after its producing
+/// instruction, or a `you may` sentence read inside a sequence. Such a scope
+/// is read as its own sequence, whose effect indices restart at zero, so the
+/// enclosing scope's player binding at index `i` is written `BASE + i`. The
+/// lowering seeds the same keys with the target ids the enclosing scope
+/// declared (`performer_lowering::inherited_player_target_ids`); the binding
+/// is never a declaration of the inheriting sequence.
+pub(in crate::oracle::canonical) const INHERITED_PLAYER_BINDING_BASE: usize = 1 << 20;
+
+/// The binding an inheriting sequence names the enclosing scope's player
+/// binding `enclosing` with.
+pub(in crate::oracle::canonical) fn inherited_player_binding(enclosing: usize) -> PlayerBinding {
+    PlayerBinding(INHERITED_PLAYER_BINDING_BASE.saturating_add(enclosing))
+}
+
+/// True when `index` is a player binding inherited from an enclosing scope,
+/// not one the sequence's own actions declared. `usize::MAX` is the
+/// declaration placeholder of a reader without a declaration slot.
+pub(in crate::oracle::canonical) fn is_inherited_player_binding(index: usize) -> bool {
+    (INHERITED_PLAYER_BINDING_BASE..usize::MAX).contains(&index)
+}
+
+/// The effect index of the latest player declaration of a sequence (CR
+/// 115.1, 601.2c): a declared target player that performs an action or
+/// whose zone, life or library an action reads, or a chosen player target.
+/// It is the player a later scope's `that player` / `they` names when the
+/// sequence is that scope's producer. Inherited bindings are not
+/// re-published: only the sequence's own declarations are.
+pub(in crate::oracle::canonical) fn sequence_player_declaration(
+    effects: &[LocalEffectNode],
+) -> Option<usize> {
+    effects
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(effect_index, effect)| {
+            let declared = match effect {
+                LocalEffectNode::Choose(super::ChooseInstructionNode {
+                    domain:
+                        super::ChoiceDomainNode::PlayerTarget(_) | super::ChoiceDomainNode::Player(_),
+                    ..
+                }) => Some(effect_index),
+                LocalEffectNode::TargetPlayerLife(life) if life.declares_target => {
+                    Some(life.player.effect_index)
+                }
+                LocalEffectNode::PlayerAction(super::PlayerActionNode {
+                    player: super::PlayerEffectSubject::DeclaredTarget { binding, .. },
+                    ..
+                }) => Some(binding.0),
+                LocalEffectNode::Performed(node) => {
+                    node.performer.declared_player().map(|binding| binding.0)
+                }
+                LocalEffectNode::ControllerLibrarySearch(search)
+                    if matches!(
+                        search.origin.holder,
+                        super::SearchedPlayer::DeclaredTarget(_)
+                    ) =>
+                {
+                    Some(effect_index)
+                }
+                LocalEffectNode::CardAction(action)
+                    if super::card_action_declares_zone_owner(action) =>
+                {
+                    Some(effect_index)
+                }
+                _ => None,
+            };
+            declared.filter(|index| !is_inherited_player_binding(*index))
+        })
+}
+
+/// The context of a scope that follows `producer` and reads its player
+/// antecedent (`... You may choose a nonland card from it. If you do, that
+/// player discards that card.`, CR 608.2c): `that player` and `they` in the
+/// scope name the producer's latest declared player. Without a declaration
+/// the context is unchanged and the reader's own diagnostic stands.
+pub(in crate::oracle::canonical) fn inherit_producer_player_antecedent(
+    context: &super::EffectRecognitionContext,
+    producer: &super::EffectSequenceNode,
+) -> super::EffectRecognitionContext {
+    let mut inherited = context.clone();
+    if let Some(index) = sequence_player_declaration(&producer.effects) {
+        inherited.inherited_player_target = Some(inherited_player_binding(index));
+    }
+    inherited
+}
+
+#[cfg(test)]
+#[path = "player_antecedent_tests.rs"]
+mod tests;

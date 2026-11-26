@@ -163,10 +163,13 @@ fn lower_unlimited_program_step<E>(
         let producer = action.inner_sequence();
         let mut action = lower_with(cursor, producer, &mut producer_scope)?;
         producer_scope.set_continuation_reads_cards(false);
+        // Every outcome sentence names the producer's player targets (`If
+        // you don't, that player ...`); only `If you do` reads its cards.
+        let player_scope = producer_scope.player_target_scope();
         let mut body_scope = if *outcome == PerformanceOutcome::Performed {
             producer_scope
         } else {
-            CardCollectionMemory::default()
+            player_scope.clone()
         };
         let mut body = lower_with(cursor, body.inner_sequence(), &mut body_scope)?;
         // `If you do, ... that creature's power`: the body's reads of the
@@ -189,7 +192,7 @@ fn lower_unlimited_program_step<E>(
                 let lowered = lower_with(
                     cursor,
                     otherwise.inner_sequence(),
-                    &mut CardCollectionMemory::default(),
+                    &mut player_scope.clone(),
                 )?;
                 // A declined branch written as its own permission keeps its
                 // optional wrapper (`Otherwise, you may ...`), and one written

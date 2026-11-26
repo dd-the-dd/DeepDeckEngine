@@ -241,6 +241,13 @@ pub(in crate::oracle::canonical) fn lower_become_types_to_object_in_scope(
         // A name is stated only by a copy's exceptions (CR 707.9b).
         return Err("a name change stated only as a copy exception");
     }
+    if node.characteristics.colors_retained {
+        // `in addition to its other colors` adds colors in layer 5 with its
+        // own timestamp (CR 105.3, 613.1e); the color primitive sets them.
+        return Err(
+            "a color change that sets the colors: the runtime has no additive color effect for `in addition to its other colors`",
+        );
+    }
     let single_object = matches!(
         object["kind"].as_str(),
         Some("chosenTarget" | "self" | "abilitySource")

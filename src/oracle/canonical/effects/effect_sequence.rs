@@ -497,7 +497,10 @@ fn lower_local_effect_sequence_with_collections(
             }
             bindings
         });
-    let mut declared_player_targets = Vec::<(PlayerTargetBinding, String)>::new();
+    // The enclosing scope's player targets under their inherited bindings
+    // (`If you do, that player ...`, CR 608.2c); this sequence's own
+    // declarations follow them.
+    let mut declared_player_targets = collections.inherited_player_targets();
     let mut card_target_bindings = Vec::<(TargetBinding, String)>::new();
     let mut conditional_scopes = ConditionalScopes::new(cursor, sequence)?;
 
@@ -1192,6 +1195,11 @@ fn lower_local_effect_sequence_with_collections(
                 }));
             }
             LocalEffectNode::OptionalSequence(body) => {
+                // The `you may` sentence is its own sequence: it names this
+                // sequence's player targets under their inherited bindings.
+                collections.set_inherited_player_targets(super::inherited_player_target_ids(
+                    &declared_player_targets,
+                ));
                 let before = collections.clone();
                 let mut lowered = lower_local_effect_sequence_with_collections(
                     cursor,
@@ -3382,6 +3390,10 @@ fn lower_local_effect_sequence_with_collections(
     resolve_action_result_objects(&result_object_plans, &mut effects).map_err(|expected| {
         EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
     })?;
+    // An outcome body of this scope (`If you do, that player ...`) names
+    // this sequence's player targets under their inherited bindings.
+    collections
+        .set_inherited_player_targets(super::inherited_player_target_ids(&declared_player_targets));
 
     Ok(LoweredEffectSequence { decisions, effects })
 }

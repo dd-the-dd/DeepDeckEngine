@@ -731,6 +731,12 @@ fn recognize_effect_sequence_attempt_scoped(
     let mut stopped_at_activation_restriction = false;
     let mut memory = SequenceMemory {
         permanent_subject_scope: context.permanent_subject_scope,
+        // The enclosing scope's player (`If you do, that player ...`).
+        last_player_target: context
+            .inherited_player_target
+            .map(|binding| PlayerTargetBinding {
+                effect_index: binding.0,
+            }),
         ..SequenceMemory::default()
     };
     memory.sentence_anaphors = Some(memory.anaphor_snapshot());
@@ -1066,14 +1072,24 @@ fn recognize_effect_sequence_attempt_scoped(
                     // ordinary subject-verb readers own the action with the
                     // bare verb form. Its failure stays transactional.
                     causative = super::causative_action_starts(cursor);
+                    // The finite reading of a performer's own instruction
+                    // after a causative names its player (`have that player
+                    // shuffle`): the performer reader reads the subject.
+                    let performer_action_context = action_context.clone();
                     if causative {
                         action_context.subject_verb_agreement =
                             super::SubjectVerbAgreement::BareInfinitive;
                     }
                     let mut read_action = |attempt: &mut OracleTokenCursor<'_>,
                                            inherited: Option<&super::PlayerEffectSubject>,
-                                           attempt_frame: &mut SequenceAttemptFrame|
+                                           attempt_frame: &mut SequenceAttemptFrame,
+                                           causative: bool|
                      -> MachineResult<LocalEffectNode> {
+                        let action_context = if causative {
+                            &action_context
+                        } else {
+                            &performer_action_context
+                        };
                         if causative {
                             attempt.enter("effect.causative.verb");
                             attempt.consume("have")?;
@@ -1440,6 +1456,13 @@ fn recognize_effect_sequence_attempt_scoped(
                                 let mut permission_context = action_context.clone();
                                 permission_context.unless_frames =
                                     super::UnlessFrameSupport::Unsupported;
+                                // The sentence is read as its own sequence:
+                                // `that player` names this sequence's player
+                                // (`You may have that player shuffle.`).
+                                permission_context.inherited_player_target =
+                                    memory.last_player_target.map(|binding| {
+                                        super::inherited_player_binding(binding.effect_index)
+                                    });
                                 attempt
                                     .attempt(|body| {
                                         super::recognize_optional_sequence(
@@ -1486,6 +1509,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                 attempt,
                                 memory.current_player_subject.as_ref(),
                                 attempt_frame,
+                                causative,
                             )
                         })
                     };
@@ -1505,8 +1529,8 @@ fn recognize_effect_sequence_attempt_scoped(
                                     attempt.enter("effect.subject.controller");
                                     attempt.consume("you")?;
                                     let verb = attempt.clone();
-                                    read_action(attempt, Some(&controller), attempt_frame).map_err(
-                                        |retry| {
+                                    read_action(attempt, Some(&controller), attempt_frame, false)
+                                        .map_err(|retry| {
                                             if retry.state == "effect.start"
                                                 && retry.expected == "a supported effect subject"
                                             {
@@ -1517,8 +1541,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                             } else {
                                                 retry
                                             }
-                                        },
-                                    )
+                                        })
                                 })
                                 .map_err(|retry| {
                                     // The original reader's failure stands
@@ -1564,7 +1587,7 @@ fn recognize_effect_sequence_attempt_scoped(
                     // as that player's own instruction.
                     let parsed = match parsed {
                         Err(failure)
-                            if !causative
+                            if (!causative || super::causative_performer_starts(cursor))
                                 && (!attempt_frame.is_committed()
                                     || matches!(
                                         failure.state,
@@ -1614,12 +1637,22 @@ fn recognize_effect_sequence_attempt_scoped(
                                 ),
                             };
                             let mut head = cursor.clone();
+                            // `have PLAYER VERB` (CR 608.2c): the causative
+                            // names the performer, whose verb is the bare
+                            // infinitive; it never continues another one.
+                            if causative {
+                                head.enter("effect.causative.performer");
+                                let _ = head.consume("have");
+                            }
+                            let after_have = head.clone();
                             // A subjectless verb continues the performer of
                             // the previous action of its sentence.
                             let continued = memory
                                 .current_performer
                                 .clone()
-                                .filter(|(_, _, sentence)| *sentence == memory.sentence_start)
+                                .filter(|(_, _, sentence)| {
+                                    !causative && *sentence == memory.sentence_start
+                                })
                                 .map(|(performer, agreement, _)| Ok((performer, agreement)));
                             // The performer slot may declare a target player
                             // or choose an opponent under this action's index.
@@ -1629,8 +1662,16 @@ fn recognize_effect_sequence_attempt_scoped(
                                 Some(super::PlayerBinding(effect_index)),
                             )
                             .or_else(|| {
-                                head = cursor.clone();
+                                head = after_have.clone();
                                 continued
+                            })
+                            .map(|performer| {
+                                performer.map(|(performer, agreement)| {
+                                    (
+                                        performer,
+                                        super::causative_performer_agreement(causative, agreement),
+                                    )
+                                })
                             });
                             match performer {
                                 None => Err(failure),
@@ -1733,6 +1774,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                                 &mut shifted,
                                                 Some(&controller),
                                                 attempt_frame,
+                                                false,
                                             );
                                             match read {
                                                 Ok(effect) => {
@@ -1839,6 +1881,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                                         &mut shifted,
                                                         Some(&controller),
                                                         &mut gapped_frame,
+                                                        causative,
                                                     )
                                                     .map(|effect| {
                                                         let end = shifted.position();
@@ -1869,6 +1912,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                                 &mut gapped,
                                                 memory.current_player_subject.as_ref(),
                                                 &mut gapped_frame,
+                                                causative,
                                             )
                                             .map(|effect| (effect, gapped.position())),
                                         };
@@ -1902,9 +1946,13 @@ fn recognize_effect_sequence_attempt_scoped(
                                         let mut gapped = at_slot.with_tokens(&tokens);
                                         gapped.enter("sequence.gapped-conjunct");
                                         let mut gapped_frame = SequenceAttemptFrame::default();
-                                        let read =
-                                            read_action(&mut gapped, None, &mut gapped_frame)
-                                                .map(|effect| (effect, gapped.position()));
+                                        let read = read_action(
+                                            &mut gapped,
+                                            None,
+                                            &mut gapped_frame,
+                                            causative,
+                                        )
+                                        .map(|effect| (effect, gapped.position()));
                                         // `... and the rest on the bottom`: the
                                         // conjunct's library is its antecedent's;
                                         // the same reading with that library
@@ -1929,6 +1977,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                                             &mut restated,
                                                             None,
                                                             &mut restated_frame,
+                                                            causative,
                                                         ) {
                                                             Ok(effect)
                                                                 if restated.position()
@@ -2218,6 +2267,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                         &mut shifted,
                                         Some(&controller),
                                         attempt_frame,
+                                        causative,
                                     )?;
                                     let end = shifted.position();
                                     if let Some(ambiguous) = super::controller_reference_failure(
@@ -4551,7 +4601,9 @@ fn object_player_mention(
 
 /// True when a card action declares the one player whose hand or library it
 /// reads (`target player's hand`, `target opponent's library`).
-fn card_action_declares_zone_owner(action: &super::CardActionNode) -> bool {
+pub(in crate::oracle::canonical) fn card_action_declares_zone_owner(
+    action: &super::CardActionNode,
+) -> bool {
     let operand = match action {
         super::CardActionNode::LookAt(operand)
         | super::CardActionNode::Reveal(operand)

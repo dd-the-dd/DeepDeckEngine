@@ -327,7 +327,9 @@ pub(super) use cast_prohibition::*;
 pub(super) use cast_quota::*;
 pub(super) use casting_permission::*;
 pub(super) use casting_reduction::*;
-pub(in crate::oracle::canonical) use causative::causative_action_starts;
+pub(in crate::oracle::canonical) use causative::{
+    causative_action_starts, causative_performer_agreement, causative_performer_starts,
+};
 pub(super) use characteristic::*;
 pub(super) use choose_instruction::*;
 pub(super) use chosen_card_name::*;
@@ -721,6 +723,12 @@ pub(in crate::oracle::canonical) struct EffectRecognitionContext {
     /// the trigger parent from its typed event; the single source of truth
     /// every reference reader resolves against.
     pub frame: FrameBindings,
+    /// The player antecedent of the scope enclosing this sequence (an `If
+    /// you do` body's producer, the sequence around a `you may` sentence),
+    /// as the inherited binding `player_antecedent::inherited_player_binding`
+    /// writes. Set only by those parents; the sequence starts with it as its
+    /// `that player` antecedent and never declares it.
+    pub inherited_player_target: Option<PlayerBinding>,
 }
 
 /// Surface agreement of an action verb with its explicit grammatical subject.
