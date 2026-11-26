@@ -139,12 +139,17 @@ pub(in crate::oracle::canonical) fn recognize_trigger_program_tail(
     // effect's typed reminder grammar, the same reader the activated
     // ability uses. A parenthetical no effect explains stays unread and
     // fails at completion.
-    if once_each_turn
-        && cursor.peek() == Some("(")
-        && let Some(reminder) =
-            super::recognize_program_mechanic_reminder(cursor, value.inner_sequence())
-    {
-        reminder?;
+    if once_each_turn && cursor.peek() == Some("(") {
+        match super::recognize_program_mechanic_reminder(cursor, value.inner_sequence()) {
+            Some(reminder) => {
+                reminder?;
+            }
+            // CR 207.2: a reminder no effect of the body types (the event's
+            // mechanic, `(Targeting opponents ... is a crime.)`) has no
+            // rules meaning; as after any complete sentence of the shared
+            // sequence, one balanced parenthetical is skipped.
+            None => skip_unclaimed_reminder(cursor)?,
+        }
     }
     cursor.enter("trigger.program.complete");
     cursor.finish()?;
@@ -157,6 +162,25 @@ pub(in crate::oracle::canonical) fn recognize_trigger_program_tail(
         },
         once_each_turn,
     })
+}
+
+/// One balanced parenthetical (nested parentheses included) after the
+/// trigger limit sentence: reminder text, which has no rules meaning (CR
+/// 207.2). An unclosed parenthetical fails explicitly.
+fn skip_unclaimed_reminder(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+    cursor.enter("trigger.program.reminder-text");
+    cursor.consume("(")?;
+    let mut depth = 1usize;
+    while depth > 0 {
+        match cursor.peek() {
+            None => return Err(cursor.fail("a closing parenthesis for the reminder text")),
+            Some("(") => depth += 1,
+            Some(")") => depth -= 1,
+            Some(_) => {}
+        }
+        cursor.advance_to(cursor.position() + 1)?;
+    }
+    Ok(())
 }
 
 /// The context every triggered ability's program body is read with: the

@@ -12,6 +12,10 @@
 //!               | Actor OutcomeVerb               -- random and contested outcomes
 //!               | Actor "proliferate(s)" | Actor "complete(s) a dungeon"
 //!               | Actor "exert(s)" PermanentObject
+//!               | Actor "mill(s)" CardObject                 -- CR 701.17
+//!               | Actor "lose(s)" "the" "game"               -- CR 104.3
+//!               | Actor "shuffle(s)" ("their"|"your") "library" -- CR 701.24
+//!               | "the" "Ring" "tempts" Actor                -- CR 701.54a
 //! OutcomeVerb  := "roll(s)" DieRoll | ("win(s)" | "lose(s)") "a coin flip"
 //!               | "clash(es)" ["and win(s)"] | "win(s) a clash"
 //! DieRoll      := "a die" | "one or more dice"
@@ -172,6 +176,18 @@ pub(in crate::oracle::canonical) enum PlayerEventAction {
     /// `get(s) one or more {E}` (CR 107.14, 122.1): one instruction gave the
     /// player at least one energy counter.
     GetEnergy,
+    /// `the Ring tempts PLAYER` (CR 701.54a): the tempted player is the
+    /// event's player; the Ring is the grammatical subject.
+    RingTempted,
+    /// `mill(s) CARD` (CR 701.17): cards the player put into their
+    /// graveyard from their library by milling; the milled card is the
+    /// event's card object.
+    MillCard,
+    /// `lose(s) the game` (CR 104.3): the player left the game by losing.
+    LoseGame,
+    /// `shuffle(s) their library` (CR 701.24): the player shuffled their own
+    /// library.
+    ShuffleLibrary,
 }
 
 /// The die results a roll event observes (CR 706.2). Both bounds inclusive;
@@ -238,6 +254,10 @@ impl PlayerEventAction {
                 | Self::BecomeMonarch
                 | Self::SearchLibrary
                 | Self::GetEnergy
+                | Self::RingTempted
+                | Self::MillCard
+                | Self::LoseGame
+                | Self::ShuffleLibrary
         )
     }
 
@@ -441,6 +461,20 @@ pub(in crate::oracle::canonical) fn recognize_player_event(
     if let Some(event) = recognize_player_received_damage(cursor)? {
         return Ok(event);
     }
+    // `the Ring tempts PLAYER` (CR 701.54a): the shared temptation clause
+    // of the effect language, whose object is the event's player.
+    if super::ring_temptation_starts(cursor) {
+        cursor.enter("event.player.ring-temptation");
+        let actor = super::recognize_ring_temptation_event(cursor)?;
+        return Ok(LocalTriggerEventNode::PlayerEvent {
+            actor,
+            actions: vec![PlayerEventAction::RingTempted],
+            one_or_more: false,
+            card: None,
+            permanent: None,
+            first_time_each_turn: false,
+        });
+    }
     cursor.enter("event.player.actor");
     let plural = try_recognize_plural_event_actor_scope(cursor)?;
     let one_or_more = plural.is_some();
@@ -566,8 +600,12 @@ pub(in crate::oracle::canonical) fn recognize_player_event_predicate(
             });
         }
     }
-    let first = recognize_union_verb(cursor, third_person)
-        .ok_or_else(|| cursor.fail("a player-event verb agreeing with its actor"))?;
+    let first = recognize_union_verb(cursor, third_person).ok_or_else(|| {
+        // The owner of this failure names the lemma the lexicon reads (or
+        // the unknown word), never a closed list of expected verbs.
+        cursor.enter("event.player.verb");
+        cursor.fail("a player-event frame of this verb agreeing with its actor")
+    })?;
     let mut actions = vec![first];
     while cursor
         .peek()
@@ -886,6 +924,28 @@ fn recognize_player_action_frame(
         cursor.enter("event.player.complete");
         return Ok(Some(event(vec![PlayerEventAction::CompleteDungeon], None)));
     }
+    // `mill(s) CARD` (CR 701.17): the milled card is the shared card object
+    // (`a nonland card`, `one or more creature cards`); the source card is
+    // never milled by its own observer.
+    if lemma_form_at(cursor, VerbLemma::Mill, agreement) {
+        cursor.enter("event.player.mill");
+        consume_verb_word(cursor)?;
+        cursor.enter("event.player.mill.card");
+        cursor.require(
+            !source_card_starts(cursor),
+            "a milled card other than the ability source",
+        )?;
+        let card = recognize_card_object(cursor)?;
+        cursor.enter("event.player.complete");
+        return Ok(Some(LocalTriggerEventNode::PlayerEvent {
+            actor,
+            actions: vec![PlayerEventAction::MillCard],
+            one_or_more,
+            card: Some(card),
+            permanent: None,
+            first_time_each_turn: false,
+        }));
+    }
     // `expend N` (CR 701.58) is a keyword action without a general effect
     // lemma: its surface agrees with the actor and takes a fixed ordinal.
     let expend = match agreement {
@@ -918,11 +978,13 @@ fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, word: &str) -> bool {
 /// The lexicon lemmas a player event reads with a lemma-selected
 /// complement (CR 603.2). The verb is any of their forms agreeing with the
 /// actor; the complement is typed per lemma.
-const LEXICON_PLAYER_ACTION_LEMMAS: [VerbLemma; 4] = [
+const LEXICON_PLAYER_ACTION_LEMMAS: [VerbLemma; 6] = [
     VerbLemma::Become,
     VerbLemma::Search,
     VerbLemma::Copy,
     VerbLemma::Get,
+    VerbLemma::Lose,
+    VerbLemma::Shuffle,
 ];
 
 /// `ACTOR VERB COMPLEMENT` for a lexicon lemma whose complement names the
@@ -933,6 +995,8 @@ const LEXICON_PLAYER_ACTION_LEMMAS: [VerbLemma; 4] = [
 /// "search(es)" ("your" | "their") "library"            -- CR 701.23
 /// ("copy" | "copies") ("a" | "an") SPELL-QUERY         -- CR 707.10
 /// "get(s)" "one" "or" "more" "{E}" [energy reminder]   -- CR 107.14
+/// "lose(s)" "the" "game"                               -- CR 104.3
+/// "shuffle(s)" ("your" | "their") "library"            -- CR 701.24
 /// ```
 ///
 /// `None` (nothing consumed) when no such lemma agrees with the actor or
@@ -1034,6 +1098,38 @@ fn recognize_lexicon_player_action(
             super::recognize_uncounted_energy_reminder(cursor)?;
             cursor.enter("event.player.complete");
             Ok(Some(event(PlayerEventAction::GetEnergy, None)))
+        }
+        // `lose(s) life` is the shared life clause read above; only `the
+        // game` claims the lemma here (`lose control of` is not read).
+        VerbLemma::Lose => {
+            if !(word_at(cursor, 1, "the") && word_at(cursor, 2, "game")) {
+                return Ok(None);
+            }
+            cursor.enter("event.player.lose-game");
+            consume_verb_word(cursor)?;
+            cursor.consume_phrase(&["the", "game"])?;
+            cursor.enter("event.player.complete");
+            Ok(Some(event(PlayerEventAction::LoseGame, None)))
+        }
+        VerbLemma::Shuffle => {
+            cursor.enter("event.player.shuffle");
+            consume_verb_word(cursor)?;
+            // The shuffled library is the shuffling player's own (CR
+            // 701.24a): `you shuffle your library`, `an opponent shuffles
+            // their library`.
+            cursor.enter("event.player.shuffle.library-owner");
+            let owner = if actor == EventActorScope::Controller && !one_or_more {
+                "your"
+            } else {
+                "their"
+            };
+            cursor.require(
+                word_at(cursor, 0, owner) && word_at(cursor, 1, "library"),
+                "the shuffling player's own library (`your library`, `their library`)",
+            )?;
+            cursor.consume_phrase(&[owner, "library"])?;
+            cursor.enter("event.player.complete");
+            Ok(Some(event(PlayerEventAction::ShuffleLibrary, None)))
         }
         _ => unreachable!("every lexicon player-action lemma has a complement frame"),
     }
@@ -1356,6 +1452,8 @@ pub(in crate::oracle::canonical) fn recognize_player_attack_recipient_event(
     } else {
         VerbAgreement::ThirdPersonSingular
     };
+    // A sink state: the failure's owner names the lemma the lexicon reads
+    // at the verb (`failure_owner.rs`), not this frame's expected `attack`.
     cursor.enter("event.player-attack.verb");
     consume_lemma(cursor, VerbLemma::Attack, agreement)?;
     cursor.enter("event.player-attack.recipient");
@@ -1484,6 +1582,69 @@ fn recognize_attacked_player_relative(
     Ok(AttackedRecipientNode::PlayerWhere { actor, query })
 }
 
+/// `the player with the most life [or tied for most life]` after `attack(s)`
+/// (CR 506.2): the shared player superlative (`player_set.rs`) over every
+/// player, about the attacked player. Without `or tied` the definite
+/// description names only a sole holder (`unique`); the restatement `or
+/// tied for [the] EXTREMUM MEASURE` admits every tied player and must
+/// repeat the superlative's own extremum and measure. Any other relative
+/// predicate is not a superlative and fails at its own state.
+fn recognize_attacked_superlative_player(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<AttackedRecipientNode> {
+    cursor.enter("event.attacked-recipient.player-predicate");
+    cursor.consume_phrase(&["the", "player"])?;
+    let mut query = super::recognize_player_population_restriction(
+        cursor,
+        super::PlayerSetReferenceNode::EachPlayer,
+        false,
+        &super::PlayerRelativeContext::default(),
+    )?;
+    cursor.enter("event.attacked-recipient.player-superlative");
+    let Some(super::PlayerRelativePredicate::Superlative { measure, extremum }) = &query.predicate
+    else {
+        return Err(cursor.fail("a superlative attacked player (`the player with the most life`)"));
+    };
+    cursor.require(
+        query.except.is_none() && !query.excluding_controller,
+        "a superlative over every player of the game",
+    )?;
+    let tied = word_at(cursor, 0, "or") && word_at(cursor, 1, "tied");
+    if tied {
+        cursor.enter("event.attacked-recipient.player-superlative.tied");
+        cursor.consume_phrase(&["or", "tied", "for"])?;
+        if word_at(cursor, 0, "the") {
+            cursor.consume("the")?;
+        }
+        let restated = cursor
+            .peek()
+            .map(str::to_ascii_lowercase)
+            .unwrap_or_default();
+        let same_extremum = match extremum {
+            super::PlayerExtremum::Greatest => {
+                matches!(restated.as_str(), "most" | "highest" | "greatest")
+            }
+            super::PlayerExtremum::Least => {
+                matches!(restated.as_str(), "least" | "fewest" | "lowest")
+            }
+        };
+        cursor.require(
+            same_extremum && *measure == super::PlayerStateMeasure::Life,
+            "`or tied for` restating the same life superlative",
+        )?;
+        consume_verb_word(cursor)?;
+        cursor.consume("life")?;
+        if matches!(restated.as_str(), "highest" | "lowest" | "greatest") {
+            cursor.consume("total")?;
+        }
+    }
+    query.unique = !tied;
+    Ok(AttackedRecipientNode::PlayerWhere {
+        actor: EventActorScope::AnyPlayer,
+        query,
+    })
+}
+
 /// Reads `RECIPIENT [or RECIPIENT]...` after `attack(s)` (CR 506.2, 508.1b):
 /// a player relative to the ability controller (`you`, `an opponent`, `one
 /// of your opponents`, `a player`) or a planeswalker or battle (`a
@@ -1504,13 +1665,9 @@ pub(in crate::oracle::canonical) fn recognize_attacked_recipients(
             .peek()
             .is_some_and(|raw| raw.eq_ignore_ascii_case("the"))
         {
-            // `the player with the most life [or tied for most life]`: a
-            // superlative player relation without a typed player predicate.
-            cursor.consume_phrase(&["the", "player"])?;
-            cursor.enter("event.attacked-recipient.player-predicate");
-            return Err(cursor.fail(
-                "a supported attacked-player relation (no superlative player predicate is typed)",
-            ));
+            // `the player with the most life [or tied for most life]`: the
+            // shared superlative over every player, about the attacked one.
+            recipients.push(recognize_attacked_superlative_player(cursor)?);
         } else if let Some(actor) = try_recognize_event_actor_scope(cursor)? {
             // `with` after the recipient is the attackers' clause (`attacks
             // you with two or more creatures`); `who` restricts the player.

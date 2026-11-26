@@ -133,3 +133,7 @@ pub(in crate::oracle::canonical) fn lower_divided_counters(
         }),
     ))
 }
+
+#[cfg(test)]
+#[path = "event_language_residuals_tests.rs"]
+mod event_language_residuals_tests;

@@ -38,6 +38,9 @@ pub(super) fn player_outcome_event_supported(event: &Value) -> Option<bool> {
     if let Some(supported) = event_model::attackers_attacked_player_event_supported(event) {
         return Some(supported);
     }
+    if let Some(supported) = event_model::milled_cards_event_supported(event) {
+        return Some(supported);
+    }
     let player = || player_action_events::event_player_reference_supported(&event["player"]);
     let supported = match value_kind(event)? {
         "crimeCommitted" | "proliferated" => {

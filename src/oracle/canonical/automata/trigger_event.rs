@@ -98,6 +98,10 @@ pub(in crate::oracle::canonical) enum LocalTriggerEventNode {
         /// The noun the event wrote for the attached object (`enchanted
         /// land becomes tapped`): the nominal a later anaphor must follow.
         nominal: super::TargetNominal,
+        /// `attacks RECIPIENT` (CR 506.2, 508.1b): the attacked player or
+        /// permanent, read by the shared attacked-recipient reader; empty
+        /// for any recipient. Only an attack reads it.
+        attacked: Vec<super::AttackedRecipientNode>,
     },
     /// `equipped|enchanted creature blocks [QUERY]` or `becomes blocked by
     /// QUERY` (CR 509.1a, 509.1h): the block of the attached object, with
@@ -366,6 +370,7 @@ fn recognize_attached_object_predicate(
         action,
         alone: false,
         nominal,
+        attacked: Vec::new(),
     };
     cursor.enter("event.attached-object.action");
     // `is tapped for mana` (CR 106.11a): the passive of the `tap` lemma with
@@ -443,11 +448,21 @@ fn recognize_attached_object_predicate(
     }
     if attached_word_at(cursor, 0, "attacks") {
         cursor.consume("attacks")?;
+        let alone = super::consume_alone_modifier(cursor)?;
+        // `attacks the player with the most life`, `attacks a player`: the
+        // same attacked-recipient reader as every other attack subject.
+        let attacked = if !alone && super::attacked_recipient_starts(cursor) {
+            cursor.enter("event.attached-object.attacked");
+            super::recognize_attacked_recipients(cursor)?
+        } else {
+            Vec::new()
+        };
         return Ok(LocalTriggerEventNode::AttachedObjectEvent {
             role,
             action: AttachedObjectEventAction::Attack,
-            alone: super::consume_alone_modifier(cursor)?,
+            alone,
             nominal,
+            attacked,
         });
     }
     if attached_word_at(cursor, 0, "blocks") {
