@@ -49,14 +49,18 @@ fn entry_variant_published(event: &Value) -> bool {
             .is_some_and(|pattern| pattern.group == ZoneChangeGroup::Entry)
 }
 
-/// `damageDealtBySource` with a source query, one occurrence per record.
+/// `damageDealtBySource` with a source query, or the generic `dealDamage`
+/// pattern (`whenever a creature is dealt damage`), one occurrence per
+/// record of the source-observer group.
 fn source_damage_variant_published(event: &Value) -> bool {
-    value_kind(event) == Some("damageDealtBySource")
-        && super::damage_events::damage_event_pattern(event)
-            .and_then(Result::ok)
-            .is_some_and(|pattern| {
-                pattern.group == DamageGroup::SourceObservers && !pattern.aggregated()
-            })
+    matches!(
+        value_kind(event),
+        Some("damageDealtBySource" | "eventPattern")
+    ) && super::damage_events::damage_event_pattern(event)
+        .and_then(Result::ok)
+        .is_some_and(|pattern| {
+            pattern.group == DamageGroup::SourceObservers && !pattern.aggregated()
+        })
 }
 
 /// A generic `block` pattern observed per declared blocker.

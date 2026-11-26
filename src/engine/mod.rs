@@ -188,6 +188,7 @@ use granted_mana_program::ManaProgramOrigin;
 mod aura_entry;
 mod captured_binding;
 mod created_trigger_matchers;
+mod created_trigger_sites;
 mod effect_created_rules;
 mod effect_performer;
 mod event_history;
@@ -242,6 +243,7 @@ mod player_iteration;
 mod player_quantifier;
 mod player_query;
 mod player_static_modifiers;
+mod prepared_card_atoms;
 mod previous_turn_events;
 mod program_iteration;
 mod quantity_cost_payers;
@@ -2980,7 +2982,9 @@ fn object_expression_supported(expression: &Value) -> bool {
         }
         Some("filterObjects") => {
             object_expression_supported(&expression["objects"])
-                && card_filter_supported(&expression["where"])
+                && prepared_card_atoms::card_filter_with_prepared_atoms_supported(
+                    &expression["where"],
+                )
         }
         Some("cardsInZone") => {
             matches!(
@@ -2990,10 +2994,14 @@ fn object_expression_supported(expression: &Value) -> bool {
                 && expression.get("where").is_none_or(|predicate| {
                     // The card-zone domain evaluates definition data only
                     // (runtime_collections); a battlefield-state atom there
-                    // is refused here, not at resolution.
-                    card_filter_supported(predicate)
+                    // is refused here, not at resolution. A characteristic
+                    // share is prepared on its anchor, then read on each
+                    // card's definition (`prepared_card_atoms`).
+                    prepared_card_atoms::card_filter_with_prepared_atoms_supported(predicate)
                         && object_predicate::try_map_predicate_leaves(predicate, 0, &mut |leaf| {
-                            if card_selection::card_zone_query_atom_supported(leaf) {
+                            if card_selection::card_zone_query_atom_supported(leaf)
+                                || prepared_card_atoms::prepared_card_atom_supported(leaf)
+                            {
                                 Ok(leaf.clone())
                             } else {
                                 Err(EngineError::new("not a definition atom"))
@@ -3334,6 +3342,9 @@ fn target_reference_supported(reference: &Value) -> bool {
         || (value_kind(reference) == Some("attachedPermanent")
             && value_kind(&reference["attachment"]) == Some("self"))
         || damage_execution::attacked_recipient_reference_supported(reference)
+        // The entering permanent an entry trigger observed, resolved by
+        // `resolve_target` while it is that incarnation (CR 400.7).
+        || entry_observation::observed_object_reference_supported(reference)
 }
 
 fn move_operation_supported(operation: &Value) -> bool {
@@ -4768,13 +4779,16 @@ fn declaration_shape_supported(rule: &Value) -> bool {
         decisions.iter().all(|decision| match value_kind(decision) {
             Some("chooseModes") => {
                 let minimum = integer_value(&decision["minimum"]);
+                // CR 700.2: `choose up to N` / `any number` allow zero modes;
+                // the declaration enumerates the empty selection too.
                 decision["id"].is_string()
                     && decision.get("allowRepeated").is_none_or(Value::is_boolean)
-                    && (matches!(minimum, Some(value) if value >= 1)
+                    && (matches!(minimum, Some(value) if value >= 0)
                         || target_chooser::conditional_mode_minimum_supported(&decision["minimum"]))
                     && numeric_expression_supported(&decision["maximum"])
-                    && integer_value(&decision["maximum"])
-                        .is_none_or(|maximum| minimum.is_some_and(|minimum| maximum >= minimum))
+                    && integer_value(&decision["maximum"]).is_none_or(|maximum| {
+                        maximum >= 1 && minimum.is_some_and(|minimum| maximum >= minimum)
+                    })
                     && decision["options"].as_array().is_some_and(|options| {
                         !options.is_empty() && options.iter().all(Value::is_string)
                     })
@@ -15157,7 +15171,12 @@ impl GameEngine {
                         })
                         .filter(|object| {
                             candidates.get("where").is_none_or(|filter| {
-                                self.spell_candidate_matches(object, filter, controller_id)
+                                self.spell_candidate_matches_with_decisions(
+                                    object,
+                                    filter,
+                                    controller_id,
+                                    stored_decisions,
+                                )
                             })
                         })
                         .map(|object| TargetRef::StackObject {
@@ -23413,6 +23432,7 @@ impl GameEngine {
                 }
             }
         }
+        self.publish_created_mana_ability_triggers(mana_source, &decisions);
     }
 
     fn enqueue_card_discarded_triggers(&mut self, discarding_player_id: &str) {
@@ -24034,6 +24054,7 @@ impl GameEngine {
                 }
             }
         }
+        self.publish_created_departure_triggers(&departure_record, &decisions);
         self.queue_linked_exile_return(left);
         let linked_token_ids = self
             .state

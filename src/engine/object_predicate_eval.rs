@@ -134,7 +134,54 @@ pub(super) fn spell_candidate_filter_supported(filter: &Value) -> bool {
             !operands.is_empty() && operands.iter().all(spell_candidate_filter_supported)
         }),
         Some("not") => spell_candidate_filter_supported(&filter["operand"]),
-        _ => stack_filter_supported(filter),
+        _ => {
+            stack_filter_supported(filter)
+                || spell_decision_comparison(filter).is_some()
+                || spell_definition_atom_supported(filter)
+        }
+    }
+}
+
+/// A definition atom of the spell's card that the stack filter does not
+/// list (`permanent spell`, `spell with {X} in its mana cost`), read through
+/// the shared definition evaluator (`object_predicate.rs`).
+fn spell_definition_atom_supported(filter: &Value) -> bool {
+    matches!(
+        value_kind(filter),
+        Some("isPermanentCard" | "manaCostContainsX" | "historic")
+    ) && super::object_predicate::definition_atom_supported(filter)
+}
+
+/// `spell with mana value X` (CR 601.2b-c, 202.3e): the candidate spell's
+/// mana value compared with a number announced earlier in the same
+/// declaration (`decisionResult`) or the source spell's X. Returns the
+/// decision id it reads, `None` for another filter.
+fn spell_decision_comparison(filter: &Value) -> Option<&str> {
+    if value_kind(filter) != Some("compare")
+        || value_kind(&filter["left"]) != Some("manaValueOf")
+        || value_kind(&filter["left"]["object"]) != Some("candidate")
+        || !matches!(
+            filter["operator"].as_str(),
+            Some(">=" | ">" | "<=" | "<" | "==")
+        )
+    {
+        return None;
+    }
+    match value_kind(&filter["right"]) {
+        Some("decisionResult") => filter["right"]["decisionId"].as_str(),
+        Some("sourceCastXValue") => Some("xValue"),
+        _ => None,
+    }
+}
+
+fn compare_with(operator: Option<&str>, left: i32, right: i32) -> bool {
+    match operator {
+        Some(">=") => left >= right,
+        Some(">") => left > right,
+        Some("<=") => left <= right,
+        Some("<") => left < right,
+        Some("==") => left == right,
+        _ => false,
     }
 }
 
@@ -449,20 +496,56 @@ impl GameEngine {
         filter: &Value,
         controller_id: &str,
     ) -> bool {
+        self.spell_candidate_matches_with_decisions(object, filter, controller_id, &BTreeMap::new())
+    }
+
+    /// The same candidate test under the decisions the declaring ability
+    /// announced so far (`decisions`): a comparison with an announced
+    /// number reads it there, and an absent number matches no spell.
+    pub(super) fn spell_candidate_matches_with_decisions(
+        &self,
+        object: &StackObject,
+        filter: &Value,
+        controller_id: &str,
+        decisions: &BTreeMap<String, Value>,
+    ) -> bool {
+        let recurse = |operand: &Value| {
+            self.spell_candidate_matches_with_decisions(object, operand, controller_id, decisions)
+        };
         match value_kind(filter) {
             Some("targets") => self.stack_object_targets_match(object, filter, controller_id),
-            Some("and") => filter["operands"].as_array().is_some_and(|operands| {
-                operands
-                    .iter()
-                    .all(|operand| self.spell_candidate_matches(object, operand, controller_id))
-            }),
-            Some("or") => filter["operands"].as_array().is_some_and(|operands| {
-                operands
-                    .iter()
-                    .any(|operand| self.spell_candidate_matches(object, operand, controller_id))
-            }),
-            Some("not") => !self.spell_candidate_matches(object, &filter["operand"], controller_id),
-            _ => matches_stack_filter(&object.card.definition, filter),
+            Some("and") => filter["operands"]
+                .as_array()
+                .is_some_and(|operands| operands.iter().all(recurse)),
+            Some("or") => filter["operands"]
+                .as_array()
+                .is_some_and(|operands| operands.iter().any(recurse)),
+            Some("not") => !recurse(&filter["operand"]),
+            _ => {
+                if let Some(decision_id) = spell_decision_comparison(filter) {
+                    let Some(right) = decisions
+                        .get(decision_id)
+                        .and_then(Value::as_i64)
+                        .and_then(|value| i32::try_from(value).ok())
+                    else {
+                        return false;
+                    };
+                    // CR 202.3e: on the stack, X is the announced value.
+                    let left = super::mana_value_with_decisions(
+                        &object.card.definition,
+                        &object.decisions,
+                    );
+                    return compare_with(filter["operator"].as_str(), left, right);
+                }
+                if stack_filter_supported(filter) {
+                    return matches_stack_filter(&object.card.definition, filter);
+                }
+                spell_definition_atom_supported(filter)
+                    && super::object_predicate::matches_object_atom(
+                        super::object_predicate::DefinitionView::new(&object.card.definition),
+                        filter,
+                    )
+            }
         }
     }
 

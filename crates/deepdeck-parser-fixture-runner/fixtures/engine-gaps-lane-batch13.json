@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "engine-gaps-lane/batch13-band-gated-mana-abilities",
+  "cases": [
+    {
+      "id": "exact-joraga-treespeaker-level-band-mana-ability",
+      "request": {
+        "cardName": "Joraga Treespeaker",
+        "typeLine": "Creature — Elf Druid",
+        "manaCost": "{G}",
+        "oracleText": "Level up {1}{G} ({1}{G}: Put a level counter on this. Level up only as a sorcery.)\nLEVEL 1-4\n1/2\n{T}: Add {G}{G}.\nLEVEL 5+\n1/4\nElves you control have \"{T}: Add {G}{G}.\"",
+        "layout": "leveler",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "abilityType": "manaAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/bandGate/kind",
+                "equals": "counterRange"
+              },
+              {
+                "pointer": "/bandGate/counter",
+                "equals": "level"
+              },
+              {
+                "pointer": "/bandGate/minimum",
+                "equals": 1
+              },
+              {
+                "pointer": "/bandGate/maximum",
+                "equals": 4
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-evendo-waking-haven-station-band-mana-ability",
+      "request": {
+        "cardName": "Evendo, Waking Haven",
+        "typeLine": "Land — Planet",
+        "manaCost": "",
+        "oracleText": "This land enters tapped.\n{T}: Add {G}.\nStation (Tap another creature you control: Put charge counters equal to its power on this Planet. Station only as a sorcery.)\n12+ | {G}, {T}: Add {G} for each creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 3,
+            "status": "canonical",
+            "abilityType": "manaAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/bandGate/counter",
+                "equals": "charge"
+              },
+              {
+                "pointer": "/bandGate/minimum",
+                "equals": 12
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-probe-level-band-replacement-stays-an-engine-gap",
+      "request": {
+        "cardName": "Band Replacement Probe",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{U}",
+        "oracleText": "Level up {1}\nLEVEL 1+\n2/2\nIf this creature would die, exile it instead.",
+        "layout": "leveler",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.band-gated-rule"
+          }
+        ]
+      }
+    }
+  ]
+}
