@@ -1,0 +1,397 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "antecedent-producers-batch14",
+  "cases": [
+    {
+      "id": "heart-piercer-manticore-exact-reflexive-paid-object",
+      "request": {
+        "cardName": "Heart-Piercer Manticore",
+        "typeLine": "Creature — Manticore",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "When this creature enters, you may sacrifice another creature. When you do, this creature deals damage equal to that creature's power to any target.\nEmbalm {5}{R} ({5}{R}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a white Zombie Manticore with no mana cost. Embalm only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalPayCostPerformEffects"
+              },
+              {
+                "pointer": "/effects/0/bindPaidObject",
+                "equals": "resolutionCostPaidObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ziatora-exact-reflexive-paid-object",
+      "request": {
+        "cardName": "Ziatora, the Incinerator",
+        "typeLine": "Legendary Creature — Demon Dragon",
+        "manaCost": "{3}{B}{R}{G}",
+        "oracleText": "Flying\nAt the beginning of your end step, you may sacrifice another creature. When you do, Ziatora deals damage equal to that creature's power to any target and you create three Treasure tokens.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "new-combination-sacrifice-when-you-do-life-loss-toughness",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{3}{B}",
+        "oracleText": "When this creature enters, you may sacrifice another creature. When you do, target player loses life equal to that creature's toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/bindPaidObject",
+                "equals": "resolutionCostPaidObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exile-graveyard-card-if-you-do-mana-value",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}{W}",
+        "oracleText": "When this creature enters, you may exile a creature card from your graveyard. If you do, you gain life equal to that card's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-mana-payment-produces-no-object",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{3}{B}",
+        "oracleText": "When this creature enters, you may pay {2}. When you do, target player loses life equal to that creature's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "a preceding target or an event object with this nominal"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-paid-object-nominal-not-guaranteed",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{3}{B}",
+        "oracleText": "When this creature enters, you may sacrifice another creature. When you do, target player loses life equal to that artifact's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "a preceding target or an event object with this nominal"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-no-producer-in-scope",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target player loses life equal to that creature's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "a preceding target or an event object with this nominal"
+          }
+        ]
+      }
+    },
+    {
+      "id": "shadowheart-exact-activation-sacrifice-nominal",
+      "request": {
+        "cardName": "Shadowheart, Dark Justiciar",
+        "typeLine": "Legendary Creature — Human Elf Cleric",
+        "manaCost": "{3}{B}",
+        "oracleText": "{1}{B}, {T}, Sacrifice another creature: Draw X cards, where X is that creature's power.\nChoose a Background (You can have a Background as a second commander.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "felothar-exact-activation-sacrifice-possessive",
+      "request": {
+        "cardName": "Felothar the Steadfast",
+        "typeLine": "Legendary Creature — Human Warrior",
+        "manaCost": "{1}{W}{B}{G}",
+        "oracleText": "Each creature you control assigns combat damage equal to its toughness rather than its power.\nCreatures you control can attack as though they didn't have defender.\n{3}, {T}, Sacrifice another creature: Draw cards equal to the sacrificed creature's toughness, then discard cards equal to its power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3
+      }
+    },
+    {
+      "id": "sibling-activation-discard-card-toughness",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}, Discard a creature card: You gain life equal to that card's toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-activation-two-chosen-costs",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}, Sacrifice a creature, Discard a card: Draw X cards, where X is that creature's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "a preceding target or an event object with this nominal"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mirkwood-elk-exact-card-target-power",
+      "request": {
+        "cardName": "Mirkwood Elk",
+        "typeLine": "Creature — Elk",
+        "manaCost": "{5}{G}",
+        "oracleText": "Trample\nWhenever this creature enters or attacks, return target Elf card from your graveyard to your hand. You gain life equal to that card's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "lie-in-wait-exact-card-target-damage",
+      "request": {
+        "cardName": "Lie in Wait",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}{G}{U}",
+        "oracleText": "Return target creature card from your graveyard to your hand. Lie in Wait deals damage equal to that card's power to target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "volcanic-vision-exact-card-target-mana-value",
+      "request": {
+        "cardName": "Volcanic Vision",
+        "typeLine": "Sorcery",
+        "manaCost": "{5}{R}{R}",
+        "oracleText": "Return target instant or sorcery card from your graveyard to your hand. Volcanic Vision deals damage equal to that card's mana value to each creature your opponents control. Exile Volcanic Vision.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-exile-card-target-toughness",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Exile target creature card from a graveyard. You gain life equal to that card's toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-card-target-nominal-not-guaranteed",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Return target creature card from your graveyard to your hand. You gain life equal to that artifact's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "a preceding target or an event object with this nominal"
+          }
+        ]
+      }
+    },
+    {
+      "id": "inspiring-call-exact-counted-collection",
+      "request": {
+        "cardName": "Inspiring Call",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Draw a card for each creature you control with a +1/+1 counter on it. Those creatures gain indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy them.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-counted-artifacts-untap-those",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Draw a card for each artifact you control. Untap those artifacts.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-plural-anaphor-after-single-object",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Tap target creature. Those creatures don't untap during their controllers' next untap steps.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-plural-anaphor-after-uncounted-draw",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Draw two cards. Those creatures gain indestructible until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "an object set the preceding action declared or produced"
+          }
+        ]
+      }
+    }
+  ]
+}

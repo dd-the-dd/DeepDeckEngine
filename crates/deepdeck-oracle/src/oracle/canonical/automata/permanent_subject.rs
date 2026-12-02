@@ -664,6 +664,47 @@ fn created_token_set(body: &TokenCreationBodyNode) -> ObjectSetAntecedent {
     }
 }
 
+/// The battlefield collection an action's own amount counted (`draw a card
+/// for each creature you control with a +1/+1 counter on it`), as the
+/// object set a later `those creatures` names: the count's query is the
+/// set's query, and it denotes the same objects afterwards because the
+/// action changes none of the characteristics it tests (a draw or a life
+/// change moves no permanent and modifies none, CR 608.2c). A count of
+/// distinct colors, names or land types counts no objects; a count inside a
+/// larger expression names no single collection.
+fn counted_collection_set(effect: &LocalEffectNode) -> Option<ObjectSetAntecedent> {
+    let amount = match effect {
+        LocalEffectNode::DrawCards(node) => &node.count,
+        LocalEffectNode::PlayerAction(PlayerActionNode {
+            action: SingularPlayerAction::Draw(count),
+            ..
+        }) => count,
+        _ => return None,
+    };
+    let NumericExpression::PermanentCount(count) = amount else {
+        return None;
+    };
+    if count.measure != PermanentCountMeasure::Objects {
+        return None;
+    }
+    let query = ObjectQueryNode {
+        predicate: count.predicate.clone(),
+        controller: count.controller,
+        exclude_source: count.exclude_source,
+    };
+    (query.denotes_battlefield_permanents() && collection_survives(effect, &query.predicate)).then(
+        || ObjectSetAntecedent {
+            denotes: ObjectSetDenotation::Collection {
+                query: query.clone(),
+                exclude_source: count.exclude_source,
+            },
+            selector: Some(TargetSelector::Object(count.predicate.clone())),
+            number: GrammaticalNumber::Plural,
+            tokens: false,
+        },
+    )
+}
+
 /// The object set the immediately preceding action of a program declared or
 /// produced (CR 608.2c): the one plural target slot of an ordinary permanent
 /// action, a set an earlier `those NOUNs` already named, or the tokens a
@@ -681,6 +722,13 @@ pub(in crate::oracle::canonical) fn prior_object_set(
     }
     if let LocalEffectNode::CreateExplicitTokens(node) = effect {
         return Some(created_token_set(&node.body));
+    }
+    // `Draw a card for each creature you control with a +1/+1 counter on
+    // it. Those creatures gain indestructible ...`: the battlefield
+    // collection the action's amount counted, read again by the same query.
+    // The action changes none of the characteristics it tests (CR 608.2c).
+    if let Some(set) = counted_collection_set(effect) {
+        return Some(set);
     }
     // `that player creates a 4/2 red Pirate creature token ... The token is
     // goaded`: one player's creation produces the same token set as the
