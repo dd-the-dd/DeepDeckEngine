@@ -313,14 +313,15 @@ pub(in crate::oracle::canonical) fn recognize_object_set_query(
                     !(postnominal && frame.exclude_source),
                     "one source exclusion for one object set",
                 )?;
-                super::refuse_other_than_relation_anchor(
+                // `all other creatures with the same name as that creature`:
+                // `other` names the relation's bound anchor, not the source.
+                let exclude_source = query.rebase_other_onto_relation_anchor(
                     cursor,
-                    query.predicate(),
                     frame.exclude_source || postnominal,
                 )?;
                 return Ok(ObjectSetQuery {
                     query,
-                    exclude_source: frame.exclude_source || postnominal,
+                    exclude_source,
                 });
             }
         };

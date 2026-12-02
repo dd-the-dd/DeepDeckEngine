@@ -1,0 +1,788 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "selector-qualifiers-relations-batch14",
+  "cases": [
+    {
+      "id": "exact-quest-for-pure-flame-source-you-control",
+      "request": {
+        "cardName": "Quest for Pure Flame",
+        "typeLine": "Enchantment",
+        "manaCost": "{R}",
+        "oracleText": "Whenever a source you control deals damage to an opponent, you may put a quest counter on this enchantment.\nRemove four quest counters from this enchantment and sacrifice it: If any source you control would deal damage to a permanent or player this turn, it deals double that damage to that permanent or player instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "effects": [
+                {
+                  "effects": [
+                    {
+                      "count": {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      "counter": "quest",
+                      "kind": "putCounters",
+                      "permanent": {
+                        "kind": "self"
+                      }
+                    }
+                  ],
+                  "kind": "optionalEffects",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "damageDealtBySource",
+                "recipient": {
+                  "kind": "player",
+                  "player": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                "source": {
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "kind": "objects"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-retaliator-griffin-source-an-opponent-controls",
+      "request": {
+        "cardName": "Retaliator Griffin",
+        "typeLine": "Creature — Griffin",
+        "manaCost": "{1}{R}{G}{W}",
+        "oracleText": "Flying\nWhenever a source an opponent controls deals damage to you, you may put that many +1/+1 counters on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "damageDealtBySource"
+              },
+              {
+                "pointer": "/event/source/kind",
+                "equals": "objects"
+              },
+              {
+                "pointer": "/event/source/controller",
+                "equals": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/event/recipient/player",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-talon-of-pain-source-other-than-this-artifact",
+      "request": {
+        "cardName": "Talon of Pain",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "Whenever a source you control other than this artifact deals damage to an opponent, put a charge counter on this artifact.\n{X}, {T}, Remove X charge counters from this artifact: It deals X damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/source",
+                "equals": {
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "excludeSource": true,
+                  "kind": "objects"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-niv-mizzet-visionary-noncombat-that-many",
+      "request": {
+        "cardName": "Niv-Mizzet, Visionary",
+        "typeLine": "Legendary Creature — Dragon Wizard",
+        "manaCost": "{4}{U}{R}",
+        "oracleText": "Flying\nYou have no maximum hand size.\nWhenever a source you control deals noncombat damage to an opponent, you draw that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/noncombatOnly",
+                "equals": true
+              },
+              {
+                "pointer": "/event/source/kind",
+                "equals": "objects"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-another-source-combat-damage-to-a-player",
+      "request": {
+        "cardName": "Probe Source",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever another source you control deals combat damage to a player, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/combatOnly",
+                "equals": true
+              },
+              {
+                "pointer": "/event/source",
+                "equals": {
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "excludeSource": true,
+                  "kind": "objects"
+                }
+              },
+              {
+                "pointer": "/event/recipient/player",
+                "equals": {
+                  "kind": "eachPlayer"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-bare-source-keeps-any-source",
+      "request": {
+        "cardName": "Probe Source",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever a source deals damage to you, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "effects": [
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "damageDealtBySource",
+                "recipient": {
+                  "kind": "player",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                "source": {
+                  "kind": "objects"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-characteristic-qualified-source-is-not-claimed",
+      "request": {
+        "cardName": "Probe Source",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever a red source you control deals damage to an opponent, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "selector.predicate.complete"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-source-you-dont-control-has-no-relation",
+      "request": {
+        "cardName": "Probe Source",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever a source you don't control deals damage to you, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "trigger.dealt-damage.source-objects"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-heliods-emissary-source-or-enchanted-creature-attacks",
+      "request": {
+        "cardName": "Heliod's Emissary",
+        "typeLine": "Enchantment Creature — Elk",
+        "manaCost": "{3}{W}",
+        "oracleText": "Bestow {6}{W} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached.)\nWhenever this creature or enchanted creature attacks, tap target creature an opponent controls.\nEnchanted creature gets +3/+3.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "oneOf"
+              },
+              {
+                "pointer": "/event/events/0/kind",
+                "equals": "declaredAttacker"
+              },
+              {
+                "pointer": "/event/events/1/kind",
+                "equals": "attachedPermanentDeclaredAttacker"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-acquisition-octopus-source-or-equipped-creature-combat-damage",
+      "request": {
+        "cardName": "Acquisition Octopus",
+        "typeLine": "Artifact Creature — Equipment Octopus",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever this creature or equipped creature deals combat damage to a player, draw a card.\nReconfigure {2} ({2}: Attach to target creature you control; or unattach from a creature. Reconfigure only as a sorcery. While attached, this isn't a creature.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "oneOf"
+              },
+              {
+                "pointer": "/event/events/1/kind",
+                "equals": "attachedPermanentCombatDamageToPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-source-or-enchanted-land-is-not-an-attached-creature",
+      "request": {
+        "cardName": "Probe Elk",
+        "typeLine": "Creature — Elk",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature or enchanted land attacks, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "selector.predicate.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-maelstrom-pulse-other-names-the-anchor",
+      "request": {
+        "cardName": "Maelstrom Pulse",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}{G}",
+        "oracleText": "Destroy target nonland permanent and all other permanents with the same name as that permanent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/permanent/kind",
+                "equals": "eachPermanent"
+              },
+              {
+                "pointer": "/effects/1/permanent/where/operands/1/kind",
+                "equals": "not"
+              },
+              {
+                "pointer": "/effects/1/permanent/where/operands/1/operand/kind",
+                "equals": "isAnchor"
+              },
+              {
+                "pointer": "/effects/1/permanent/where/operands/1/operand/object",
+                "equals": {
+                  "id": "targetPermanent",
+                  "kind": "chosenTarget"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-echoing-ruin-other-names-the-anchor",
+      "request": {
+        "cardName": "Echoing Ruin",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Destroy target artifact and all other artifacts with the same name as that artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/permanent/kind",
+                "equals": "eachPermanent"
+              },
+              {
+                "pointer": "/effects/1/permanent/where/operands/2/kind",
+                "equals": "not"
+              },
+              {
+                "pointer": "/effects/1/permanent/where/operands/2/operand/kind",
+                "equals": "isAnchor"
+              },
+              {
+                "pointer": "/effects/1/permanent/where/operands/2/operand/object",
+                "equals": {
+                  "id": "targetPermanent",
+                  "kind": "chosenTarget"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sever-the-bloodline-exile-other-same-name",
+      "request": {
+        "cardName": "Sever the Bloodline",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}",
+        "oracleText": "Exile target creature and all other creatures with the same name as that creature.\nFlashback {5}{B}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/permanent/where/operands/2/operand/kind",
+                "equals": "isAnchor"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-choose-then-destroy-each-other-same-name",
+      "request": {
+        "cardName": "Probe Pulse",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Choose target creature. Destroy each other creature with the same name as that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/permanent/where/operands/2/kind",
+                "equals": "not"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-frodo-determined-hero-mana-value-2-or-3",
+      "request": {
+        "cardName": "Frodo, Determined Hero",
+        "typeLine": "Legendary Creature — Halfling Warrior",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever Frodo enters or attacks, you may attach target Equipment you control with mana value 2 or 3 to Frodo.\nDuring your turn, prevent all damage that would be dealt to Frodo.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/candidates/where/operands/1",
+                "equals": {
+                  "kind": "or",
+                  "operands": [
+                    {
+                      "kind": "compare",
+                      "left": {
+                        "kind": "manaValueOf",
+                        "object": {
+                          "kind": "candidate"
+                        }
+                      },
+                      "operator": "==",
+                      "right": {
+                        "kind": "integer",
+                        "value": 2
+                      }
+                    },
+                    {
+                      "kind": "compare",
+                      "left": {
+                        "kind": "manaValueOf",
+                        "object": {
+                          "kind": "candidate"
+                        }
+                      },
+                      "operator": "==",
+                      "right": {
+                        "kind": "integer",
+                        "value": 3
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-transit-mage-search-mana-value-4-or-5",
+      "request": {
+        "cardName": "Transit Mage",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "When this creature enters, you may search your library for an artifact card with mana value 4 or 5, reveal it, put it into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/effects/0/candidates/where/operands/1",
+                "equals": {
+                  "kind": "or",
+                  "operands": [
+                    {
+                      "kind": "compare",
+                      "left": {
+                        "kind": "manaValueOf",
+                        "object": {
+                          "kind": "candidate"
+                        }
+                      },
+                      "operator": "==",
+                      "right": {
+                        "kind": "integer",
+                        "value": 4
+                      }
+                    },
+                    {
+                      "kind": "compare",
+                      "left": {
+                        "kind": "manaValueOf",
+                        "object": {
+                          "kind": "candidate"
+                        }
+                      },
+                      "operator": "==",
+                      "right": {
+                        "kind": "integer",
+                        "value": 5
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-combination-literal-alternatives-and-anchor-exclusion",
+      "request": {
+        "cardName": "Probe Combination",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}",
+        "oracleText": "Destroy target artifact with mana value 2 or 3 and all other artifacts with the same name as that artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/candidates/where/operands/1/kind",
+                "equals": "or"
+              },
+              {
+                "pointer": "/effects/1/permanent/where/operands/2/operand/kind",
+                "equals": "isAnchor"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-or-less-stays-the-threshold",
+      "request": {
+        "cardName": "Probe Threshold",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Destroy all creatures with mana value 2 or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/permanent/where/operands/1/operator",
+                "equals": "<="
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-same-name-without-a-reference",
+      "request": {
+        "cardName": "Probe Name",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Destroy all creatures with the same name as.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "selector.predicate.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-greater-than-at-end-of-sentence",
+      "request": {
+        "cardName": "Probe Power",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Destroy all creatures with power greater than.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.atom.start"
+          }
+        ]
+      }
+    }
+  ]
+}

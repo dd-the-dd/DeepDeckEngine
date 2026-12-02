@@ -367,6 +367,33 @@ pub(super) enum ComparativeForm {
     Possessive,
     /// `with the same name|mana value as ANCHOR`.
     SameCharacteristic,
+    /// `with mana value 2 or 3`: the candidate's property equals one of the
+    /// literal values joined by `or` (CR 202.3), a disjunction of the
+    /// shared equality comparison.
+    LiteralAlternatives,
+}
+
+/// A nonnegative integer literal written in digits.
+fn integer_literal_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<i64> {
+    let raw = cursor.peek_ahead(offset)?;
+    (!raw.is_empty() && raw.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| raw.parse().ok())
+        .flatten()
+}
+
+/// `mana value N or M` at `offset` (after `with`), where the word after `M`
+/// is not a postfix direction (`2 or 3`, never `2 or less` / `2 or
+/// greater`, the threshold of the shared comparison). Only mana value: a
+/// literal mana value is a printed characteristic every consumer reads.
+fn literal_alternatives_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    word_at(cursor, offset, "mana")
+        && word_at(cursor, offset + 1, "value")
+        && integer_literal_at(cursor, offset + 2).is_some()
+        && word_at(cursor, offset + 3, "or")
+        && integer_literal_at(cursor, offset + 4).is_some()
+        && !["less", "greater", "more", "fewer"]
+            .iter()
+            .any(|direction| word_at(cursor, offset + 5, direction))
 }
 
 /// Width of `[equal or] greater|lesser` at `offset` and the operator it
@@ -393,6 +420,9 @@ fn comparative_operator_at(
 pub(super) fn comparative_with_form(cursor: &OracleTokenCursor<'_>) -> Option<ComparativeForm> {
     if !word_at(cursor, 0, "with") {
         return None;
+    }
+    if literal_alternatives_at(cursor, 1) {
+        return Some(ComparativeForm::LiteralAlternatives);
     }
     if let Some((width, _)) = comparative_operator_at(cursor, 1)
         && super::numeric_property_starts_at(cursor, 1 + width)
@@ -460,6 +490,9 @@ pub(super) fn recognize_comparative_with(
         ComparativeForm::SameCharacteristic => {
             return super::super::recognize_same_characteristic_relation(cursor);
         }
+        ComparativeForm::LiteralAlternatives => {
+            return recognize_literal_alternatives(cursor, admission);
+        }
         ComparativeForm::Possessive => {
             cursor.enter("selector.comparative.possessive");
             let environment = installed_binding_environment(cursor);
@@ -524,6 +557,71 @@ pub(super) fn recognize_comparative_with(
         operator,
         right: Box::new(right),
     })
+}
+
+/// `PROPERTY N or M` after `with`: one equality comparison per literal,
+/// joined as a union (CR 202.3: the candidate's mana value is one of them).
+/// Each operand is a literal, which every consumer admits; the compared
+/// property still passes the consumer's property admission.
+fn recognize_literal_alternatives(
+    cursor: &mut OracleTokenCursor<'_>,
+    admission: super::ComparisonRhsAdmission,
+) -> MachineResult<SelectorPredicate> {
+    cursor.enter("selector.comparative.literal-alternatives.property");
+    let property = recognize_selector_numeric_property(cursor)?;
+    let mut values = Vec::new();
+    loop {
+        cursor.enter("selector.comparative.literal-alternatives.value");
+        let value = cursor.require_value(integer_literal_at(cursor, 0), "an integer literal")?;
+        cursor.advance_to(cursor.position() + 1)?;
+        cursor.require(!values.contains(&value), "distinct literal alternatives")?;
+        values.push(value);
+        if !(word_at(cursor, 0, "or") && integer_literal_at(cursor, 1).is_some()) {
+            break;
+        }
+        cursor.consume("or")?;
+    }
+    cursor.enter("selector.comparative.literal-alternatives.direction");
+    cursor.require(
+        !["less", "greater", "more", "fewer"]
+            .iter()
+            .any(|direction| word_at(cursor, 0, direction)),
+        "literal alternatives, not a threshold direction",
+    )?;
+    cursor.require(values.len() >= 2, "two or more literal alternatives")?;
+    cursor.enter("selector.numeric-comparison.property-context");
+    cursor.require(
+        admission.admits_property(property),
+        "a candidate property this consumer evaluates",
+    )?;
+    Ok(SelectorPredicate::Union(
+        values
+            .into_iter()
+            .map(|value| SelectorPredicate::NumericComparison {
+                left: property,
+                operator: NumericComparisonOperator::Equal,
+                right: Box::new(NumericExpression::Atom(NumericAtom::Integer(value))),
+            })
+            .collect(),
+    ))
+}
+
+impl super::RecognizedObjectQuery {
+    /// `other` before a set related to one bound object other than the
+    /// source (`all other creatures with the same name as that creature`)
+    /// names that object: the anchor's exclusion joins both the plain and
+    /// the ownership-composed predicates, and the source exclusion that
+    /// remains is returned (`relative_clause::rebase_other_onto_relation_anchor`).
+    pub(in crate::oracle::canonical) fn rebase_other_onto_relation_anchor(
+        &mut self,
+        cursor: &mut OracleTokenCursor<'_>,
+        exclude_source: bool,
+    ) -> MachineResult<bool> {
+        if let Some(owned) = self.owned_predicate.as_mut() {
+            super::super::rebase_other_onto_relation_anchor(cursor, owned, exclude_source)?;
+        }
+        super::super::rebase_other_onto_relation_anchor(cursor, &mut self.predicate, exclude_source)
+    }
 }
 
 /// `dealt damage [by SOURCE] this turn` after an object noun. Pure
