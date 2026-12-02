@@ -1388,7 +1388,17 @@ fn recognize_outcome_body(
     // (CR 603.12, 700.2b). It owns the rest of the enclosing ability, read
     // by the shared modal container; the header and every mode fail in
     // their own states once the `choose` head and a bullet commit it.
-    if outcome == PerformanceOutcome::Reflexive && modal_body_starts(cursor) {
+    // Only a mode count after `choose` (`one`, `two`, `up to`, `any
+    // number`) opens the modal container; `choose target ...` stays the
+    // choose instruction of an ordinary body.
+    let mode_count_follows = cursor.peek_ahead(1).is_some_and(|raw| {
+        raw.eq_ignore_ascii_case("up")
+            || raw.eq_ignore_ascii_case("any")
+            || (!raw.eq_ignore_ascii_case("a")
+                && !raw.eq_ignore_ascii_case("an")
+                && super::super::parse_number_word(raw).is_some())
+    });
+    if outcome == PerformanceOutcome::Reflexive && mode_count_follows && modal_body_starts(cursor) {
         cursor.enter("program.reflexive.modal");
         let ability_end = reflexive_ability_end(cursor, context);
         let modal = cursor.bounded(ability_end, |cursor| {
