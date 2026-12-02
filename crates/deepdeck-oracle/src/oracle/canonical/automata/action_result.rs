@@ -7,10 +7,23 @@
 //! producing action of the same kind, or a noun the antecedent does not
 //! guarantee, fails explicitly instead of counting zero.
 //!
+//! This module is the canonical home of the restated-result vocabulary: the
+//! participle reader (`action_result_participle_at`), the noun phrase reader
+//! (`recognize_action_result_reference`), the numeric readers (`the number of
+//! OBJECTS VERBed this way`, `that many`, `that much`) and the antecedent
+//! resolution every consumer (counts, conditions, iterations, aggregates)
+//! shares. Another reader of `VERBed this way` calls these entry points.
+//!
 //! ```text
-//! ActionResult := ObjectCollection Verb "this" "way"
-//! Verb         := "destroyed" | "milled" | "discarded" | "revealed"
-//!               | "exiled" | "sacrificed"
+//! ActionResult := ObjectCollection Participle "this" "way" [Relative]
+//! Participle   := Verb [Destination]
+//!               | "put" "into" Holder ("graveyard" | "graveyards")
+//!               | "put" "into" "exile"
+//!               | "dealt" "damage"
+//! Verb         := "destroyed" | "milled" | "discarded" | "revealed" | "drawn"
+//!               | "exiled" | "sacrificed" | "tapped" | "returned"
+//! Destination  := "to" OwnerHolder ("hand" | "hands")      (after returned)
+//! Relative     := ("that's" | "that" "is" | "that" "are") [Article] ObjectQuery
 //! Active       := "you" ActiveVerb Threshold ObjectCollection "this" "way"
 //! ```
 use super::super::{MachineResult, OracleTokenCursor};
@@ -49,10 +62,23 @@ pub(in crate::oracle::canonical) enum ActionResultVerb {
     /// battlefield while the program resolves; only the two-word participle
     /// `dealt damage` names them (`action_result_participle_at`).
     DealtDamage,
+    /// Cards a draw action put into its player's hand (CR 121.1): `cards
+    /// drawn this way`. The drawn cards keep their characteristics.
+    Drawn,
+    /// Cards a mill put into their owners' graveyards (CR 701.17, 400.3):
+    /// `cards put into a graveyard this way`, `put into their graveyard`.
+    /// The phrase restates the mill's own destination; it filters nothing.
+    PutIntoGraveyard,
+    /// `put into your graveyard this way`: the cards a mill of the ability
+    /// controller's own library put into that player's graveyard. A
+    /// library's cards are owned by its holder (CR 400.3), so only a mill by
+    /// the controller restates this destination; any other producer fails
+    /// at lowering instead of counting another player's cards.
+    PutIntoYourGraveyard,
 }
 
 impl ActionResultVerb {
-    pub(in crate::oracle::canonical) const ALL: [Self; 9] = [
+    pub(in crate::oracle::canonical) const ALL: [Self; 12] = [
         Self::Destroyed,
         Self::Milled,
         Self::Discarded,
@@ -62,6 +88,9 @@ impl ActionResultVerb {
         Self::Tapped,
         Self::Returned,
         Self::DealtDamage,
+        Self::Drawn,
+        Self::PutIntoGraveyard,
+        Self::PutIntoYourGraveyard,
     ];
 
     pub(in crate::oracle::canonical) fn from_word(word: &str) -> Option<Self> {
@@ -74,6 +103,7 @@ impl ActionResultVerb {
             "sacrificed" => Some(Self::Sacrificed),
             "tapped" => Some(Self::Tapped),
             "returned" => Some(Self::Returned),
+            "drawn" => Some(Self::Drawn),
             _ => None,
         }
     }
@@ -90,6 +120,7 @@ impl ActionResultVerb {
             "sacrifice" | "sacrifices" => Some(Self::Sacrificed),
             "tap" | "taps" => Some(Self::Tapped),
             "return" | "returns" => Some(Self::Returned),
+            "draw" | "draws" | "drew" => Some(Self::Drawn),
             past => Self::from_word(past),
         }
     }
@@ -105,6 +136,9 @@ impl ActionResultVerb {
             Self::Tapped => "tapped",
             Self::Returned => "returned",
             Self::DealtDamage => "dealtDamage",
+            Self::Drawn => "drawn",
+            Self::PutIntoGraveyard => "putIntoGraveyard",
+            Self::PutIntoYourGraveyard => "putIntoYourGraveyard",
         }
     }
 
@@ -129,6 +163,10 @@ impl ActionResultVerb {
             // `bind` records the permanents its damage events show it
             // dealt damage to.
             Self::DealtDamage => &["dealDamage"],
+            // `bind` records the cards the draw put into the hand.
+            Self::Drawn => &["drawCards"],
+            // `bind` records the cards the mill put into a graveyard.
+            Self::PutIntoGraveyard | Self::PutIntoYourGraveyard => &["mill"],
         }
     }
 
@@ -136,9 +174,15 @@ impl ActionResultVerb {
     /// `bind` records exactly the objects it affected: a kind of
     /// `runtime_kinds`, or a card move whose destination is exile (`exile
     /// the top two cards of your library`, `exile target player's
-    /// graveyard`, CR 701.13a), whose `bind` records the moved cards.
+    /// graveyard`, CR 701.13a), whose `bind` records the moved cards. `put
+    /// into your graveyard` restates only a mill of the controller's own
+    /// library (CR 400.3).
     pub(in crate::oracle::canonical) fn records_result(self, effect: &serde_json::Value) -> bool {
         match effect["kind"].as_str() {
+            Some("mill") if self == Self::PutIntoYourGraveyard => {
+                effect["player"]
+                    == serde_json::json!({ "kind": "controllerOf", "object": { "kind": "self" } })
+            }
             Some(kind) if self.runtime_kinds().contains(&kind) => true,
             Some("moveCards") => self == Self::Exiled && effect["to"]["kind"] == "exile",
             _ => false,
@@ -152,7 +196,14 @@ impl ActionResultVerb {
     pub(in crate::oracle::canonical) const fn preserves_card_characteristics(self) -> bool {
         matches!(
             self,
-            Self::Milled | Self::Discarded | Self::Revealed | Self::Exiled | Self::Returned
+            Self::Milled
+                | Self::Discarded
+                | Self::Revealed
+                | Self::Exiled
+                | Self::Returned
+                | Self::Drawn
+                | Self::PutIntoGraveyard
+                | Self::PutIntoYourGraveyard
         )
     }
 
@@ -168,6 +219,15 @@ impl ActionResultVerb {
 /// `milled`, the two-word `dealt damage`), with its width in tokens. A
 /// passive `OBJECT is dealt damage this way` names the damage action's
 /// recipients; the bare `dealt` of `the damage dealt this way` is not one.
+///
+/// A participle may restate the destination its producer already has (`put
+/// into a graveyard`, `put into their graveyard`, `put into exile`, `returned
+/// to their owners' hands`): the destination is part of the participle and
+/// filters nothing, except `put into your graveyard`, which only a mill of
+/// the controller's own library produces (`PutIntoYourGraveyard`). Any other
+/// tail (`exiled from their hand`, an origin that would filter the result)
+/// is not read: the width then ends at the bare verb and the caller's `this
+/// way` check fails, so the phrase stays unclaimed.
 pub(in crate::oracle::canonical) fn action_result_participle_at(
     cursor: &OracleTokenCursor<'_>,
     offset: usize,
@@ -179,7 +239,85 @@ pub(in crate::oracle::canonical) fn action_result_participle_at(
             .is_some_and(|next| next.eq_ignore_ascii_case("damage"))
             .then_some((ActionResultVerb::DealtDamage, 2));
     }
-    ActionResultVerb::from_word(word).map(|verb| (verb, 1))
+    if word.eq_ignore_ascii_case("put") {
+        return put_destination_at(cursor, offset + 1).map(|(verb, width)| (verb, 1 + width));
+    }
+    let verb = ActionResultVerb::from_word(word)?;
+    let destination = match verb {
+        ActionResultVerb::Returned => owner_hand_destination_width(cursor, offset + 1),
+        _ => None,
+    };
+    Some((verb, 1 + destination.unwrap_or(0)))
+}
+
+/// `word` at `offset`, with a curly apostrophe read as a straight one.
+fn word_is(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
+    cursor
+        .peek_ahead(offset)
+        .is_some_and(|raw| raw.replace('\u{2019}', "'").eq_ignore_ascii_case(expected))
+}
+
+/// The holder of a restated graveyard at `offset` (`a`, `their`, `your`,
+/// `its owner's`, `their owner's|owners'`, `that player's`): its width and
+/// whether it is the controller's own (`your`).
+fn graveyard_holder_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<(usize, bool)> {
+    if word_is(cursor, offset, "your") {
+        return Some((1, true));
+    }
+    if word_is(cursor, offset, "its") && word_is(cursor, offset + 1, "owner's")
+        || word_is(cursor, offset, "their")
+            && (word_is(cursor, offset + 1, "owner's") || word_is(cursor, offset + 1, "owners'"))
+        || word_is(cursor, offset, "that") && word_is(cursor, offset + 1, "player's")
+    {
+        return Some((2, false));
+    }
+    (word_is(cursor, offset, "a") || word_is(cursor, offset, "their")).then_some((1, false))
+}
+
+/// `into HOLDER graveyard(s)` / `into exile` after `put` at `offset`: the
+/// restated verb and the destination's width.
+fn put_destination_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<(ActionResultVerb, usize)> {
+    if !word_is(cursor, offset, "into") {
+        return None;
+    }
+    if word_is(cursor, offset + 1, "exile") {
+        return Some((ActionResultVerb::Exiled, 2));
+    }
+    let (holder, yours) = graveyard_holder_at(cursor, offset + 1)?;
+    let zone = offset + 1 + holder;
+    (word_is(cursor, zone, "graveyard") || word_is(cursor, zone, "graveyards")).then_some((
+        if yours {
+            ActionResultVerb::PutIntoYourGraveyard
+        } else {
+            ActionResultVerb::PutIntoGraveyard
+        },
+        2 + holder,
+    ))
+}
+
+/// `to its owner's hand` / `to their owner's|owners' hand(s)` after
+/// `returned` at `offset`: the destination every return to an owner's hand
+/// has (CR 400.3), so it filters nothing. `to your hand` would filter the
+/// returned cards by owner and is not read.
+fn owner_hand_destination_width(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize> {
+    if !word_is(cursor, offset, "to") {
+        return None;
+    }
+    let (holder, yours) = graveyard_holder_at(cursor, offset + 1)?;
+    let zone = offset + 1 + holder;
+    (holder == 2
+        && !yours
+        && !word_is(cursor, offset + 1, "that")
+        && (word_is(cursor, zone, "hand") || word_is(cursor, zone, "hands")))
+    .then_some(2 + holder)
+}
+
+/// `this way` at `offset`.
+fn this_way_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    word_is(cursor, offset, "this") && word_is(cursor, offset + 1, "way")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -188,8 +326,8 @@ pub(in crate::oracle::canonical) struct ActionResultReferenceNode {
     pub verb: ActionResultVerb,
 }
 
-/// Position of the verb when the cursor is at `OBJECTS VERBed this way`
-/// before the end of the clause.
+/// Position of the participle when the cursor is at `OBJECTS PARTICIPLE
+/// this way` before the end of the clause (`action_result_participle_at`).
 fn verb_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
     (1..12)
         .take_while(|offset| {
@@ -198,16 +336,8 @@ fn verb_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
                 .is_some_and(|raw| !matches!(raw, "." | "," | ";" | ":"))
         })
         .find(|offset| {
-            cursor
-                .peek_ahead(*offset)
-                .and_then(ActionResultVerb::from_word)
-                .is_some()
-                && cursor
-                    .peek_ahead(offset + 1)
-                    .is_some_and(|raw| raw.eq_ignore_ascii_case("this"))
-                && cursor
-                    .peek_ahead(offset + 2)
-                    .is_some_and(|raw| raw.eq_ignore_ascii_case("way"))
+            action_result_participle_at(cursor, *offset)
+                .is_some_and(|(_, width)| this_way_at(cursor, offset + width))
         })
 }
 
@@ -217,8 +347,11 @@ pub(in crate::oracle::canonical) fn action_result_reference_starts(
     verb_offset(cursor).is_some()
 }
 
-/// Reads `OBJECTS VERBed this way`. The noun phrase is the shared object
-/// collection child bounded before the verb; it must name no controller.
+/// Reads `OBJECTS PARTICIPLE this way [that's QUERY]`. The noun phrase is
+/// the shared object collection child bounded before the participle; it must
+/// name no controller. A relative characteristic after `this way` (`cards
+/// exiled this way that are creature cards`) restricts the restated noun
+/// through the shared object query, as a postnominal relative does.
 pub(in crate::oracle::canonical) fn recognize_action_result_reference(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ActionResultReferenceNode> {
@@ -232,17 +365,59 @@ pub(in crate::oracle::canonical) fn recognize_action_result_reference(
         "a nominal object phrase without a controller relation",
     )?;
     cursor.enter("action-result.verb");
-    let verb = cursor
-        .peek()
-        .and_then(ActionResultVerb::from_word)
-        .ok_or_else(|| cursor.fail("`destroyed`, `milled` or `discarded`"))?;
-    let raw = cursor.peek().unwrap_or_default().to_owned();
-    cursor.consume(&raw)?;
+    let (verb, width) = action_result_participle_at(cursor, 0)
+        .ok_or_else(|| cursor.fail("the past participle of an object-producing action"))?;
+    for _ in 0..width {
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+    }
     cursor.consume_phrase(&["this", "way"])?;
-    Ok(ActionResultReferenceNode {
-        predicate: query.predicate,
-        verb,
-    })
+    let predicate = match restated_relative_width(cursor) {
+        Some(width) => {
+            let relative = recognize_restated_relative(cursor, width)?;
+            ObjectPredicate::Intersection(vec![query.predicate, relative])
+        }
+        None => query.predicate,
+    };
+    Ok(ActionResultReferenceNode { predicate, verb })
+}
+
+/// The width of a relative copula after `this way`: `that's`, `that is`,
+/// `that are`. Lexical lookahead only.
+fn restated_relative_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    if word_is(cursor, 0, "that's") {
+        return Some(1);
+    }
+    (word_is(cursor, 0, "that") && (word_is(cursor, 1, "is") || word_is(cursor, 1, "are")))
+        .then_some(2)
+}
+
+/// `that's [a|an] QUERY` after a restated result: the shared object query
+/// as the relative characteristic of the restated objects (CR 608.2c). It
+/// names no controller and keeps a nominal head; the parent intersects it
+/// with the restated noun.
+fn recognize_restated_relative(
+    cursor: &mut OracleTokenCursor<'_>,
+    width: usize,
+) -> MachineResult<ObjectPredicate> {
+    cursor.enter("action-result.relative.copula");
+    for _ in 0..width {
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+    }
+    if word_is(cursor, 0, "a") || word_is(cursor, 0, "an") {
+        let article = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&article)?;
+    }
+    cursor.enter("action-result.relative.characteristic");
+    let relative = recognize_object_collection(cursor)?;
+    cursor.require(
+        !relative.exclude_source
+            && relative.controller.is_none()
+            && relative.predicate.has_nominal_head(),
+        "a relative characteristic without another controller qualifier",
+    )?;
+    Ok(relative.predicate)
 }
 
 /// A quantity an earlier action of the same program produced
@@ -362,7 +537,9 @@ impl ActionResultQuantity {
                 | "exilePermanent"
                 | "sacrificePermanent"
                 | "sacrificePermanents"
-                | "createTokens",
+                | "createTokens"
+                // `bind` records the permanents the tap actually tapped.
+                | "tapPermanent",
             ) => Some(ActionResultField::Objects),
             // `Sacrifice any number of Mountains. NAME deals that much
             // damage ...`: after an action that affects objects, `that
@@ -374,7 +551,8 @@ impl ActionResultQuantity {
                 | "moveCards"
                 | "exilePermanent"
                 | "sacrificePermanent"
-                | "sacrificePermanents",
+                | "sacrificePermanents"
+                | "tapPermanent",
             ) => Some(ActionResultField::Objects),
             (Self::ObjectCount, "discardHand") => Some(ActionResultField::Count),
             (Self::ExcessDamage, "dealDamage") => Some(ActionResultField::Excess),
@@ -384,17 +562,33 @@ impl ActionResultQuantity {
 }
 
 /// `that many|much` once no event quantity applies: the nearest earlier
-/// action of the enclosing program is the antecedent. The first action of a
-/// program has none, so the reader fails explicitly instead of counting zero.
+/// action of the enclosing program is the antecedent. The first action of an
+/// outcome body (`If you do, draw that many cards`, `When you do, ... deals
+/// that much damage`) names its producing instruction across the connector
+/// (CR 608.2c, 603.12): the reader is keyed in the producer index space
+/// (`PRIOR_STEP_RESULT_OFFSET`) and the outcome lowering binds it
+/// (`resolve_prior_step_quantity_readers`). Any other first action of a
+/// program has no antecedent, so the reader fails explicitly instead of
+/// counting zero.
 pub(in crate::oracle::canonical) fn action_result_anaphor(
     cursor: &mut OracleTokenCursor<'_>,
     much: bool,
 ) -> MachineResult<super::NumericExpression> {
     // The failure keeps the anaphor's resolve state: no antecedent at all.
-    let reader = cursor
+    let (index, prior_step) = cursor
         .binding_environment()
-        .and_then(|environment| environment.effect_index)
-        .filter(|index| *index > 0);
+        .map(|environment| {
+            (
+                environment.effect_index,
+                environment.frame.prior_step_amount,
+            )
+        })
+        .unwrap_or((None, false));
+    let reader = match index {
+        Some(index) if index > 0 => Some(index),
+        _ if prior_step => Some(super::PRIOR_STEP_RESULT_OFFSET),
+        _ => None,
+    };
     let reader = cursor.require_value(
         reader,
         "a numeric value bound by the triggering event or an earlier action of this program",
@@ -407,6 +601,18 @@ pub(in crate::oracle::canonical) fn action_result_anaphor(
             ActionResultQuantity::ObjectCount
         },
     })
+}
+
+/// The context an `If you do` / `When you do` body is read in: the first
+/// action of the body may restate its producing instruction's measured
+/// amount (`that many`, `that much`, CR 608.2c, 603.12). Only the outcome
+/// parent calls it; the outcome lowering binds the reader to the producer
+/// or fails explicitly.
+pub(in crate::oracle::canonical) fn with_prior_step_amount(
+    mut context: super::EffectRecognitionContext,
+) -> super::EffectRecognitionContext {
+    context.frame.prior_step_amount = true;
+    context
 }
 
 /// `OBJECTS VERBed this way` as a count read inside an action's arguments
@@ -581,6 +787,22 @@ pub(in crate::oracle::canonical) fn action_result_verb_produced_by(
         // A damage action (`deals 3 damage to any target`); its recipients
         // are read from the damage it actually dealt.
         ActionResultVerb::DealtDamage => matches!(effect, LocalEffectNode::DealDamage(_)),
+        // A draw (`draw X cards`, `target player draws two cards`).
+        ActionResultVerb::Drawn => matches!(
+            effect,
+            LocalEffectNode::DrawCards(_)
+                | LocalEffectNode::OptionalDrawCards(_)
+                | LocalEffectNode::PlayerAction(PlayerActionNode {
+                    action: SingularPlayerAction::Draw(_),
+                    ..
+                })
+        ),
+        // `put into a graveyard` restates a mill's destination; `put into
+        // your graveyard` too, the lowering proving the mill is the
+        // controller's own (`records_result`).
+        ActionResultVerb::PutIntoGraveyard | ActionResultVerb::PutIntoYourGraveyard => {
+            action_result_verb_produced_by(ActionResultVerb::Milled, effect)
+        }
     }
 }
 
@@ -697,9 +919,12 @@ pub(in crate::oracle::canonical) fn resolve_action_result_antecedent(
             }
         }
         // Milled and discarded cards keep their characteristics in the
-        // graveyard.
+        // graveyard, drawn cards in the hand.
         LocalEffectNode::PlayerAction(_)
         | LocalEffectNode::DiscardCards(_)
+        | LocalEffectNode::MillCards(_)
+        | LocalEffectNode::DrawCards(_)
+        | LocalEffectNode::OptionalDrawCards(_)
         | LocalEffectNode::CardAction(_) => {
             if reference.predicate == ObjectPredicate::ObjectKind(ObjectKind::Card) {
                 ActionResultFilter::All

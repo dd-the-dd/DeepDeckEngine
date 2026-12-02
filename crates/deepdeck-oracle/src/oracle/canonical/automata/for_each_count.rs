@@ -208,6 +208,14 @@ fn recognize_counted_collection(
     if !distinct_measure_among_starts(cursor) && action_result_reference_starts(cursor) {
         return recognize_action_result_count(cursor);
     }
+    // `cards exiled with it|this NOUN|NAME` (CR 607.2a): the cards the
+    // source's linked abilities exiled, counted where they are.
+    if !distinct_measure_among_starts(cursor) && linked_exile_cards_starts(cursor) {
+        let predicate = recognize_linked_exile_cards(cursor)?;
+        return Ok(NumericExpression::Quantity(Box::new(
+            NumericQuantity::LinkedExileCards { predicate },
+        )));
+    }
     if counter_operand_starts(cursor) {
         return recognize_source_counter_operand(cursor);
     }

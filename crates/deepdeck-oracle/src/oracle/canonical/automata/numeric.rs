@@ -492,6 +492,12 @@ pub(in crate::oracle::canonical) enum NumericQuantity {
     /// `the difference between A and B` (CR 107.1): the absolute value of
     /// `A - B`, never negative.
     Difference(NumericExpression, NumericExpression),
+    /// `cards exiled with SOURCE` (CR 607.2a): the cards the source's linked
+    /// abilities exiled that are still in exile, filtered by the card
+    /// predicate of the noun (`creature cards exiled with it`). Card
+    /// composition pairs the reader with the face's exiling abilities and
+    /// refuses a reader without one (`binding.linked-exile.producer`).
+    LinkedExileCards { predicate: super::ObjectPredicate },
 }
 
 /// `FUNCTION PROPERTY among|of OBJECTS` (CR 107.1, 202.3, 105.2, 205.2a,
@@ -767,6 +773,7 @@ impl NumericQuantity {
             | Self::ManaSymbolsAmongCards { collection, .. } => collection.uses_x(),
             Self::Aggregate(node) => node.objects.uses_x(),
             Self::Difference(left, right) => left.uses_x() || right.uses_x(),
+            Self::LinkedExileCards { predicate } => super::object_predicate_uses_x(predicate),
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone
             | Self::ActingPlayerCards { .. }
@@ -813,6 +820,7 @@ impl NumericQuantity {
             | Self::CostChosenAmount
             | Self::KickCount { .. }
             | Self::AdditionalCostPaymentCount
+            | Self::LinkedExileCards { .. }
             | Self::Counters { .. } => false,
         }
     }
@@ -847,6 +855,7 @@ impl NumericQuantity {
             | Self::HighestCommanderTax
             | Self::KickCount { .. }
             | Self::AdditionalCostPaymentCount
+            | Self::LinkedExileCards { .. }
             | Self::CostChosenAmount => false,
         }
     }

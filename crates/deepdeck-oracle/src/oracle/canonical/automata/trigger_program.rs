@@ -777,6 +777,7 @@ pub(in crate::oracle::canonical) fn event_frame(
         cost_chosen_amount: None,
         prior_step_result: None,
         prior_step_target: None,
+        prior_step_amount: false,
         // A cast record binds its spell; a copy has no cast record.
         event_spell: matches!(
             event,

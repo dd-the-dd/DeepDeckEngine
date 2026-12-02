@@ -120,6 +120,13 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// (`resolve_nominal_antecedent`, `resolve_pronoun_antecedent`). Only the
     /// outcome parent sets it (`with_prior_step_target`). `None` otherwise.
     pub prior_step_target: Option<DeclaredTargetAntecedent>,
+    /// The body of an `If you do` / `When you do` outcome is being read: the
+    /// producing instruction's measured amount (the number it chose, the
+    /// objects it affected) is the antecedent of a `that many` / `that much`
+    /// written by the body's first action (CR 608.2c, 603.12). Only the
+    /// outcome parent sets it (`with_prior_step_amount`); the outcome
+    /// lowering binds the reader or fails (`resolve_prior_step_quantity_readers`).
+    pub prior_step_amount: bool,
 }
 
 /// The index space of a producer result read across an outcome connector:

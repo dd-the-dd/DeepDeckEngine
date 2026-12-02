@@ -4058,6 +4058,9 @@ fn collect_action_result_quantities(value: &Value, found: &mut Vec<(usize, Strin
                     map.get("reader").and_then(Value::as_u64),
                     map.get("quantity").and_then(Value::as_str),
                 )
+                // A producer quantity read across an outcome connector is
+                // bound by the outcome lowering (`resolve_prior_step_quantity_readers`).
+                && (reader as usize) < PRIOR_STEP_RESULT_OFFSET
             {
                 let entry = (reader as usize, quantity.to_string());
                 if !found.contains(&entry) {

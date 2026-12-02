@@ -1,0 +1,485 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "action-result-domains-countables-batch14",
+  "cases": [
+    {
+      "id": "exact-necrodominance-that-many-reads-the-paid-life",
+      "request": {
+        "cardName": "Necrodominance",
+        "typeLine": "Legendary Enchantment",
+        "manaCost": "{B}{B}{B}",
+        "oracleText": "Skip your draw step.\nAt the beginning of your end step, you may pay any amount of life. If you do, draw that many cards.\nYour maximum hand size is five.\nIf a card or token would be put into your graveyard from anywhere, exile it instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-forgotten-creation-that-many-reads-the-discarded-hand",
+      "request": {
+        "cardName": "Forgotten Creation",
+        "typeLine": "Creature — Zombie Horror",
+        "manaCost": "{3}{U}",
+        "oracleText": "Skulk (This creature can't be blocked by creatures with greater power.)\nAt the beginning of your upkeep, you may discard all the cards in your hand. If you do, draw that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-that-many-reads-an-optional-discard-count",
+      "request": {
+        "cardName": "Probe Rummage Engine",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of your upkeep, you may discard up to two cards. If you do, draw that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-that-much-reads-an-energy-payment-in-a-reflexive-body",
+      "request": {
+        "cardName": "Territorial Aetherkite",
+        "typeLine": "Creature — Cat Dragon",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "Flying, haste\nWhen this creature enters, you get {E}{E} (two energy counters). Then you may pay one or more {E}. When you do, this creature deals that much damage to each other creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-that-many-counts-a-reflexive-result-noun",
+      "request": {
+        "cardName": "Seasoned Cryomancer",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "When this creature enters, draw two cards, then discard two cards. When you discard one or more nonland cards this way, tap up to that many target creatures and put a stun counter on each of them.\n{3}{U}{U}, Exile this card from your graveyard: Draw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-many-after-an-untap-records-no-amount",
+      "request": {
+        "cardName": "Probe Untap Engine",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of your upkeep, you may untap target creature. If you do, draw that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-that-many-opening-a-program-without-producer",
+      "request": {
+        "cardName": "Synthetic Echo",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draw that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exact-ancient-excavation-cards-drawn-this-way",
+      "request": {
+        "cardName": "Ancient Excavation",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}{B}",
+        "oracleText": "Draw cards equal to the number of cards in your hand, then discard a card for each card drawn this way.\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rise-of-the-deathbringer-number-of-cards-drawn-this-way",
+      "request": {
+        "cardName": "Rise of the Deathbringer",
+        "typeLine": "Instant",
+        "manaCost": "{4}{B}",
+        "oracleText": "Choose one —\n• Draw cards equal to the greatest power among creatures you control. You lose life equal to the number of cards drawn this way.\n• All creatures get -3/-3 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-coerced-confession-put-into-their-graveyard-this-way",
+      "request": {
+        "cardName": "Coerced Confession",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{U/B}",
+        "oracleText": "Target player mills four cards. You draw a card for each creature card put into their graveyard this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-liliana-s-indignation-put-into-your-graveyard-this-way",
+      "request": {
+        "cardName": "Liliana's Indignation",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{B}",
+        "oracleText": "Mill X cards. Target player loses 2 life for each creature card put into your graveyard this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-patient-rebuilding-land-cards-put-into-their-graveyard",
+      "request": {
+        "cardName": "Patient Rebuilding",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "At the beginning of your upkeep, target opponent mills three cards, then you draw a card for each land card put into their graveyard this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-combination-gain-life-for-each-card-exiled-this-way-that-is-a-creature-card",
+      "request": {
+        "cardName": "Probe Exhumed Census",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Exile the top three cards of your library. You gain 1 life for each card exiled this way that's a creature card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-put-into-your-graveyard-after-another-player-mills",
+      "request": {
+        "cardName": "Probe Borrowed Census",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target player mills four cards. You draw a card for each creature card put into your graveyard this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-discarded-this-way-without-a-producing-discard",
+      "request": {
+        "cardName": "Probe Phantom Discard",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draw two cards. You gain 1 life for each card discarded this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-exiled-from-their-hand-filters-the-origin",
+      "request": {
+        "cardName": "Probe Origin Census",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Exile the top three cards of target player's library. That player draws a card for each card exiled from their hand this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-for-each-card-exiled-with-it-paired-with-a-linked-exile",
+      "request": {
+        "cardName": "Probe Gravekeeper Engine",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{3}",
+        "oracleText": "{T}: Exile target card from a graveyard.\nThis creature gets +1/+1 for each card exiled with it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-number-of-creature-cards-exiled-with-this-artifact",
+      "request": {
+        "cardName": "Probe Reliquary",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: Exile target card from a graveyard.\n{1}, {T}: You gain life equal to the number of creature cards exiled with this artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cards-exiled-with-it-without-a-linked-exile",
+      "request": {
+        "cardName": "Probe Hollow Battlement",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{4}{W}",
+        "oracleText": "Vigilance\nThis creature gets +2/+2 for each card exiled with it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "state": "binding.linked-exile.producer"
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "exact-delver-of-secrets-optional-reveal-condition",
+      "request": {
+        "cardName": "Delver of Secrets // Insectile Aberration",
+        "typeLine": "Creature — Human Wizard // Creature — Human Insect",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "11bf83bb-c95b-4b4f-9a56-ce7a1816307a:face-0",
+            "name": "Delver of Secrets",
+            "typeLine": "Creature — Human Wizard",
+            "manaCost": "{U}",
+            "oracleText": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.",
+            "power": "1",
+            "toughness": "1",
+            "loyalty": null
+          },
+          {
+            "id": "11bf83bb-c95b-4b4f-9a56-ce7a1816307a:face-1",
+            "name": "Insectile Aberration",
+            "typeLine": "Creature — Human Insect",
+            "manaCost": "",
+            "oracleText": "Flying",
+            "power": "3",
+            "toughness": "2",
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-deathgorge-scavenger-two-conditions-over-one-optional-exile",
+      "request": {
+        "cardName": "Deathgorge Scavenger",
+        "typeLine": "Creature — Dinosaur",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever this creature enters or attacks, you may exile target card from a graveyard. If a creature card is exiled this way, you gain 2 life. If a noncreature card is exiled this way, this creature gets +1/+1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-negated-result-of-an-optional-reveal",
+      "request": {
+        "cardName": "Probe Withheld Secret",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{U}",
+        "oracleText": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If no instant cards are revealed this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0
+          }
+        ],
+        "abilityCount": 1
+      }
+    }
+  ]
+}
