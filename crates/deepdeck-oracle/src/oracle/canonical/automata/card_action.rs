@@ -239,9 +239,12 @@ pub(in crate::oracle::canonical) struct CardPermissionNode {
     /// The base-cost policy. Without a window, a free cast happens while
     /// the ability resolves (CR 608.2g), not later.
     pub cost: CardCastCostNode,
-    /// `, and mana of any type can be spent to cast that spell|it|them`: a
-    /// spending policy of the permitted casts (CR 609.4b).
-    pub mana_of_any_type: bool,
+    /// The spending allowance of the permitted casts (CR 609.4b): `, and
+    /// mana of any type can be spent to cast that spell`, `and you may spend
+    /// mana as though it were mana of any color to cast it`, or the same
+    /// allowance in the following sentence (`Mana of any type can be spent
+    /// to cast spells this way.`, `If you cast a spell this way, ...`).
+    pub spending: Option<ManaSpendAllowanceNode>,
     /// The following `If that spell would be put into a graveyard, exile it
     /// instead.` sentence, which amends exactly the spells this frame casts.
     pub graveyard_exile: Option<CastGraveyardExileNode>,
@@ -1584,35 +1587,117 @@ fn recognize_without_paying(cursor: &mut OracleTokenCursor<'_>) -> MachineResult
     Ok(true)
 }
 
-/// `[,] and mana of any type can be spent to cast that spell|it|them|those
-/// spells`: the permitted casts' spending policy, coordinated with the
-/// permission it qualifies.
-fn any_type_spending_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+/// `[,] and mana of any type can be spent ...` / `[,] and you may spend
+/// [TYPE] mana as though ...`: a spending allowance coordinated with the
+/// permission it qualifies (CR 609.4b). Pure lookahead.
+fn coordinated_spending_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     let offset = usize::from(peek_word(cursor, 0, ","));
-    peek_word(cursor, offset, "and") && peek_word(cursor, offset + 1, "mana")
+    if !peek_word(cursor, offset, "and") {
+        return false;
+    }
+    let mut probe = cursor.clone();
+    let you_may = peek_word(cursor, offset + 1, "you") && peek_word(cursor, offset + 2, "may");
+    let clause = cursor.position() + offset + 1 + if you_may { 2 } else { 0 };
+    probe.advance_to(clause).is_ok() && mana_spend_allowance_starts(&probe)
 }
 
-fn recognize_any_type_spending(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<bool> {
-    if !any_type_spending_starts(cursor) {
-        return Ok(false);
-    }
-    let comma = peek_word(cursor, 0, ",");
-    cursor.enter("card-action.permit.spending.any-type");
-    if comma {
-        cursor.consume(",")?;
-    }
-    cursor.consume_phrase(&[
-        "and", "mana", "of", "any", "type", "can", "be", "spent", "to", "cast",
-    ])?;
+/// The permitted casts restated after `to cast`: `it`, `them`, `that
+/// spell`, `those spells`, `spells this way` or `a spell this way`.
+fn recognize_permitted_spells_anaphor(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
     cursor.enter("card-action.permit.spending.spells");
     match cursor.peek().map(str::to_ascii_lowercase).as_deref() {
-        Some("it") => cursor.consume("it")?,
-        Some("them") => cursor.consume("them")?,
-        Some("that") => cursor.consume_phrase(&["that", "spell"])?,
-        Some("those") => cursor.consume_phrase(&["those", "spells"])?,
-        _ => return Err(cursor.fail("the permitted spells: that spell, it, them or those spells")),
+        Some("it") => cursor.consume("it"),
+        Some("them") => cursor.consume("them"),
+        Some("that") => cursor.consume_phrase(&["that", "spell"]),
+        Some("those") => cursor.consume_phrase(&["those", "spells"]),
+        Some("spells") => cursor.consume_phrase(&["spells", "this", "way"]),
+        Some("a") => cursor.consume_phrase(&["a", "spell", "this", "way"]),
+        _ => Err(cursor.fail(
+            "the permitted spells: it, them, that spell, those spells or spells cast this way",
+        )),
     }
-    Ok(true)
+}
+
+/// `[you may] ALLOWANCE to cast SPELLS`: the active allowance is the
+/// player's (`you may spend`), the passive one has no actor (`mana of any
+/// type can be spent`). The scope restates the permitted casts; a
+/// scope-less allowance is not this permission's.
+fn recognize_spending_clause(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ManaSpendAllowanceNode> {
+    cursor.enter("card-action.permit.spending.actor");
+    let active = peek_word(cursor, 0, "you");
+    if active {
+        cursor.consume_phrase(&["you", "may"])?;
+    }
+    cursor.require(
+        active == peek_word(cursor, 0, "spend"),
+        "`you may spend ...` or `mana of any type can be spent ...`",
+    )?;
+    let allowance = recognize_mana_spend_allowance(cursor)?;
+    cursor.enter("card-action.permit.spending.scope");
+    cursor.consume_phrase(&["to", "cast"])?;
+    recognize_permitted_spells_anaphor(cursor)?;
+    Ok(allowance)
+}
+
+fn recognize_coordinated_spending(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<ManaSpendAllowanceNode>> {
+    if !coordinated_spending_starts(cursor) {
+        return Ok(None);
+    }
+    cursor.enter("card-action.permit.spending.coordinated");
+    if peek_word(cursor, 0, ",") {
+        cursor.consume(",")?;
+    }
+    cursor.consume("and")?;
+    recognize_spending_clause(cursor).map(Some)
+}
+
+/// `. Mana of any type can be spent to cast spells this way` or `. If you
+/// cast a spell this way, ALLOWANCE to cast it`: the same allowance stated
+/// by the sentence after the permission. Pure lookahead.
+fn spending_sentence_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    if cursor.peek() != Some(".") {
+        return false;
+    }
+    let mut probe = cursor.clone();
+    let condition = ["if", "you", "cast", "a", "spell", "this", "way", ","]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| peek_word(cursor, 1 + offset, word));
+    let clause = cursor.position() + 1 + if condition { 8 } else { 0 };
+    if probe.advance_to(clause).is_err() {
+        return false;
+    }
+    let you_may = peek_word(&probe, 0, "you") && peek_word(&probe, 1, "may");
+    if you_may && probe.advance_to(clause + 2).is_err() {
+        return false;
+    }
+    mana_spend_allowance_starts(&probe) && (condition || !you_may)
+}
+
+/// The spending sentence after the permission. Its condition (`If you cast
+/// a spell this way`) is exactly the use of this permission, so it states
+/// the permission's own allowance. The final terminator stays with the
+/// enclosing sequence.
+fn recognize_spending_sentence(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ManaSpendAllowanceNode> {
+    cursor.enter("card-action.permit.spending.sentence");
+    cursor.consume(".")?;
+    if peek_word(cursor, 0, "if") {
+        cursor.enter("card-action.permit.spending.cast-condition");
+        cursor.consume_phrase(&["if", "you", "cast", "a", "spell", "this", "way", ","])?;
+    }
+    let allowance = recognize_spending_clause(cursor)?;
+    cursor.enter("card-action.permit.spending.terminator");
+    cursor.require(
+        matches!(cursor.peek(), None | Some(".")),
+        "the end of the spending sentence",
+    )?;
+    Ok(allowance)
 }
 
 /// Where the permitted cards of a quantified query are.
@@ -2481,7 +2566,7 @@ fn recognize_if_able(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<bool> 
 /// enclosing sequence owns (CR 608.2c).
 fn permission_ends_without_window(cursor: &OracleTokenCursor<'_>) -> bool {
     matches!(cursor.peek(), None | Some("."))
-        || any_type_spending_starts(cursor)
+        || coordinated_spending_starts(cursor)
         || peek_word(cursor, 0, "if")
         // `, where X is EXPR` (CR 107.3): the sentence owns the definition.
         || where_x_definition_starts(cursor)
@@ -2614,7 +2699,8 @@ fn permission_tail_starts(cursor: &OracleTokenCursor<'_>) -> bool {
         || (peek_word(cursor, 0, "by")
             && (peek_word(cursor, 1, "paying") || peek_word(cursor, 1, "discarding")))
         || permission_window_starts(cursor)
-        || any_type_spending_starts(cursor)
+        || coordinated_spending_starts(cursor)
+        || spending_sentence_starts(cursor)
         || cast_graveyard_exile_starts(cursor)
 }
 
@@ -2809,7 +2895,7 @@ fn recognize_card_permission_frame(
         if_able = recognize_if_able(cursor)?;
     }
     cursor.enter("card-action.permit.spending");
-    let mana_of_any_type = recognize_any_type_spending(cursor)?;
+    let mut spending = recognize_coordinated_spending(cursor)?;
     cursor.enter("card-action.cast.optionality");
     cursor.require(
         optional || (duration.is_none() && window.is_none()),
@@ -2819,11 +2905,18 @@ fn recognize_card_permission_frame(
         !(optional && if_able),
         "`if able` only after an imperative cast",
     )?;
-    let graveyard_exile = if cast_graveyard_exile_starts(cursor) {
-        Some(recognize_cast_graveyard_exile(cursor)?)
-    } else {
-        None
-    };
+    // The sentences that amend the spells this frame casts, each once, in
+    // either order: their graveyard exile and their spending allowance.
+    let mut graveyard_exile = None;
+    loop {
+        if graveyard_exile.is_none() && cast_graveyard_exile_starts(cursor) {
+            graveyard_exile = Some(recognize_cast_graveyard_exile(cursor)?);
+        } else if spending.is_none() && spending_sentence_starts(cursor) {
+            spending = Some(recognize_spending_sentence(cursor)?);
+        } else {
+            break;
+        }
+    }
     if verb == CardPermissionVerb::Look {
         // A look grants knowledge for a stated window; it plays nothing, so
         // it has no base cost, spending policy or graveyard replacement.
@@ -2831,7 +2924,7 @@ fn recognize_card_permission_frame(
         cursor.require(
             (duration.is_some() || window.is_some())
                 && cost == CardCastCostNode::Printed
-                && !mana_of_any_type
+                && spending.is_none()
                 && !if_able
                 && graveyard_exile.is_none()
                 && origin.is_none(),
@@ -2863,7 +2956,7 @@ fn recognize_card_permission_frame(
         optional,
         look,
         cost,
-        mana_of_any_type,
+        spending,
         graveyard_exile,
     })
 }

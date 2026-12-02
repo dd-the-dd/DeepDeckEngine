@@ -111,6 +111,27 @@ fn lower_player_permission(
             lower_alternative_mana_cost_permission(cursor, &cost, spells)
         }
         PlayerPermissionNode::Conjoined(nodes) => lower_conjoined_permissions(cursor, nodes),
+        // CR 609.4b: the allowance applies to each matching spell the
+        // source's controller casts while the static ability applies.
+        PlayerPermissionNode::SpendManaAsThough { allowance, spells } => {
+            let filter = require_spell_predicate(
+                cursor,
+                &SpellCastQueryNode {
+                    predicate: spells,
+                    caster: None,
+                },
+            )?;
+            Ok(static_permission(
+                vec![json!({
+                    "kind":"spendManaAsThough", "player":controller(), "where":filter,
+                    "allowance":lower_mana_spend_allowance(&allowance),
+                })],
+                &[
+                    "Read the shared spending allowance and the shared spell query of its scope",
+                    "Rewrite the payment of each matching cast; abilities keep their costs",
+                ],
+            ))
+        }
         // CR 302.6: the holder pays the selected creatures' tap-symbol costs
         // despite summoning sickness.
         PlayerPermissionNode::ActivateAsThoughHaste { objects } => {

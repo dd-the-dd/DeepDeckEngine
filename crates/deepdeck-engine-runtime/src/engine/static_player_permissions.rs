@@ -63,6 +63,10 @@ pub(super) fn static_player_permission_modifier_supported(modifier: &Value) -> b
         Some("cantWinGame" | "prohibitDraw" | "skipUntapStep" | "revealLibraryTop") => {
             super::player_static_modifiers::static_player_population_supported(&modifier["player"])
         }
+        // CR 609.4b: an allowance over the spells the controller casts.
+        Some(super::mana_spending_policy::SPEND_MANA_AS_THOUGH) => {
+            super::mana_spending_policy::static_spend_as_though_supported(modifier)
+        }
         Some("exertAsAttacks") => {
             names_self(modifier)
                 && modifier.get("reflexive").is_none_or(|ability| {

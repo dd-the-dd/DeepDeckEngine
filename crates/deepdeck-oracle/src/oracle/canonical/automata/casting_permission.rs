@@ -137,6 +137,14 @@ pub(in crate::oracle::canonical) enum PlayerPermissionNode {
     /// `PERMISSION, and you may PERMISSION`: allowances granted together by
     /// one static ability, in written order.
     Conjoined(Vec<PlayerPermissionNode>),
+    /// `you may spend MANA as though it were ... to cast SPELLS` (CR
+    /// 609.4b): a spending allowance over the spells the holder casts. An
+    /// allowance without a scope covers every payment (abilities too) and
+    /// is refused by its reader.
+    SpendManaAsThough {
+        allowance: ManaSpendAllowanceNode,
+        spells: ObjectPredicate,
+    },
 }
 
 /// The source card's own casting permission.
@@ -560,7 +568,8 @@ fn permission_predicates<'a>(node: &'a PlayerPermissionNode, out: &mut Vec<&'a O
                 }
             }
         }
-        PlayerPermissionNode::AlternativeManaCost { spells, .. } => out.push(spells),
+        PlayerPermissionNode::AlternativeManaCost { spells, .. }
+        | PlayerPermissionNode::SpendManaAsThough { spells, .. } => out.push(spells),
         PlayerPermissionNode::Conjoined(members) => {
             for member in members {
                 permission_predicates(member, out);
@@ -663,6 +672,8 @@ pub(in crate::oracle::canonical) enum StaticPermissionKind {
     AlternativeManaCost,
     /// `activate abilities of PERMANENTS as though ... had haste`.
     ActivateAsThoughHaste,
+    /// `spend MANA as though it were ... to cast SPELLS`.
+    SpendManaAsThough,
 }
 
 impl StaticPermissionKind {
@@ -674,6 +685,7 @@ impl StaticPermissionKind {
             Self::MayNotUntap => recognize_may_not_untap_permission,
             Self::AlternativeManaCost => recognize_alternative_mana_cost_permission,
             Self::ActivateAsThoughHaste => recognize_haste_activation_permission,
+            Self::SpendManaAsThough => recognize_spend_as_though_permission,
         }
     }
 }
@@ -689,6 +701,15 @@ pub(in crate::oracle::canonical) fn static_permission_kind(
 ) -> Option<StaticPermissionKind> {
     if !(peek_is(cursor, 0, "you") && peek_is(cursor, 1, "may")) {
         return None;
+    }
+    // `you may spend MANA as though ...`: the allowance head is the spent
+    // mana and its manner, read by the shared allowance reader.
+    let mut allowance = cursor.clone();
+    if allowance.advance_to(cursor.position() + 2).is_ok()
+        && peek_is(&allowance, 0, "spend")
+        && mana_spend_allowance_starts(&allowance)
+    {
+        return Some(StaticPermissionKind::SpendManaAsThough);
     }
     let lemma = cursor
         .peek_ahead(2)
@@ -829,6 +850,37 @@ fn recognize_haste_activation_permission(
     }
     consume_words(cursor, &["had", "haste"])?;
     Ok(PlayerPermissionNode::ActivateAsThoughHaste { objects })
+}
+
+/// `spend MANA as though it were ... to cast SPELLS` (CR 609.4b): the shared
+/// allowance, then its scope over the shared spell query of the holder's
+/// casts. Without `to cast SPELLS` the allowance covers every payment
+/// (activated abilities too), which no runtime rewrite represents.
+fn recognize_spend_as_though_permission(
+    cursor: &mut OracleTokenCursor<'_>,
+    _inputs: &SourcePermissionInputs<'_>,
+) -> MachineResult<PlayerPermissionNode> {
+    cursor.enter("permission.spending.allowance");
+    let allowance = recognize_mana_spend_allowance(cursor)?;
+    cursor.enter("permission.spending.scope");
+    cursor.require(
+        peek_is(cursor, 0, "to") && peek_is(cursor, 1, "cast"),
+        "a cast scope `to cast SPELLS`; an allowance over every payment, activations included, is not represented",
+    )?;
+    cursor.consume_phrase(&["to", "cast"])?;
+    let spells = recognize_spell_cast_collection(cursor)?;
+    cursor.enter("permission.spending.spells");
+    cursor.require(
+        matches!(
+            spells.caster,
+            None | Some(SpellCasterScope::AbilityController)
+        ) && !object_predicate_uses_x(&spells.predicate),
+        "spells the holder casts, without another caster or an undeclared numeric producer",
+    )?;
+    Ok(PlayerPermissionNode::SpendManaAsThough {
+        allowance,
+        spells: spells.predicate,
+    })
 }
 
 /// `you may cast SOURCE [from ZONE] [as though it had flash] [CONDITION]`.

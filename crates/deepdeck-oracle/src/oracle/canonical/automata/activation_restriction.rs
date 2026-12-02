@@ -12,6 +12,7 @@
 //!              | "activate" "each" LABEL "ability" "only" "once" "."
 //!              | "any" "player" "may" "activate" "this" "ability"
 //!                    [["but"] "only" Clauses] "."
+//!              | "spend" "only" TYPE "mana" "on" "X" "."       (CR 107.3)
 //! Clauses     := Clause (("and" | "," ["and"]) "only" Clause)*
 //! Clause      := "as" "a" "sorcery" | "as" "an" "instant"
 //!              | "once" ["each" "turn"] | Window | "if" Condition
@@ -128,6 +129,10 @@ pub(in crate::oracle::canonical) struct ActivationRestrictionsNode {
     /// `Activate each LABEL ability only once`: the reminder names the class
     /// of abilities its once-limit applies to.
     pub class_scope: Option<ActivationKeyword>,
+    /// `Spend only TYPE mana on X.` (CR 107.3): the X component of the
+    /// activation cost is paid with that mana type. The lowering proves the
+    /// cost has an X.
+    pub x_mana: Option<super::ManaTypeNode>,
 }
 
 impl ActivationRestrictionsNode {
@@ -159,6 +164,7 @@ impl ActivationRestrictionsNode {
         once(cursor, &mut self.condition, other.condition)?;
         once(cursor, &mut self.keyword, other.keyword)?;
         once(cursor, &mut self.class_scope, other.class_scope)?;
+        once(cursor, &mut self.x_mana, other.x_mana)?;
         if let Some(window) = other.window {
             self.window = Some(match self.window {
                 None => window,
@@ -213,6 +219,7 @@ pub(in crate::oracle::canonical) fn activation_restriction_starts(
             && word_at(cursor, 1, "player")
             && word_at(cursor, 2, "may")
             && word_at(cursor, 3, "activate"))
+        || super::x_mana_restriction_starts(cursor)
 }
 
 /// `This ability triggers only once each turn.` (CR 603.2h-style trigger
@@ -282,6 +289,12 @@ pub(in crate::oracle::canonical) fn recognize_activation_restriction_sentence(
     class_label: Option<ActivationKeyword>,
 ) -> MachineResult<ActivationRestrictionsNode> {
     let mut node = ActivationRestrictionsNode::default();
+    if super::x_mana_restriction_starts(cursor) {
+        node.x_mana = Some(super::recognize_x_mana_restriction(cursor)?);
+        cursor.enter("activation.restriction.terminator");
+        cursor.consume(".")?;
+        return Ok(node);
+    }
     if word_at(cursor, 0, "any") {
         cursor.enter("activation.restriction.activator");
         cursor.consume_phrase(&["any", "player", "may", "activate", "this", "ability"])?;

@@ -736,6 +736,7 @@ pub(in crate::engine) fn casting_static_rule_supported(rule: &Value) -> bool {
             !modifiers.is_empty()
                 && modifiers.iter().all(|modifier| {
                     casting_cost::own_casting_increase_supported(modifier)
+                        || mana_spending_policy::x_mana_restriction_modifier_supported(modifier)
                         || (value_kind(modifier) == Some("reduceOwnGenericCastingCost")
                             && numeric_expression_supported(&modifier["amount"])
                             && modifier

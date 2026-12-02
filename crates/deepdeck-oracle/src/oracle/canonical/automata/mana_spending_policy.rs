@@ -439,6 +439,205 @@ pub(in crate::oracle::canonical) fn recognize_mana_spending_policy(
     })
 }
 
+// ---------------------------------------------------------------------------
+// Spending allowances (CR 609.4b) and the X payment restriction (CR 107.3)
+//
+// ```text
+// Allowance := "spend" SPENT "as" "though" "it" "were" AS-THOUGH
+//            | "mana" "of" "any" "type" "can" "be" "spent"
+// SPENT     := "mana" | TYPE "mana"
+// AS-THOUGH := "mana" "of" "any" ("color" | "type") | TYPE "mana"
+// TYPE      := COLOR | "colorless"                       (CR 106.1b)
+// XRule     := "spend" "only" TYPE "mana" "on" "X"       (CR 107.3)
+// ```
+//
+// An allowance is one typed slot: which mana may be spent and what it may
+// be spent as. Its scope (`to cast SPELLS`, an anaphor of the permitted
+// casts) belongs to the parent that grants it: a casting permission of a
+// resolving effect or a static ability. A scope-less allowance has no
+// parent here and is refused by every caller.
+
+/// A type of mana (CR 106.1b): one of the five colors, or colorless.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ManaTypeNode {
+    Color(crate::oracle::characteristic_vocabulary::CardColor),
+    Colorless,
+}
+
+impl ManaTypeNode {
+    /// The mana symbol letter of the type (`B`, `C`).
+    pub(in crate::oracle::canonical) fn ir_symbol(self) -> &'static str {
+        match self {
+            Self::Color(color) => color.ir_symbol(),
+            Self::Colorless => "C",
+        }
+    }
+}
+
+/// The mana a spending allowance lets its player spend (CR 609.4b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum SpentManaNode {
+    /// `spend mana`: any mana.
+    Any,
+    /// `spend white mana`, `spend colorless mana`: mana of that type only.
+    OfType(ManaTypeNode),
+}
+
+/// What the spent mana may be spent as (CR 609.4b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum SpendAsThoughNode {
+    /// `as though it were mana of any color`: it pays colored symbols; a
+    /// colorless symbol {C} still needs colorless mana.
+    AnyColor,
+    /// `as though it were mana of any type` / `mana of any type can be
+    /// spent`: it pays any symbol, {C} included.
+    AnyType,
+    /// `as though it were red mana`.
+    OfType(ManaTypeNode),
+}
+
+/// One spending allowance (CR 609.4b): independent `spent` and `as though`
+/// slots. The scope is the parent's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct ManaSpendAllowanceNode {
+    pub spent: SpentManaNode,
+    pub as_though: SpendAsThoughNode,
+}
+
+impl ManaSpendAllowanceNode {
+    /// `mana of any type can be spent`.
+    pub(in crate::oracle::canonical) const ANY_TYPE: Self = Self {
+        spent: SpentManaNode::Any,
+        as_though: SpendAsThoughNode::AnyType,
+    };
+}
+
+/// A mana type word before `mana`: a color word or `colorless`. Pure
+/// lookahead.
+fn mana_type_word_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    cursor.peek_ahead(offset).is_some_and(|raw| {
+        raw.eq_ignore_ascii_case("colorless")
+            || crate::oracle::characteristic_vocabulary::lookup_card_color(raw).is_some()
+    }) && word_at(cursor, offset + 1, "mana")
+}
+
+/// `TYPE mana`.
+fn recognize_typed_mana(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<ManaTypeNode> {
+    cursor.enter("mana.spending.type");
+    let raw = cursor
+        .peek()
+        .ok_or_else(|| cursor.fail("a color word or `colorless` before `mana`"))?
+        .to_owned();
+    let mana_type = if raw.eq_ignore_ascii_case("colorless") {
+        ManaTypeNode::Colorless
+    } else {
+        ManaTypeNode::Color(cursor.require_value(
+            crate::oracle::characteristic_vocabulary::lookup_card_color(&raw),
+            "a color word or `colorless` before `mana`",
+        )?)
+    };
+    cursor.advance_to(cursor.position() + 1)?;
+    cursor.consume("mana")?;
+    Ok(mana_type)
+}
+
+/// Whether an allowance starts here: `spend [TYPE] mana as though` or
+/// `mana of any type can be spent`. Pure lookahead.
+pub(in crate::oracle::canonical) fn mana_spend_allowance_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    let passive = ["mana", "of", "any", "type", "can", "be", "spent"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| word_at(cursor, offset, word));
+    let spent = if word_at(cursor, 1, "mana") {
+        Some(2)
+    } else if mana_type_word_at(cursor, 1) {
+        Some(3)
+    } else {
+        None
+    };
+    passive
+        || (word_at(cursor, 0, "spend")
+            && spent.is_some_and(|offset| {
+                word_at(cursor, offset, "as") && word_at(cursor, offset + 1, "though")
+            }))
+}
+
+/// One allowance (see the module grammar). The scope after it stays with
+/// the parent.
+pub(in crate::oracle::canonical) fn recognize_mana_spend_allowance(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ManaSpendAllowanceNode> {
+    cursor.enter("mana.spending.allowance");
+    if word_at(cursor, 0, "mana") {
+        cursor.consume_phrase(&["mana", "of", "any", "type", "can", "be", "spent"])?;
+        return Ok(ManaSpendAllowanceNode::ANY_TYPE);
+    }
+    cursor.consume("spend")?;
+    cursor.enter("mana.spending.spent");
+    let spent = if word_at(cursor, 0, "mana") {
+        cursor.consume("mana")?;
+        SpentManaNode::Any
+    } else {
+        SpentManaNode::OfType(recognize_typed_mana(cursor)?)
+    };
+    cursor.enter("mana.spending.as-though");
+    cursor.consume_phrase(&["as", "though", "it", "were"])?;
+    let as_though = if word_at(cursor, 0, "mana") {
+        cursor.consume_phrase(&["mana", "of", "any"])?;
+        if word_at(cursor, 0, "color") {
+            cursor.consume("color")?;
+            SpendAsThoughNode::AnyColor
+        } else {
+            cursor.consume("type")?;
+            SpendAsThoughNode::AnyType
+        }
+    } else {
+        SpendAsThoughNode::OfType(recognize_typed_mana(cursor)?)
+    };
+    cursor.enter("mana.spending.allowance-meaning");
+    cursor.require(
+        match (spent, as_though) {
+            // `spend mana as though it were red mana` restricts nothing a
+            // payment can use; it is not an allowance.
+            (SpentManaNode::Any, SpendAsThoughNode::OfType(_)) => false,
+            (SpentManaNode::OfType(spent), SpendAsThoughNode::OfType(as_though)) => {
+                spent != as_though
+            }
+            _ => true,
+        },
+        "an allowance that lets some mana pay what it otherwise could not (CR 609.4b)",
+    )?;
+    Ok(ManaSpendAllowanceNode { spent, as_though })
+}
+
+/// Whether the X payment restriction starts here: `spend only TYPE mana on
+/// X`. Pure lookahead.
+pub(in crate::oracle::canonical) fn x_mana_restriction_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    word_at(cursor, 0, "spend")
+        && word_at(cursor, 1, "only")
+        && mana_type_word_at(cursor, 2)
+        && word_at(cursor, 4, "on")
+        && word_at(cursor, 5, "x")
+}
+
+/// `spend only TYPE mana on X` (CR 107.3, 601.2g): each unit of the X
+/// component of the cost is paid with that type. The sentence terminator
+/// stays with the parent; the parent proves that its cost has an X.
+pub(in crate::oracle::canonical) fn recognize_x_mana_restriction(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ManaTypeNode> {
+    cursor.enter("mana.x-restriction.head");
+    cursor.consume_phrase(&["spend", "only"])?;
+    let mana_type = recognize_typed_mana(cursor)?;
+    cursor.enter("mana.x-restriction.component");
+    cursor.consume_phrase(&["on", "x"])?;
+    Ok(mana_type)
+}
+
 #[cfg(test)]
 #[path = "mana_spending_policy_tests.rs"]
 mod tests;
