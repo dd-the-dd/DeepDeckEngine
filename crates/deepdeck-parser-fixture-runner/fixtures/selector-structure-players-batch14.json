@@ -1,0 +1,503 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch14/selector-structure-players",
+  "cases": [
+    {
+      "id": "exact-keeper-of-the-light-opponent-with-more-life-than-you",
+      "request": {
+        "cardName": "Keeper of the Light",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{W}{W}",
+        "oracleText": "{W}, {T}: Choose target opponent who has more life than you do as you activate this ability. You gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/kind",
+                "equals": "chooseTargets"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/kind",
+                "equals": "players"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/operator",
+                "equals": ">"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/value",
+                "equals": {
+                  "kind": "lifeTotal",
+                  "player": {
+                    "kind": "quantifiedPlayer"
+                  }
+                }
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/margin",
+                "equals": 0
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "gainLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-keeper-of-the-flame-damage-to-the-restricted-player",
+      "request": {
+        "cardName": "Keeper of the Flame",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{R}{R}",
+        "oracleText": "{R}, {T}: Choose target opponent who has more life than you do as you activate this ability. This creature deals 2 damage to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/operator",
+                "equals": ">"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/value",
+                "equals": {
+                  "kind": "lifeTotal",
+                  "player": {
+                    "kind": "quantifiedPlayer"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-keeper-of-the-mind-margin-of-two-cards-in-hand",
+      "request": {
+        "cardName": "Keeper of the Mind",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{U}{U}",
+        "oracleText": "{U}, {T}: Choose target opponent who has at least two more cards in hand than you do as you activate this ability. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/operator",
+                "equals": ">="
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/margin",
+                "equals": 2
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/value/kind",
+                "equals": "countCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-keeper-of-the-beasts-controlled-creatures-comparison",
+      "request": {
+        "cardName": "Keeper of the Beasts",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{G}{G}",
+        "oracleText": "{G}, {T}: Choose target opponent who controls more creatures than you do as you activate this ability. Create a 2/2 green Beast creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/operator",
+                "equals": ">"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/value",
+                "equals": {
+                  "excludeSource": false,
+                  "kind": "countPermanents",
+                  "player": {
+                    "kind": "quantifiedPlayer"
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Creature"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-any-player-target-with-fewer-lands-than-you",
+      "request": {
+        "cardName": "Restricted Target Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Choose target player who controls fewer lands than you. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/candidates/kind",
+                "equals": "players"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/operator",
+                "equals": "<"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/value",
+                "equals": {
+                  "excludeSource": false,
+                  "kind": "countPermanents",
+                  "player": {
+                    "kind": "quantifiedPlayer"
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Land"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "combination-each-of-your-opponents-who-controls-more-lands-than-you-sacrifices-a-land",
+      "request": {
+        "cardName": "Partitive Comparison Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each of your opponents who controls more lands than you sacrifices a land.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/0/players/kind",
+                "equals": "filterPlayers"
+              },
+              {
+                "pointer": "/effects/0/players/comparedWithController/operator",
+                "equals": ">"
+              },
+              {
+                "pointer": "/effects/0/players/comparedWithController/value",
+                "equals": {
+                  "excludeSource": false,
+                  "kind": "countPermanents",
+                  "player": {
+                    "kind": "quantifiedPlayer"
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Land"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-opponent-with-more-life-than-you-loses-life",
+      "request": {
+        "cardName": "Possession Comparison Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Each opponent with more life than you loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/players/kind",
+                "equals": "filterPlayers"
+              },
+              {
+                "pointer": "/effects/0/players/comparedWithController/value",
+                "equals": {
+                  "kind": "lifeTotal",
+                  "player": {
+                    "kind": "quantifiedPlayer"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-standstill-each-of-that-players-opponents-draws",
+      "request": {
+        "cardName": "Standstill",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "When a player casts a spell, sacrifice this enchantment. If you do, each of that player's opponents draws three cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/onPerformed/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/0/onPerformed/0/players",
+                "equals": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-heartwood-storyteller-optional-draw-of-the-casters-opponents",
+      "request": {
+        "cardName": "Heartwood Storyteller",
+        "typeLine": "Creature — Treefolk",
+        "manaCost": "{1}{G}{G}",
+        "oracleText": "Whenever a player casts a noncreature spell, each of that player's opponents may draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/0/players",
+                "equals": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-of-your-opponents-discards",
+      "request": {
+        "cardName": "Partitive Discard Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Each of your opponents discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/0/players/kind",
+                "equals": "opponentsOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-target-opponent-who-without-a-predicate",
+      "request": {
+        "cardName": "Dangling Relative Probe",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{W}",
+        "oracleText": "{W}, {T}: Choose target opponent who. You gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-target-comparison-with-each-other-player-is-not-a-comparison-with-you",
+      "request": {
+        "cardName": "Other Player Comparison Probe",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{W}",
+        "oracleText": "{W}, {T}: Choose target opponent who has more life than each other player. You gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-target-superlative-names-the-whole-population",
+      "request": {
+        "cardName": "Superlative Target Probe",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{W}",
+        "oracleText": "{W}, {T}: Choose target opponent who controls the most lands. You gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-singular-partitive-noun",
+      "request": {
+        "cardName": "Singular Partitive Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Each of your opponent discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-players-opponents-without-an-event-player",
+      "request": {
+        "cardName": "Unbound Possessor Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Each of that player's opponents draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
