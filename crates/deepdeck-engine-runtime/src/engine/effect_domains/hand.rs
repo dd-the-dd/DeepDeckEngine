@@ -22,6 +22,7 @@ fn supports_known_effect(effect: &Value) -> bool {
         Some("discardHand") => {
             player_reference_supported(&effect["player"])
                 && effect.get("bindCountAs").is_none_or(Value::is_string)
+                && effect.get("bind").is_none_or(Value::is_string)
         }
         Some("exileCardsFromHand") => {
             player_reference_supported(&effect["player"])
@@ -256,8 +257,12 @@ impl GameEngine {
                 while !self.state.players[player_index].hand.is_empty() {
                     discarded.push(self.take_zone_card_for_movement(player_index, "hand", 0)?);
                 }
+                // `for each card discarded this way` (CR 608.2c): the cards
+                // this discard actually put into the graveyard.
+                let mut discarded_ids = Vec::new();
                 for card in discarded {
                     let instance_id = card.instance_id.clone();
+                    discarded_ids.push(instance_id.clone());
                     let plan = graveyard_destinations.remove(&instance_id).ok_or_else(|| {
                         EngineError::new("discarded hand destination was not prepared")
                     })?;
@@ -278,6 +283,9 @@ impl GameEngine {
                         binding.to_string(),
                         RuntimeBinding::Integer(discarded_count),
                     );
+                }
+                if let Some(binding) = effect["bind"].as_str() {
+                    bindings.insert(binding.to_string(), RuntimeBinding::Objects(discarded_ids));
                 }
             }
             Some("lookAtRandomCardInHand") => {

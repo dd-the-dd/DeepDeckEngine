@@ -152,7 +152,8 @@ impl ActionResultVerb {
         match self {
             Self::Destroyed => &["destroyPermanent"],
             Self::Milled => &["mill"],
-            Self::Discarded => &["discardCards"],
+            // `bind` records the discarded cards (a whole hand included).
+            Self::Discarded => &["discardCards", "discardHand"],
             Self::Revealed => &["revealCards", "revealFromTopUntilCount"],
             Self::Exiled => &["exileTargetCards"],
             Self::Sacrificed => &["sacrificePermanents", "sacrificePermanent"],
@@ -743,11 +744,13 @@ pub(in crate::oracle::canonical) fn action_result_verb_produced_by(
                 super::CardActionNode::Reveal(_) | super::CardActionNode::RevealUntil { .. }
             )
         ),
+        // `discard N cards`, `discard your hand` (CR 701.9b).
         ActionResultVerb::Discarded => matches!(
             effect,
             LocalEffectNode::DiscardCards(_)
                 | LocalEffectNode::PlayerAction(PlayerActionNode {
-                    action: SingularPlayerAction::Discard(_),
+                    action: SingularPlayerAction::Discard(_)
+                        | SingularPlayerAction::Hand(super::PlayerHandVerb::Discard),
                     ..
                 })
         ),

@@ -345,3 +345,26 @@ fn a_linked_exile_count_follows_the_cards_still_exiled_with_the_source() {
     engine.state.players[1].graveyard.push(card);
     assert_eq!(engine.static_power_toughness_bonus(&source), (1, 1));
 }
+
+#[test]
+fn a_discarded_hand_is_the_restated_set_of_discarded_cards() {
+    // Malfegor's and Pyretic Charge's producer: `discard your hand` records
+    // the cards it discarded, which a later count restates.
+    let rule = compile(
+        "Sorcery",
+        "Discard your hand. You gain 1 life for each card discarded this way.",
+    );
+    let mut engine = engine();
+    let hand = engine.state.players[0].hand.len() as i32;
+    let life = engine.state.players[0].life;
+    resolve(
+        &mut engine,
+        &rule,
+        &mut Chooser {
+            accepting: vec!["player-0"],
+            amount: 0,
+        },
+    );
+    assert!(engine.state.players[0].hand.is_empty(), "{rule:#}");
+    assert_eq!(engine.state.players[0].life, life + hand, "{rule:#}");
+}

@@ -480,6 +480,44 @@
         ],
         "abilityCount": 1
       }
+    },
+    {
+      "id": "exact-malfegor-for-each-card-discarded-from-a-discarded-hand",
+      "request": {
+        "cardName": "Malfegor",
+        "typeLine": "Legendary Creature — Demon Dragon",
+        "manaCost": "{2}{B}{B}{R}{R}",
+        "oracleText": "Flying\nWhen Malfegor enters, discard your hand. Each opponent sacrifices a creature of their choice for each card discarded this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-pyretic-charge-preposed-for-each-card-discarded",
+      "request": {
+        "cardName": "Pyretic Charge",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Discard your hand, then draw four cards. For each card discarded this way, creatures you control get +1/+0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
     }
   ]
 }
