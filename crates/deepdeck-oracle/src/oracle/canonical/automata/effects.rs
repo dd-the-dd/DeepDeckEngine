@@ -975,6 +975,7 @@ fn recognize_untargeted_zone_change(
                     object,
                     cannot_regenerate,
                     action: Referenced::Destroy,
+                    until: None,
                 },
             ))
         }
@@ -991,6 +992,7 @@ fn recognize_untargeted_zone_change(
                     object,
                     cannot_regenerate: false,
                     action: Referenced::ReturnToOwnerHand,
+                    until: None,
                 },
             ))
         }
@@ -1001,6 +1003,7 @@ fn recognize_untargeted_zone_change(
                     object,
                     cannot_regenerate: false,
                     action: Referenced::Exile,
+                    until: None,
                 },
             ))
         }

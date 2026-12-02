@@ -145,6 +145,18 @@ fn lower_performance_population(
     Ok(())
 }
 
+/// `the exiled card's owner` (CR 607.2a, 108.3): the owner of the card the
+/// paired exile of the source exiled, read when the action resolves (the
+/// card stays in exile; once it left, its owner is read where it is now).
+/// The reader carries the pair link, so card composition marks exactly one
+/// exiling ability of the face to record the link (`card_composition.rs`).
+pub(in crate::oracle::canonical) fn linked_exile_owner_performer() -> Value {
+    json!({
+        "kind": "ownerOf",
+        "object": {"kind": "cardExiledWithSource", "link": "pair"},
+    })
+}
+
 /// The player targets `declared` (one sequence's own declarations and the
 /// ones it inherited) keyed as a sequence of an enclosed scope names them:
 /// each binding `i` becomes the inherited binding `BASE + i`

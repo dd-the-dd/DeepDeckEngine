@@ -23,15 +23,39 @@ fn lower_become_types_duration(duration: Option<&EffectDurationNode>) -> Option<
         Some(EffectDurationNode::UntilEndOfCurrentTurn) => {
             Some(json!({ "kind": "untilEndOfCurrentTurn" }))
         }
+        // CR 611.2b: a watched state ends the change; the runtime records
+        // one watch per changed object (`engine/condition_durations.rs`).
+        Some(EffectDurationNode::WhileSourceControlled) => {
+            Some(json!({ "kind": "whileSourceControlled" }))
+        }
+        Some(EffectDurationNode::WhileSourceTapped) => Some(json!({ "kind": "whileSourceTapped" })),
+        Some(EffectDurationNode::WhileSourceOnBattlefield) => {
+            Some(json!({ "kind": "whileSourceOnBattlefield" }))
+        }
+        Some(EffectDurationNode::WhileAffectedObjectHasCounter(counter)) => Some(json!({
+            "kind": "whileAffectedObjectHasCounter",
+            "counter": counter.as_str(),
+        })),
         Some(
             EffectDurationNode::UntilNextTurn { .. }
             | EffectDurationNode::UntilEndOfNextTurn { .. }
-            | EffectDurationNode::Indefinite
-            | EffectDurationNode::WhileSourceControlled
-            | EffectDurationNode::WhileSourceTapped
-            | EffectDurationNode::WhileSourceOnBattlefield,
+            | EffectDurationNode::Indefinite,
         ) => None,
     }
+}
+
+/// Whether a lowered type-change duration is a watched state window (CR
+/// 611.2b) rather than a turn lifetime or none.
+fn watched_type_change_duration(duration: &Value) -> bool {
+    matches!(
+        duration["kind"].as_str(),
+        Some(
+            "whileSourceControlled"
+                | "whileSourceTapped"
+                | "whileSourceOnBattlefield"
+                | "whileAffectedObjectHasCounter"
+        )
+    )
 }
 
 /// CR 205.1b: `[creature types] artifact creature` retains every prior card
@@ -271,6 +295,11 @@ pub(in crate::oracle::canonical) fn lower_become_types_to_object_in_scope(
         Some("chosenTarget" | "self" | "abilitySource")
     );
     let until_end_of_turn = duration["kind"] == "untilEndOfCurrentTurn";
+    if node.copy_of.is_some() && watched_type_change_duration(&duration) {
+        // The copy runtime ends a copy only with the turn; a watched window
+        // would otherwise be dropped and the copy would last indefinitely.
+        return Err("a copy effect lasting until end of turn or indefinitely");
+    }
     if node.copy_of.is_some() {
         // CR 707.2: layer 1 copies the copiable values; the copy effect has
         // no other characteristic of its own.

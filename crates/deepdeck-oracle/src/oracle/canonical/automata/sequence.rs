@@ -2365,6 +2365,24 @@ fn recognize_effect_sequence_attempt_scoped(
                             if trial.consume(",").is_err() {
                                 return Err(failure);
                             }
+                            // `For as long as that creature has a COUNTER
+                            // counter on it, it ...` (CR 611.2b): the window
+                            // watches the object the scoped clause changes,
+                            // so that clause names it again by `it`.
+                            if matches!(
+                                duration,
+                                super::EffectDurationNode::WhileAffectedObjectHasCounter(_)
+                            ) && !trial.peek().is_some_and(|raw| {
+                                ["it", "it's", "it\u{2019}s"]
+                                    .iter()
+                                    .any(|word| raw.eq_ignore_ascii_case(word))
+                            }) {
+                                attempt_frame.commit();
+                                trial.enter("sequence.preposed-duration.affected-object");
+                                return Err(trial.fail(
+                                    "the object a preposed counter window watches, named again by `it` as the subject of the clause it scopes",
+                                ));
+                            }
                             *cursor = trial;
                             attempt_frame.clear();
                             preposed_duration = Some(duration);
@@ -3391,6 +3409,28 @@ fn recognize_effect_sequence_attempt_scoped(
                             memory.effects.last_mut()
                         {
                             zone_change.until = Some(until);
+                        }
+                        SequenceState::ConnectorOrEnd
+                    }
+                    // The same adjunct after an exile of one bound permanent
+                    // (`exile that creature until NAME leaves the
+                    // battlefield`, CR 610.3).
+                    Some("until")
+                        if super::zone_change_until_starts(cursor)
+                            && matches!(
+                                memory.effects.last(),
+                                Some(LocalEffectNode::ReferencedPermanentAction(action))
+                                    if action.action == super::ReferencedPermanentAction::Exile
+                                        && action.until.is_none()
+                            ) =>
+                    {
+                        attempt_frame.commit();
+                        let until =
+                            super::recognize_zone_change_until(cursor, name_links, name_failure)?;
+                        if let Some(LocalEffectNode::ReferencedPermanentAction(action)) =
+                            memory.effects.last_mut()
+                        {
+                            action.until = Some(until);
                         }
                         SequenceState::ConnectorOrEnd
                     }

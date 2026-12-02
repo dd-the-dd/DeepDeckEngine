@@ -42,7 +42,9 @@ fn lower_keyword_grant_duration(duration: EffectDurationNode) -> Option<Value> {
         EffectDurationNode::WhileSourceOnBattlefield => {
             json!({ "kind": "whileSourceOnBattlefield" })
         }
-        EffectDurationNode::UntilEndOfNextTurn { .. } => return None,
+        // The grant runtime watches only the source (one watch per grant).
+        EffectDurationNode::UntilEndOfNextTurn { .. }
+        | EffectDurationNode::WhileAffectedObjectHasCounter(_) => return None,
     })
 }
 

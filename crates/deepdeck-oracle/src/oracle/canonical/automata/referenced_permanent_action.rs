@@ -13,6 +13,10 @@ pub(in crate::oracle::canonical) struct ReferencedPermanentActionNode {
     pub cannot_regenerate: bool,
     /// The zone action on the bound permanent.
     pub action: ReferencedPermanentAction,
+    /// `exile REFERENCE until SOURCE leaves the battlefield` (CR 610.3): the
+    /// event that returns the exiled permanent, set by the sequence that
+    /// reads the adjunct after an exile only.
+    pub until: Option<super::ZoneChangeUntilNode>,
 }
 
 /// What happens to one bound permanent reference.
@@ -237,6 +241,7 @@ pub(in crate::oracle::canonical) fn recognize_referenced_permanent_action(
         object,
         cannot_regenerate,
         action,
+        until: None,
     })
 }
 

@@ -85,7 +85,7 @@ fn duration_supported(duration: &Value) -> bool {
     matches!(
         value_kind(duration),
         Some("permanent" | "untilEndOfCurrentTurn")
-    )
+    ) || condition_durations::object_watched_duration_supported(duration)
 }
 
 pub(super) fn supports_effect(effect: &Value) -> Option<bool> {
@@ -482,6 +482,8 @@ impl GameEngine {
         if value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn") {
             marker["temporaryUntilTurn"] = Value::from(self.state.turn_number);
         }
+        // CR 611.2b: a watched state bounds each object's change.
+        let watched = condition_durations::is_watched_duration(&effect["duration"]);
         // CR 611.2c: the affected set is locked in when the effect begins.
         for instance_id in
             self.characteristic_object_ids(&effect["object"], stack_object, bindings, decisions)
@@ -489,10 +491,24 @@ impl GameEngine {
             let Some((player_index, card_index)) = self.permanent_position(&instance_id) else {
                 continue;
             };
+            let mut recorded = marker.clone();
+            if watched {
+                match self.begin_object_watched_duration(
+                    &effect["duration"],
+                    stack_object,
+                    &instance_id,
+                ) {
+                    condition_durations::WatchedDurationStart::Watch(watch) => {
+                        recorded[condition_durations::WATCH_FIELD] = watch;
+                    }
+                    condition_durations::WatchedDurationStart::NeverStarts
+                    | condition_durations::WatchedDurationStart::Unwatched => continue,
+                }
+            }
             self.state.players[player_index].battlefield[card_index]
                 .definition
                 .printed_rules_mut()
-                .push(marker.clone());
+                .push(recorded);
             self.record_event(
                 event,
                 Some(stack_object.controller.clone()),

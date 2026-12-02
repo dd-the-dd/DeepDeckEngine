@@ -210,12 +210,16 @@ pub(in crate::oracle::canonical) fn effect_duration_starts(cursor: &OracleTokenC
 /// source-state grammar (`you control SOURCE`, `SOURCE remains tapped`,
 /// `SOURCE remains on the battlefield`); the source is the shared current-
 /// object reference resolved against the names the parent published on the
-/// cursor. A state of another object (`that creature has a bounty counter
-/// on it`, `it remains exiled`) is not a source-state window: it fails with
-/// its own state instead of being read as one.
+/// cursor. The one state of the affected object read here is a counter on
+/// it (`it has a flood counter on it`, `recognize_affected_counter_duration`).
+/// Any other state of another object (`it remains exiled`) is not a watched
+/// window: it fails with its own state instead of being read as one.
 pub(in crate::oracle::canonical) fn recognize_condition_duration(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<EffectDurationNode> {
+    if affected_counter_duration_starts(cursor) {
+        return recognize_affected_counter_duration(cursor);
+    }
     cursor.enter("duration.while-condition.subject");
     let subject = cursor.peek_ahead(4).map(str::to_ascii_lowercase);
     let names = cursor.source_names().to_vec();
@@ -230,6 +234,68 @@ pub(in crate::oracle::canonical) fn recognize_condition_duration(
         ));
     }
     recognize_source_state_duration(cursor, &names, None).map(SourceStateDuration::effect_duration)
+}
+
+/// `for as long as it|that NOUN has` at the cursor: a state of the affected
+/// object rather than of the source. Lexical lookahead only.
+fn affected_counter_duration_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    source_control_duration_starts(cursor)
+        && ((word(4, "it") && word(5, "has")) || (word(4, "that") && word(6, "has")))
+}
+
+/// `for as long as it|that NOUN has a|an COUNTER counter on it` (CR 611.2b,
+/// 122.1): the affected object keeps at least one counter of that kind. The
+/// written object is an anaphor (`it`, or `that` and a registered object
+/// nominal), never a new object: the consumer watches the object its effect
+/// changes, and a preposed window is checked against the clause it scopes
+/// (`sequence.rs`). The counter name is the shared opaque counter reader's.
+fn recognize_affected_counter_duration(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<EffectDurationNode> {
+    cursor.enter("duration.while-affected-object.introducer");
+    cursor.consume_phrase(&["for", "as", "long", "as"])?;
+    cursor.enter("duration.while-affected-object.subject");
+    if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("it"))
+    {
+        cursor.consume("it")?;
+    } else {
+        cursor.consume("that")?;
+        cursor.enter("duration.while-affected-object.nominal");
+        cursor.require(
+            cursor.peek_token().is_some_and(|token| {
+                token.token_type != "possessiveTypeWord"
+                    && crate::oracle::characteristic_vocabulary::lookup_object_selector_lexeme(
+                        &token.raw,
+                    )
+                    .is_some()
+            }),
+            "a registered object nominal naming the affected object (`that creature`)",
+        )?;
+        cursor.advance_to(cursor.position() + 1)?;
+    }
+    cursor.enter("duration.while-affected-object.state");
+    cursor.consume("has")?;
+    if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("an"))
+    {
+        cursor.consume("an")?;
+    } else {
+        cursor.consume("a")?;
+    }
+    cursor.enter("duration.while-affected-object.counter");
+    let counter = super::recognize_counter_name(cursor)?;
+    cursor.consume("counter")?;
+    cursor.enter("duration.while-affected-object.location");
+    cursor.consume_phrase(&["on", "it"])?;
+    Ok(EffectDurationNode::WhileAffectedObjectHasCounter(counter))
 }
 
 /// Whether the cursor stands on `for as long as`.

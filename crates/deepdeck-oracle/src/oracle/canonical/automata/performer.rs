@@ -65,6 +65,12 @@ pub(in crate::oracle::canonical) enum PerformerNode {
         effect_index: usize,
         filter: super::ActionResultFilter,
     },
+    /// `the exiled card's owner` outside an exile of this program: the owner
+    /// of the card a linked exile of the source exiled (CR 607.2a, 108.3),
+    /// read when the action resolves. Card composition pairs the reader with
+    /// exactly one exiling ability of the face, as for every other reader of
+    /// `the exiled card`.
+    LinkedExileOwner,
 }
 
 /// A direction of the seating order (CR 101.4: turn order passes to the
@@ -300,6 +306,20 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
                 context.event_player,
             )));
         }
+        // `a player|an opponent of your choice VERBs` (CR 608.2d): the same
+        // resolution choice by the controller, its chooser written.
+        if let Some(players) = chosen_player_of_your_choice_at(cursor) {
+            cursor.enter("clause.performer.chosen-of-your-choice");
+            return Some(cursor.advance_to(cursor.position() + 5).map(|()| {
+                (
+                    PerformerNode::Chosen {
+                        players,
+                        binding: declaration,
+                    },
+                    VerbAgreement::ThirdPersonSingular,
+                )
+            }));
+        }
         // `an opponent VERBs`: the controller chooses one opponent while the
         // effect resolves; no target is declared (CR 608.2d).
         if is(0, "an") && is(1, "opponent") {
@@ -368,6 +388,11 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
             context.defending_player,
         )));
     }
+    // `the exiled card's owner VERBs` (CR 607.2a, 108.3): the player of an
+    // object a definite description names.
+    if described_object_relation_starts(cursor) {
+        return Some(recognize_described_object_relation(cursor));
+    }
     if object_related_player_head_length(cursor).is_some() {
         let subject =
             recognize_object_related_player_subject(cursor, context.object_antecedent.clone());
@@ -383,6 +408,93 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
         return Some(single(subject));
     }
     None
+}
+
+/// `a player of your choice` / `an opponent of your choice` at the cursor
+/// (five tokens): the population the controller chooses one player from.
+/// Lexical lookahead only.
+fn chosen_player_of_your_choice_at(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<PlayerSetReferenceNode> {
+    let is = |offset: usize, word: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+    };
+    if !(is(2, "of") && is(3, "your") && is(4, "choice")) {
+        return None;
+    }
+    if is(0, "a") && is(1, "player") {
+        Some(PlayerSetReferenceNode::EachPlayer)
+    } else if is(0, "an") && is(1, "opponent") {
+        Some(PlayerSetReferenceNode::OpponentsOfAbilityController)
+    } else {
+        None
+    }
+}
+
+/// `the VERBed NOUN's owner|controller` at the cursor: a definite
+/// description written as a genitive and followed by the player relation.
+/// Lexical lookahead only; the shared description reader proves the object.
+fn described_object_relation_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("the"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| super::ActionResultVerb::from_word(raw).is_some())
+        && cursor
+            .peek_ahead(2)
+            .is_some_and(|raw| genitive_base(raw).is_some())
+        && cursor
+            .peek_ahead(3)
+            .is_some_and(|raw| written_player_relation(raw).is_some())
+}
+
+/// `the exiled card's owner` (CR 607.2a, 108.3): the shared definite
+/// description reader (`definite_object_description.rs`) reads the object
+/// over a view of the same tokens whose genitive noun is its base noun
+/// (equal length, indices and spans), bounded at that noun; the relation
+/// follows. The performer is the owner of the card a linked exile of the
+/// source exiled; a card in exile has no controller (CR 108.4a). Any other
+/// described object (an earlier action's result, a cost-paid object) has no
+/// player the runtime records for it and fails here explicitly.
+fn recognize_described_object_relation(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<(PerformerNode, VerbAgreement)> {
+    cursor.enter("clause.performer.described-object-relation");
+    let noun = cursor.position() + 2;
+    let mut tokens = cursor.token_slice(0, usize::MAX).to_vec();
+    let base = tokens
+        .get(noun)
+        .and_then(|token| genitive_base(&token.raw))
+        .ok_or_else(|| cursor.fail("a genitive noun closing the definite description"))?;
+    replace_word(&mut tokens[noun], &base);
+    let environment = super::installed_binding_environment(cursor);
+    let mut view = cursor.with_tokens(&tokens);
+    let description = view.bounded(noun + 1, |phrase| {
+        super::recognize_definite_object_description(phrase, &environment)
+    })?;
+    cursor.advance_to(view.position())?;
+    cursor.enter("clause.performer.described-object-relation.relation");
+    let relation = cursor
+        .peek()
+        .and_then(written_player_relation)
+        .ok_or_else(|| cursor.fail("`owner` or `controller` after the described object"))?;
+    cursor.advance_to(cursor.position() + 1)?;
+    cursor.enter("clause.performer.described-object-relation.object");
+    cursor.require(
+        description.object == super::DescribedObject::LinkedExile,
+        "the card a linked exile of the source exiled (`the exiled card`), whose owner the runtime reads",
+    )?;
+    cursor.require(
+        relation == ObjectPlayerRelation::Owner,
+        "the owner of the exiled card: a card in exile has no controller (CR 108.4a)",
+    )?;
+    Ok((
+        PerformerNode::LinkedExileOwner,
+        VerbAgreement::ThirdPersonSingular,
+    ))
 }
 
 /// `they` naming one player: exactly the player `that player` names at the
@@ -706,13 +818,17 @@ pub(in crate::oracle::canonical) fn recognize_object_relation_declaration(
         (relation, super::recognize_target_list(cursor)?)
     };
     cursor.enter("clause.performer.object-relation-declaration.kind");
+    // `the owner of up to one target permanent` (CR 115.1, 601.2c): with no
+    // target chosen the related player does not exist and performs nothing
+    // (`engine/effect_performer.rs`); a plural declaration has no one player.
     cursor.require(
         matches!(
             targets.slots.as_slice(),
-            [slot] if slot.cardinality == super::TargetCardinality::EXACTLY_ONE
+            [slot] if slot.cardinality.maximum == 1
+                && slot.count.is_none()
                 && super::selector_guarantees_permanent(&slot.selector)
         ),
-        "exactly one target permanent whose owner or controller performs the clause",
+        "one target permanent (`target` or `up to one target`) whose owner or controller performs the clause",
     )?;
     cursor.enter("clause.performer.object-relation-declaration.verb");
     cursor.require(
@@ -887,6 +1003,9 @@ pub(in crate::oracle::canonical) fn performer_description(
             "a restricted player population (`each player who ...`)"
         }
         PerformerNode::SeatNeighbor(_) => "a seat neighbor (`the player to your left`)",
+        PerformerNode::LinkedExileOwner => {
+            "the owner of a linked exiled card (`the exiled card's owner`)"
+        }
     }
 }
 

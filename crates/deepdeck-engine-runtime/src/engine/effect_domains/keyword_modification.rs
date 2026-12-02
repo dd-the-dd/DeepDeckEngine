@@ -179,7 +179,8 @@ fn supports_known_effect(effect: &Value) -> bool {
 
         Some("installLoseAllAbilities") => {
             super::characteristic_object_supported(&effect["object"])
-                && value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
+                && (value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
+                    || condition_durations::object_watched_duration_supported(&effect["duration"]))
         }
         Some("grantAbility") => {
             let permanent_trigger_supported = (matches!(
@@ -438,6 +439,27 @@ impl GameEngine {
                     bindings,
                     decisions,
                 ) {
+                    // CR 611.2b: a watched state bounds the loss instead of
+                    // the turn.
+                    if condition_durations::is_watched_duration(&effect["duration"]) {
+                        match self.begin_object_watched_duration(
+                            &effect["duration"],
+                            stack_object,
+                            &instance_id,
+                        ) {
+                            condition_durations::WatchedDurationStart::Watch(watch) => {
+                                let mut modifier = json!({
+                                    "kind": "loseAllAbilities",
+                                    "cardInstanceId": instance_id,
+                                });
+                                modifier[condition_durations::WATCH_FIELD] = watch;
+                                self.state.rule_modifiers.push(modifier);
+                            }
+                            condition_durations::WatchedDurationStart::NeverStarts
+                            | condition_durations::WatchedDurationStart::Unwatched => {}
+                        }
+                        continue;
+                    }
                     self.state.rule_modifiers.push(json!({
                         "kind": "loseAllAbilities",
                         "cardInstanceId": instance_id,
