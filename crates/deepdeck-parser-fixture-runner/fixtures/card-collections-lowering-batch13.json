@@ -378,6 +378,48 @@
       }
     },
     {
+      "id": "sibling-adjacent-put-of-looked-cards-stays-inside-the-paid-block",
+      "request": {
+        "cardName": "Escape Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draw a card. You may pay {1}. If you do, look at the top two cards of your library. Put one of those cards into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "optionalPayCostPerformEffects"
+              },
+              {
+                "pointer": "/effects/1/declineEffects",
+                "equals": []
+              },
+              {
+                "pointer": "/effects/1/effects/1/from",
+                "equals": {
+                  "binding": "lookedCards",
+                  "kind": "boundObjects"
+                }
+              },
+              {
+                "pointer": "/effects/1/effects/2/to/kind",
+                "equals": "hand"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": "near-miss-put-operand-controller-relation-after-zone-tail",
       "request": {
         "cardName": "Relation Probe",
