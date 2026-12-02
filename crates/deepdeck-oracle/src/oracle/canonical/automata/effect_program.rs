@@ -1484,6 +1484,20 @@ fn complete_outcome_block(
         cursor.consume(".")?;
         return complete_outcome_block(cursor, block, name_links, name_failure, context);
     }
+    // CR 207.2: a reminder parenthetical after the block's last sentence
+    // (`You may choose new targets for the copies. (A copy of a permanent
+    // spell becomes a token.)`) is recorded and skipped whole, periods
+    // included, as the sequence does after a complete sentence. An activated
+    // ability's trailer validates its own parentheticals (annotations and
+    // owned reminders), so its program leaves them to it.
+    if cursor.peek() == Some("(")
+        && context.ability_restriction_owner != AbilityRestrictionOwner::Activated
+        && !super::parenthesized_restriction_starts(cursor)
+    {
+        cursor.enter("program.reminder-text");
+        super::skip_balanced_parenthetical(cursor)?;
+        return complete_outcome_block(cursor, block, name_links, name_failure, context);
+    }
     if super::type_retention_amendment_starts(cursor) {
         // CR 205.1b: the sentence amends the type change the block ends
         // with, whatever wrapper gates that change.

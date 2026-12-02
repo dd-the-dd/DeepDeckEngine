@@ -1505,6 +1505,11 @@ fn recognize_effect_sequence_attempt_scoped(
                                     memory.last_player_target.map(|binding| {
                                         super::inherited_player_binding(binding.effect_index)
                                     });
+                                // The permission reading owns the clause once
+                                // its body failed past the `you may` the
+                                // ordinary readers stopped at: that deeper
+                                // failure names the missing concept, never
+                                // the subject sink at `you`.
                                 attempt
                                     .attempt(|body| {
                                         super::recognize_optional_sequence(
@@ -1515,7 +1520,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                         )
                                     })
                                     .map(LocalEffectNode::OptionalSequence)
-                                    .or(Err(failure))
+                                    .map_err(|body| furthest_failure(failure, body))
                             }
                             Err(failure) => Err(failure),
                         }
@@ -3129,17 +3134,12 @@ fn recognize_effect_sequence_attempt_scoped(
                             cursor.enter("sequence.granted-keyword-cost.terminator");
                             cursor.consume(".")?;
                         }
+                        // The look an action of the program performs, also as
+                        // the body of a permission or of another performer
+                        // (`each player may scry 1. (To scry 1, ...)`).
                         if library_look_reminder_starts_at(cursor)
                             && let Some(reminded) =
-                                memory.effects.iter().rev().find_map(|effect| match effect {
-                                    LocalEffectNode::Scry(scry) => {
-                                        Some((LibraryLookAction::Scry, &scry.count))
-                                    }
-                                    LocalEffectNode::Surveil(surveil) => {
-                                        Some((LibraryLookAction::Surveil, &surveil.count))
-                                    }
-                                    _ => None,
-                                })
+                                memory.effects.iter().rev().find_map(reminded_library_look)
                         {
                             let (action, count) = reminded;
                             recognize_library_look_reminder(cursor, action, count)?;
@@ -3195,15 +3195,23 @@ fn recognize_effect_sequence_attempt_scoped(
                         // `manifest dread` restates its own look in its
                         // reminder (CR 701.62a); a library-look reminder is
                         // otherwise owned by the scry/surveil validation above.
-                        let reminder_owned_by_action = matches!(
-                            memory.effects.last(),
-                            Some(LocalEffectNode::ControllerKeywordAction(
-                                super::ControllerKeywordActionNode {
-                                    action: super::ControllerKeywordAction::ManifestDread,
-                                    ..
-                                }
-                            ))
-                        );
+                        // Any action of the closed sentence owns it (`manifest
+                        // dread, then attach this Equipment to that creature.
+                        // (Look at ...)`): the reminder follows the sentence.
+                        let reminder_owned_by_action = memory.effects
+                            [memory.sentence_start.min(memory.effects.len())..]
+                            .iter()
+                            .any(|effect| {
+                                matches!(
+                                    effect,
+                                    LocalEffectNode::ControllerKeywordAction(
+                                        super::ControllerKeywordActionNode {
+                                            action: super::ControllerKeywordAction::ManifestDread,
+                                            ..
+                                        }
+                                    )
+                                )
+                            });
                         if cursor.peek() == Some("(")
                             && !activation_annotation_follows
                             && (reminder_owned_by_action
@@ -3630,9 +3638,46 @@ fn apply_player_action_multiplier(
     }
 }
 
-/// Consumes one parenthetical, including nested parentheses and quoted text.
+/// The library look an action performs, for the typed reminder that restates
+/// it (CR 701.22a scry, 701.25a surveil): the action itself, or the one
+/// action of a permission body or of a performed clause (`each player may
+/// scry 1`), whose reminder is written in the instruction's own second person.
+fn reminded_library_look(
+    effect: &LocalEffectNode,
+) -> Option<(LibraryLookAction, &super::NumericExpression)> {
+    match effect {
+        LocalEffectNode::Scry(scry) => Some((LibraryLookAction::Scry, &scry.count)),
+        LocalEffectNode::Surveil(surveil) => Some((LibraryLookAction::Surveil, &surveil.count)),
+        LocalEffectNode::Performed(performed) => reminded_library_look(&performed.effect),
+        LocalEffectNode::OptionalSequence(body) => match body.effects.as_slice() {
+            [only] => reminded_library_look(only),
+            _ => None,
+        },
+        _ => None,
+    }
+}
 
-fn skip_balanced_parenthetical(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+/// The failure that reached further in the written text: `candidate` when
+/// it stopped strictly after `original`, else `original`. A retry reads its
+/// body on a cursor of its own (`recognize_optional_sequence`), whose token
+/// indices restart at the body: the comparison uses the written span, which
+/// every cursor over the same text shares, never a token-index threshold.
+/// The kept failure's owner is assigned against the whole ability's tokens
+/// by the same span (`failure_owner.rs`).
+fn furthest_failure(original: MachineFailure, candidate: MachineFailure) -> MachineFailure {
+    if candidate.span_start > original.span_start {
+        candidate
+    } else {
+        original
+    }
+}
+
+/// Consumes one parenthetical, including nested parentheses and quoted text.
+/// Shared by every program frame that records a reminder parenthetical after
+/// a complete sentence (CR 207.2).
+pub(in crate::oracle::canonical) fn skip_balanced_parenthetical(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<()> {
     cursor.consume("(")?;
     let mut depth = 1usize;
     while depth > 0 {
