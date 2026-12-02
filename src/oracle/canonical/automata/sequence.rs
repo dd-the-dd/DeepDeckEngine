@@ -397,11 +397,16 @@ impl SequenceMemory {
         // antecedent of a later sentence (`If it's a Bison card, you may put
         // it onto the battlefield. If it's a creature card, ...` still names
         // the looked-at card).
-        if self.permanent_subject_scope
-            == super::PermanentSubjectScope::Local(Some(super::PermanentEffectReference::Observed(
-                super::TypedObservedEventObject::MovedOntoBattlefield,
+        // The same holds for the tokens a branch created (`If it was a
+        // creature card, create a 2/2 Rogue token. If it was a land card,
+        // ...`).
+        if matches!(
+            self.permanent_subject_scope,
+            super::PermanentSubjectScope::Local(Some(super::PermanentEffectReference::Observed(
+                super::TypedObservedEventObject::MovedOntoBattlefield
+                    | super::TypedObservedEventObject::CreatedTokens,
             )))
-            && let Some(snapshot) = self.branch_snapshots.get(index)
+        ) && let Some(snapshot) = self.branch_snapshots.get(index)
         {
             self.permanent_subject_scope = snapshot.permanent_subject_scope;
         }
@@ -455,7 +460,37 @@ impl SequenceMemory {
     /// The card a pronoun may denote: the latest action introducing an object
     /// is a card-collection action. Lowering proves its singular result.
     fn card_focus_available(&self) -> bool {
-        for effect in self.effects.iter().rev() {
+        self.card_focus_available_before(self.effects.len())
+    }
+
+    /// [`Self::card_focus_available`] for the actions before `end` only.
+    fn card_focus_available_before(&self, end: usize) -> bool {
+        // An action of a closed conditional branch happened only on that
+        // path: it introduces no object for a later sentence (`If it's a
+        // creature card, create a token. If it's a land card, ...` still
+        // names the revealed card).
+        let open = match self.open_branch {
+            Some(ConditionalBranch::Then(open) | ConditionalBranch::Else(open)) => Some(open),
+            None => None,
+        };
+        let gated = |index: usize| {
+            self.conditionals
+                .iter()
+                .enumerate()
+                .any(|(position, conditional)| {
+                    Some(position) != open
+                        && index >= conditional.then_first
+                        && index < conditional.else_end.unwrap_or(conditional.then_end)
+                })
+        };
+        for (index, effect) in self.effects[..end.min(self.effects.len())]
+            .iter()
+            .enumerate()
+            .rev()
+        {
+            if gated(index) {
+                continue;
+            }
             match effect {
                 LocalEffectNode::CardAction(_) => return true,
                 // A search ending at its selection binds its found cards.
@@ -2917,7 +2952,9 @@ fn recognize_effect_sequence_attempt_scoped(
                             name_failure,
                             effects: &condition_effects,
                             card_target: memory.card_target_antecedent(),
-                            card_focus: false,
+                            // The card result of an earlier action is still
+                            // the one the gated action moves (CR 400.7).
+                            card_focus: memory.card_focus_available_before(gated),
                             departed_targets: &departed,
                         };
                         // Targets are declared as the spell is cast (CR
@@ -4328,13 +4365,27 @@ fn recognize_return_frame(
     // A resolution choice (`a land you control`) shares the selection
     // operand with `untap`; a target head stays with the targeted frame.
     let mut trial = cursor.clone();
-    if let Ok(fragment) = super::recognize_return_selected_permanents_effect(&mut trial) {
-        *cursor = trial;
-        cursor.require(
-            fragment.end_position == cursor.position(),
-            "the selected return child boundary",
-        )?;
-        return Ok(LocalEffectNode::SelectedPermanents(fragment.node));
+    match super::recognize_return_selected_permanents_effect(&mut trial) {
+        Ok(fragment) => {
+            *cursor = trial;
+            cursor.require(
+                fragment.end_position == cursor.position(),
+                "the selected return child boundary",
+            )?;
+            return Ok(LocalEffectNode::SelectedPermanents(fragment.node));
+        }
+        // A collection whose destination was read committed `except for`
+        // to its own exception list: that list's failure is the reason.
+        Err(failure)
+            if failure.state.starts_with("effect.mass-exception.")
+                || failure
+                    .trace
+                    .iter()
+                    .any(|step| step.state == "effect.mass-exception.introducer") =>
+        {
+            return Err(failure);
+        }
+        Err(_) => {}
     }
     recognize_zone_change_effect_with_policy(
         cursor,

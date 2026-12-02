@@ -789,7 +789,7 @@
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "code": "oracle_card_composition_failure"
           }
         ]
       }

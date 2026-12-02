@@ -85,7 +85,7 @@
       }
     },
     {
-      "id": "exact-detention-vortex-destroy-this-aura",
+      "id": "known-gap-detention-vortex-only-opponents-may-activate",
       "request": {
         "cardName": "Detention Vortex",
         "typeLine": "Enchantment — Aura",
@@ -95,8 +95,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical"
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "found": "Only"
+          }
+        ]
       }
     },
     {

@@ -1075,6 +1075,24 @@ fn recognize_definite_genitive_relation_atom(
         .ok_or_else(|| cursor.fail("a registered card type or object domain nominal"))?;
     cursor.enter("condition.sentence.definite-genitive.property");
     let property = recognize_selector_numeric_property(cursor)?;
+    // `the card's mana value` after a card action (`Exile that card. If the
+    // card's mana value is 1 or less, ...`): the card the program's card
+    // scope names, exactly as `that card` does (CR 400.7, 608.2c).
+    if nominal == TargetNominal::Domain(ObjectKind::Card)
+        && (program.card_focus || program.card_target.is_some())
+    {
+        let object = resolve_card_anaphor(cursor, context)?;
+        cursor.enter("condition.sentence.object.copula");
+        cursor.require(
+            word_is(cursor, 0, "is") || word_is(cursor, 0, "was"),
+            "`is` or `was` after the possessed property",
+        )?;
+        consume_current(cursor)?;
+        cursor.enter("condition.sentence.object.comparison");
+        let predicate = recognize_numeric_property_comparison_tail(cursor, property)?;
+        return finish_referenced_object(cursor, context, object, predicate)
+            .map(ConditionAtom::ObjectSatisfies);
+    }
     cursor.enter("condition.sentence.definite-genitive.antecedent");
     let reference = resolve_condition_antecedent(&environment, &[nominal])
         .map_err(|expected| cursor.fail(expected))?;

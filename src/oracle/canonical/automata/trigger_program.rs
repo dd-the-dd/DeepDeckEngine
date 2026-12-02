@@ -169,6 +169,35 @@ pub(in crate::oracle::canonical) fn recognize_trigger_program_tail(
 /// 207.2). An unclosed parenthetical fails explicitly.
 fn skip_unclaimed_reminder(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
     cursor.enter("trigger.program.reminder-text");
+    // Only a reminder defining a term the ability already used (`... is a
+    // crime.)` after `Whenever you commit a crime`) is read as reminder
+    // text; any other parenthetical (`(Then each opponent loses 2 life.)`)
+    // may carry instructions and stays unread.
+    let start = cursor.position();
+    let close = (0..)
+        .map_while(|offset| cursor.peek_ahead(offset).map(|raw| (offset, raw)))
+        .find(|(_, raw)| *raw == ")")
+        .map(|(offset, _)| offset);
+    let defines_used_term = close.is_some_and(|close| {
+        close >= 5
+            && cursor.peek_ahead(close - 1) == Some(".")
+            && cursor
+                .peek_ahead(close - 4)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("is"))
+            && cursor
+                .peek_ahead(close - 3)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("a") || raw.eq_ignore_ascii_case("an"))
+            && cursor.peek_ahead(close - 2).is_some_and(|term| {
+                cursor
+                    .token_slice(0, start)
+                    .iter()
+                    .any(|token| token.raw.eq_ignore_ascii_case(term))
+            })
+    });
+    cursor.require(
+        defines_used_term,
+        "reminder text defining a term the ability used (`... is a crime.`)",
+    )?;
     cursor.consume("(")?;
     let mut depth = 1usize;
     while depth > 0 {

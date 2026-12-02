@@ -1052,7 +1052,13 @@ pub(in crate::oracle::canonical) const RESTATED_DEATH_UNRECORDED: &str = "a rest
 pub(in crate::oracle::canonical) fn action_result_condition_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
-    action_result_copula_offset(cursor).is_some()
+    // A counted noun phrase, not a referenced object (`that creature dies
+    // this way` is the referenced object's own history).
+    !cursor.peek().is_some_and(|raw| {
+        ["that", "it", "its", "those", "they"]
+            .iter()
+            .any(|reference| raw.eq_ignore_ascii_case(reference))
+    }) && action_result_copula_offset(cursor).is_some()
 }
 
 /// `if a land card was milled this way`, `if no cards were discarded this

@@ -52,7 +52,7 @@ fn source_state_name(window: &str) -> &'static str {
     }
 }
 
-fn lifetime_supported(duration: &Value) -> bool {
+pub(super) fn lifetime_supported(duration: &Value) -> bool {
     match value_kind(duration) {
         Some("untilEndOfCurrentTurn" | "restOfGame") => true,
         Some("untilNextTurn" | "untilEndOfNextTurn") => {
@@ -182,7 +182,7 @@ impl GameEngine {
     /// The lifetime fields of a created rule. `None` when the player whose
     /// next turn ends it no longer takes turns: the rule then lasts until
     /// the end of the game, like any effect waiting for that turn.
-    fn created_rule_lifetime(
+    pub(super) fn created_rule_lifetime(
         &self,
         duration: &Value,
         stack_object: &StackObject,
@@ -209,7 +209,7 @@ impl GameEngine {
     }
 
     /// Whether a created rule still applies this turn.
-    fn created_rule_active(&self, modifier: &Value) -> bool {
+    pub(super) fn created_rule_active(&self, modifier: &Value) -> bool {
         let turn = u64::from(self.state.turn_number);
         modifier["expiresAfterTurn"]
             .as_u64()

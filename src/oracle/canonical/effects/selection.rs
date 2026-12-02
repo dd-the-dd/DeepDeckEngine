@@ -245,6 +245,11 @@ pub(in crate::oracle::canonical) fn lower_zone_change_slot_candidates(
     if slot.exclude_source {
         crate::oracle::canonical::automata::mark_other_target_slot(&mut candidates);
     }
+    // The slot's chooser travels with its candidates like the shared slot
+    // lowering's (`lower_target_slot_candidates`).
+    if let Some(chooser) = super::lower_target_chooser(slot.chooser) {
+        candidates[super::TARGET_CHOOSER_KEY] = chooser;
+    }
     Some((
         id,
         candidates,

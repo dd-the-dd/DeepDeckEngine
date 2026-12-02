@@ -3,7 +3,7 @@
   "id": "event-language-residuals-batch13",
   "cases": [
     {
-      "id": "real-athreos-owned-creature-dies",
+      "id": "known-gap-real-athreos-unless-target-opponent-pays",
       "request": {
         "cardName": "Athreos, God of Passage",
         "typeLine": "Legendary Enchantment Creature — God",
@@ -13,27 +13,20 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
+        "outcome": "failure",
+        "cardStatus": "unsupported",
         "abilities": [
           {
             "index": 2,
-            "status": "canonical",
-            "recognizer": "native",
-            "ruleAssertions": [
-              {
-                "pointer": "/event/kind",
-                "equals": "permanentDied"
-              },
-              {
-                "pointer": "/event/ownership",
-                "equals": "owned"
-              },
-              {
-                "pointer": "/event/excludeSource",
-                "equals": true
-              }
-            ]
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "condition.unless.atom-kind",
+            "found": "target"
           }
         ]
       }
@@ -1138,6 +1131,64 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-screams-from-within-attached-death-functions-on-the-battlefield",
+      "request": {
+        "cardName": "Screams from Within",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{B}{B}",
+        "oracleText": "Enchant creature\nEnchanted creature gets -1/-1.\nWhen enchanted creature dies, return this card from your graveyard to the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "attachedPermanentDied"
+              },
+              {
+                "pointer": "/effects/0/from/kind",
+                "equals": "graveyard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-source-return-from-graveyard-functions-in-the-graveyard",
+      "request": {
+        "cardName": "Probe Phoenix",
+        "typeLine": "Creature — Phoenix",
+        "manaCost": "{2}{R}",
+        "oracleText": "Whenever a creature you control dies, return this card from your graveyard to the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "graveyard"
+              }
+            ]
           }
         ]
       }

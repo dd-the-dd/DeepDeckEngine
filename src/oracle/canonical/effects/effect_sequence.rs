@@ -3662,9 +3662,21 @@ impl ConditionalScopes {
                     .as_ref()
                     .expect("a conditional scope opens before it closes");
                 if !collections.same_scope(reference) || !collections.same_scope(before) {
-                    // A branch-local card antecedent is not proven after the
-                    // instruction; a later reference fails explicitly.
-                    collections.clear_antecedent();
+                    if !collections.observes_cards()
+                        && before.observes_cards()
+                        && (std::ptr::eq(reference, before) || !reference.observes_cards())
+                    {
+                        // The branch only introduced another object (`If
+                        // it's a creature card, create a token.`): the cards
+                        // observed before the conditional are still the
+                        // scope's on every path (`If it's a land card, put
+                        // that card onto the battlefield.`).
+                        collections.restore_scope(before);
+                    } else {
+                        // A branch-local card antecedent is not proven after
+                        // the instruction; a later reference fails explicitly.
+                        collections.clear_antecedent();
+                    }
                 } else {
                     collections.keep_common_location_facts(&[reference, before]);
                 }

@@ -250,9 +250,16 @@ fn an_occurrence_union_elides_the_source_subject_of_a_frame_its_reader_does_not_
         reversed["events"][0],
         json!({"kind": "combatDamageToPlayer", "source": self_ref})
     );
-    // A union its own source reader types keeps its established IR.
+    // A union another reader already typed keeps its established IR (the
+    // declared-attacker event of the shared attack frame).
     let established = event("Whenever this creature enters or attacks, draw a card.");
-    assert_ne!(established["kind"], json!("oneOf"), "{established}");
+    assert_eq!(
+        established,
+        json!({"kind": "oneOf", "events": [
+            {"kind": "enterBattlefield", "object": self_ref},
+            {"kind": "declaredAttacker", "object": self_ref},
+        ]})
+    );
 }
 
 #[test]

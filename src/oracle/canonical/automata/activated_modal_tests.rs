@@ -64,7 +64,10 @@ fn a_restriction_between_the_header_and_the_modes_belongs_to_the_ability() {
 }
 
 /// Near-misses: a nonmodal body is not claimed (the cursor is restored),
-/// and a mode-history header stays an explicit failure of its own state.
+/// and a mode-history window the runtime does not record (`that wasn't
+/// chosen during your last combat`) stays an explicit failure of its own
+/// state. `that hasn't been chosen this turn` is a read history attribute
+/// (`modal_spell.rs`).
 #[test]
 fn nonmodal_bodies_are_released_and_history_headers_fail_explicitly() {
     let (result, position, _) = attempt("{T}: Draw a card.");
@@ -72,12 +75,12 @@ fn nonmodal_bodies_are_released_and_history_headers_fail_explicitly() {
     assert_eq!(position, 0);
 
     let (result, _, _) = attempt(
-        "{1}: Choose one that hasn't been chosen this turn \u{2014} \u{2022} Draw a card. \u{2022} You gain 3 life.",
+        "{1}: Choose one that wasn't chosen during your last combat \u{2014} \u{2022} Draw a card. \u{2022} You gain 3 life.",
     );
     let ActivatedModalParseAttempt::FailedCommitted(failure) = result else {
-        panic!("a mode-history header is committed and fails explicitly");
+        panic!("an unread mode-history header is committed and fails explicitly");
     };
-    assert_eq!(failure.state, "modal.header.qualifier");
+    assert_eq!(failure.state, "modal.header.qualifier.history");
 
     // `Choose one —` without bullets is no modal container at all.
     let (result, position, _) = attempt("{2}: Choose one \u{2014} draw a card.");

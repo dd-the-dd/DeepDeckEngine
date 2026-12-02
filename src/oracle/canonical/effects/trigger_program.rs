@@ -363,6 +363,11 @@ fn event_names_source(event: &GenericTriggerEventNode) -> bool {
                 | LocalTriggerEventNode::SourceCycled { .. }
                 | LocalTriggerEventNode::LastCounterRemoved { .. }
                 | LocalTriggerEventNode::SourceDealtDamage { .. }
+                // `When enchanted creature dies`: the object the source is
+                // attached to exists only while the source is on the
+                // battlefield (CR 301.5a, 303.4a); a later `return this card
+                // from your graveyard` does not move the zone of function.
+                | LocalTriggerEventNode::AttachedObjectEvent { .. }
         ),
         GenericTriggerEventNode::Conditioned { event, .. } => event_names_source(event),
         GenericTriggerEventNode::Compound(members) => members.iter().any(event_names_source),

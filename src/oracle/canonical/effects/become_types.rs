@@ -235,8 +235,26 @@ pub(in crate::oracle::canonical) fn lower_become_types_to_object_in_scope(
         locked_set = json!({ "kind": "boundObjects", "binding": binding_id });
         &locked_set
     };
-    let duration = lower_become_types_duration(node.duration.as_ref())
-        .ok_or("a type-change duration that the runtime can end (`until end of turn` or none)")?;
+    // `loses flying until your next turn`: a keyword loss alone ends with
+    // its controller's next turn like a keyword grant (CR 611.2a, 514.2).
+    let turn_window_loss = match node.duration.as_ref() {
+        Some(EffectDurationNode::UntilNextTurn {
+            player: LocalPlayerReference::Controller,
+        }) => Some(json!({ "kind": "untilNextTurn", "player": controller() })),
+        _ => None,
+    };
+    let duration = match (
+        lower_become_types_duration(node.duration.as_ref()),
+        turn_window_loss.clone(),
+    ) {
+        (Some(duration), _) => duration,
+        (None, Some(duration)) if !node.characteristics.lost_keywords.is_empty() => duration,
+        _ => {
+            return Err(
+                "a type-change duration that the runtime can end (`until end of turn` or none)",
+            );
+        }
+    };
     if node.copy_name.is_some() {
         // A name is stated only by a copy's exceptions (CR 707.9b).
         return Err("a name change stated only as a copy exception");
@@ -493,6 +511,18 @@ pub(in crate::oracle::canonical) fn lower_become_types_to_object_in_scope(
                 .map(|supertype| supertype.ir_name())
                 .collect::<Vec<_>>(),
         }));
+    }
+    if duration["kind"] == "untilNextTurn"
+        && !effects.iter().all(|effect| {
+            matches!(
+                effect["kind"].as_str(),
+                Some("bind" | "removeKeywordsFromPermanents")
+            )
+        })
+    {
+        return Err(
+            "a type-change duration that the runtime can end (`until end of turn` or none)",
+        );
     }
     Ok(effects)
 }

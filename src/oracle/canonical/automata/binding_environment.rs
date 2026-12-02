@@ -681,6 +681,21 @@ pub(in crate::oracle::canonical) fn inherit_sequence_antecedents(
         return inherited;
     }
     let Some(selector) = always_bound_battlefield_entry(last) else {
+        // `you may have that player gain control of equipped creature. If
+        // you do, untap it.`: a permanent the producer named without a
+        // declaration or a position of its own (the source, the attached
+        // permanent) is the same object in the outcome body (CR 608.2c).
+        if let PermanentSubjectScope::Local(Some(
+            reference @ (PermanentEffectReference::Source(_)
+            | PermanentEffectReference::Attached(_)),
+        )) = super::permanent_subject::permanent_subject_after_effect(
+            last,
+            sequence.effects.len() - 1,
+            context.permanent_subject_scope,
+        ) {
+            inherited.permanent_subject_scope = PermanentSubjectScope::Local(Some(reference));
+            inherited.permanent_subject_selector = None;
+        }
         return inherited;
     };
     inherited.permanent_subject_scope = PermanentSubjectScope::Local(Some(
@@ -1115,6 +1130,14 @@ fn narrowed_declared_target(
                         binding,
                     ))
                 {
+                    return false;
+                }
+                // `If it isn't a creature` / `if it's a creature or a
+                // planeswalker` proves no single permanent predicate.
+                if matches!(
+                    node.predicate,
+                    ObjectPredicate::Not(_) | ObjectPredicate::Union(_)
+                ) {
                     return false;
                 }
                 found.push(node.predicate.clone());

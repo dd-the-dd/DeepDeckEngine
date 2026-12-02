@@ -361,7 +361,7 @@
         "cardName": "Escape Probe",
         "typeLine": "Sorcery",
         "manaCost": "{1}{U}",
-        "oracleText": "Draw a card. You may pay {1}. If you do, look at the top two cards of your library. Put one of those cards into your hand.",
+        "oracleText": "Draw a card. You may pay {1}. If you do, look at the top two cards of your library. You gain 1 life. Put one of those cards into your hand.",
         "layout": "normal",
         "faces": []
       },
@@ -371,7 +371,8 @@
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.bindings"
           }
         ]
       }

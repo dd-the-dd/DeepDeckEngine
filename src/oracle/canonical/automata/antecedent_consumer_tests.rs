@@ -311,19 +311,33 @@ fn an_if_you_do_body_reads_the_producers_object_by_its_recording() {
 
 #[test]
 fn a_declined_or_cost_producer_publishes_no_result() {
-    for oracle in [
-        "You may reveal the top card of your library. If you don't, each opponent loses life equal to that card's mana value.",
+    // A declined producer selected nothing the outcome could read.
+    let oracle = "You may reveal the top card of your library. If you don't, each opponent loses life equal to that card's mana value.";
+    let (status, _, states) = parse("Sorcery", oracle);
+    assert_ne!(status, "canonical", "{oracle}");
+    assert!(
+        states
+            .iter()
+            .any(|state| state == "numeric.genitive.antecedent"),
+        "{oracle}: {states:?}"
+    );
+    // `You may sacrifice a creature.` is an optional action, not a cost: its
+    // measured instruction binds the sacrificed creature, whose power the
+    // `If you do` body reads as last known information (CR 608.2h).
+    let (status, rules, states) = parse(
+        "Sorcery",
         "You may sacrifice a creature. If you do, draw cards equal to that creature's power.",
-    ] {
-        let (status, _, states) = parse("Sorcery", oracle);
-        assert_ne!(status, "canonical", "{oracle}");
-        assert!(
-            states
-                .iter()
-                .any(|state| state == "numeric.genitive.antecedent"),
-            "{oracle}: {states:?}"
-        );
-    }
+    );
+    assert_eq!(status, "canonical", "{states:?}");
+    let sacrifices = effects_of_kind(&rules, "sacrificePermanents");
+    let [sacrifice] = sacrifices.as_slice() else {
+        panic!("one sacrifice: {rules:#?}");
+    };
+    let reads = effects_of_kind(&rules, "powerOf");
+    let [read] = reads.as_slice() else {
+        panic!("one power read: {rules:#?}");
+    };
+    assert_eq!(read["object"]["binding"], sacrifice["bind"]);
 }
 
 #[test]

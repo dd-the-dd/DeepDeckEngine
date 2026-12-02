@@ -327,7 +327,7 @@
       }
     },
     {
-      "id": "nameless-inversion-exact-gets-and-loses-creature-types",
+      "id": "known-gap-nameless-inversion-loses-all-creature-types",
       "request": {
         "cardName": "Nameless Inversion",
         "typeLine": "Kindred Instant — Shapeshifter",
@@ -337,8 +337,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical"
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "found": "loses"
+          }
+        ]
       }
     },
     {

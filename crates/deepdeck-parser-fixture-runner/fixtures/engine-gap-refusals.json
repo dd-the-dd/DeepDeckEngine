@@ -137,7 +137,7 @@
       }
     },
     {
-      "id": "near-miss-edea-unowned-died-filter",
+      "id": "exact-edea-unowned-died-filter",
       "request": {
         "cardName": "Edea, Possessed Sorceress",
         "typeLine": "Legendary Creature — Human Warlock",
@@ -147,26 +147,24 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 3,
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 2,
-            "status": "unsupported"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 2,
-            "code": "oracle_machine_failure",
-            "state": "engine.gap.event-matcher"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/ownership",
+                "equals": "notOwned"
+              }
+            ]
           }
         ]
       }
     },
     {
-      "id": "near-miss-joraga-band-gated-mana-ability",
+      "id": "exact-joraga-band-gated-mana-ability",
       "request": {
         "cardName": "Joraga Treespeaker",
         "typeLine": "Creature — Elf Druid",
@@ -176,20 +174,23 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 5,
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 2,
-            "status": "unsupported"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 2,
-            "code": "oracle_machine_failure",
-            "state": "engine.gap.band-gated-rule"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/bandGate",
+                "equals": {
+                  "counter": "level",
+                  "kind": "counterRange",
+                  "maximum": 4,
+                  "minimum": 1
+                }
+              }
+            ]
           }
         ]
       }

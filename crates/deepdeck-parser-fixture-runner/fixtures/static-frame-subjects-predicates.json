@@ -1293,7 +1293,7 @@
       }
     },
     {
-      "id": "known-gap-so-tiny-attached-controller-condition",
+      "id": "exact-so-tiny-attached-controller-condition",
       "request": {
         "cardName": "So Tiny",
         "typeLine": "Enchantment — Aura",
@@ -1303,16 +1303,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 2,
-            "code": "oracle_machine_failure",
-            "state": "condition.sentence.object.property",
-            "found": "controller"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {

@@ -91,26 +91,36 @@ fn target_and_revealed_card_predicates_are_independent_native_children() {
 }
 
 #[test]
-fn committed_owner_sequence_rejects_controller_as_a_different_player_relation() {
+fn committed_owner_sequence_reads_controller_wording_in_the_performers_person() {
+    // The controller performs the sentence (CR 608.2c, 109.5): the permanent
+    // goes to its owner's library (CR 400.3), and `their library` of the
+    // reveal is read in the performer's person, never approximated as the
+    // owner's library the owner-bound sequence binds.
     let parsed = parse_spell(
         "Test Controller Reveal",
         "The controller of target permanent shuffles it into their library, then reveals the top card of their library. If it's a permanent card, they put it onto the battlefield.",
     );
-
-    let ability = &parsed.abilities[0];
-    assert_eq!(ability.recognizer, RecognizerProvenance::Native);
-    assert_eq!(ability.status, "unsupported");
-    let diagnostic = ability
-        .diagnostics
-        .first()
-        .expect("committed native failure is surfaced");
+    assert_eq!(parsed.status, "canonical", "{parsed:#?}");
+    let rule = parsed.abilities[0]
+        .rule
+        .as_ref()
+        .expect("controller reading");
+    let rendered = rule.to_string();
+    assert!(!rendered.contains("targetOwner"), "{rule:#}");
+    let controller_of_target = json!({ "kind": "controllerOf", "object": { "kind": "chosenTarget", "id": "targetPermanent" } });
+    let effects = rule["effects"].as_array().expect("effects");
+    let reveal = effects
+        .iter()
+        .find(|effect| effect["kind"] == "revealCards")
+        .expect("one reveal");
+    assert_eq!(reveal["performer"], controller_of_target);
+    let top = effects
+        .iter()
+        .find(|effect| effect["kind"] == "bind" && effect["value"]["kind"] == "libraryTopCards")
+        .expect("the top card is bound before it is revealed");
+    assert_eq!(top["performer"], controller_of_target);
     assert_eq!(
-        diagnostic.automaton.as_deref(),
-        Some("owner-library-reveal-sequence")
+        top["value"]["zone"]["player"],
+        json!({ "kind": "controllerOf", "object": { "kind": "self" } })
     );
-    assert_eq!(
-        diagnostic.state.as_deref(),
-        Some("owner-library.subject.player-role")
-    );
-    assert_eq!(diagnostic.found.as_deref(), Some("controller"));
 }

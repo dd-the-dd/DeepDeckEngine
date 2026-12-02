@@ -316,7 +316,7 @@
       }
     },
     {
-      "id": "near-miss-cast-event-filter-source-counters-stays-refused",
+      "id": "sibling-cast-event-filter-reads-source-counters",
       "request": {
         "cardName": "Chalice of the Void",
         "typeLine": "Artifact",
@@ -326,13 +326,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "state": "selector.numeric-comparison.rhs-context"
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/where/right/kind",
+                "equals": "countCounters"
+              }
+            ]
           }
         ]
       }

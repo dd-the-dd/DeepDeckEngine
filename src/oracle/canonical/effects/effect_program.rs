@@ -537,8 +537,11 @@ fn measured_instruction_of(effects: &[Value]) -> Option<MeasuredInstruction> {
         .iter()
         .map(group_member_role)
         .collect::<Option<Vec<_>>>()?;
+    // A selection is measured too: `you may choose a card from it. If you
+    // do, ...` is performed when the requested cards were chosen.
     roles
-        .contains(&GroupMemberRole::Measured)
+        .iter()
+        .any(|role| matches!(role, GroupMemberRole::Measured | GroupMemberRole::Selection))
         .then(|| MeasuredInstruction::Group(effects.to_vec()))
 }
 

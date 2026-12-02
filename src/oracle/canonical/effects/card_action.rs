@@ -415,6 +415,11 @@ impl CardCollectionMemory {
         self.removed_up_to_size = snapshot.removed_up_to_size;
     }
 
+    /// Whether the scope observes a card collection.
+    pub(in crate::oracle::canonical) fn observes_cards(&self) -> bool {
+        self.view.is_some()
+    }
+
     /// Whether two memories expose the same antecedent scope.
     pub(in crate::oracle::canonical) fn same_scope(&self, other: &Self) -> bool {
         self.view == other.view

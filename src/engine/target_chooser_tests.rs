@@ -105,6 +105,10 @@ fn pending_trigger(engine: &mut GameEngine, rule: Value) -> String {
         decisions: BTreeMap::from([("triggeringPlayerId".to_string(), json!("player-1"))]),
         targets: BTreeMap::new(),
     });
+    // Target capture records each candidate's incarnation (CR 400.7).
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
     stack_id
 }
 

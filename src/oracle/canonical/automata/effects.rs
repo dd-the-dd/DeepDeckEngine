@@ -887,6 +887,21 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
             }
             ZoneChangeState::DestinationObject => {
                 cursor.enter("effect.zone-change.destination.object");
+                // `return target permanent you both own and control to your
+                // hand`: a permanent goes to its owner's hand whatever
+                // possessive is written (CR 400.3), as for a library above.
+                if !target_collection_is_plural(target.as_ref())
+                    && cursor
+                        .peek()
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case("your"))
+                    && cursor
+                        .peek_ahead(1)
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case("hand"))
+                {
+                    cursor.consume("your")?;
+                    state = ZoneChangeState::DestinationZone;
+                    continue;
+                }
                 // The possessive agrees with the target collection: one
                 // scalar object is `its`, a collection is `their`.
                 cursor.consume(if target_collection_is_plural(target.as_ref()) {
@@ -1153,6 +1168,20 @@ fn recognize_owner_hand_destination(
     cursor.enter("effect.zone-change.destination.relation");
     cursor.consume("to")?;
     cursor.enter("effect.zone-change.destination.object");
+    // `return that creature to your hand`: a permanent goes to its owner's
+    // hand whatever possessive is written (CR 400.3).
+    if !plural
+        && cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("your"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("hand"))
+    {
+        cursor.consume("your")?;
+        cursor.enter("effect.zone-change.destination.zone");
+        return cursor.consume("hand");
+    }
     let pronoun = cursor
         .peek()
         .filter(|raw| {
@@ -1224,15 +1253,62 @@ pub(in crate::oracle::canonical) fn recognize_mass_exception_tail(
         "`except for` after a collection of all matching objects",
     )?;
     cursor.consume_phrase(&["except", "for"])?;
-    cursor.enter("effect.mass-exception.query");
-    let excepted = super::recognize_object_query(cursor)?;
-    cursor.require(
-        excepted.controller.is_none() && !excepted.exclude_source,
-        "an excepted object query without its own controller or source relation",
-    )?;
+    // The excepted objects form one list whose members are each a shared
+    // object query. `and` closes an exception list as a union (`except for
+    // Giants, Wizards, and lands` spares every Giant, Wizard and land), just
+    // as `or` closes the query's own list.
+    let mut members = Vec::new();
+    loop {
+        cursor.enter("effect.mass-exception.query");
+        let excepted = super::recognize_object_query(cursor)?;
+        cursor.require(
+            excepted.controller.is_none() && !excepted.exclude_source,
+            "an excepted object query without its own controller or source relation",
+        )?;
+        members.push(excepted.predicate);
+        cursor.enter("effect.mass-exception.list");
+        let comma = cursor.peek().is_some_and(|raw| raw == ",");
+        let connector_at = usize::from(comma);
+        let closes = cursor
+            .peek_ahead(connector_at)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("and") || raw.eq_ignore_ascii_case("or"));
+        if closes {
+            if comma {
+                cursor.consume(",")?;
+            }
+            let connector = cursor.peek().expect("checked connector").to_string();
+            cursor.consume(&connector)?;
+            cursor.enter("effect.mass-exception.query");
+            let last = super::recognize_object_query(cursor)?;
+            cursor.require(
+                last.controller.is_none() && !last.exclude_source,
+                "an excepted object query without its own controller or source relation",
+            )?;
+            members.push(last.predicate);
+            break;
+        }
+        if comma && members.len() < 16 {
+            let checkpoint = cursor.checkpoint();
+            cursor.consume(",")?;
+            if cursor.peek().is_some_and(|raw| raw != "." && raw != ",") {
+                continue;
+            }
+            cursor.rollback(checkpoint);
+        }
+        cursor.require(
+            members.len() == 1,
+            "`and`/`or` closing the comma-separated exception list",
+        )?;
+        break;
+    }
+    let excepted = if members.len() == 1 {
+        members.pop().expect("one member")
+    } else {
+        super::ObjectPredicate::Union(members)
+    };
     operand.query.predicate = super::ObjectPredicate::Intersection(vec![
         operand.query.predicate,
-        super::ObjectPredicate::Not(Box::new(excepted.predicate)),
+        super::ObjectPredicate::Not(Box::new(excepted)),
     ]);
     Ok(operand)
 }

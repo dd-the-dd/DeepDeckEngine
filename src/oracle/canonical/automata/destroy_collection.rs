@@ -72,6 +72,15 @@ pub(in crate::oracle::canonical) fn recognize_destroy_permanent_collection_effec
                             })
                         });
                         match resolution {
+                            // `other` before a relation anchored on another
+                            // object names that anchor (the ordinary
+                            // reading's refusal stands).
+                            Ok(objects)
+                                if objects.exclude_source
+                                    && super::relates_to_bound_non_source(&objects.predicate) =>
+                            {
+                                return Err(failure);
+                            }
                             Ok(objects) => objects,
                             // A proved source reports the resolution reading;
                             // otherwise the ordinary reading's diagnostic

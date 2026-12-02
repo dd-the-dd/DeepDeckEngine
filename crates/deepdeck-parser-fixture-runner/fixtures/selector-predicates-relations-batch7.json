@@ -49,7 +49,7 @@
       }
     },
     {
-      "id": "known-gap-exact-celestial-kirin-possessive-mana-value",
+      "id": "exact-celestial-kirin-possessive-mana-value",
       "request": {
         "cardName": "Celestial Kirin",
         "typeLine": "Legendary Creature — Kirin Spirit",
@@ -59,14 +59,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "code": "oracle_machine_failure",
-            "state": "selector.numeric-comparison.rhs-context"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {

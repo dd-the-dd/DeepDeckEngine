@@ -46,21 +46,24 @@ fn exact_reorder_optional_shuffle_and_draw_are_native_primitive_rules() {
                     "count": { "kind": "integer", "value": 3 },
                     "bind": "lookedCards",
                 },
+                // The shared card-collection lowering orders the looked-at
+                // cards it returns; a card returned to a library goes to its
+                // owner's library (CR 400.3, 401.4), here the controller's.
                 {
                     "kind": "chooseOrder",
-                    "id": "topOrder",
+                    "id": "remainderOrder",
                     "player": player.clone(),
                     "objects": { "kind": "boundObjects", "binding": "lookedCards" },
                 },
                 {
                     "kind": "moveCards",
-                    "cards": { "kind": "decisionResult", "decisionId": "topOrder" },
+                    "cards": { "kind": "decisionResult", "decisionId": "remainderOrder" },
                     "to": {
                         "kind": "library",
-                        "player": player.clone(),
+                        "player": { "kind": "ownerOf", "object": { "kind": "candidate" } },
                         "position": "top",
                     },
-                    "order": { "kind": "decisionOrder", "decisionId": "topOrder" },
+                    "order": { "kind": "decisionOrder", "decisionId": "remainderOrder" },
                 },
                 {
                     "kind": "optionalEffects",

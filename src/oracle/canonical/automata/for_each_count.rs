@@ -174,7 +174,7 @@ pub(in crate::oracle::canonical) fn recognize_distinct_measure_among(
                 NumericQuantity::Aggregate(ObjectAggregateNode {
                     function: AggregateFunction::Distinct,
                     ..
-                })
+                }) | NumericQuantity::DistinctCardValues { .. }
             ),
             _ => false,
         },

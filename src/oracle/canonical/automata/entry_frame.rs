@@ -616,7 +616,18 @@ fn recognize_entering_state_frame(
         "one applicability for an optional entry replacement",
     )?;
     cursor.enter("replacement.entry-frame.terminator");
-    cursor.consume(".")?;
+    // A sentence ending with a quoted ability closes inside its quotation
+    // marks (`... and with "Whenever ..., you gain that much life."`).
+    let position = cursor.position();
+    let closed_in_quote = position >= 2
+        && matches!(
+            cursor.token_slice(position - 2, position),
+            [period, close]
+                if period.raw == "." && matches!(close.raw.as_str(), "\"" | "\u{201D}")
+        );
+    if !(closed_in_quote && cursor.peek() != Some(".")) {
+        cursor.consume(".")?;
+    }
     if cursor.peek() == Some("(") {
         recognize_intrinsic_counter_reminder(cursor, &frame.counters)?;
     }

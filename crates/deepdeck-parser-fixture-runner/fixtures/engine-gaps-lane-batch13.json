@@ -75,7 +75,7 @@
       }
     },
     {
-      "id": "near-miss-probe-level-band-replacement-stays-an-engine-gap",
+      "id": "sibling-probe-level-band-replacement-static-is-band-gated",
       "request": {
         "cardName": "Band Replacement Probe",
         "typeLine": "Creature — Spirit",
@@ -85,12 +85,26 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "engine.gap.band-gated-rule"
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/bandGate",
+                "equals": {
+                  "counter": "level",
+                  "kind": "counterRange",
+                  "minimum": 1
+                }
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "replaceGraveyardDestination"
+              }
+            ]
           }
         ]
       }

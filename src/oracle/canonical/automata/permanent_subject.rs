@@ -272,9 +272,24 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
         // Another player's action ends the local permanent subject, except
         // the one permanent that player chose on resolution (`target opponent
         // chooses a creature they control. Destroy that creature.`).
-        LocalEffectNode::Performed(_) => {
-            Local(super::resolution_choice_subject(effect, effect_index))
-        }
+        // A permanent the text itself names as the object of that player's
+        // action (`that player gains control of this artifact. Untap it.`)
+        // is no choice of the performer: it stays the singular subject.
+        LocalEffectNode::Performed(node) => Local(
+            super::resolution_choice_subject(effect, effect_index).or_else(|| {
+                match node.effect.as_ref() {
+                    LocalEffectNode::ControlChange(change) => match &change.objects {
+                        operand @ (PermanentOperandNode::Reference(_)
+                        | PermanentOperandNode::BoundReference(_)
+                        | PermanentOperandNode::Targets(_)) => {
+                            subject_after_operand(operand, effect_index)
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                }
+            }),
+        ),
         LocalEffectNode::PermanentKeywordAction(node) => {
             Local(subject_after_operand(&node.targets, effect_index))
         }

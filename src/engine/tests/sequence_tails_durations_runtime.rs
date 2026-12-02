@@ -265,6 +265,52 @@ fn a_stat_change_takes_the_trailing_duration_of_its_verb_chain() {
     let flyer = battlefield_card(&engine, "flyer");
     assert_eq!(engine.current_power(&flyer), 2);
     assert!(engine.permanent_has_keyword(&flyer, "flying"));
+
+    // Fear of Falling's chain: `loses flying until your next turn` ends
+    // before the controller's next turn begins (CR 611.2a), not at cleanup.
+    let rule = compiled(
+        "Falling Probe",
+        "Instant",
+        "Target creature gets -2/-0 and loses flying until your next turn.",
+    )
+    .remove(0);
+    let mut engine = test_engine(2);
+    engine.state.players[1].battlefield = vec![permanent(
+        "flyer",
+        "Creature - Bird",
+        "player-1",
+        vec![json!({ "kind": "flying" })],
+    )];
+    let target = first_target_id(&rule);
+    resolve_from(
+        &mut engine,
+        spell_card(),
+        "spellAbility",
+        &rule,
+        BTreeMap::from([(
+            target,
+            TargetRef::Permanent {
+                instance_id: "flyer".to_string(),
+            },
+        )]),
+    );
+    let controller_next_turn = engine
+        .next_turn_number_for_player("player-0")
+        .expect("the controller takes another turn");
+    engine
+        .cleanup(&mut EmeritusDecisionProvider)
+        .expect("cleanup runs");
+    let flyer = battlefield_card(&engine, "flyer");
+    assert!(!engine.permanent_has_keyword(&flyer, "flying"));
+    engine.state.turn_number = controller_next_turn - 1;
+    let flyer = battlefield_card(&engine, "flyer");
+    assert!(
+        !engine.permanent_has_keyword(&flyer, "flying"),
+        "the loss lasts through the opponent's turn"
+    );
+    engine.state.turn_number = controller_next_turn;
+    let flyer = battlefield_card(&engine, "flyer");
+    assert!(engine.permanent_has_keyword(&flyer, "flying"));
 }
 
 #[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]

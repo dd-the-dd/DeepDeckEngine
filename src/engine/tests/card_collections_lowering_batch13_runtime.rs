@@ -52,11 +52,13 @@ impl DecisionProvider for AcceptAndRecord {
             self.offered
                 .push(serde_json::to_string(&action.decisions).unwrap_or_default());
         }
+        // A resolution payment offers its decline as its own action kind.
         let declines = |action: &LegalAction| {
-            action
-                .decisions
-                .values()
-                .any(|value| *value == json!(["Decline"]) || *value == json!(false))
+            action.kind == ActionKind::DeclinePayment
+                || action
+                    .decisions
+                    .values()
+                    .any(|value| *value == json!(["Decline"]) || *value == json!(false))
         };
         Ok(request
             .options
@@ -81,6 +83,9 @@ fn optional_cost_outcome_chooses_only_among_the_cards_an_earlier_sentence_milled
         .cloned()
         .unwrap_or_else(|| panic!("a spell ability in {rules:#?}"));
     let mut engine = test_engine(2);
+    // The opening hand is emptied so the hand holds only what the spell
+    // puts there.
+    engine.state.players[0].hand.clear();
     // A creature card already in the graveyard is never a candidate.
     engine.state.players[0].graveyard.push(card(
         "old-graveyard-card",
@@ -149,15 +154,17 @@ fn optional_cost_outcome_chooses_only_among_the_cards_an_earlier_sentence_milled
 #[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn an_observation_made_on_one_path_is_no_antecedent_after_its_block() {
-    // The look happens only when the cost is paid: the later sentence has no
-    // antecedent for `those cards` and the program is refused, never read as
-    // an empty collection.
+    // The look happens only when the cost is paid: a later sentence after
+    // the block has no antecedent for `those cards` and the program is
+    // refused, never read as an empty collection. (A sentence acting only on
+    // the observed cards right after the outcome sentence continues that
+    // outcome, `card_action.rs`; here an unrelated sentence ends it first.)
     let request = OracleCardParseRequest {
         card_name: "Escape Probe".to_string(),
         type_line: "Sorcery".to_string(),
         mana_cost: Some("{1}{U}".to_string()),
         oracle_text: Some(
-            "Draw a card. You may pay {1}. If you do, look at the top two cards of your library. Put one of those cards into your hand."
+            "Draw a card. You may pay {1}. If you do, look at the top two cards of your library. You gain 1 life. Put one of those cards into your hand."
                 .to_string(),
         ),
         layout: Some("normal".to_string()),

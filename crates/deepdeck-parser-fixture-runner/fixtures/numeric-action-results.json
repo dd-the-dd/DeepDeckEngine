@@ -118,7 +118,7 @@
       }
     },
     {
-      "id": "near-miss-that-much-after-a-non-amount-producer",
+      "id": "sibling-that-much-after-mill-counts-the-milled-cards",
       "request": {
         "cardName": "Synthetic Misreader",
         "typeLine": "Sorcery",
@@ -128,15 +128,20 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/amount/kind",
+                "equals": "countObjects"
+              }
+            ]
           }
-        ],
-        "abilityCount": 1
+        ]
       }
     },
     {

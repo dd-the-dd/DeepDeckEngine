@@ -33,11 +33,19 @@ fn the_declaration_builder_hoists_the_slot_chooser_out_of_its_candidates() {
     assert!(plain.get("chooser").is_none());
 }
 
+/// A parsed node shape whose slots render their `chooser` field like the
+/// real target slots the guard scans.
+#[derive(Debug)]
+#[allow(dead_code)]
+struct ParsedSlot {
+    chooser: TargetChooser,
+}
+
 #[derive(Debug)]
 #[allow(dead_code)]
 struct ParsedSlots {
-    first: TargetChooser,
-    second: TargetChooser,
+    first: ParsedSlot,
+    second: ParsedSlot,
 }
 
 /// A delegated slot whose declaration lost its chooser is refused instead
@@ -47,8 +55,12 @@ struct ParsedSlots {
 fn a_dropped_chooser_fails_the_sequence_lowering() {
     let tokens = crate::oracle::syntax::recognize_entities("Destroy target creature.");
     let parsed = ParsedSlots {
-        first: TargetChooser::AtRandom,
-        second: TargetChooser::Controller,
+        first: ParsedSlot {
+            chooser: TargetChooser::AtRandom,
+        },
+        second: ParsedSlot {
+            chooser: TargetChooser::Controller,
+        },
     };
     let carried = [json!({ "kind": "chooseTargets", "chooser": { "kind": "random" } })];
     let dropped = [json!({ "kind": "chooseTargets" })];
@@ -58,8 +70,12 @@ fn a_dropped_chooser_fails_the_sequence_lowering() {
         .expect_err("the random slot has no declaration carrying it");
     assert_eq!(failure.state, "lower.target-chooser.declaration");
     let controller_only = ParsedSlots {
-        first: TargetChooser::Controller,
-        second: TargetChooser::Controller,
+        first: ParsedSlot {
+            chooser: TargetChooser::Controller,
+        },
+        second: ParsedSlot {
+            chooser: TargetChooser::Controller,
+        },
     };
     assert!(require_lowered_target_choosers(&mut cursor, &controller_only, &dropped).is_ok());
 }

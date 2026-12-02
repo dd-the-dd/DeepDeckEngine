@@ -152,7 +152,7 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0,
+            "abilityIndex": 2,
             "code": "oracle_machine_failure",
             "state": "condition.quantified-state.attached-anchor"
           }
@@ -301,7 +301,7 @@
       }
     },
     {
-      "id": "exact-isildurs-fateful-strike-object-controller-hand",
+      "id": "known-gap-exact-isildurs-fateful-strike-they-exile-the-difference",
       "request": {
         "cardName": "Isildur's Fateful Strike",
         "typeLine": "Legendary Instant",
@@ -311,8 +311,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical"
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "found": "they"
+          }
+        ]
       }
     },
     {
@@ -345,7 +359,7 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0,
+            "abilityIndex": 2,
             "code": "oracle_machine_failure",
             "state": "condition.object-controller.other"
           }
@@ -367,7 +381,7 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0,
+            "abilityIndex": 2,
             "code": "oracle_machine_failure",
             "state": "condition.object-history.untracked.exploited"
           }
