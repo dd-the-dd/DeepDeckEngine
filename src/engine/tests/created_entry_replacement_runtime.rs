@@ -3,7 +3,6 @@
 //! uncast-entry modifier installed as a created continuous effect.
 use super::*;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_created_uncast_entry_replacement_exiles_nontoken_creatures_this_turn() {
     // Mistcaller.

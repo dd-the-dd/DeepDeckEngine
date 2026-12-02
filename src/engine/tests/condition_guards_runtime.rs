@@ -74,7 +74,6 @@ impl DecisionProvider for DecliningProvider {
 
 const PROBE_SEER: &str = "At the beginning of your upkeep, look at the top card of your library. If it's a land card, you may reveal it. If you do, draw a card.";
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_guarded_option_outcome_needs_the_guard_and_the_performed_option() {
     let rule = triggered_rule(&parsed_rules(
@@ -144,7 +143,6 @@ fn kicked(declaration: &CastingDeclaration) -> bool {
             .any(|(id, value)| id.starts_with("kickerPaid:") && value.as_bool() == Some(true))
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_kicker_branch_target_is_declared_only_for_a_kicked_cast() {
     let rules = parsed_rules(
@@ -196,7 +194,6 @@ fn a_kicker_branch_target_is_declared_only_for_a_kicked_cast() {
 
 const SPIT_FLAME: &str = "Spit Flame deals 4 damage to target creature.\nWhenever a Dragon you control enters, you may pay {R}. If you do, return this card from your graveyard to your hand.";
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_trigger_that_returns_its_card_functions_from_the_graveyard() {
     let rules = parsed_rules("Spit Flame", "Instant", "{2}{R}", SPIT_FLAME);
@@ -307,7 +304,6 @@ fn cards_drawn_after_damage(oracle: &str, type_line: &str, toughness: i64) -> us
     engine.state.players[0].hand.len()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn excess_damage_this_way_holds_only_beyond_lethal_damage() {
     let oracle = "Probe Blast deals 5 damage to target creature. If excess damage was dealt this way, draw a card.";
@@ -317,7 +313,6 @@ fn excess_damage_this_way_holds_only_beyond_lethal_damage() {
     assert_eq!(cards_drawn_after_damage(oracle, "Creature - Bear", 6), 0);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn dealt_damage_this_way_rereads_the_noun_on_the_damaged_permanent() {
     // Not printed: the restated noun of `this way` over a damage action.

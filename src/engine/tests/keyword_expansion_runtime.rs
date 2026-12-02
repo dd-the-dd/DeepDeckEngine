@@ -36,7 +36,6 @@ fn creature_with_counters(id: &str, counters: i32, owner: &str) -> CardInstance 
     instance
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn compiled_split_second_leaves_only_mana_abilities_and_passing() {
     let mut engine = test_engine(2);
@@ -98,7 +97,6 @@ impl DecisionProvider for AcceptDredge {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn compiled_dredge_replaces_a_draw_with_its_printed_count() {
     let mut engine = test_engine(2);
@@ -141,7 +139,6 @@ fn compiled_dredge_replaces_a_draw_with_its_printed_count() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn compiled_double_counters_gives_the_target_as_many_as_it_has() {
     // Growth Curve: the ordinary counter action, then the doubling expansion
@@ -202,7 +199,6 @@ fn compiled_double_counters_gives_the_target_as_many_as_it_has() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn compiled_double_counters_on_the_source_reads_its_own_count() {
     // An unused combination: a self-referential doubling in an activated
@@ -245,7 +241,6 @@ impl DecisionProvider for ChooseEverything {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn compiled_proliferate_adds_one_counter_of_each_kind_to_chosen_objects() {
     let mut spell = test_definition("proliferate-spell", "Sorcery");

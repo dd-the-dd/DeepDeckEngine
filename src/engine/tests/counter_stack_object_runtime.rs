@@ -17,7 +17,6 @@ fn parsed_stack_item_counter_rule() -> Value {
     rule
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn countering_a_triggered_ability_keeps_its_source_on_the_battlefield() {
     let rule = parsed_stack_item_counter_rule();

@@ -85,7 +85,6 @@ fn ogres(engine: &GameEngine) -> usize {
         .count()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_paid_casualty_sacrifices_the_creature_and_copies_the_spell() {
     let mut engine = engine_with_maestros();
@@ -119,7 +118,6 @@ fn a_paid_casualty_sacrifices_the_creature_and_copies_the_spell() {
     assert_eq!(ogres(&engine), 2, "the spell and its copy");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_unpaid_casualty_casts_the_spell_alone() {
     let mut engine = engine_with_maestros();

@@ -59,7 +59,6 @@ fn rule_of_kind(rules: &[Value], kind: &str) -> Value {
         .clone()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn possessive_source_owner_shuffles_the_source_into_its_owners_library() {
     // Cerulean Sphinx: the sphinx is owned by player-1 and controlled by
@@ -115,7 +114,6 @@ fn possessive_source_owner_shuffles_the_source_into_its_owners_library() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn departed_enchanted_creature_controller_is_its_last_known_controller() {
     // A Funeral March-like Aura of player-0 enchants a creature owned by
@@ -146,7 +144,6 @@ fn departed_enchanted_creature_controller_is_its_last_known_controller() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn batched_combat_damage_names_the_damaged_player() {
     // `one or more creatures you control deal combat damage to a player`:

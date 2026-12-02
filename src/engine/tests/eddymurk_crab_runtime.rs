@@ -32,7 +32,6 @@ fn crab_definition() -> CardDefinition {
     definition
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn entry_is_tapped_only_outside_its_controllers_turn() {
     for (active_player, expected_tapped) in [(1, false), (0, true)] {
@@ -49,7 +48,6 @@ fn entry_is_tapped_only_outside_its_controllers_turn() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn plural_target_reference_taps_every_chosen_creature_and_nothing_else() {
     let definition = crab_definition();

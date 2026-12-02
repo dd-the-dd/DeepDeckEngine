@@ -129,7 +129,6 @@ fn loot_engine() -> (GameEngine, CardInstance) {
     (engine, source)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn if_you_do_follows_a_performed_draw() {
     let (rule, effect) = parsed_effect(
@@ -153,7 +152,6 @@ fn if_you_do_follows_a_performed_draw() {
     assert_eq!(last_outcome(&engine), (json!(true), json!(true)));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_chosen_draw_from_an_empty_library_is_not_performed() {
     // CR 121.3 allows the choice; nothing is drawn, so `If you do` is false.
@@ -175,7 +173,6 @@ fn a_chosen_draw_from_an_empty_library_is_not_performed() {
     assert_eq!(last_outcome(&engine), (json!(true), json!(false)));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_declined_draw_performs_nothing() {
     let (rule, effect) = parsed_effect(
@@ -192,7 +189,6 @@ fn a_declined_draw_performs_nothing() {
     assert_eq!(last_outcome(&engine), (json!(false), json!(false)));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn if_you_dont_follows_a_declined_or_impossible_instruction() {
     let (rule, effect) = parsed_effect(
@@ -245,7 +241,6 @@ fn if_you_dont_follows_a_declined_or_impossible_instruction() {
     assert!(tapped(&engine));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn when_you_do_triggers_only_after_the_instruction_happened() {
     let (rule, effect) = parsed_effect(
@@ -293,7 +288,6 @@ fn when_you_do_triggers_only_after_the_instruction_happened() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn zone_change_witness_requires_the_object_to_leave_its_zone() {
     // New combination: a returned bound card, measured by its zone change.
@@ -364,7 +358,6 @@ fn zone_change_witness_requires_the_object_to_leave_its_zone() {
 const MANDATORY_TEXT: &str =
     "At the beginning of your upkeep, discard a card. If you do, draw a card.";
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn if_you_do_after_a_mandatory_discard_follows_its_measured_performance() {
     let (rule, effect) = parsed_effect(

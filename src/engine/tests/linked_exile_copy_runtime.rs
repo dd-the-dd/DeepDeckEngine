@@ -48,7 +48,6 @@ fn creature_definition(id: &str, power: &str, toughness: &str) -> CardDefinition
     definition
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Secret Invasion; see docs/coverage-targets.md"
@@ -99,7 +98,6 @@ fn optional_zero_target_binds_empty_and_leaves_the_enchanted_creature_unchanged(
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Secret Invasion; see docs/coverage-targets.md"
@@ -189,7 +187,6 @@ fn opposing_target_is_copied_from_lki_then_returns_and_copy_expires_with_the_aur
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Secret Invasion; see docs/coverage-targets.md"

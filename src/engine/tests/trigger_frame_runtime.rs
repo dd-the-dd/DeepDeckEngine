@@ -99,7 +99,6 @@ fn source_triggers(engine: &GameEngine, instance_id: &str) -> usize {
         .count()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_source_union_triggers_once_when_it_blocks_or_becomes_blocked() {
     for gorilla_attacks in [true, false] {
@@ -138,7 +137,6 @@ fn a_source_union_triggers_once_when_it_blocks_or_becomes_blocked() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_step_owned_by_another_player_binds_that_player_as_the_event_player() {
     // (card, cards drawn and life lost by the active player, whether the
@@ -220,7 +218,6 @@ fn a_step_owned_by_another_player_binds_that_player_as_the_event_player() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_sorcery_cycling_trigger_resolves_before_the_cycling_draw() {
     let mut engine = test_engine(2);
@@ -283,7 +280,6 @@ fn a_sorcery_cycling_trigger_resolves_before_the_cycling_draw() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn the_second_main_phase_is_the_main_phase_with_ordinal_two() {
     // Defiant Survivor's frame (CR 505.1a) with an unconditional body: the

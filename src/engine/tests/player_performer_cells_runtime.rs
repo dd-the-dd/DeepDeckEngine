@@ -90,7 +90,6 @@ fn resolve_rule(
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn an_offered_sacrifice_runs_as_the_taker_and_gates_its_outcome() {
     let rule = parsed_rule(
@@ -146,7 +145,6 @@ fn an_offered_sacrifice_runs_as_the_taker_and_gates_its_outcome() {
     assert!(!engine.state.players[0].battlefield[0].tapped);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn nobody_taking_an_offer_runs_the_declined_outcome() {
     let rule = parsed_rule("Synthetic Tithe", "Enchantment", TITHE, 0);
@@ -195,7 +193,6 @@ fn nobody_taking_an_offer_runs_the_declined_outcome() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn each_destroyed_permanent_gives_its_own_controller_a_token() {
     let rule = parsed_rule("Rampage of the Clans", "Instant", RAMPAGE, 0);
@@ -225,7 +222,6 @@ fn each_destroyed_permanent_gives_its_own_controller_a_token() {
     assert_eq!(tokens(1), 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn another_player_adds_a_type_the_tapped_land_produced() {
     let rule = parsed_rule("Mana Flare", "Enchantment", MANA_FLARE, 0);

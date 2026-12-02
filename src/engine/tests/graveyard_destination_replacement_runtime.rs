@@ -26,7 +26,6 @@ fn test_token(instance_id: &str, owner: &str) -> CardInstance {
     test_instance(instance_id, definition, owner)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Rest in Peace; see docs/coverage-targets.md"
@@ -105,7 +104,6 @@ fn global_replacement_exiles_cards_for_every_player_and_tokens_before_they_cease
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn card_only_opponent_replacement_preserves_both_scope_and_token_filter() {
     let mut engine = test_engine(2);

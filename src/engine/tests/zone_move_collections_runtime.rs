@@ -79,7 +79,6 @@ fn card(id: &str, type_line: &str, owner: &str) -> CardInstance {
 /// cards go back to the library they were looked at in, under the cards that
 /// were never looked at, in an order the engine's seeded random source
 /// decides. The order varies with the seed; the placed set never does.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn the_rest_on_the_bottom_in_a_random_order_follows_the_engine_random_source() {
     let effects = spell_effects(
@@ -133,7 +132,6 @@ fn the_rest_on_the_bottom_in_a_random_order_follows_the_engine_random_source() {
 /// hand goes to the library and that library is shuffled once. A hand holds
 /// only its owner's cards (CR 400.3), so the owner's library is the hand
 /// owner's library.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn shuffling_a_hand_into_a_library_sends_each_card_to_its_owners_library() {
     let effects = spell_effects("Shuffle the cards from your hand into your library.");
@@ -166,7 +164,6 @@ fn shuffling_a_hand_into_a_library_sends_each_card_to_its_owners_library() {
 /// `the rest of the revealed cards` after `all creature cards revealed this
 /// way`: the restated selection reads the whole revealed collection, so the
 /// rest is exactly the noncreature cards revealed (Mass Polymorph's shape).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn the_rest_of_the_revealed_cards_is_the_complement_of_the_restated_selection() {
     let effects = spell_effects(
@@ -199,7 +196,6 @@ fn the_rest_of_the_revealed_cards_is_the_complement_of_the_restated_selection() 
 /// battlefield ... at the beginning of the next end step`: the outcome body
 /// reads the card its producing exile observed. The delayed return carries
 /// that card, so it returns even after the ability's source left.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn an_if_you_do_return_reads_the_exiled_card_after_the_source_left() {
     let oracle = "When this creature enters, exile another target creature. If you do, return that card to the battlefield under its owner's control at the beginning of the next end step.";

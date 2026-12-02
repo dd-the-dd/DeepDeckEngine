@@ -57,7 +57,6 @@ fn mana_symbols(engine: &GameEngine, land: &CardInstance) -> BTreeSet<String> {
         .collect()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn color_quantity_predicates_read_effective_colors() {
     let rules = parsed_rules(
@@ -104,7 +103,6 @@ fn color_quantity_predicates_read_effective_colors() {
     assert!(!colorless_now && multicolored_now, "an all-colors golem");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn replacing_and_additive_land_types_change_subtypes_and_intrinsic_mana() {
     let mut engine = test_engine(2);
@@ -162,7 +160,6 @@ fn replacing_and_additive_land_types_change_subtypes_and_intrinsic_mana() {
     assert_eq!(mana_symbols(&engine, &utility).len(), 5);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn activation_prohibition_reads_the_effective_source_types() {
     let mut engine = test_engine(2);
@@ -208,7 +205,6 @@ fn activation_prohibition_reads_the_effective_source_types() {
     assert!(engine.activation_prohibited(&relic, false));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn added_legendary_supertype_makes_a_permanent_historic() {
     let rules = parsed_rules(

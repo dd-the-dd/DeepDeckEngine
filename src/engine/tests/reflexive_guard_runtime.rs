@@ -97,7 +97,6 @@ fn resolve_trigger(engine: &mut GameEngine, source: &CardInstance, rule: &Value)
         .expect("the producing instruction resolves");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_false_intervening_if_creates_no_reflexive_ability() {
     let rule = parsed_rule();
@@ -108,7 +107,6 @@ fn a_false_intervening_if_creates_no_reflexive_ability() {
     assert_eq!(engine.state.stack.len(), stack, "no reflexive ability");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn the_intervening_if_is_checked_again_as_the_reflexive_ability_resolves() {
     let rule = parsed_rule();

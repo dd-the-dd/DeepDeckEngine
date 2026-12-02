@@ -90,7 +90,6 @@ fn library_card(id: &str, owner: &str) -> CardInstance {
     test_instance(id, test_definition(id, "Instant"), owner)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn captured_target_controller_chooses_two_and_caster_draws_one_at_next_upkeep() {
     let rules = parsed_rules();
@@ -163,7 +162,6 @@ fn captured_target_controller_chooses_two_and_caster_draws_one_at_next_upkeep() 
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn uncounterable_target_remains_but_its_controller_still_gets_the_delayed_draw() {
     let rules = parsed_rules();

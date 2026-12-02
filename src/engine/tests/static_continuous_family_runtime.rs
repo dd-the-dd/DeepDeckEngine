@@ -90,7 +90,6 @@ fn attach(engine: &mut GameEngine, aura: &str, host: &str) {
 /// an artifact) and replaces the creature types, layer 6 removes the
 /// printed abilities, layer 7b sets the base power and toughness, and a
 /// +1/+1 counter still applies on top in layer 7c.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn frogify_sets_types_then_abilities_then_base_stats_under_counters() {
     let mut engine = test_engine(2);
@@ -140,7 +139,6 @@ fn frogify_sets_types_then_abilities_then_base_stats_under_counters() {
 
 /// Lignify (unused sibling of the same lowering): a creature type named
 /// without card types replaces only the creature types; the card types stay.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn lignify_replaces_creature_types_and_keeps_card_types() {
     let mut engine = test_engine(2);
@@ -165,7 +163,6 @@ fn lignify_replaces_creature_types_and_keeps_card_types() {
 
 /// Song of the Dryads: the permanent becomes a land whose only land type is
 /// Forest (CR 305.7); its card types are set and its rules text is gone.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn song_of_the_dryads_makes_a_colorless_forest_land() {
     let mut engine = test_engine(2);
@@ -196,7 +193,6 @@ fn song_of_the_dryads_makes_a_colorless_forest_land() {
 /// A quoted trigger granted to `creatures you control` reaches a creature
 /// that entered after the grantor: the grant is a continuous effect on the
 /// current population (CR 611.3a, 613.1f), not a one-time copy.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn granted_trigger_reaches_a_creature_entering_after_the_grantor() {
     let mut engine = test_engine(2);
@@ -221,7 +217,6 @@ fn granted_trigger_reaches_a_creature_entering_after_the_grantor() {
 
 /// Canopy Cover: the enchanted creature can't be targeted by an opponent's
 /// spell or ability; its controller's own spells still may.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn canopy_cover_forbids_only_opponents_targeting() {
     let mut engine = test_engine(2);
@@ -242,7 +237,6 @@ fn canopy_cover_forbids_only_opponents_targeting() {
 
 /// `gains your choice of ...`: the controller chooses one keyword while the
 /// ability resolves, and only that keyword is granted until end of turn.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn keyword_choice_grants_only_the_chosen_keyword() {
     let mut engine = test_engine(2);
@@ -288,7 +282,6 @@ fn keyword_choice_grants_only_the_chosen_keyword() {
 
 /// `The first creature spell you cast each turn has convoke`: the grant
 /// applies until a matching spell was cast this turn.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn first_spell_grant_closes_after_a_matching_cast() {
     let mut engine = test_engine(2);
@@ -313,7 +306,6 @@ fn first_spell_grant_closes_after_a_matching_cast() {
 
 /// Red Ward: the protection from red it grants doesn't remove Red Ward
 /// itself, but it still removes another red Aura (CR 303.4d).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn red_ward_protection_spares_only_itself() {
     let mut engine = test_engine(2);

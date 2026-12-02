@@ -1812,23 +1812,14 @@ impl GameEngine {
     }
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "trigger_condition_runtime_tests.rs"]
 mod trigger_condition_runtime_tests;
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "event_subject_state_tests.rs"]
 mod event_subject_state_tests;
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "antecedent_producer_runtime_tests.rs"]
 mod antecedent_producer_runtime_tests;

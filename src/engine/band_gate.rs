@@ -74,9 +74,6 @@ pub(super) fn band_gate_open_for_counters(counters: &BTreeMap<String, i32>, rule
     }
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "band_gate_tests.rs"]
 mod tests;

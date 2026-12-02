@@ -57,7 +57,6 @@ fn counter_stack_object(rule: &Value) -> StackObject {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn successful_counter_replaces_the_graveyard_destination_with_exile() {
     let rule = parsed_counter_rule();
@@ -95,7 +94,6 @@ fn successful_counter_replaces_the_graveyard_destination_with_exile() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn uncounterable_spell_stays_on_stack_without_the_exile_flag_or_counter_event() {
     let rule = parsed_counter_rule();
@@ -135,7 +133,6 @@ fn uncounterable_spell_stays_on_stack_without_the_exile_flag_or_counter_event() 
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn declined_unless_payment_does_not_mark_an_uncounterable_spell_for_later_exile() {
     let mut engine = test_engine(2);

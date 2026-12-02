@@ -43,7 +43,6 @@ fn counters(engine: &GameEngine, player: usize, counter: &str) -> i64 {
         .map_or(0, i64::from)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn player_counters_go_to_the_player_the_subject_names() {
     // Unused recombinations of Pit Scorpion and Aethertorch Renegade: the
@@ -70,7 +69,6 @@ fn player_counters_go_to_the_player_the_subject_names() {
     assert_eq!(counters(&engine, 2, "energy"), 0);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn they_is_the_player_the_event_records() {
     // Sheoldred, the Apocalypse's opponent clause: the drawing opponent loses
@@ -92,7 +90,6 @@ fn they_is_the_player_the_event_records() {
     assert_eq!(engine.state.players[0].life, 20);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_object_subject_that_does_not_untap_skips_its_next_untap_step() {
     // Chill of the Grave's restriction after a tap: the tapped target gets
@@ -147,7 +144,6 @@ fn an_object_subject_that_does_not_untap_skips_its_next_untap_step() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn the_returned_card_is_the_permanent_the_next_action_changes() {
     // CR 400.7: the card returned to the battlefield is a new object the
@@ -204,7 +200,6 @@ fn the_returned_card_is_the_permanent_the_next_action_changes() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn the_performer_creates_the_token_it_controls() {
     // Goblin Spymaster's recombination with a draw event: the drawing
@@ -234,7 +229,6 @@ fn the_performer_creates_the_token_it_controls() {
     assert!(engine.state.players[1].battlefield.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn each_player_of_a_population_performs_the_action_with_their_own_cards() {
     // Exhume: each player puts a creature card from their own graveyard onto
@@ -284,7 +278,6 @@ fn each_player_of_a_population_performs_the_action_with_their_own_cards() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_grant_without_a_duration_is_not_a_temporary_one() {
     // CR 611.2a: `Target creature gains flying.` lasts indefinitely; the
@@ -335,7 +328,6 @@ fn a_grant_without_a_duration_is_not_a_temporary_one() {
     assert!(granted.get("temporaryUntilTurn").is_none(), "{granted:#}");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn the_returned_card_is_exiled_by_the_delayed_action_that_captured_it() {
     // Goryo's Vengeance: the delayed trigger captures the returned
@@ -399,7 +391,6 @@ fn the_returned_card_is_exiled_by_the_delayed_action_that_captured_it() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn the_deployed_creature_has_haste_and_is_sacrificed_at_the_end_step() {
     // Sneak Attack's ability as a spell body: the deployed card keeps haste
@@ -502,7 +493,6 @@ fn returned_to_battlefield(oracle: &str, id: &str) -> (GameEngine, Value) {
     (engine, rule)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_flickered_creature_is_a_new_object_the_delayed_exile_does_not_find() {
     // Goryo's Vengeance + a flicker before the end step: the delayed trigger
@@ -520,7 +510,6 @@ fn a_flickered_creature_is_a_new_object_the_delayed_exile_does_not_find() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_returned_creature_another_player_controls_is_not_sacrificed() {
     // CR 701.21a: only its controller sacrifices a permanent; after a control
@@ -562,7 +551,6 @@ fn resolve_spell(engine: &mut GameEngine, rule: &Value, targets: BTreeMap<String
     .expect("the spell resolves");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_empty_deployment_binds_nothing_and_its_delayed_sacrifice_does_nothing() {
     // Sneak Attack with an empty hand: nothing is deployed, the haste grant
@@ -587,7 +575,6 @@ fn an_empty_deployment_binds_nothing_and_its_delayed_sacrifice_does_nothing() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_restriction_without_a_duration_still_applies() {
     // `Target creature can't block.` (CR 611.2a: no stated duration).
@@ -626,7 +613,6 @@ fn a_restriction_without_a_duration_still_applies() {
     assert!(engine.permanent_has_keyword(&wall, "cantBlock"), "{rule:#}");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_captured_binding_without_an_identity_finds_nothing() {
     // A captured object recorded without an identity cannot be told apart
@@ -658,7 +644,6 @@ fn a_captured_binding_without_an_identity_finds_nothing() {
     assert_eq!(engine.captured_bound_object(&stack, "captured"), None);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn sacrificing_an_opponents_target_does_nothing() {
     // CR 701.21a: `Tap target creature. Sacrifice it.` on an opponent's
@@ -691,7 +676,6 @@ fn sacrificing_an_opponents_target_does_nothing() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_indefinite_grant_is_lost_when_the_permanent_changes_zones() {
     // CR 400.7: the granted flying belongs to the object; after it dies and
@@ -749,7 +733,6 @@ fn an_indefinite_grant_is_lost_when_the_permanent_changes_zones() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn each_other_player_performs_and_the_controller_does_not() {
     // Haunted Angel's `each other player creates ...` with three players.
@@ -765,7 +748,6 @@ fn each_other_player_performs_and_the_controller_does_not() {
     assert_eq!(engine.state.players[2].battlefield.len(), 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_source_another_player_now_controls_is_not_sacrificed_by_its_trigger() {
     // CR 701.21a: the upkeep trigger went on the stack under player-0; the
@@ -806,7 +788,6 @@ fn a_source_another_player_now_controls_is_not_sacrificed_by_its_trigger() {
     assert!(engine.permanent_position("spirit").is_some(), "{rule:#}");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn the_controller_after_a_performed_action_is_still_the_controller() {
     // The performer wrapper changes the instruction's controller only for its

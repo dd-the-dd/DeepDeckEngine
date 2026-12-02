@@ -10,14 +10,8 @@ mod tokens;
 pub(super) use damage::damage_effect_supported;
 pub(super) use tokens::{copy_exception_supported, token_copy_effect_supported};
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 mod damage_tests;
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 mod token_tests;

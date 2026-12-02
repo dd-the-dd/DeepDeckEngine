@@ -856,16 +856,10 @@ fn triggering_spell_mana_spent(
         .and_then(|value| i32::try_from(value).ok())
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "mana_payment_tests.rs"]
 mod tests;
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "mana_payment_ordered_tests.rs"]
 mod ordered_tests;

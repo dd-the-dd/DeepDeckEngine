@@ -2,6 +2,8 @@
 name = "deepdeck-runtime-fixture-runner"
 version = "0.1.0"
 edition = "2024"
+# Integration tests are linked into the explicit `[[test]]` harness(es) below.
+autotests = false
 publish = false
 
 [dependencies]
@@ -16,3 +18,7 @@ path = "src/lib.rs"
 [[bin]]
 name = "deepdeck-runtime-fixture-runner"
 path = "src/main.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"

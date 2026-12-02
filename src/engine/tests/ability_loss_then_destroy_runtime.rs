@@ -38,7 +38,6 @@ fn permanent_with_mana_value(
     test_instance(id, definition, owner)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn all_qualifying_creatures_lose_indestructible_before_the_bound_set_is_destroyed() {
     let rule = ability_loss_then_destroy_rule();

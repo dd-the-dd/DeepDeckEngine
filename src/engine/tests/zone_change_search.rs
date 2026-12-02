@@ -60,7 +60,6 @@ fn erode_rule() -> Value {
         .expect("native zone-change/search grammar should produce primitive IR")
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn destroy_search_uses_the_pre_destroy_controller_and_owner_graveyard() {
     let rule = erode_rule();

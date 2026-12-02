@@ -95,7 +95,6 @@ fn remove_from_battlefield(engine: &mut GameEngine, player: usize, id: &str) {
     engine.state.players[player].graveyard.push(card);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn two_target_slots_are_destroyed_together_and_both_lose_regeneration() {
     let rule = parsed_spell_rule(
@@ -134,7 +133,6 @@ fn two_target_slots_are_destroyed_together_and_both_lose_regeneration() {
     assert!(in_zone(graveyard, "bear") && in_zone(graveyard, "forest"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn an_illegal_member_of_a_plural_exile_leaves_the_other_member_affected() {
     let rule = parsed_spell_rule("Dust to Dust", "Sorcery", "Exile two target artifacts.");
@@ -163,7 +161,6 @@ fn an_illegal_member_of_a_plural_exile_leaves_the_other_member_affected() {
     assert!(in_zone(&engine.state.players[1].graveyard, "bauble"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn up_to_two_returned_targets_go_to_each_owners_hand() {
     let rule = parsed_spell_rule(
@@ -192,7 +189,6 @@ fn up_to_two_returned_targets_go_to_each_owners_hand() {
 
 /// Previously unused combination: a literal range (`one or two`), the
 /// controller relation, a plural return and its plural possessive.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_literal_target_range_declares_only_counts_inside_the_range() {
     let rule = parsed_spell_rule(
@@ -286,7 +282,6 @@ fn summon_undead(perform: bool) -> GameEngine {
     engine
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_permission_scopes_its_sentence_and_the_next_sentence_always_runs() {
     let declined = summon_undead(false);

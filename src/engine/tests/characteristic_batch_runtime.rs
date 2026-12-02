@@ -2,7 +2,6 @@ use super::*;
 
 const ORACLE: &str = "Destroy target non-outlaw creature. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws. Everyone else is fair game.)";
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn negated_subtype_batch_filters_targets_and_executes_atomic_destruction() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -119,7 +118,6 @@ fn negated_subtype_batch_filters_targets_and_executes_atomic_destruction() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn subtype_filter_does_not_confuse_a_card_type_with_a_subtype() {
     // Runtime boundary: a negated *subtype* atom naming a card-type word must

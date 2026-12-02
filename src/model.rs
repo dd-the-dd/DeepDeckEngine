@@ -477,10 +477,7 @@ pub fn playable_rules_for_face(
     rules
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

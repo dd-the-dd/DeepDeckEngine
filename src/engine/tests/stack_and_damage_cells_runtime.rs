@@ -136,7 +136,6 @@ fn marked(engine: &GameEngine, id: &str) -> i32 {
         .damage_marked
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn next_n_redirection_splits_one_event_and_counts_down() {
     let mut engine = engine_with_creatures();
@@ -171,7 +170,6 @@ fn next_n_redirection_splits_one_event_and_counts_down() {
     assert_eq!(marked(&engine, "guardian"), 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn all_damage_redirection_moves_every_event_to_the_controller() {
     let mut engine = engine_with_creatures();
@@ -190,7 +188,6 @@ fn all_damage_redirection_moves_every_event_to_the_controller() {
     assert_eq!(marked(&engine, "guardian"), 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn redirection_to_a_departed_recipient_does_nothing_and_is_not_used_up() {
     let mut engine = engine_with_creatures();
@@ -258,7 +255,6 @@ fn targeted_spell(id: &str, targets: Vec<(&str, TargetRef)>) -> StackObject {
     object
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn change_the_target_admits_only_a_complete_change_of_a_single_target_spell() {
     let rule = parsed_rule(
@@ -320,7 +316,6 @@ fn change_the_target_admits_only_a_complete_change_of_a_single_target_spell() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn stack_copy_applies_its_copiable_value_exceptions() {
     let rule = parsed_rule(
@@ -378,7 +373,6 @@ fn stack_copy_applies_its_copiable_value_exceptions() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn attacked_recipient_reads_the_declared_attack_only_while_attacking() {
     let mut engine = engine_with_creatures();
@@ -410,7 +404,6 @@ fn attacked_recipient_reads_the_declared_attack_only_while_attacking() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn nominal_regeneration_amendment_prohibits_the_destroyed_target() {
     let rule = parsed_rule(

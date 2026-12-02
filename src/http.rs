@@ -2835,10 +2835,7 @@ pub fn serve(addr: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

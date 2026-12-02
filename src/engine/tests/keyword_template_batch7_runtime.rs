@@ -92,7 +92,6 @@ fn charge_counters(engine: &GameEngine, id: &str) -> i32 {
         .unwrap_or(0)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn station_charges_by_the_tapped_creature_power_until_its_creature_band_opens() {
     let sphere = compiled(
@@ -147,7 +146,6 @@ fn station_charges_by_the_tapped_creature_power_until_its_creature_band_opens() 
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn station_is_offered_only_at_sorcery_speed() {
     let sphere = compiled(
@@ -200,7 +198,6 @@ fn graveyard_engine(
     engine
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn embalm_creates_a_white_zombie_copy_with_no_mana_cost() {
     let cat = compiled(
@@ -239,7 +236,6 @@ fn embalm_creates_a_white_zombie_copy_with_no_mana_cost() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn eternalize_creates_a_black_four_four_zombie_copy_with_no_mana_cost() {
     let champion = compiled(
@@ -286,7 +282,6 @@ fn eternalize_creates_a_black_four_four_zombie_copy_with_no_mana_cost() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn scavenge_counts_the_power_of_the_card_it_exiled() {
     let goliath = compiled(

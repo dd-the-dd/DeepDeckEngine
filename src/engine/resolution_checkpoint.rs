@@ -36,9 +36,6 @@ impl ResolutionCheckpoint {
     }
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "resolution_checkpoint_tests.rs"]
 mod tests;

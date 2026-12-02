@@ -61,7 +61,6 @@ fn place(engine: &mut GameEngine, instance_id: &str, counter: &str, placed_by: &
         .expect("counters are placed");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn counter_placements_match_kind_recipient_and_placer() {
     let mut engine = test_engine(2);

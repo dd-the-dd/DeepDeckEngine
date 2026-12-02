@@ -59,10 +59,7 @@ pub fn apply_merge_patch(target: &mut Value, patch: &Value) {
     }
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 mod tests {
     use super::{apply_merge_patch, merge_patch};
     use serde_json::json;

@@ -430,10 +430,7 @@ impl HistorySpool {
         })
     }
 
-    #[cfg(all(
-        test,
-        any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-    ))]
+    #[cfg(test)]
     fn pending_count(&self) -> u64 {
         self.connect()
             .and_then(|connection| {
@@ -837,10 +834,7 @@ fn wait_for_history_work(signal: &WorkSignal) {
     }
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 mod tests {
     use super::{
         DEFAULT_SPOOL_MAX_BYTES, DeliveryError, DeliveryErrorKind, HistoryEvent, HistoryQueue,

@@ -75,7 +75,6 @@ fn resolve_stack(engine: &mut GameEngine) {
 
 /// CR 903.8, 707.10: `copy it for each time you've cast your commander from
 /// the command zone this game` counts the record as the trigger resolves.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_commander_cast_count_copies_the_spell_that_many_times() {
     let storm = spell(
@@ -129,7 +128,6 @@ fn a_commander_cast_count_copies_the_spell_that_many_times() {
 
 /// CR 702.94a: the first card drawn this turn is revealed and may be cast
 /// for its miracle cost, read from the printed keyword line.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_parsed_miracle_casts_the_first_card_drawn_for_its_cost() {
     let mastery = spell(
@@ -177,7 +175,6 @@ fn a_parsed_miracle_casts_the_first_card_drawn_for_its_cost() {
 
 /// CR 702.174a: the promised gift is given before the spell's other
 /// effects; its recipient is the opponent chosen as the spell was cast.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_promised_extra_turn_gift_precedes_the_other_effects() {
     let perch = spell(
@@ -216,7 +213,6 @@ fn a_promised_extra_turn_gift_precedes_the_other_effects() {
 }
 
 /// CR 702.174a: a token gift is created under the recipient's control.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_promised_treasure_gift_is_created_for_the_recipient() {
     let blast = spell(
@@ -258,7 +254,6 @@ fn a_promised_treasure_gift_is_created_for_the_recipient() {
 /// CR 106.4, 500.4: retained mana survives every step end of the turn and
 /// is lost as the cleanup step ends; other mana empties at once. The
 /// retention is a unit attribute: the unit still pays for anything.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn retained_mana_survives_steps_until_the_turn_ends() {
     let rules = parsed_rules(
@@ -308,7 +303,6 @@ fn retained_mana_survives_steps_until_the_turn_ends() {
 
 /// CR 106.6: mana restricted to abilities of artifacts pays an artifact's
 /// activated ability, not a creature's, and no spell, artifact or not.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn ability_only_mana_pays_abilities_of_its_sources_and_no_spell() {
     let rules = parsed_rules(

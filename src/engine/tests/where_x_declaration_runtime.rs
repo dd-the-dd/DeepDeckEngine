@@ -105,7 +105,6 @@ fn stack_targets(candidates: &[TargetRef]) -> Vec<&str> {
         .collect()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn spellstutter_sprite_cannot_target_a_spell_above_the_faerie_count() {
     let rule = parsed_rule(
@@ -160,7 +159,6 @@ fn spellstutter_sprite_cannot_target_a_spell_above_the_faerie_count() {
     assert_eq!(stack_targets(&candidates), ["bolt", "divination"]);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn one_land_of_each_basic_land_type_is_destroyed() {
     let rule = parsed_rule(

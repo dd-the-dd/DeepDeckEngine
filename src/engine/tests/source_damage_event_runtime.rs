@@ -95,7 +95,6 @@ fn resolve_all(engine: &mut GameEngine) {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn the_source_observes_its_damage_by_recipient_and_kind() {
     let mut engine = test_engine(2);
@@ -143,7 +142,6 @@ fn the_source_observes_its_damage_by_recipient_and_kind() {
     assert_eq!(engine.state.players[0].life, 20 - 2 + 3);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn attached_and_controlled_damage_sources_are_matched_when_they_deal_damage() {
     let mut engine = test_engine(2);
@@ -192,7 +190,6 @@ fn attached_and_controlled_damage_sources_are_matched_when_they_deal_damage() {
     assert_eq!(engine.state.players[0].life, 20 - 2 + 1 + 2 * 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_player_damage_batch_publishes_one_event_per_damaged_player() {
     let mut engine = test_engine(3);

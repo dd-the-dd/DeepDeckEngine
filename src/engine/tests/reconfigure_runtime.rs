@@ -66,7 +66,6 @@ fn add_two_mana(engine: &mut GameEngine) {
         .collect();
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_attached_reconfigure_equipment_is_not_a_creature_until_unattached() {
     let mut engine = test_engine(2);

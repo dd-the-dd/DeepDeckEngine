@@ -120,7 +120,6 @@ fn marked(engine: &GameEngine, id: &str) -> i32 {
 const TORBRAN: &str = "If a red source you control would deal damage to an opponent or a permanent an opponent controls, it deals that much damage plus 2 instead.";
 const FURNACE: &str = "If a source would deal damage to a permanent or player, it deals double that damage to that permanent or player instead.";
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn torbran_adds_to_red_sources_of_its_controller_against_opponents_only() {
     let torbran = parsed_rule(
@@ -178,7 +177,6 @@ fn torbran_adds_to_red_sources_of_its_controller_against_opponents_only() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn commuting_doublers_apply_once_each_without_a_choice() {
     let furnace = parsed_rule("Furnace of Rath", "Enchantment", FURNACE);
@@ -210,7 +208,6 @@ impl DecisionProvider for ChooseReplacementSource {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn the_affected_player_orders_replacements_that_do_not_commute() {
     let torbran = parsed_rule(
@@ -260,7 +257,6 @@ fn the_affected_player_orders_replacements_that_do_not_commute() {
     assert_eq!(life_lost(&engine, "player-1"), 0);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn prevention_reduces_matching_damage_and_respects_unpreventable_damage() {
     let sphere = parsed_rule(
@@ -314,7 +310,6 @@ fn prevention_reduces_matching_damage_and_respects_unpreventable_damage() {
     assert!(outcome.applied.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn damage_subject_passive_reads_kind_and_coordinated_recipients_without_new_code() {
     // Unused combination of the shared damage clause: the damage as passive
@@ -337,7 +332,6 @@ fn damage_subject_passive_reads_kind_and_coordinated_recipients_without_new_code
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn amount_guards_and_damage_kinds_select_the_event() {
     let callous = parsed_rule(
@@ -417,7 +411,6 @@ fn amount_guards_and_damage_kinds_select_the_event() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_resolving_spell_is_a_spell_source_with_its_own_characteristics() {
     let servant = parsed_rule(
@@ -479,7 +472,6 @@ fn gain(engine: &mut GameEngine, player_id: &str, amount: i32) -> Result<i32, En
     Ok(plan.amount)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn life_gain_replacements_modify_only_the_affected_players_gain() {
     let vitality = parsed_rule(

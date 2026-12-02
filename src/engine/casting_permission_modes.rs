@@ -825,6 +825,6 @@ impl GameEngine {
         Ok(())
     }
 }
-#[cfg(all(test, feature = "ci-unit-tests-3"))]
+#[cfg(test)]
 #[path = "casting_permission_modes_tests.rs"]
 mod tests;

@@ -22,7 +22,6 @@ fn plan_definition() -> CardDefinition {
     definition
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Rewrite History; see docs/coverage-targets.md"
@@ -82,7 +81,6 @@ fn controlled_creature_tap_resolves_draw_discard_then_plan_counter() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn grouped_tap_memory_contains_only_permanents_matching_the_event_filter() {
     let mut source_definition = test_definition("tap-watcher", "Enchantment");
@@ -156,7 +154,6 @@ fn grouped_tap_memory_contains_only_permanents_matching_the_event_filter() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Rewrite History; see docs/coverage-targets.md"

@@ -103,7 +103,6 @@ fn half_casts(engine: &GameEngine) -> Vec<u64> {
         .collect()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn the_aftermath_half_is_cast_from_the_graveyard_and_then_exiled() {
     let mut engine = test_engine(2);
@@ -167,7 +166,6 @@ fn the_aftermath_half_is_cast_from_the_graveyard_and_then_exiled() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn only_the_first_half_is_cast_from_the_hand() {
     let mut engine = test_engine(2);

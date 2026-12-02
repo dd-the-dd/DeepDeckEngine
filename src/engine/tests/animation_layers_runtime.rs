@@ -104,7 +104,6 @@ fn colors(engine: &GameEngine, id: &str) -> Vec<String> {
 
 /// Real card (Restless Reef): every layer of the animation applies until the
 /// cleanup step, and the land is restored afterwards (CR 514.2).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn restless_land_animation_applies_each_layer_until_cleanup() {
     let rule = parsed_rule(
@@ -135,7 +134,6 @@ fn restless_land_animation_applies_each_layer_until_cleanup() {
 
 /// Without a retention clause the card types are set (CR 205.1a): an
 /// animated enchantment stops being an enchantment until the effect ends.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn card_type_setting_replaces_prior_types_until_cleanup() {
     let rule = parsed_rule(
@@ -161,7 +159,6 @@ fn card_type_setting_replaces_prior_types_until_cleanup() {
 /// Real card (Woodwraith Corrupter): an open-ended targeted animation lasts
 /// past cleanup, keeps the land subtype (CR 205.1b) and counters still apply
 /// on top of the layer-7b base (CR 613.4b-c).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn open_ended_targeted_animation_persists_and_counters_apply_on_top() {
     let rule = parsed_rule(
@@ -190,7 +187,6 @@ fn open_ended_targeted_animation_persists_and_counters_apply_on_top() {
 
 /// Real card (Humble): ability loss removes keywords (layer 6) while the new
 /// base power/toughness, a characteristic, still applies (layer 7b).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn ability_loss_keeps_the_new_base_power_toughness() {
     let rule = parsed_rule(
@@ -226,7 +222,6 @@ fn ability_loss_keeps_the_new_base_power_toughness() {
 
 /// Previously unused combination: a battlefield collection subject is locked
 /// in once, then every primitive applies to each land (CR 611.2c).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn collection_animation_applies_to_each_locked_in_land() {
     let rule = parsed_rule(

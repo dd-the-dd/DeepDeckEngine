@@ -81,7 +81,6 @@ fn resolve_owner_library_sequence(library: Vec<CardInstance>) -> GameEngine {
     engine
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn target_owner_binding_survives_the_zone_change_and_controls_the_revealed_permanent() {
     let owner_library = (0..16)
@@ -125,7 +124,6 @@ fn target_owner_binding_survives_the_zone_change_and_controls_the_revealed_perma
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_revealed_nonpermanent_stays_on_top_of_the_owners_library() {
     let owner_library = (0..100)

@@ -12,7 +12,6 @@ fn admitted(engine: &mut GameEngine, mut card: CardInstance) -> CardInstance {
     card
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn exiles_exactly_the_target_players_graveyard() {
     let parsed = parse_oracle_card(OracleCardParseRequest {

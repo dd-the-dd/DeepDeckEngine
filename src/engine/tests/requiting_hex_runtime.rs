@@ -2,7 +2,6 @@ use super::*;
 
 const ORACLE: &str = "As an additional cost to cast this spell, you may blight 1. (You may put a -1/-1 counter on a creature you control.)\nDestroy target creature with mana value 2 or less. If this spell's additional cost was paid, you gain 2 life.";
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn requiting_hex_paid_blight_crosses_rules_and_executes_all_primitives() {
     let parsed = parse_oracle_card(OracleCardParseRequest {

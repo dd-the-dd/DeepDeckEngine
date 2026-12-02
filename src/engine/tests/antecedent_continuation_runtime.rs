@@ -89,7 +89,6 @@ fn slipped_power(creature_died_this_turn: bool) -> i32 {
     GameEngine::effective_power_toughness(&engine.state)["bear"].current_power
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn morbid_paragraph_replaces_the_shrink_on_the_same_target() {
     assert_eq!(slipped_power(false), 1, "no death: only -1/-1");
@@ -142,7 +141,6 @@ fn counters_spell_costing(mana_cost: &str) -> bool {
     engine.state.stack.is_empty()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn postposed_condition_reads_the_spell_its_own_counter_targets() {
     assert!(

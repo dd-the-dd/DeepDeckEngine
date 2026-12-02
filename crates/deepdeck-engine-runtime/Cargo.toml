@@ -10,11 +10,6 @@ oracle-compilation = ["dep:deepdeck-oracle"]
 # Without it they are reported as ignored with their coverage-target reason;
 # CI executes them with `-- --ignored` in its continue-on-error step.
 coverage-targets = []
-ci-test-partition = []
-ci-unit-tests-1 = ["ci-test-partition"]
-ci-unit-tests-2 = ["ci-test-partition"]
-ci-unit-tests-3 = ["ci-test-partition"]
-ci-unit-tests-4 = ["ci-test-partition"]
 
 [dependencies]
 deepdeck-card-domain = { path = "../deepdeck-card-domain" }

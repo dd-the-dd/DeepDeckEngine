@@ -74,7 +74,6 @@ fn test_engine(player_count: usize) -> GameEngine {
     .expect("synthetic runtime setup is valid")
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn generic_source_combat_trigger_draws_only_for_source_hitting_player() {
     let rule: Value = serde_json::from_str(include_str!("generic_trigger_combat_rule.json"))
