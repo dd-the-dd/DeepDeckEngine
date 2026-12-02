@@ -498,6 +498,98 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-teferi-time-raveler-opponents-cast-only-at-sorcery-timing",
+      "request": {
+        "cardName": "Teferi, Time Raveler",
+        "typeLine": "Legendary Planeswalker — Teferi",
+        "manaCost": "{1}{W}{U}",
+        "oracleText": "Each opponent can cast spells only any time they could cast a sorcery.\n+1: Until your next turn, you may cast sorcery spells as though they had flash.\n−3: Return up to one target artifact, creature, or enchantment to its owner's hand. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "castOnlyAtSorceryTiming"
+              },
+              {
+                "pointer": "/modifiers/0/players",
+                "equals": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-dosan-players-cast-only-during-their-own-turns",
+      "request": {
+        "cardName": "Dosan the Falling Leaf",
+        "typeLine": "Legendary Creature — Human Monk",
+        "manaCost": "{1}{G}{G}",
+        "oracleText": "Players can cast spells only during their own turns.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "castOnlyDuringOwnTurn"
+              },
+              {
+                "pointer": "/modifiers/0/players",
+                "equals": {
+                  "kind": "eachPlayer"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-only-during-combat-is-not-a-timing-this-frame-reads",
+      "request": {
+        "cardName": "Combat Timing Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Each opponent can cast spells only during combat.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }

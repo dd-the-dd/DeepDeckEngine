@@ -259,6 +259,7 @@ impl GameEngine {
                 .battlefield_static_modifiers()
                 .iter()
                 .any(|(_, modifier)| value_kind(modifier) == Some("castOnlyDuringOwnTurn")))
+            || self.static_sorcery_timing_restriction_applies(player_id)
             || self.state.rule_modifiers.iter().any(|modifier| {
                 (value_kind(modifier) == Some("prohibitAdditionalSpells")
                     || (value_kind(modifier) == Some("playerActionRestriction")
