@@ -213,8 +213,19 @@ fn unsupported_choices_and_unproved_bindings_fail_at_their_own_state() {
             "Choose a number. Draw a card.",
             "choose.domain.number.range",
         ),
+        // `any target` is declared as written; a declaration nothing reads
+        // is refused, not lowered as a target without effect.
         (
             "Choose any target. Draw a card.",
+            "lower.choose.declared-targets.consumer",
+        ),
+        (
+            "Choose target spell. Draw a card.",
+            "lower.choose.declared-targets.consumer",
+        ),
+        // A source exclusion names an earlier object the frame does not prove.
+        (
+            "Choose another target player. Draw a card.",
             "choose.domain.target.kind",
         ),
         // A graveyard card target is the card action's declaration; a card
@@ -308,6 +319,116 @@ fn a_random_player_choice_recombines_with_a_count_of_absent_counters() {
     let amount = effects[1]["amount"].to_string();
     assert!(amount.contains("\"countPermanents\""), "{amount}");
     assert!(amount.contains("\"hasCounter\""), "{amount}");
+}
+
+/// Finds the first object of `value`, at any depth, whose `kind` is `kind`.
+fn find_kind<'a>(value: &'a Value, kind: &str) -> Option<&'a Value> {
+    match value {
+        Value::Object(map) => {
+            if map.get("kind").and_then(Value::as_str) == Some(kind) {
+                return Some(value);
+            }
+            map.values().find_map(|child| find_kind(child, kind))
+        }
+        Value::Array(items) => items.iter().find_map(|child| find_kind(child, kind)),
+        _ => None,
+    }
+}
+
+#[test]
+fn any_number_of_permanents_with_a_total_power_keeps_the_chosen_set() {
+    // Real card (Slaughter the Strong / Destined Confrontation): each player
+    // chooses an unbounded set under a total-power constraint, then
+    // sacrifices its own other creatures.
+    let rule = canonical_rule(
+        "Slaughter the Strong",
+        "Sorcery",
+        "Each player chooses any number of creatures they control with total power 4 or less, then sacrifices all other creatures they control.",
+    );
+    let choice = find_kind(&rule, "choosePermanents").expect("a permanent choice");
+    assert_eq!(
+        choice["setConstraints"][0]["kind"], "totalAtMost",
+        "{choice}"
+    );
+    assert_eq!(choice["setConstraints"][0]["property"], "power");
+    assert_eq!(choice["maximum"]["kind"], "countPermanents");
+    assert!(
+        !choice["candidates"]["where"]
+            .to_string()
+            .contains("totalAtMost")
+    );
+    let sacrifice = find_kind(&rule, "sacrificePermanents").expect("the rest is sacrificed");
+    assert_eq!(sacrifice["objects"]["kind"], "boundObjects");
+}
+
+#[test]
+fn a_reflexive_ability_may_be_modal() {
+    // Real cards: `When you do, choose one|two —` after an optional
+    // sacrifice or an optional energy payment (CR 603.12, 700.2b).
+    for (name, type_line, text, maximum) in [
+        (
+            "Gorbag of Minas Morgul",
+            "Legendary Creature — Orc Soldier",
+            "Whenever a Goblin or Orc you control deals combat damage to a player, you may sacrifice it. When you do, choose one —\n• Draw a card.\n• Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+            1,
+        ),
+        (
+            "Voltstorm Angel",
+            "Creature — Angel",
+            "At the beginning of combat on your turn, you may pay {E}{E}. When you do, choose one —\n• This creature gains vigilance and lifelink until end of turn.\n• Other creatures you control get +1/+1 until end of turn.",
+            1,
+        ),
+        // Previously unused combination: an optional draw and two of three
+        // modes, one with its own target.
+        (
+            "Generalized Reflexive Choice",
+            "Sorcery",
+            "You may draw a card. When you do, choose two —\n• You gain 3 life.\n• Target player mills two cards.\n• Create a Treasure token.",
+            2,
+        ),
+    ] {
+        let rule = canonical_rule(name, type_line, text);
+        let reflexive = find_kind(&rule, "createReflexiveTrigger").expect("a reflexive ability");
+        let decision = &reflexive["ability"]["declaration"]["decisions"][0];
+        assert_eq!(decision["kind"], "chooseModes", "{name}: {reflexive}");
+        assert_eq!(decision["maximum"]["value"], maximum, "{name}");
+        // The modes are the reflexive ability's own, chosen as it is put on
+        // the stack; the enclosing ability declares none of them.
+        assert!(
+            find_kind(&rule["declaration"], "chooseModes").is_none(),
+            "{name}: {rule}"
+        );
+    }
+    // Near-miss: a header the modal container does not read stays explicit.
+    let states = failure_states(
+        "Near Miss",
+        "Sorcery",
+        "You may draw a card. When you do, choose one that wasn't chosen —\n• Draw a card.\n• You gain 3 life.",
+    );
+    assert!(
+        states
+            .iter()
+            .any(|state| state.starts_with("modal.header.qualifier")),
+        "{states:?}"
+    );
+}
+
+#[test]
+fn a_spell_target_choice_is_declared_and_its_unread_use_stays_explicit() {
+    // Aether Spike: `choose target spell` is declared as a stack object; the
+    // ability fails later, at the reader of the chosen spell, never at the
+    // choose frame.
+    let states = failure_states(
+        "Aether Spike",
+        "Instant",
+        "Choose target spell. You get {E}{E} (two energy counters), then you may pay any amount of {E}. Counter that spell unless its controller pays {1} for each {E} paid this way.",
+    );
+    assert!(
+        states
+            .iter()
+            .all(|state| !state.starts_with("choose.domain")),
+        "{states:?}"
+    );
 }
 
 #[test]

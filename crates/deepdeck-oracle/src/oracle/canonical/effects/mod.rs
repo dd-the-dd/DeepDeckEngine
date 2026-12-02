@@ -12,6 +12,7 @@ mod card_action;
 mod card_type_partition;
 mod cast_quota;
 mod casting_reduction;
+mod choose_target_domain;
 mod chosen_card_name;
 mod chosen_creature_type;
 mod chosen_land_type;

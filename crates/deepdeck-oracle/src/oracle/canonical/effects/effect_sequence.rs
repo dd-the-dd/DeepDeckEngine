@@ -579,6 +579,9 @@ fn lower_local_effect_sequence_with_collections(
     // player chosen on resolution is lowered as the value its choice binds.
     let mut color_chosen = false;
     let mut resolution_players = Vec::<String>::new();
+    // The declarations of `choose target spell|any target|two target
+    // players`: each must be read by a later instruction of the program.
+    let mut declared_choice_targets = Vec::<String>::new();
     // Permanents and numbers chosen on resolution, read through bindings;
     // `the rest` of a choice is acted on once every chooser has chosen.
     let mut chosen_object_bindings = Vec::<String>::new();
@@ -2497,6 +2500,27 @@ fn lower_local_effect_sequence_with_collections(
                         decisions.push(target_decision(&target_id, candidates, 1, 1));
                         declared_player_targets.push((binding, target_id));
                     }
+                    ChoiceDomainNode::DeclaredTargets(targets) => {
+                        // Stack objects, `any target`, several players: one
+                        // declaration per slot (CR 115.1, 601.2c).
+                        cursor.enter("lower.choose.declared-targets");
+                        for (binding, decision) in
+                            super::choose_target_domain::lower_declared_choice_targets(
+                                targets,
+                                effect_index,
+                            )
+                            .map_err(|expected| {
+                                EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                                    cursor.fail(expected),
+                                )
+                            })?
+                        {
+                            let id = decision["id"].as_str().unwrap_or_default().to_string();
+                            decisions.push(decision);
+                            declared_choice_targets.push(id.clone());
+                            target_bindings.push((binding, id));
+                        }
+                    }
                     ChoiceDomainNode::CreatureType => {
                         // CR 608.2d: the controller chooses while the program
                         // resolves; later `of the chosen type` reads this id.
@@ -3511,6 +3535,15 @@ fn lower_local_effect_sequence_with_collections(
     if !super::resolution_choice::every_resolution_player_is_read(&effects, &resolution_players) {
         return Err(EffectSequenceLoweringFailure::FailedSupport(cursor.fail(
             "a later instruction of the program that reads the player chosen on resolution",
+        )));
+    }
+    cursor.enter("lower.choose.declared-targets.consumer");
+    if !super::choose_target_domain::every_declared_choice_target_is_read(
+        &effects,
+        &declared_choice_targets,
+    ) {
+        return Err(EffectSequenceLoweringFailure::FailedSupport(cursor.fail(
+            "a later instruction of the program that reads the declared target",
         )));
     }
     cursor.enter("lower.ability-loss.later-grant");

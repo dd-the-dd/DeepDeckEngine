@@ -317,7 +317,9 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
             ChoiceDomainNode::PermanentTargets(targets) => {
                 Local(singular_permanent_target(targets, effect_index))
             }
-            ChoiceDomainNode::PlayerTarget(_) | ChoiceDomainNode::Player(_) => Local(None),
+            ChoiceDomainNode::PlayerTarget(_)
+            | ChoiceDomainNode::Player(_)
+            | ChoiceDomainNode::DeclaredTargets(_) => Local(None),
             ChoiceDomainNode::Number(_) => previous,
             ChoiceDomainNode::Objects(_) => {
                 Local(super::resolution_choice_subject(effect, effect_index))

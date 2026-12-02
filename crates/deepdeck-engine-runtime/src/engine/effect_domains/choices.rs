@@ -84,6 +84,12 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect
                     .get("selection")
                     .is_none_or(|selection| value_kind(selection) == Some("random"))
+                // `any number of creatures with total power 4 or less`: a
+                // constraint over the chosen set, checked by the chooser's
+                // own selection; a random pick states none.
+                && effect.get("setConstraints").is_none_or(|constraints| {
+                    set_constraints_supported(constraints) && effect.get("selection").is_none()
+                })
         }
         Some("chooseCardName") => {
             effect["id"].is_string()
@@ -692,6 +698,14 @@ impl GameEngine {
                         break;
                     }
                 }
+                // `with total power 4 or less`, `with different powers`: a
+                // constraint over the whole chosen set (CR 608.2d), applied
+                // to every offered selection and checked again on the
+                // returned one. The empty selection satisfies any total.
+                let constraints = effect.get("setConstraints");
+                if let Some(constraints) = constraints {
+                    values.retain(|selection| self.selection_satisfies(selection, constraints));
+                }
                 self.make_resolution_decision(
                     decision_id,
                     &choosing_player_id,
@@ -707,6 +721,23 @@ impl GameEngine {
                     decisions,
                     provider,
                 )?;
+                if let Some(constraints) = constraints {
+                    let selected = decisions
+                        .get(decision_id)
+                        .and_then(Value::as_array)
+                        .map(|ids| {
+                            ids.iter()
+                                .filter_map(Value::as_str)
+                                .map(ToOwned::to_owned)
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default();
+                    if !self.selection_satisfies(&selected, constraints) {
+                        return Err(EngineError::new(format!(
+                            "resolution decision {decision_id} violates its set constraint"
+                        )));
+                    }
+                }
             }
             Some("chooseCards") => {
                 if card_selection::ordinary_bound_selection(effect) {

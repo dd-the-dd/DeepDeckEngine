@@ -26,20 +26,24 @@
 //!                                               (battlefield permanents)
 //! PARTITION := "of" "each" ("basic" "land" | "permanent") "type"
 //!                                               (after "a"/"an" only)
-//! COUNT     := "a" | "an" | N | "up" "to" N
+//! COUNT     := "a" | "an" | N | "up" "to" N | "any" "number" "of"
 //! REMAINDER := [","] ("then" | "and") VERB "the" "rest"
 //!            | "." VERB "the" "rest"             (VERB: sacrifice | destroy)
+//!            | [","] ("then" | "and") "sacrifice" "all" "other" QUERY
+//!            | ["." | [","] ("then" | "and")] "destroy" "all" "other" QUERY
+//! TARGETS   := the shared target list; every slot kind it reads (a stack
+//!              object, `any target`, players, permanents) is declared
 //! NUMBER    := "a" "number" ("between" N "and" M | "from" N "to" M)
 //! ```
 use super::super::{MachineResult, OracleTokenCursor, parse_number_word};
 use super::{
     CardSupertype, ExpressedTargetCardinality, GrammaticalNumber, LocalEffectNode, NumericAtom,
-    ObjectCardType, ObjectKind, ObjectPredicate, ObjectQueryNode, ObjectSetAntecedent,
-    ObjectSetDenotation, PerformerNode, PermanentEffectReference, PlayerPredicate, TargetBinding,
-    TargetCountSupport, TargetListNode, TargetSelector, VerbForm, VerbLemma, lookup_verb,
-    recognize_expressed_target_cardinality, recognize_object_collection,
-    recognize_object_predicate_atom, recognize_object_query, recognize_target_list_with_counts,
-    selector_guarantees_permanent,
+    ObjectCardType, ObjectControllerScope, ObjectKind, ObjectPredicate, ObjectQueryNode,
+    ObjectSetAntecedent, ObjectSetDenotation, PerformerNode, PermanentEffectReference,
+    PlayerPredicate, TargetBinding, TargetCountSupport, TargetListNode, TargetSelector, TargetSlot,
+    VerbForm, VerbLemma, lookup_verb, recognize_expressed_target_cardinality,
+    recognize_object_collection, recognize_object_predicate_atom, recognize_object_query,
+    recognize_target_list_with_counts, selector_guarantees_permanent,
 };
 use crate::oracle::characteristic_vocabulary::AcceptedForms;
 
@@ -57,6 +61,13 @@ pub(in crate::oracle::canonical) enum ChoiceDomainNode {
     PermanentTargets(TargetListNode),
     /// `choose target player|opponent`: one declared player slot.
     PlayerTarget(TargetListNode),
+    /// `choose target spell`, `choose any target`, `choose two target
+    /// players`, `choose target spell or ability that ...`: declared slots
+    /// that are neither all battlefield permanents nor one player (CR 115.1,
+    /// 601.2c). Each slot is declared under the action's own slot key; it is
+    /// no permanent or player antecedent of a later anaphor, whose reader
+    /// keeps its own diagnostic.
+    DeclaredTargets(TargetListNode),
     /// `choose a creature type`: a resolution choice among all creature
     /// types (CR 205.3m), read later as `of the chosen type`.
     CreatureType,
@@ -96,6 +107,11 @@ pub(in crate::oracle::canonical) enum ChoiceRemainderAction {
     /// `destroy all other QUERY`: every permanent of QUERY that no chooser
     /// chose is destroyed (CR 701.8a).
     DestroyOthers(ObjectQueryNode),
+    /// `then sacrifices all other QUERY` (`all other creatures they
+    /// control`): each chooser sacrifices its own permanents of QUERY that
+    /// it did not choose (CR 701.21a: only a permanent's controller
+    /// sacrifices it). QUERY is the chooser's own permanents.
+    SacrificeOthers(ObjectQueryNode),
 }
 
 /// A resolution-time choice of battlefield permanents: how many, among
@@ -115,13 +131,20 @@ pub(in crate::oracle::canonical) struct ObjectChoiceNode {
     /// `a land of each basic land type`: one object per value of a
     /// characteristic, each chosen among the query's objects with that value.
     pub partition: Option<ChoicePartition>,
+    /// `any number of QUERY`: no upper bound below the candidates (CR
+    /// 608.2d); `quantity` is then zero to zero and no reader may treat it
+    /// as the bound. Only the permanent-choice lowering, which reads this
+    /// flag, admits it.
+    pub unbounded: bool,
 }
 
 impl ObjectChoiceNode {
     /// At most one object: a singular antecedent. A partitioned choice
-    /// chooses one object per part, a plural set.
+    /// chooses one object per part, a plural set; `any number of` is plural.
     pub(in crate::oracle::canonical) fn singular(&self) -> bool {
-        self.partition.is_none() && self.quantity.maximum == NumericAtom::Integer(1)
+        !self.unbounded
+            && self.partition.is_none()
+            && self.quantity.maximum == NumericAtom::Integer(1)
     }
 }
 
@@ -202,7 +225,8 @@ impl ChooseInstructionNode {
     pub(in crate::oracle::canonical) fn declared_targets(&self) -> Option<&TargetListNode> {
         match &self.domain {
             ChoiceDomainNode::PermanentTargets(targets)
-            | ChoiceDomainNode::PlayerTarget(targets) => Some(targets),
+            | ChoiceDomainNode::PlayerTarget(targets)
+            | ChoiceDomainNode::DeclaredTargets(targets) => Some(targets),
             ChoiceDomainNode::CreatureType
             | ChoiceDomainNode::Color
             | ChoiceDomainNode::Player(_)
@@ -216,6 +240,7 @@ impl ChooseInstructionNode {
         match &self.domain {
             ChoiceDomainNode::PermanentTargets(targets) => Some(targets),
             ChoiceDomainNode::PlayerTarget(_)
+            | ChoiceDomainNode::DeclaredTargets(_)
             | ChoiceDomainNode::CreatureType
             | ChoiceDomainNode::Color
             | ChoiceDomainNode::Player(_)
@@ -224,6 +249,27 @@ impl ChooseInstructionNode {
             | ChoiceDomainNode::Number(_) => None,
         }
     }
+}
+
+/// A slot `choose target ...` may declare as written: a stack object, `any
+/// target`, a player, a spell, a battlefield permanent, or a union of those
+/// (CR 115.1). A source exclusion (`another target`, `other target`) names
+/// an earlier object this frame does not prove, and fails explicitly.
+fn declarable_choice_slot(slot: &TargetSlot) -> bool {
+    fn declarable(selector: &TargetSelector) -> bool {
+        match selector {
+            TargetSelector::Any | TargetSelector::Player(_) | TargetSelector::StackItem(_) => true,
+            TargetSelector::Object(predicate)
+            | TargetSelector::ControlledObject { predicate, .. } => {
+                predicate.is_declarable_target_in(ObjectKind::Spell)
+                    || selector_guarantees_permanent(selector)
+            }
+            TargetSelector::Union(branches) => {
+                !branches.is_empty() && branches.iter().all(declarable)
+            }
+        }
+    }
+    !slot.exclude_source && declarable(&slot.selector)
 }
 
 /// The chosen-object binding of a program action is published under the
@@ -498,10 +544,23 @@ fn recognize_player_choice(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<
 /// selection and a qualifier this frame does not read.
 fn recognize_object_domain(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<ObjectChoiceNode> {
     cursor.enter(ResolutionDomain::Object.state());
+    let mut unbounded = false;
     let quantity = if word_at(cursor, 0, "a") || word_at(cursor, 0, "an") {
         let article = cursor.peek().unwrap_or("a").to_string();
         cursor.consume(&article)?;
         ExpressedTargetCardinality::EXACTLY_ONE
+    } else if word_at(cursor, 0, "any") && word_at(cursor, 1, "number") && word_at(cursor, 2, "of")
+    {
+        // `any number of QUERY` (CR 608.2d): from none to every candidate.
+        // A set constraint of the query (`with total power 4 or less`, `with
+        // different powers`) limits the chosen set as a whole.
+        cursor.enter("choose.domain.object.any-number");
+        cursor.consume_phrase(&["any", "number", "of"])?;
+        unbounded = true;
+        ExpressedTargetCardinality {
+            minimum: NumericAtom::Integer(0),
+            maximum: NumericAtom::Integer(0),
+        }
     } else {
         cursor.enter("choose.domain.object.count");
         recognize_expressed_target_cardinality(cursor)?
@@ -551,14 +610,18 @@ fn recognize_object_domain(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<
         cursor.enter("choose.domain.object.battlefield");
         cursor.consume_phrase(&["on", "the", "battlefield"])?;
     }
-    let partition = recognize_choice_partition(cursor, quantity)?;
+    let partition = if unbounded {
+        None
+    } else {
+        recognize_choice_partition(cursor, quantity)?
+    };
     // `at random` (CR 608.2d): the game picks among the same candidates.
     // Only an exact count is picked at random; a range has no random size.
     cursor.enter("choose.domain.object.selection");
     let random = word_at(cursor, 0, "at") && word_at(cursor, 1, "random");
     if random {
         cursor.require(
-            quantity.minimum == quantity.maximum && partition.is_none(),
+            !unbounded && quantity.minimum == quantity.maximum && partition.is_none(),
             "an exact number of permanents picked at random",
         )?;
         cursor.consume_phrase(&["at", "random"])?;
@@ -591,6 +654,7 @@ fn recognize_object_domain(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<
         remainder,
         random,
         partition,
+        unbounded,
     })
 }
 
@@ -691,6 +755,23 @@ fn recognize_choice_remainder(
                 "an unrestricted query of the permanents no chooser chose",
             )?;
             ChoiceRemainderAction::DestroyOthers(query)
+        }
+        // `then sacrifices all other creatures they control` (Slaughter the
+        // Strong): the chooser's own unchosen permanents of the stated
+        // query; only their controller sacrifices them (CR 701.21a).
+        Some(VerbLemma::Sacrifice)
+            if !next_sentence && word_at(&probe, 1, "all") && word_at(&probe, 2, "other") =>
+        {
+            probe.advance_to(probe.position() + 3)?;
+            cursor.enter("choose.domain.object.remainder.sacrifice-others");
+            let query = recognize_object_collection(&mut probe)?;
+            probe.enter("choose.domain.object.remainder.sacrifice-others");
+            probe.require(
+                query.controller == Some(ObjectControllerScope::AbilityController)
+                    && !query.exclude_source,
+                "the chooser's own permanents (`they control`) as the unchosen ones it sacrifices",
+            )?;
+            ChoiceRemainderAction::SacrificeOthers(query)
         }
         _ if names_other => {
             *cursor = probe;
@@ -854,10 +935,17 @@ pub(in crate::oracle::canonical) fn recognize_choose_instruction(
         || (word_at(&trial, 0, "up") && word_at(&trial, 1, "to") && target_after(3))
         || expressed_count_width.is_some_and(target_after);
     if !explicit_target {
+        // `any number of QUERY` without a `target` head: permanents chosen
+        // on resolution, with no upper bound below the candidates.
         if word_at(&trial, 0, "any") && word_at(&trial, 1, "number") && word_at(&trial, 2, "of") {
+            let bound = recognize_object_domain(&mut trial);
             *cursor = trial;
-            cursor.enter("choose.domain.target.cardinality");
-            return Err(cursor.fail("a `target` head after the declared target count"));
+            let choice = bound?;
+            cursor.enter("choose.complete");
+            return Ok(ChooseInstructionNode {
+                chooser: ChooserNode::Controller,
+                domain: ChoiceDomainNode::Objects(choice),
+            });
         }
         // A count followed by a noun counts permanents (`chooses six lands
         // they control`); a count closing the clause (`choose one —`, `choose
@@ -957,12 +1045,17 @@ pub(in crate::oracle::canonical) fn recognize_choose_instruction(
         && !slot.exclude_source
     {
         ChoiceDomainNode::PlayerTarget(targets)
+    } else if targets.slots.iter().all(declarable_choice_slot) {
+        // `choose target spell`, `choose any target`, `choose two target
+        // players`, `choose target spell or ability that ...`: every slot the
+        // shared target grammar reads is declared as written (CR 115.1,
+        // 601.2c); the slot kinds are the target list's own selectors.
+        ChoiceDomainNode::DeclaredTargets(targets)
     } else {
         *cursor = trial;
         cursor.enter("choose.domain.target.kind");
-        return Err(cursor.fail(
-            "battlefield-permanent target slots or one player target slot for the chosen target binding",
-        ));
+        return Err(cursor
+            .fail("target slots whose objects the declaration names without a source exclusion"));
     };
     *cursor = trial;
     cursor.enter("choose.complete");

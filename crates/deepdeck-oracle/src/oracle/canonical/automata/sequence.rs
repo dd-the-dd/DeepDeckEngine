@@ -2617,6 +2617,9 @@ fn recognize_effect_sequence_attempt_scoped(
                         // Permanents chosen on resolution are no declared
                         // target: the permanent subject scope names them.
                         super::ChoiceDomainNode::Objects(_) => memory.last_target = None,
+                        // Stack objects, `any target` or several players
+                        // are no permanent antecedent of a later anaphor.
+                        super::ChoiceDomainNode::DeclaredTargets(_) => memory.last_target = None,
                     }
                 }
                 // `look at target player's hand`, `reveal the top card of

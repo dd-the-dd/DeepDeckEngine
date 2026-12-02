@@ -1323,7 +1323,8 @@ pub(in crate::oracle::canonical) fn last_program_action_mut(
         | super::EffectProgramNode::Alternatives { .. }
         | super::EffectProgramNode::Offer { .. }
         | super::EffectProgramNode::CreatedReplacement { .. }
-        | super::EffectProgramNode::OncePerTurn { .. } => None,
+        | super::EffectProgramNode::OncePerTurn { .. }
+        | super::EffectProgramNode::Modal { .. } => None,
     }
 }
 

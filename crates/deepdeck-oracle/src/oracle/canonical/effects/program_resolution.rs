@@ -274,7 +274,8 @@ fn program_in_slice(program: &EffectProgramNode) -> bool {
         | EffectProgramNode::Alternatives { .. }
         | EffectProgramNode::Offer { .. }
         | EffectProgramNode::CreatedReplacement { .. }
-        | EffectProgramNode::OncePerTurn { .. } => false,
+        | EffectProgramNode::OncePerTurn { .. }
+        | EffectProgramNode::Modal { .. } => false,
     }
 }
 
