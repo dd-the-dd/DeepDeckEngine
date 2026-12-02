@@ -1576,6 +1576,13 @@ fn lower_optional_cost_outcome(
     let mut lowered = lowered;
     let paid_object = bind_resolution_cost_readers(&mut lowered.decisions)
         | bind_resolution_cost_readers(&mut lowered.effects);
+    // The complement names the one target the written outcome declared.
+    let mut otherwise = otherwise;
+    if let Some(otherwise) = otherwise.as_mut() {
+        cursor.enter("lower.program.optional-cost.complement-target");
+        resolve_prior_step_target_readers(&lowered.decisions, &mut otherwise.effects)
+            .map_err(|expected| cursor.fail(expected))?;
+    }
     let cost = lower_resolution_cost(cost);
     let (decisions, effects, decline) = match outcome {
         // Targets of an ordinary outcome belong to the enclosing ability

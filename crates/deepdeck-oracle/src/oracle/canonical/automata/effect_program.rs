@@ -842,6 +842,10 @@ fn recognize_optional_cost_block(
         name_failure,
         &body_context,
     )?;
+    // Targets are declared for the whole ability (CR 601.2c): the other
+    // branch (`Otherwise, that creature gets +2/+2`) names the one target
+    // the written outcome declared.
+    let complement_context = with_prior_step_target(context.clone(), body.inner_sequence());
     let otherwise = recognize_complementary_outcome(
         cursor,
         permission_performer(player),
@@ -850,7 +854,7 @@ fn recognize_optional_cost_block(
         (body_start, &body),
         name_links,
         name_failure,
-        context,
+        &complement_context,
     )?;
     Ok(EffectProgramNode::Outcome {
         permission: Some(player),
