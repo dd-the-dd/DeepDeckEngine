@@ -311,6 +311,39 @@
       }
     },
     {
+      "id": "exact-graceful-antelope-until-source-leaves",
+      "request": {
+        "cardName": "Graceful Antelope",
+        "typeLine": "Creature — Antelope",
+        "manaCost": "{2}{W}{W}",
+        "oracleText": "Plainswalk (This creature can't be blocked as long as defending player controls a Plains.)\nWhenever this creature deals combat damage to a player, you may have target land become a Plains until this creature leaves the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "modifySubtypeSet"
+              },
+              {
+                "pointer": "/effects/0/effects/0/duration",
+                "equals": {
+                  "kind": "whileSourceOnBattlefield"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": "sibling-counter-window-land-type-replacement",
       "request": {
         "cardName": "Mire Sibling",

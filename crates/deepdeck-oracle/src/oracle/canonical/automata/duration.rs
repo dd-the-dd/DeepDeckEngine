@@ -60,6 +60,20 @@ pub(in crate::oracle::canonical) fn recognize_effect_duration(
                         });
                         EffectDurationState::Next
                     }
+                    // `until SOURCE leaves the battlefield` as the window of
+                    // a continuous effect (CR 611.2b): the effect lasts while
+                    // that source object stays on the battlefield, the same
+                    // watched window as `for as long as SOURCE remains on the
+                    // battlefield`. A one-shot exile reads the same words as
+                    // its returning event (`zone_change_until.rs`).
+                    _ if source_departure_window_starts(cursor) => {
+                        cursor.enter("duration.until-source-leaves.source");
+                        let names = cursor.source_names().to_vec();
+                        read_duration_source(cursor, &names, None)?;
+                        cursor.enter("duration.until-source-leaves.event");
+                        cursor.consume_phrase(&["leaves", "the", "battlefield"])?;
+                        return Ok(EffectDurationNode::WhileSourceOnBattlefield);
+                    }
                     _ => return Err(cursor.fail("`end` or the controller possessive `your`")),
                 }
             }
@@ -234,6 +248,29 @@ pub(in crate::oracle::canonical) fn recognize_condition_duration(
         ));
     }
     recognize_source_state_duration(cursor, &names, None).map(SourceStateDuration::effect_duration)
+}
+
+/// `SOURCE leaves the battlefield` after `until`: the source is `this NOUN`
+/// or a name the parent linked to the source. Lexical lookahead only; the
+/// shared source reference proves it.
+fn source_departure_window_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let names = cursor.source_names();
+    let source_width = if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("this"))
+    {
+        Some(2)
+    } else {
+        names
+            .iter()
+            .find(|link| link.token_start == cursor.position())
+            .map(|link| link.token_end.saturating_sub(link.token_start))
+    };
+    source_width.is_some_and(|width| {
+        cursor
+            .peek_ahead(width)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("leaves"))
+    })
 }
 
 /// `for as long as it|that NOUN has` at the cursor: a state of the affected

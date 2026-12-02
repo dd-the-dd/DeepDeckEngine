@@ -66,6 +66,12 @@ fn source_state_windows_are_effect_durations() {
             "for as long as this creature remains on the battlefield",
             EffectDurationNode::WhileSourceOnBattlefield,
         ),
+        // The departure of the source bounds a continuous effect the same
+        // way (CR 611.2b).
+        (
+            "until this creature leaves the battlefield",
+            EffectDurationNode::WhileSourceOnBattlefield,
+        ),
     ] {
         let tokens = recognize_entities(text);
         let mut cursor = OracleTokenCursor::new("duration-test", &tokens);
