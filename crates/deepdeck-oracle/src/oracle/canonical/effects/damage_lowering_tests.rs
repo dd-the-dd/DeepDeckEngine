@@ -14,6 +14,7 @@ fn targeted_damage_lowering_keeps_declaration_and_recipient_id_together() {
                 exclude_source: false,
                 count: None,
                 chooser: Default::default(),
+                player_restriction: None,
             }],
         }),
     };

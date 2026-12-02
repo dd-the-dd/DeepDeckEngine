@@ -27,6 +27,7 @@ fn one_target(selector: TargetSelector) -> TargetListNode {
             exclude_source: false,
             count: None,
             chooser: Default::default(),
+            player_restriction: None,
         }],
     }
 }
@@ -241,6 +242,7 @@ fn repeated_target_head_opens_two_independent_slots() {
                     exclude_source: false,
                     count: None,
                     chooser: Default::default(),
+                    player_restriction: None,
                 },
                 TargetSlot {
                     selector: TargetSelector::Object(card_type(ObjectCardType::Artifact)),
@@ -248,6 +250,7 @@ fn repeated_target_head_opens_two_independent_slots() {
                     exclude_source: false,
                     count: None,
                     chooser: Default::default(),
+                    player_restriction: None,
                 },
             ],
         }
@@ -271,6 +274,7 @@ fn determined_player_noun_opens_a_second_target_domain() {
             exclude_source: false,
             count: None,
             chooser: Default::default(),
+            player_restriction: None,
         }
     );
 }
@@ -322,6 +326,7 @@ fn cardinalized_and_or_forms_one_bounded_union_collection() {
             exclude_source: false,
             count: None,
             chooser: Default::default(),
+            player_restriction: None,
         }
     );
 }
@@ -339,6 +344,7 @@ fn any_target_uses_the_same_one_slot_contract() {
                 exclude_source: false,
                 count: None,
                 chooser: Default::default(),
+                player_restriction: None,
             }],
         }
     );

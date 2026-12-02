@@ -354,6 +354,14 @@ impl GameEngine {
                             !player.has_lost && (!opponents_only || player.id != controller_id)
                         })
                         .filter(|player| {
+                            self.player_target_candidate_admitted(
+                                candidates,
+                                &player.id,
+                                controller_id,
+                                stored_decisions,
+                            )
+                        })
+                        .filter(|player| {
                             if !respect_targeting_restrictions {
                                 return true;
                             }

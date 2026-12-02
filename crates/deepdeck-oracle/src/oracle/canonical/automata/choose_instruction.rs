@@ -38,8 +38,8 @@ use super::{
     ObjectSetDenotation, PerformerNode, PermanentEffectReference, PlayerPredicate, TargetBinding,
     TargetCountSupport, TargetListNode, TargetSelector, VerbForm, VerbLemma, lookup_verb,
     recognize_expressed_target_cardinality, recognize_object_collection,
-    recognize_object_predicate_atom, recognize_object_query, recognize_target_list_with_counts,
-    selector_guarantees_permanent,
+    recognize_object_predicate_atom, recognize_object_query,
+    recognize_target_list_with_player_restrictions, selector_guarantees_permanent,
 };
 use crate::oracle::characteristic_vocabulary::AcceptedForms;
 
@@ -940,7 +940,10 @@ pub(in crate::oracle::canonical) fn recognize_choose_instruction(
     cursor.enter("choose.domain.target");
     // The declared permanent slots are lowered by the shared permanent
     // subject lowering, which reads a typed target count.
-    let targets = recognize_target_list_with_counts(&mut trial, TargetCountSupport::Expressed)?;
+    // A player slot's relative restriction (`target opponent who has more
+    // life than you`) is lowered onto its candidates.
+    let targets =
+        recognize_target_list_with_player_restrictions(&mut trial, TargetCountSupport::Expressed)?;
     let domain = if targets
         .slots
         .iter()

@@ -595,6 +595,7 @@ pub(in crate::oracle::canonical) fn recognize_comparative_proposition(
     cursor.enter("condition.player.comparative-proposition.other");
     let other = if word_is(cursor, 0, "you") {
         cursor.consume("you")?;
+        consume_elided_auxiliary(cursor)?;
         ComparedPlayers::Controller
     } else {
         cursor.consume_phrase(&["each", "other", "player"])?;
@@ -633,6 +634,173 @@ pub(in crate::oracle::canonical) fn recognize_comparative_possession(
         zone,
         predicate: ObjectPredicate::ObjectKind(ObjectKind::Card),
     })
+}
+
+/// `than you do`: the auxiliary restating the compared verb by ellipsis
+/// (`has more life than you do` is `than you have`). It adds no meaning and
+/// is consumed only directly after `than you`.
+fn consume_elided_auxiliary(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+    if word_is(cursor, 0, "do") {
+        cursor.enter("condition.player.comparative-proposition.elided-auxiliary");
+        cursor.consume("do")?;
+    }
+    Ok(())
+}
+
+/// One measure of a player compared with the same measure of the ability's
+/// controller, with an optional fixed margin (CR 102.1): `more life than
+/// you`, `at least two more cards in hand than you do`, `at least two fewer
+/// creature cards in their graveyard than you do`. It reads `member OPERATOR
+/// controller + margin`: `more` is `>` with margin 0, `fewer`/`less` is `<`
+/// with margin 0, `at least N more` is `>=` with margin N and `at least N
+/// fewer` is `<=` with margin -N. The member is the player a relative
+/// predicate restricts (a population member or a target candidate); the
+/// compared player is always `you`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct ControllerComparison {
+    pub measure: PlayerStateMeasure,
+    pub operator: super::NumericComparisonOperator,
+    pub margin: i64,
+}
+
+/// Lexical lookahead at `offset`: a player verb (`controls`, `control`,
+/// `has`, `have`) followed by `more|fewer|less` (not a fixed `more than N`)
+/// or by `at least N more|fewer|less`. Dispatch hint only.
+pub(in crate::oracle::canonical) fn controller_comparison_starts(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> bool {
+    ["controls", "control", "has", "have"]
+        .iter()
+        .any(|verb| word_is(cursor, offset, verb))
+        && controller_comparison_body_starts(cursor, offset + 1)
+}
+
+/// The comparison after its verb (or after `with`) at `offset`:
+/// `more|fewer|less` not followed by `than`, or `at least N more|fewer|less`.
+pub(in crate::oracle::canonical) fn controller_comparison_body_starts(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> bool {
+    let direction = |at: usize| {
+        ["more", "fewer", "less"]
+            .iter()
+            .any(|word| word_is(cursor, at, word))
+    };
+    (direction(offset) && !word_is(cursor, offset + 1, "than"))
+        || (word_is(cursor, offset, "at")
+            && word_is(cursor, offset + 1, "least")
+            && cursor
+                .peek_ahead(offset + 2)
+                .is_some_and(|raw| raw.parse::<i64>().is_ok() || parse_number_word(raw).is_some())
+            && direction(offset + 3))
+}
+
+/// Reads `VERB [at least N] more|fewer|less MEASURE than you [do]` (see
+/// [`ControllerComparison`]). `controls` measures the permanents of the
+/// shared object query; `has` measures life or the cards of the shared card
+/// selector in the member's hand or graveyard. Another compared player
+/// (`than each other player`, `than they do`) is not this comparison and
+/// fails at `than`'s complement.
+pub(in crate::oracle::canonical) fn recognize_controller_comparison(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ControllerComparison> {
+    cursor.enter("condition.player.controller-comparison.verb");
+    let possession = word_is(cursor, 0, "has") || word_is(cursor, 0, "have");
+    cursor.require(
+        possession || word_is(cursor, 0, "controls") || word_is(cursor, 0, "control"),
+        "`controls` or `has` before a comparison with you",
+    )?;
+    consume_current(cursor)?;
+    recognize_controller_comparison_body(cursor, possession)
+}
+
+/// The comparison after its verb, or after `with` (`opponents with more
+/// life than you`, a possession): see [`recognize_controller_comparison`].
+pub(in crate::oracle::canonical) fn recognize_controller_comparison_body(
+    cursor: &mut OracleTokenCursor<'_>,
+    possession: bool,
+) -> MachineResult<ControllerComparison> {
+    cursor.enter("condition.player.controller-comparison.margin");
+    let margin = if word_is(cursor, 0, "at") {
+        cursor.consume_phrase(&["at", "least"])?;
+        let value = recognize_threshold_value(cursor)?;
+        cursor.require(value > 0, "a positive margin after `at least`")?;
+        Some(value)
+    } else {
+        None
+    };
+    cursor.enter("condition.player.controller-comparison.direction");
+    let greater = if word_is(cursor, 0, "more") {
+        true
+    } else if word_is(cursor, 0, "fewer") || word_is(cursor, 0, "less") {
+        false
+    } else {
+        return Err(cursor.fail("`more`, `fewer` or `less`"));
+    };
+    consume_current(cursor)?;
+    cursor.enter("condition.player.controller-comparison.measure");
+    let measure = if possession {
+        recognize_compared_possession(cursor)?
+    } else {
+        let query = recognize_object_query(cursor)?;
+        cursor.require(
+            query.controller.is_none() && !query.exclude_source,
+            "a permanent query without its own controller relation or source exclusion",
+        )?;
+        cursor.require(
+            query.predicate.supports_domain(ObjectKind::Permanent),
+            "a predicate valid for a battlefield permanent",
+        )?;
+        PlayerStateMeasure::ControlledPermanents {
+            predicate: query.predicate,
+            exclude_source: false,
+        }
+    };
+    cursor.enter("condition.player.controller-comparison.than");
+    cursor.consume("than")?;
+    cursor.enter("condition.player.controller-comparison.other");
+    cursor.consume("you")?;
+    consume_elided_auxiliary(cursor)?;
+    use super::NumericComparisonOperator as Operator;
+    let (operator, margin) = match (greater, margin) {
+        (true, None) => (Operator::GreaterThan, 0),
+        (false, None) => (Operator::LessThan, 0),
+        (true, Some(margin)) => (Operator::GreaterThanOrEqual, margin),
+        (false, Some(margin)) => (Operator::LessThanOrEqual, -margin),
+    };
+    Ok(ControllerComparison {
+        measure,
+        operator,
+        margin,
+    })
+}
+
+/// `life`, or `[CARD-QUALIFIERS] cards in [their] hand|graveyard`: the
+/// possessed measure a comparison with you reads for both players. The cards
+/// are the shared card selector's (`creature cards`).
+fn recognize_compared_possession(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<PlayerStateMeasure> {
+    if word_is(cursor, 0, "life") {
+        cursor.consume("life")?;
+        return Ok(PlayerStateMeasure::Life);
+    }
+    let predicate = recognize_search_card_selector(cursor, true)?;
+    cursor.enter("condition.player.controller-comparison.zone");
+    cursor.consume("in")?;
+    if word_is(cursor, 0, "their") {
+        cursor.consume("their")?;
+    }
+    let zone = if word_is(cursor, 0, "hand") {
+        PlayerCardZone::Hand
+    } else if word_is(cursor, 0, "graveyard") {
+        PlayerCardZone::Graveyard
+    } else {
+        return Err(cursor.fail("`hand` or `graveyard`"));
+    };
+    consume_current(cursor)?;
+    Ok(PlayerStateMeasure::CardsInZone { zone, predicate })
 }
 
 /// True at `a player has|controls more|fewer ... than each other player`.

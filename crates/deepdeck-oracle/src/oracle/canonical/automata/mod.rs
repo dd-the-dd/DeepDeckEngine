@@ -1647,6 +1647,10 @@ pub(super) struct TargetSlot {
     /// Who picks this slot's targets (`of an opponent's choice`, `chosen
     /// at random`); the controller by default.
     pub chooser: TargetChooser,
+    /// `target opponent who has more life than you` (CR 115.1): a relative
+    /// predicate every declared player must satisfy. Only a parent that
+    /// lowers it opts into reading one (`target_domain.rs`).
+    pub player_restriction: Option<PlayerTargetRestriction>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

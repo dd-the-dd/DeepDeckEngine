@@ -2486,7 +2486,9 @@ fn lower_local_effect_sequence_with_collections(
                                 cursor.fail("one declared player target slot"),
                             ));
                         };
-                        let (_, candidates) = lower_target_selector_candidates(&slot.selector)
+                        // The whole slot: its player restriction, if any,
+                        // is target legality on the candidates (CR 115.1).
+                        let (_, candidates) = lower_target_slot_candidates(slot)
                             .ok_or_else(|| cursor.fail("a supported player target selector"))?;
                         let ordinal = player_target_bindings
                             .iter()

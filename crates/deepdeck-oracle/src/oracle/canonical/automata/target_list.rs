@@ -268,6 +268,39 @@ pub(in crate::oracle::canonical) fn recognize_target_list_with_choosers(
     counts: TargetCountSupport,
     choosers: TargetChooserSupport,
 ) -> MachineResult<TargetListNode> {
+    read_target_list(cursor, counts, choosers, PlayerRestrictionSupport::Refused)
+}
+
+/// Whether a parent lowers a player slot's relative restriction (`target
+/// opponent who has more life than you`, [`TargetSlot::player_restriction`]).
+/// Every other parent reads none and keeps its own diagnostic at `who`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PlayerRestrictionSupport {
+    Refused,
+    Lowered,
+}
+
+/// The target list of a parent whose lowering carries a player slot's
+/// relative restriction onto the slot's candidates
+/// (`lower_target_slot_candidates`), with the given count support.
+pub(in crate::oracle::canonical) fn recognize_target_list_with_player_restrictions(
+    cursor: &mut OracleTokenCursor<'_>,
+    counts: TargetCountSupport,
+) -> MachineResult<TargetListNode> {
+    read_target_list(
+        cursor,
+        counts,
+        TargetChooserSupport::ControllerOnly,
+        PlayerRestrictionSupport::Lowered,
+    )
+}
+
+fn read_target_list(
+    cursor: &mut OracleTokenCursor<'_>,
+    counts: TargetCountSupport,
+    choosers: TargetChooserSupport,
+    restrictions: PlayerRestrictionSupport,
+) -> MachineResult<TargetListNode> {
     let mut state = TargetListState::Start;
     let mut frame = TargetListAttemptFrame::default();
 
@@ -280,13 +313,20 @@ pub(in crate::oracle::canonical) fn recognize_target_list_with_choosers(
             TargetListState::FirstSlot => {
                 cursor.enter("target-list.first-slot");
                 frame.slots.push(recognize_target_slot(
-                    cursor, true, false, counts, choosers,
+                    cursor,
+                    true,
+                    false,
+                    counts,
+                    choosers,
+                    restrictions,
                 )?);
                 TargetListState::Continuation
             }
             TargetListState::Continuation => {
                 cursor.enter("target-list.continuation");
-                if let Some(slot) = try_recognize_additional_slot(cursor, counts, choosers)? {
+                if let Some(slot) =
+                    try_recognize_additional_slot(cursor, counts, choosers, restrictions)?
+                {
                     frame.slots.push(slot);
                     TargetListState::Continuation
                 } else {
@@ -332,6 +372,7 @@ pub(in crate::oracle::canonical) fn recognize_possessive_target_player(
             exclude_source: false,
             count: None,
             chooser: TargetChooser::Controller,
+            player_restriction: None,
         }],
     })
 }
@@ -447,6 +488,7 @@ fn recognize_target_slot(
     allow_determined_head: bool,
     counts: TargetCountSupport,
     choosers: TargetChooserSupport,
+    restrictions: PlayerRestrictionSupport,
 ) -> MachineResult<TargetSlot> {
     let mut state = TargetSlotState::Start;
     let mut cardinality = None;
@@ -454,6 +496,7 @@ fn recognize_target_slot(
     let mut selector = None;
     let mut exclude_source = false;
     let mut chooser = TargetChooser::Controller;
+    let mut player_restriction = None;
 
     loop {
         state = match state {
@@ -616,6 +659,13 @@ fn recognize_target_slot(
                 if choosers == TargetChooserSupport::Delegated {
                     chooser = recognize_target_chooser(cursor)?;
                 }
+                if restrictions == PlayerRestrictionSupport::Lowered
+                    && let Some(TargetSelector::Player(player)) = &selector
+                    && super::player_target_restriction_starts(cursor)
+                {
+                    player_restriction =
+                        Some(super::recognize_player_target_restriction(cursor, *player)?);
+                }
                 TargetSlotState::Complete
             }
             TargetSlotState::Complete => {
@@ -642,6 +692,7 @@ fn recognize_target_slot(
                     exclude_source,
                     count,
                     chooser,
+                    player_restriction,
                 });
             }
         };
@@ -1045,6 +1096,7 @@ fn try_recognize_additional_slot(
     cursor: &mut OracleTokenCursor<'_>,
     counts: TargetCountSupport,
     choosers: TargetChooserSupport,
+    restrictions: PlayerRestrictionSupport,
 ) -> MachineResult<Option<TargetSlot>> {
     if !cursor
         .peek()
@@ -1064,7 +1116,7 @@ fn try_recognize_additional_slot(
     }
 
     cursor.enter("target-list.continuation.committed");
-    recognize_target_slot(cursor, true, true, counts, choosers).map(Some)
+    recognize_target_slot(cursor, true, true, counts, choosers, restrictions).map(Some)
 }
 
 /// The first-slot target head is shared with targeted-effect parent admission.
