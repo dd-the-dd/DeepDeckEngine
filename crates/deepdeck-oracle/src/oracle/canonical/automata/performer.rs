@@ -388,6 +388,11 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
             context.defending_player,
         )));
     }
+    // `that spell or ability's controller VERBs` (CR 115.1, 110.2): the
+    // controller of the stack object the targeting event records.
+    if targeting_controller_at(cursor) {
+        return Some(recognize_targeting_controller(cursor));
+    }
     // `the exiled card's owner VERBs` (CR 607.2a, 108.3): the player of an
     // object a definite description names.
     if described_object_relation_starts(cursor) {
@@ -431,6 +436,45 @@ fn chosen_player_of_your_choice_at(
     } else {
         None
     }
+}
+
+/// `that spell or ability's controller` at the cursor (five tokens).
+/// Lexical lookahead only.
+fn targeting_controller_at(cursor: &OracleTokenCursor<'_>) -> bool {
+    let is = |offset: usize, word: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+    };
+    is(0, "that")
+        && is(1, "spell")
+        && is(2, "or")
+        && cursor
+            .peek_ahead(3)
+            .and_then(genitive_base)
+            .is_some_and(|base| base == "ability")
+        && is(4, "controller")
+}
+
+/// `that spell or ability's controller` (CR 115.1, 110.2): the player who
+/// controls the spell or ability that made the event's object a target. The
+/// targeting event's record binds that player as the event's player
+/// (`engine/targeting_triggers.rs`); outside a targeting event the stack
+/// object has no antecedent and the subject fails here.
+fn recognize_targeting_controller(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<(PerformerNode, VerbAgreement)> {
+    cursor.enter("clause.performer.targeting-controller");
+    let environment = super::installed_binding_environment(cursor);
+    cursor.advance_to(cursor.position() + 5)?;
+    cursor.require(
+        environment.frame.targeting_stack,
+        "a targeting event that records the spell or ability (`becomes the target of a spell or ability`)",
+    )?;
+    Ok((
+        PerformerNode::Player(PlayerEffectSubject::EventPlayer),
+        VerbAgreement::ThirdPersonSingular,
+    ))
 }
 
 /// `the VERBed NOUN's owner|controller` at the cursor: a definite

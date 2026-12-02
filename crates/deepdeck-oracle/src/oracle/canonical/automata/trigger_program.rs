@@ -786,6 +786,19 @@ pub(in crate::oracle::canonical) fn event_frame(
             event,
             GenericTriggerEventNode::SpellCast(node) if node.source_spell
         ),
+        targeting_stack: event_records_targeting_stack(event),
+    }
+}
+
+/// A targeting event (CR 115.1): its record binds the targeting stack
+/// object and its controller, whether or not the selector writes one.
+fn event_records_targeting_stack(event: &GenericTriggerEventNode) -> bool {
+    match event {
+        GenericTriggerEventNode::BecameTarget(_) => true,
+        GenericTriggerEventNode::SourceEvent(node) => {
+            node.verbs == [super::SourceEventVerb::BecameTarget]
+        }
+        _ => false,
     }
 }
 

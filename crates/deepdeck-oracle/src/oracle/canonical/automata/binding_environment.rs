@@ -120,6 +120,11 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// (`resolve_nominal_antecedent`, `resolve_pronoun_antecedent`). Only the
     /// outcome parent sets it (`with_prior_step_target`). `None` otherwise.
     pub prior_step_target: Option<DeclaredTargetAntecedent>,
+    /// The event is an object becoming the target of a spell or ability
+    /// (CR 115.1): its record names the targeting stack object and that
+    /// object's controller (`that spell or ability's controller`). Only the
+    /// trigger parent sets it.
+    pub targeting_stack: bool,
 }
 
 /// The index space of a producer result read across an outcome connector:

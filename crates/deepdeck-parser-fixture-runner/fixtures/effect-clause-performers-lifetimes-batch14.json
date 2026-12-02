@@ -1,0 +1,907 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "effect-clause-performers-lifetimes-batch14",
+  "cases": [
+    {
+      "id": "exact-awakener-druid-source-window",
+      "request": {
+        "cardName": "Awakener Druid",
+        "typeLine": "Creature — Human Druid",
+        "manaCost": "{2}{G}",
+        "oracleText": "When this creature enters, target Forest becomes a 4/5 green Treefolk creature for as long as this creature remains on the battlefield. It's still a land.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "addCardType"
+              },
+              {
+                "pointer": "/effects/0/duration",
+                "equals": {
+                  "kind": "whileSourceOnBattlefield"
+                }
+              },
+              {
+                "pointer": "/effects/3/kind",
+                "equals": "setBasePowerToughness"
+              },
+              {
+                "pointer": "/effects/3/duration",
+                "equals": {
+                  "kind": "whileSourceOnBattlefield"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-skilled-animator-source-window",
+      "request": {
+        "cardName": "Skilled Animator",
+        "typeLine": "Creature — Human Artificer",
+        "manaCost": "{2}{U}",
+        "oracleText": "When this creature enters, target artifact you control becomes an artifact creature with base power and toughness 5/5 for as long as this creature remains on the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "setBasePowerToughness"
+              },
+              {
+                "pointer": "/effects/2/duration",
+                "equals": {
+                  "kind": "whileSourceOnBattlefield"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tide-shaper-source-window",
+      "request": {
+        "cardName": "Tide Shaper",
+        "typeLine": "Creature — Merfolk Wizard",
+        "manaCost": "{U}",
+        "oracleText": "Kicker {1} (You may pay an additional {1} as you cast this spell.)\nWhen this creature enters, if it was kicked, target land becomes an Island for as long as this creature remains on the battlefield.\nThis creature gets +1/+1 as long as an opponent controls an Island.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "modifySubtypeSet"
+              },
+              {
+                "pointer": "/effects/0/duration",
+                "equals": {
+                  "kind": "whileSourceOnBattlefield"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-unctus-retrofitter-source-window",
+      "request": {
+        "cardName": "Unctus's Retrofitter",
+        "typeLine": "Creature — Phyrexian Artificer",
+        "manaCost": "{2}{U}",
+        "oracleText": "Toxic 1 (Players dealt combat damage by this creature also get a poison counter.)\nWhen this creature enters, up to one target artifact you control becomes an artifact creature with base power and toughness 4/4 for as long as this creature remains on the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/duration",
+                "equals": {
+                  "kind": "whileSourceOnBattlefield"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-wondrous-wasp-ability-loss-window",
+      "request": {
+        "cardName": "The Wondrous Wasp",
+        "typeLine": "Legendary Creature — Human Hero",
+        "manaCost": "{1}{U}",
+        "oracleText": "Flash\nFlying\nWasp's Sting — When The Wondrous Wasp enters, tap up to one target creature. It loses all abilities for as long as The Wondrous Wasp remains on the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "installLoseAllAbilities"
+              },
+              {
+                "pointer": "/effects/1/duration",
+                "equals": {
+                  "kind": "whileSourceOnBattlefield"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-blackstaff-tapped-window",
+      "request": {
+        "cardName": "The Blackstaff of Waterdeep",
+        "typeLine": "Legendary Artifact",
+        "manaCost": "{U}",
+        "oracleText": "You may choose not to untap The Blackstaff of Waterdeep during your untap step.\nAnimate Walking Statue — {1}{U}, {T}: Another target nontoken artifact you control becomes a 4/4 artifact creature for as long as The Blackstaff of Waterdeep remains tapped. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/duration",
+                "equals": {
+                  "kind": "whileSourceTapped"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-aquitects-will-counter-window",
+      "request": {
+        "cardName": "Aquitect's Will",
+        "typeLine": "Kindred Sorcery — Merfolk",
+        "manaCost": "{U}",
+        "oracleText": "Put a flood counter on target land. That land is an Island in addition to its other types for as long as it has a flood counter on it. If you control a Merfolk, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "modifySubtypeSet"
+              },
+              {
+                "pointer": "/effects/1/duration",
+                "equals": {
+                  "kind": "whileAffectedObjectHasCounter",
+                  "counter": "flood"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-xolatoyac-counter-window",
+      "request": {
+        "cardName": "Xolatoyac, the Smiling Flood",
+        "typeLine": "Legendary Creature — Salamander Serpent",
+        "manaCost": "{4}{G}{U}",
+        "oracleText": "Whenever Xolatoyac enters or attacks, put a flood counter on target land. That land is an Island in addition to its other types for as long as it has a flood counter on it.\nAt the beginning of your end step, untap each permanent you control with a counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "modifySubtypeSet"
+              },
+              {
+                "pointer": "/effects/1/duration",
+                "equals": {
+                  "kind": "whileAffectedObjectHasCounter",
+                  "counter": "flood"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-minas-morgul-preposed-counter-window",
+      "request": {
+        "cardName": "Minas Morgul, Dark Fortress",
+        "typeLine": "Legendary Land",
+        "manaCost": "",
+        "oracleText": "Minas Morgul enters tapped.\n{T}: Add {B}.\n{3}{B}, {T}: Put a shadow counter on target creature. For as long as that creature has a shadow counter on it, it's a Wraith in addition to its other types. (A creature with shadow can block or be blocked by only creatures with shadow.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "modifySubtypeSet"
+              },
+              {
+                "pointer": "/effects/1/subtypes",
+                "equals": [
+                  "Wraith"
+                ]
+              },
+              {
+                "pointer": "/effects/1/duration",
+                "equals": {
+                  "kind": "whileAffectedObjectHasCounter",
+                  "counter": "shadow"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-counter-window-land-type-replacement",
+      "request": {
+        "cardName": "Mire Sibling",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "{2}, {T}: Put a mire counter on target nonbasic land. That land becomes a Swamp for as long as it has a mire counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "modifySubtypeSet"
+              },
+              {
+                "pointer": "/effects/1/mode",
+                "equals": "replace"
+              },
+              {
+                "pointer": "/effects/1/duration",
+                "equals": {
+                  "kind": "whileAffectedObjectHasCounter",
+                  "counter": "mire"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-source-control-window-keeps-its-node",
+      "request": {
+        "cardName": "Control Sibling",
+        "typeLine": "Creature — Merfolk Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "When this creature enters, target land becomes an Island for as long as you control this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/duration",
+                "equals": {
+                  "kind": "whileSourceControlled"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-another-state-of-the-affected-object",
+      "request": {
+        "cardName": "Tapped Sibling",
+        "typeLine": "Creature — Merfolk Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "When this creature enters, target land becomes an Island for as long as it remains tapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "duration.while-condition.subject"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-preposed-counter-window-scopes-another-object",
+      "request": {
+        "cardName": "Scope Sibling",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{1}, {T}: Put a shadow counter on target creature. For as long as that creature has a shadow counter on it, target land is a Swamp.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "traceContainsState": "sequence.preposed-duration.affected-object"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-hixus-exile-until",
+      "request": {
+        "cardName": "Hixus, Prison Warden",
+        "typeLine": "Legendary Creature — Human Soldier",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "Flash (You may cast this spell any time you could cast an instant.)\nWhenever a creature deals combat damage to you, if Hixus entered this turn, exile that creature until Hixus leaves the battlefield. (That creature returns under its owner's control.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0",
+                "equals": {
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "kind": "triggeringPermanent"
+                  },
+                  "until": {
+                    "kind": "sourceLeavesBattlefield"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-grasping-giant-exile-until",
+      "request": {
+        "cardName": "Grasping Giant",
+        "typeLine": "Creature — Giant",
+        "manaCost": "{5}{W}",
+        "oracleText": "Vigilance\nWhenever this creature becomes blocked by a creature, exile that creature until this creature leaves the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exilePermanent"
+              },
+              {
+                "pointer": "/effects/0/until",
+                "equals": {
+                  "kind": "sourceLeavesBattlefield"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-victory-chimes-player-of-your-choice",
+      "request": {
+        "cardName": "Victory Chimes",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Untap this artifact during each other player's untap step.\n{T}: A player of your choice adds {C}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "choosePlayers"
+              },
+              {
+                "pointer": "/effects/0/candidates",
+                "equals": {
+                  "kind": "eachPlayer"
+                }
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "addMana"
+              },
+              {
+                "pointer": "/effects/1/performer/kind",
+                "equals": "boundValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-opponent-of-your-choice-draws",
+      "request": {
+        "cardName": "Chooser Sibling",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: An opponent of your choice draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "choosePlayers"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/1/performer/kind",
+                "equals": "boundValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-unidentified-hovership-exiled-card-owner",
+      "request": {
+        "cardName": "Unidentified Hovership",
+        "typeLine": "Artifact — Vehicle",
+        "manaCost": "{1}{W}{W}",
+        "oracleText": "Flying\nWhen this Vehicle enters, exile up to one target creature with toughness 5 or less.\nWhen this Vehicle leaves the battlefield, the exiled card's owner manifests dread.\nCrew 1",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/linkToSource",
+                "equals": true
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/performer",
+                "equals": {
+                  "kind": "ownerOf",
+                  "object": {
+                    "kind": "cardExiledWithSource",
+                    "link": "pair"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exiled-card-owner-draws",
+      "request": {
+        "cardName": "Owner Sibling",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this creature enters, exile up to one target creature an opponent controls.\nWhen this creature leaves the battlefield, the exiled card's owner draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/0/performer",
+                "equals": {
+                  "kind": "ownerOf",
+                  "object": {
+                    "kind": "cardExiledWithSource",
+                    "link": "pair"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exiled-card-controller",
+      "request": {
+        "cardName": "Controller Sibling",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this creature enters, exile up to one target creature an opponent controls.\nWhen this creature leaves the battlefield, the exiled card's controller draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "traceContainsState": "clause.performer.described-object-relation.object"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exiled-card-owners-controller",
+      "request": {
+        "cardName": "Genitive Sibling",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this creature enters, exile up to one target creature an opponent controls.\nWhen this creature leaves the battlefield, the exiled card's owner's controller draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-lava-runner-targeting-controller",
+      "request": {
+        "cardName": "Lava Runner",
+        "typeLine": "Creature — Lizard",
+        "manaCost": "{1}{R}{R}",
+        "oracleText": "Haste\nWhenever this creature becomes the target of a spell or ability, that spell or ability's controller sacrifices a land of their choice.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/performer",
+                "equals": {
+                  "kind": "triggeringPlayer"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-fractured-loyalty-targeting-controller",
+      "request": {
+        "cardName": "Fractured Loyalty",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{R}",
+        "oracleText": "Enchant creature\nWhenever enchanted creature becomes the target of a spell or ability, that spell or ability's controller gains control of that creature. (This effect lasts indefinitely.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/performer",
+                "equals": {
+                  "kind": "triggeringPlayer"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-targeting-controller-loses-life",
+      "request": {
+        "cardName": "Targeting Sibling",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{1}{R}",
+        "oracleText": "Whenever this creature becomes the target of a spell or ability, that spell or ability's controller loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/performer",
+                "equals": {
+                  "kind": "triggeringPlayer"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-targeting-controller-without-targeting-event",
+      "request": {
+        "cardName": "Untargeted Sibling",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{1}{R}",
+        "oracleText": "Whenever this creature attacks, that spell or ability's controller loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "traceContainsState": "clause.performer.targeting-controller"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-owner-of-up-to-one-target-draws",
+      "request": {
+        "cardName": "Up To Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "The owner of up to one target creature draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/0/performer/kind",
+                "equals": "ownerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-eager-construct-nested-scry-reminder",
+      "request": {
+        "cardName": "Eager Construct",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, each player may scry 1. (To scry 1, look at the top card of your library, then you may put that card on the bottom.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-conductive-machete-sentence-reminder",
+      "request": {
+        "cardName": "Conductive Machete",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{4}",
+        "oracleText": "When this Equipment enters, manifest dread, then attach this Equipment to that creature. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)\nEquipped creature gets +2/+1.\nEquip {4}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-tomb-of-horrors-adventurer-outcome-reminder",
+      "request": {
+        "cardName": "Tomb of Horrors Adventurer",
+        "typeLine": "Creature — Elf Monk",
+        "manaCost": "{5}{U}",
+        "oracleText": "When this creature enters, you take the initiative.\nWhenever you cast your second spell each turn, copy it. If you've completed a dungeon, copy that spell twice instead. You may choose new targets for the copies. (A copy of a permanent spell becomes a token.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "near-miss-unbalanced-reminder",
+      "request": {
+        "cardName": "Unbalanced Sibling",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, each player may scry 1. (To scry 1, look at the top card of your library, then you may put that card on the bottom.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -207,3 +207,28 @@ fn a_subject_frame_refusal_past_the_head_replaces_the_sink() {
     assert_eq!(deepest.state, "permanent.subject.deepest");
     assert_eq!(deepest.token_index, 2);
 }
+
+/// A child read on a cursor of its own (the optional body after `you may`)
+/// numbers its tokens from its own start. Its kept failure is owned by the
+/// token its written span names in the whole ability, not by the token with
+/// the same index at the start of the ability.
+#[test]
+fn a_rebased_child_failure_is_owned_by_its_written_token() {
+    let tokens =
+        recognize_entities("Draw a card. Then you may look at the top card of your library.");
+    let body_start = tokens
+        .iter()
+        .position(|token| token.raw.eq_ignore_ascii_case("look"))
+        .expect("the optional body");
+    let failure = {
+        let mut body = OracleTokenCursor::new("optional-sentence-body", &tokens[body_start..]);
+        body.enter("effect.start");
+        body.fail("a supported effect subject")
+    };
+    assert_eq!(
+        failure.token_index, 0,
+        "the body cursor restarts its indices"
+    );
+    let owned = assign_failure_owner(failure, &tokens);
+    assert_eq!(owned.owner, Some("effect.clause/verb-unknown.look"));
+}
