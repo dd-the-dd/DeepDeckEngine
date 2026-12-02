@@ -337,7 +337,7 @@
       }
     },
     {
-      "id": "near-miss-other-names-the-relation-anchor-not-the-source",
+      "id": "exact-spreading-plague-other-names-the-relation-anchor-not-the-source",
       "request": {
         "cardName": "Spreading Plague",
         "typeLine": "Enchantment",
@@ -347,12 +347,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/permanent/where/operands/2/kind",
+                "equals": "not"
+              },
+              {
+                "pointer": "/effects/0/permanent/where/operands/2/operand/kind",
+                "equals": "isAnchor"
+              }
+            ]
           }
         ]
       }
