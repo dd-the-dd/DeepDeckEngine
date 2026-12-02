@@ -363,14 +363,27 @@ fn event_names_source(event: &GenericTriggerEventNode) -> bool {
                 | LocalTriggerEventNode::SourceCycled { .. }
                 | LocalTriggerEventNode::LastCounterRemoved { .. }
                 | LocalTriggerEventNode::SourceDealtDamage { .. }
-                // `When enchanted creature dies`: the object the source is
-                // attached to exists only while the source is on the
-                // battlefield (CR 301.5a, 303.4a); a later `return this card
-                // from your graveyard` does not move the zone of function.
-                | LocalTriggerEventNode::AttachedObjectEvent { .. }
         ),
         GenericTriggerEventNode::Conditioned { event, .. } => event_names_source(event),
         GenericTriggerEventNode::Compound(members) => members.iter().any(event_names_source),
+        _ => false,
+    }
+}
+
+/// Whether the event reads the object the ability's source is attached to
+/// (`enchanted creature`, `equipped creature`, CR 301.5, 303.4).
+fn event_reads_source_attachment(event: &GenericTriggerEventNode) -> bool {
+    match event {
+        GenericTriggerEventNode::Local(local) => matches!(
+            local,
+            LocalTriggerEventNode::AttachedObjectEvent { .. }
+                | LocalTriggerEventNode::AttachedObjectBlock { .. }
+                | LocalTriggerEventNode::AttachedObjectDeparture { .. }
+        ),
+        GenericTriggerEventNode::Conditioned { event, .. } => event_reads_source_attachment(event),
+        GenericTriggerEventNode::Compound(members) => {
+            members.iter().any(event_reads_source_attachment)
+        }
         _ => false,
     }
 }
@@ -447,7 +460,12 @@ fn declared_trigger_zone(
     if event.functions_on_the_stack() {
         return Ok(TriggerZone::Stack);
     }
-    if event_names_source(event) {
+    // `When enchanted creature dies, return this card from your graveyard`
+    // (CR 603.10a): the event reads what the source is attached to, which
+    // only a permanent source has (CR 303.4); the ability looks back to the
+    // source on the battlefield, so moving it from the graveyard declares
+    // no other zone of function.
+    if event_names_source(event) || event_reads_source_attachment(event) {
         return Ok(TriggerZone::Battlefield);
     }
     Ok(effects
