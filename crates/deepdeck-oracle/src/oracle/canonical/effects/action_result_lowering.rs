@@ -208,15 +208,20 @@ fn reflexive_result_count(
 /// wrote for its producing instruction (`with_prior_step_amount`, CR 608.2c,
 /// 603.12). A reflexive result event (`When you discard one or more nonland
 /// cards this way`) restates its own noun's objects; any other outcome the
-/// instruction's recorded amount. A body that reads none is unchanged.
+/// instruction's recorded amount. A body that reads none is unchanged. The
+/// body's own declarations are read too: a reflexive ability declares its
+/// targets when it is put on the stack (`tap up to that many target
+/// creatures`, CR 603.12), after its producer recorded the amount.
 pub(in crate::oracle::canonical) fn resolve_prior_step_quantity_readers(
     producer_effects: &mut [Value],
+    body_decisions: &mut [Value],
     body_effects: &mut [Value],
     result: Option<&ReflexiveResultNode>,
 ) -> Result<(), &'static str> {
     let mut pending = Vec::new();
-    body_effects
+    body_decisions
         .iter()
+        .chain(body_effects.iter())
         .for_each(|effect| collect_prior_step_quantities(effect, &mut pending));
     for quantity in pending {
         let kind = ActionResultQuantity::from_ir_name(&quantity)
@@ -231,8 +236,9 @@ pub(in crate::oracle::canonical) fn resolve_prior_step_quantity_readers(
             Some(result) => reflexive_result_count(producer_effects, result)?,
             None => producer_amount(producer_effects, &kind)?,
         };
-        body_effects
+        body_decisions
             .iter_mut()
+            .chain(body_effects.iter_mut())
             .for_each(|effect| bind_prior_step_quantity(effect, &quantity, &bound));
     }
     Ok(())

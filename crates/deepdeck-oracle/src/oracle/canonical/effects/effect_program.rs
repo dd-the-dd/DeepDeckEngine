@@ -277,6 +277,7 @@ fn lower_unlimited_program_step<E>(
             .and_then(|()| {
                 resolve_prior_step_quantity_readers(
                     &mut action.effects,
+                    &mut body.decisions,
                     &mut body.effects,
                     result.as_ref(),
                 )

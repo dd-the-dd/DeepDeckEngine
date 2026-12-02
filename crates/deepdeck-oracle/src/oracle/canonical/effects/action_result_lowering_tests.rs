@@ -29,7 +29,7 @@ fn that_many_reads_the_chosen_payment_amount_of_the_producer() {
         json!({ "kind": "payCost", "player": controller(), "cost": {} }),
     ];
     let mut body = vec![draw(pending_that_many())];
-    resolve_prior_step_quantity_readers(&mut producer, &mut body, None)
+    resolve_prior_step_quantity_readers(&mut producer, &mut [], &mut body, None)
         .expect("the chosen amount is the producer's one recorded quantity");
     assert_eq!(
         body[0]["count"],
@@ -46,7 +46,7 @@ fn that_many_counts_the_objects_an_optional_producer_affected() {
         "effects": [{ "kind": "discardCards", "player": controller(), "count": integer(2) }],
     })];
     let mut body = vec![draw(pending_that_many())];
-    resolve_prior_step_quantity_readers(&mut producer, &mut body, None)
+    resolve_prior_step_quantity_readers(&mut producer, &mut [], &mut body, None)
         .expect("the discard records the discarded cards");
     assert_eq!(
         producer[0]["effects"][0]["bind"],
@@ -76,7 +76,7 @@ fn that_many_after_a_reflexive_result_counts_the_restated_noun() {
         predicate: ObjectPredicate::ObjectKind(ObjectKind::Card),
         one_or_more: true,
     };
-    resolve_prior_step_quantity_readers(&mut producer, &mut body, Some(&result))
+    resolve_prior_step_quantity_readers(&mut producer, &mut [], &mut body, Some(&result))
         .expect("the reflexive event restates the discard");
     assert_eq!(
         body[0]["count"],
@@ -93,7 +93,7 @@ fn that_many_without_a_recording_producer_fails() {
     // records no amount, so the reader is refused instead of counting zero.
     let mut producer = vec![json!({ "kind": "untapPermanent", "permanent": { "kind": "self" } })];
     let mut body = vec![draw(pending_that_many())];
-    assert!(resolve_prior_step_quantity_readers(&mut producer, &mut body, None).is_err());
+    assert!(resolve_prior_step_quantity_readers(&mut producer, &mut [], &mut body, None).is_err());
 }
 
 fn pending_revealed_instant(operator: &str, value: i64) -> Value {
