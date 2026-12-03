@@ -1633,13 +1633,12 @@ pub(in crate::oracle::canonical) fn recognize_contextual_permanent_operand(
         && cursor
             .peek_ahead(1)
             .is_some_and(|raw| raw.eq_ignore_ascii_case("of"))
-        && (cursor
-            .peek_ahead(2)
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("target") || raw.eq_ignore_ascii_case("up"))
-            || cursor
-                .token_slice(cursor.position() + 2, cursor.position() + 3)
-                .first()
-                .is_some_and(|token| token.token_type == "quantity")
+        && (cursor.peek_ahead(2).is_some_and(|raw| {
+            raw.eq_ignore_ascii_case("target") || raw.eq_ignore_ascii_case("up")
+        }) || cursor
+            .token_slice(cursor.position() + 2, cursor.position() + 3)
+            .first()
+            .is_some_and(|token| token.token_type == "quantity")
             || {
                 let mut count = cursor.clone();
                 count.advance_to(count.position() + 2).is_ok()

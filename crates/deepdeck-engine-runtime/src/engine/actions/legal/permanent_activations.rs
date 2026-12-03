@@ -399,7 +399,7 @@ impl GameEngine {
                                 .max(0);
                             cost["manaCost"].as_str().map(|mana_cost| {
                                 mana_spending_policy::bind_activation_mana_cost_x(
-                                    rule,
+                                    &rule,
                                     mana_cost,
                                     Some(x_value),
                                 )

@@ -347,6 +347,8 @@ mod exalted_runtime;
 #[path = "tests/parameterized_keyword_runtime.rs"]
 mod parameterized_keyword_runtime;
 
+#[path = "tests/cast_play_permissions_mana_spending_runtime.rs"]
+mod cast_play_permissions_mana_spending_runtime;
 #[path = "tests/condition_duration_runtime.rs"]
 mod condition_duration_runtime;
 #[path = "tests/created_entry_replacement_runtime.rs"]
@@ -381,8 +383,6 @@ mod runtime_smoke;
 mod target_collection_runtime;
 #[path = "tests/temporary_continuous_rules_runtime.rs"]
 mod temporary_continuous_rules_runtime;
-#[path = "tests/cast_play_permissions_mana_spending_runtime.rs"]
-mod cast_play_permissions_mana_spending_runtime;
 
 #[path = "tests/alternative_additional_cost_runtime.rs"]
 mod alternative_additional_cost_runtime;
@@ -20708,6 +20708,8 @@ mod object_relation_runtime;
 mod object_subject_effect_clauses_runtime;
 #[path = "tests/player_quantified_condition_runtime.rs"]
 mod player_quantified_condition_runtime;
+#[path = "tests/selector_qualifiers_relations_runtime.rs"]
+mod selector_qualifiers_relations_runtime;
 #[path = "tests/sequence_tails_durations_runtime.rs"]
 mod sequence_tails_durations_runtime;
 #[path = "tests/shared_object_query_atoms_runtime.rs"]
@@ -20722,5 +20724,3 @@ mod stack_and_damage_cells_runtime;
 mod static_frame_runtime;
 #[path = "tests/where_x_declaration_runtime.rs"]
 mod where_x_declaration_runtime;
-#[path = "tests/selector_qualifiers_relations_runtime.rs"]
-mod selector_qualifiers_relations_runtime;
