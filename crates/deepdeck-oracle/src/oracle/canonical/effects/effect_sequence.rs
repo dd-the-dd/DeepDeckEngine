@@ -949,6 +949,12 @@ fn lower_local_effect_sequence_with_collections(
                         effects.push(json!({"kind": "grantExtraTurn", "player": lowered.player}));
                         continue;
                     }
+                    // CR 114.1: the acting player gets the rule object.
+                    SingularPlayerAction::RuleObject(grant) => {
+                        cursor.enter("lower.player-action.rule-object");
+                        effects.push(lower_rule_object_grant(grant, lowered.player));
+                        continue;
+                    }
                     SingularPlayerAction::Designation(action) => {
                         cursor.enter("lower.player-action.designation");
                         effects.push(lower_player_designation_action(*action, lowered.player));

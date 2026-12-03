@@ -1,0 +1,594 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "effects/emblems-and-boons-batch17",
+  "cases": [
+    {
+      "id": "exact-gideon-ally-of-zendikar",
+      "request": {
+        "cardName": "Gideon, Ally of Zendikar",
+        "typeLine": "Legendary Planeswalker — Gideon",
+        "manaCost": "{2}{W}{W}",
+        "oracleText": "+1: Until end of turn, Gideon becomes a 5/5 Human Soldier Ally creature with indestructible that's still a planeswalker. Prevent all damage that would be dealt to him this turn.\n0: Create a 2/2 white Knight Ally creature token.\n−4: You get an emblem with \"Creatures you control get +1/+1.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"createEmblem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"object\":\"emblem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"zone\":{\"kind\":\"command\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"modifyPowerToughness\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-elspeth-suns-champion",
+      "request": {
+        "cardName": "Elspeth, Sun's Champion",
+        "typeLine": "Legendary Planeswalker — Elspeth",
+        "manaCost": "{4}{W}{W}",
+        "oracleText": "+1: Create three 1/1 white Soldier creature tokens.\n−3: Destroy all creatures with power 4 or greater.\n−7: You get an emblem with \"Creatures you control get +2/+2 and have flying.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"createEmblem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"zone\":{\"kind\":\"command\"}"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ajani-resolute",
+      "request": {
+        "cardName": "Ajani Resolute",
+        "typeLine": "Legendary Planeswalker — Ajani",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever you gain life, put a loyalty counter on Ajani.\n0: You gain 1 life.\n−4: Create a 2/2 white Cat Soldier creature token named Ajani's Pridemate with \"Whenever you gain life, put a +1/+1 counter on this token.\"\n−10: You get an emblem with \"Creatures you control get +2/+2.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"createEmblem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"zone\":{\"kind\":\"command\"}"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-wrenn-and-seven-sequence",
+      "request": {
+        "cardName": "Wrenn and Seven",
+        "typeLine": "Legendary Planeswalker — Wrenn",
+        "manaCost": "{3}{G}{G}",
+        "oracleText": "+1: Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard.\n0: Put any number of land cards from your hand onto the battlefield tapped.\n−3: Create a green Treefolk creature token with reach and \"This token's power and toughness are each equal to the number of lands you control.\"\n−8: Return all permanent cards from your graveyard to your hand. You get an emblem with \"You have no maximum hand size.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"createEmblem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"noMaximumHandSize\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tamiyo-the-moon-sage-two-quotes",
+      "request": {
+        "cardName": "Tamiyo, the Moon Sage",
+        "typeLine": "Legendary Planeswalker — Tamiyo",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "+1: Tap target permanent. It doesn't untap during its controller's next untap step.\n−2: Draw a card for each tapped creature target player controls.\n−8: You get an emblem with \"You have no maximum hand size\" and \"Whenever a card is put into your graveyard from anywhere, you may return it to your hand.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"createEmblem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"noMaximumHandSize\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"triggerZone\":\"command\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-huatli-radiant-champion-trigger",
+      "request": {
+        "cardName": "Huatli, Radiant Champion",
+        "typeLine": "Legendary Planeswalker — Huatli",
+        "manaCost": "{2}{G}{W}",
+        "oracleText": "+1: Put a loyalty counter on Huatli for each creature you control.\n−1: Target creature gets +X/+X until end of turn, where X is the number of creatures you control.\n−8: You get an emblem with \"Whenever a creature you control enters, you may draw a card.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"createEmblem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"triggerZone\":\"command\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-professor-dellian-fel",
+      "request": {
+        "cardName": "Professor Dellian Fel",
+        "typeLine": "Legendary Planeswalker — Dellian",
+        "manaCost": "{2}{B}{G}",
+        "oracleText": "+2: You gain 3 life.\n0: You draw a card and lose 1 life.\n−3: Destroy target creature.\n−6: You get an emblem with \"Whenever you gain life, target opponent loses that much life.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"createEmblem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"triggerZone\":\"command\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"lifeGained\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ob-nixilis-reignited-opponent-gets",
+      "request": {
+        "cardName": "Ob Nixilis Reignited",
+        "typeLine": "Legendary Planeswalker — Nixilis",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "+1: You draw a card and you lose 1 life.\n−3: Destroy target creature.\n−8: Target opponent gets an emblem with \"Whenever a player draws a card, you lose 2 life.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"createEmblem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"triggerZone\":\"command\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-garruk-apex-predator-opponent-gets",
+      "request": {
+        "cardName": "Garruk, Apex Predator",
+        "typeLine": "Legendary Planeswalker — Garruk",
+        "manaCost": "{5}{B}{G}",
+        "oracleText": "+1: Destroy another target planeswalker.\n+1: Create a 3/3 black Beast creature token with deathtouch.\n−3: Destroy target creature. You gain life equal to its toughness.\n−8: Target opponent gets an emblem with \"Whenever a creature attacks you, it gets +5/+5 and gains trample until end of turn.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"createEmblem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"triggerZone\":\"command\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-teferi-hero-of-dominaria",
+      "request": {
+        "cardName": "Teferi, Hero of Dominaria",
+        "typeLine": "Legendary Planeswalker — Teferi",
+        "manaCost": "{3}{W}{U}",
+        "oracleText": "+1: Draw a card. At the beginning of the next end step, untap up to two lands.\n−3: Put target nonland permanent into its owner's library third from the top.\n−8: You get an emblem with \"Whenever you draw a card, exile target permanent an opponent controls.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"createEmblem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"triggerZone\":\"command\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-illuminating-lash-one-time-boon",
+      "request": {
+        "cardName": "Illuminating Lash",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}{R}",
+        "oracleText": "Illuminating Lash deals 3 damage to any target.\nYou get a one-time boon with \"When you cast a noncreature spell, draw a card.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"createEmblem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"object\":\"boon\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"uses\":1"
+              },
+              {
+                "pointer": "",
+                "contains": "\"triggerZone\":\"command\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-emblem-with-activated-ability",
+      "request": {
+        "cardName": "Generic Emblem Walker",
+        "typeLine": "Legendary Planeswalker — Generic",
+        "manaCost": "{3}{B}",
+        "oracleText": "−6: You get an emblem with \"{2}{B}, Sacrifice a creature: Draw a card.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"createEmblem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"activationZone\":\"command\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-opponent-two-time-boon-on-entry",
+      "request": {
+        "cardName": "Generic Boon Giver",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{2}{B}",
+        "oracleText": "When this creature enters, target opponent gets a two-time boon with \"Whenever you draw a card, you lose 1 life.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"createEmblem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"object\":\"boon\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"uses\":2"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-emblem-static-and-trigger-in-spell",
+      "request": {
+        "cardName": "Generic Emblem Spell",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{G}",
+        "oracleText": "Draw a card. You get an emblem with \"Creatures you control get +1/+0\", \"Lands you control have hexproof,\" and \"At the beginning of your upkeep, you gain 1 life.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"createEmblem\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"triggerZone\":\"command\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"zone\":{\"kind\":\"command\"}"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-emblem-body-unsupported-ability-refused",
+      "request": {
+        "cardName": "Generic Broken Emblem",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "You get an emblem with \"Whenever a creature you control blorps, draw a card.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "quoted-ability.body",
+            "expectedContains": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-emblem-self-tap-cost-refused",
+      "request": {
+        "cardName": "Generic Tapping Emblem",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "You get an emblem with \"{T}: Draw a card.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "rule-object.zone-of-function",
+            "expectedContains": "command zone"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-counted-boon-without-trigger",
+      "request": {
+        "cardName": "Generic Static Boon",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "You get a one-time boon with \"Creatures you control get +1/+1.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "rule-object.boon.uses",
+            "expectedContains": "triggered ability"
+          }
+        ]
+      }
+    }
+  ]
+}

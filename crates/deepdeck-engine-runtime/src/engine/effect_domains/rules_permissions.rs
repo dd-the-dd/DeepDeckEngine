@@ -46,6 +46,10 @@ fn supports_known_effect(effect: &Value) -> bool {
                     })
                 })
         }
+        // CR 114: an emblem or boon with compiled abilities.
+        Some("createEmblem") if effect.get("abilities").is_some() => {
+            command_zone::emblems::create_emblem_supported(effect)
+        }
         Some("createEmblem") => {
             player_reference_supported(&effect["player"])
                 && effect["modifiers"].as_array().is_some_and(|modifiers| {
@@ -539,6 +543,9 @@ impl GameEngine {
                     Some(stack_object.card.instance_id.clone()),
                     emblem,
                 );
+            }
+            Some("createEmblem") if effect.get("abilities").is_some() => {
+                self.create_command_zone_emblem(effect, stack_object, bindings);
             }
             Some("createEmblem") => {
                 let Some(player_id) =

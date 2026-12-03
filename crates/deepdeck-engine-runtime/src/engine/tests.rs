@@ -152,6 +152,9 @@ mod effect_created_rules_runtime;
 #[path = "tests/created_delayed_triggers_b16_runtime.rs"]
 mod created_delayed_triggers_b16_runtime;
 
+#[path = "tests/emblems_b17_runtime.rs"]
+mod emblems_b17_runtime;
+
 #[path = "tests/replacement_vocabulary_runtime.rs"]
 mod replacement_vocabulary_runtime;
 
