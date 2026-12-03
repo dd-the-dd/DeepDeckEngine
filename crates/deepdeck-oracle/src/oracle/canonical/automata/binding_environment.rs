@@ -168,7 +168,7 @@ pub(in crate::oracle::canonical) fn with_prior_step_result(
     producer: &super::EffectSequenceNode,
 ) -> EffectRecognitionContext {
     context.frame.prior_step_result =
-        super::permanent_subject::program_action_result(&producer.effects)
+        super::permanent_subject::outcome_program_result(&producer.effects)
             .filter(|result| result.number == GrammaticalNumber::Singular)
             .map(|mut result| {
                 result.reference.effect_index += PRIOR_STEP_RESULT_OFFSET;
@@ -474,6 +474,14 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// program's own actions. Installed only by the producers of this
     /// module, around the clause they scope.
     pub object_producer: Option<ObjectProducer>,
+    /// The one object that dealt the damage of the program's latest action,
+    /// when that action is a damage action with a singular source (`This
+    /// enchantment deals 2 damage to any target. If you're the monarch, it
+    /// deals 7 damage instead.`, CR 120.3, 608.2c): the subject pronoun of a
+    /// following damage clause names it when no other singular antecedent
+    /// does. The program parent publishes it (`publish_program_antecedents`);
+    /// only the damage-source reader consumes it.
+    pub damage_source: Option<PermanentEffectReference>,
 }
 
 /// The structural producer that published the singular object antecedent
@@ -589,8 +597,44 @@ pub(in crate::oracle::canonical) fn publish_program_antecedents(
     environment.restated_damage_recipient = restated_damage_recipient(effects);
     environment.card_target = program_card_target(effects);
     environment.declared_objects = program_declared_objects(effects);
+    environment.damage_source = latest_damage_source(effects);
     retype_moved_object(&mut environment, effects);
     environment
+}
+
+/// The singular object that dealt the damage of the program's latest
+/// action (`BindingEnvironment::damage_source`): the named source, a bound
+/// object, or the one target slot the action declared for its source (the
+/// lowering binds a targeted source first). Any other latest action, or a
+/// source of several objects, publishes nothing.
+fn latest_damage_source(effects: &[super::LocalEffectNode]) -> Option<PermanentEffectReference> {
+    let (effect_index, super::LocalEffectNode::DealDamage(damage)) =
+        effects.iter().enumerate().last()?
+    else {
+        return None;
+    };
+    match &damage.source {
+        super::PermanentOperandNode::Reference(source) => {
+            Some(PermanentEffectReference::Source(*source))
+        }
+        super::PermanentOperandNode::BoundReference(reference)
+            if singular_reference(*reference) =>
+        {
+            Some(*reference)
+        }
+        super::PermanentOperandNode::Targets(targets)
+            if matches!(
+                targets.slots.as_slice(),
+                [slot] if slot.cardinality == super::TargetCardinality::EXACTLY_ONE
+            ) =>
+        {
+            Some(PermanentEffectReference::Target(super::TargetBinding {
+                effect_index,
+                slot_index: 0,
+            }))
+        }
+        _ => None,
+    }
 }
 
 /// Every exactly-one permanent target slot the actions read so far declared,
@@ -1595,6 +1639,7 @@ impl BindingEnvironment {
             declared_objects: Vec::new(),
             acting_player: false,
             object_producer: None,
+            damage_source: None,
         }
     }
 }
@@ -3108,9 +3153,34 @@ pub(in crate::oracle::canonical) fn resolve_copied_card_antecedent(
             Ok(result.permanent_reference())
         }
         (Some(target), None) => Ok(PermanentEffectReference::Target(target)),
-        (None, None) if verb == Some(super::ActionResultVerb::Exiled) => Err(COPIED_LINKED_EXILE),
-        (None, None) => Err(COPIED_CARD_MISSING),
+        (None, None) => match prior_step_copied_card(environment, verb) {
+            Some(reference) => Ok(reference),
+            None if verb == Some(super::ActionResultVerb::Exiled) => Err(COPIED_LINKED_EXILE),
+            None => Err(COPIED_CARD_MISSING),
+        },
     }
+}
+
+/// The copied card of an outcome body (`you may exile target creature card
+/// from your graveyard. If you do, create a token that's a copy of that
+/// card`, CR 603.12, 707.2): the one card the producing instruction or the
+/// paid resolution cost moved, restricted to `verb` when the participle
+/// names one. A sacrificed permanent is not the card it became (CR 400.7).
+fn prior_step_copied_card(
+    environment: &BindingEnvironment,
+    verb: Option<super::ActionResultVerb>,
+) -> Option<PermanentEffectReference> {
+    environment
+        .frame
+        .prior_step_result
+        .as_ref()
+        .filter(|prior| {
+            prior.number == GrammaticalNumber::Singular
+                && !prior.reference.permanent
+                && prior.verb != Some(super::ActionResultVerb::Sacrificed)
+                && verb.is_none_or(|verb| prior.verb == Some(verb))
+        })
+        .map(ActionResultObject::permanent_reference)
 }
 
 /// The object a copy names with a pronoun (`a copy of it`): the proven
@@ -3172,6 +3242,17 @@ pub(in crate::oracle::canonical) fn resolve_nominal_antecedent(
     departed_readable: bool,
 ) -> Result<PermanentEffectReference, &'static str> {
     let creature = TargetNominal::CardType(ObjectCardType::Creature);
+    // A declared target whose environment slot lost its selector (an
+    // outcome or replacing sentence restating the program's target) takes
+    // the selector the program declared it with.
+    let restated;
+    let environment = match with_declared_object_selector(environment) {
+        Some(filled) => {
+            restated = filled;
+            &restated
+        }
+        None => environment,
+    };
     // `For each creature you control, ... that creature`: the loop variable
     // of the enclosing collection iteration is the nearest antecedent with a
     // nominal its query guarantees (a battlefield permanent: `permanent`
@@ -3183,6 +3264,14 @@ pub(in crate::oracle::canonical) fn resolve_nominal_antecedent(
                 || nominals.contains(&TargetNominal::Domain(ObjectKind::Permanent)))
     }) {
         return Ok(member.reference);
+    }
+    // `that card` names a card, which is no permanent operand: the card a
+    // program action moved or selected, or the card it declared, read for
+    // its characteristics in its zone (CR 400.7, 608.2h).
+    if nominals == [TargetNominal::Domain(ObjectKind::Card)]
+        && let Some(card) = restated_card_antecedent(environment)
+    {
+        return Ok(card);
     }
     if environment.frame.combat_counterpart
         && !environment.local_object_scope
@@ -3269,12 +3358,17 @@ pub(in crate::oracle::canonical) fn resolve_nominal_antecedent(
                     .ok_or("the declared selector of the preceding permanent target")?;
                 // `Counter target spell. If that spell ...`: a read of the
                 // declared stack object, never an operand on it.
-                return if selector_names_nominals(selector, nominals)
+                if selector_names_nominals(selector, nominals)
                     || (departed_readable && stack_selector_names_spell(selector, nominals))
                 {
-                    Ok(antecedent.reference)
-                } else {
-                    Err("a nominal implied by the preceding target's declared selector")
+                    return Ok(antecedent.reference);
+                }
+                // `Tap target creature. Untap target artifact. That creature
+                // ...`: the nearest target lacks the nominal; the one
+                // earlier declared target that has it is the antecedent.
+                return match declared_object_antecedent(environment, nominals)? {
+                    Some(declared) => Ok(PermanentEffectReference::Target(declared.binding)),
+                    None => Err("a nominal implied by the preceding target's declared selector"),
                 };
             }
             // An Equipment equips only a creature (CR 301.5).
@@ -3337,6 +3431,12 @@ pub(in crate::oracle::canonical) fn resolve_nominal_antecedent(
     {
         return Ok(PermanentEffectReference::Target(target.binding));
     }
+    // `Choose target creature. Reveal cards ... That creature gets ...`:
+    // the one singular permanent target the program declared with this
+    // nominal. Targets are declared for the whole ability (CR 601.2c), so a
+    // later action that introduced no object of this nominal leaves it the
+    // antecedent; two declared targets with the nominal are ambiguous.
+    let declared = declared_object_antecedent(environment, nominals);
     // `Create a 1/1 Otter creature token. ... that creature`: the one token
     // the preceding action created, with the types it was created with.
     if let Some(set) = environment.objects.as_ref() {
@@ -3349,11 +3449,34 @@ pub(in crate::oracle::canonical) fn resolve_nominal_antecedent(
             {
                 return Ok(reference);
             }
-            (GrammaticalNumber::Plural, _) if environment.object.is_none() => {
+            (GrammaticalNumber::Plural, _)
+                if environment.object.is_none() && !matches!(declared, Ok(Some(_))) =>
+            {
                 return Err(PLURAL_SET_FOR_SINGULAR);
             }
             _ => {}
         }
+    }
+    if let Some(declared) = declared? {
+        return Ok(PermanentEffectReference::Target(declared.binding));
+    }
+    // `you may discard a nonland card. If you do, search your library for a
+    // card with the same mana value as that card`: the one object the
+    // outcome's producing instruction selected or moved, when the body has
+    // no nearer antecedent with this nominal (CR 603.12, 608.2c).
+    if let Some(prior) = environment
+        .frame
+        .prior_step_result
+        .as_ref()
+        .filter(|prior| prior.names(nominals))
+        && environment.result_object.is_none()
+        && environment.object.is_none()
+    {
+        return if prior.reference.permanent || departed_readable {
+            Ok(prior.permanent_reference())
+        } else {
+            Err(DEPARTED_ACTION_RESULT_OPERAND)
+        };
     }
     // `you may put three +1/+1 counters on target land you control. If you
     // do, that land becomes ...`: the one permanent the outcome's producing
@@ -3375,6 +3498,93 @@ pub(in crate::oracle::canonical) fn resolve_nominal_antecedent(
         None => "a preceding singular permanent subject in this lexical scope",
         Some(_) => "a declared target as the nominal anaphor antecedent",
     })
+}
+
+/// The diagnostic of a nominal anaphor two singular permanent targets of the
+/// program name (`Choose target artifact and target artifact. ... that
+/// artifact`): no nearer antecedent decides between them (CR 608.2c).
+pub(in crate::oracle::canonical) const DECLARED_ANTECEDENT_AMBIGUOUS: &str = "exactly one declared target for the nominal anaphor; several singular targets this program declared have this nominal";
+
+/// The one singular permanent target the program declared whose selector
+/// names `nominals` (`declared_objects`, CR 115.1, 601.2c): `Ok(None)` when
+/// none has the nominal, the ambiguity diagnostic when several do. The
+/// declaration order never decides between two such targets.
+pub(in crate::oracle::canonical) fn declared_object_antecedent<'a>(
+    environment: &'a BindingEnvironment,
+    nominals: &[TargetNominal],
+) -> Result<Option<&'a DeclaredTargetAntecedent>, &'static str> {
+    let mut matching = environment
+        .declared_objects
+        .iter()
+        .filter(|declared| selector_names_nominals(&declared.selector, nominals));
+    let Some(first) = matching.next() else {
+        return Ok(None);
+    };
+    if matching.next().is_some() {
+        return Err(DECLARED_ANTECEDENT_AMBIGUOUS);
+    }
+    Ok(Some(first))
+}
+
+/// The environment with the declared selector of its singular target
+/// antecedent restored from the program's declarations, when the slot that
+/// published the antecedent carried none (`Some` only then). The binding
+/// identifies the declaration; nothing else is borrowed.
+fn with_declared_object_selector(environment: &BindingEnvironment) -> Option<BindingEnvironment> {
+    let object = environment.object.as_ref()?;
+    let PermanentEffectReference::Target(binding) = object.reference else {
+        return None;
+    };
+    if object.selector.is_some() {
+        return None;
+    }
+    let declared = environment
+        .declared_objects
+        .iter()
+        .find(|declared| declared.binding == binding)?;
+    let mut filled = environment.clone();
+    if let Some(object) = filled.object.as_mut() {
+        object.selector = Some(declared.selector.clone());
+    }
+    Some(filled)
+}
+
+/// The card `that card` restates (CR 608.2c): the nearest of the one card
+/// an earlier action of the program moved or selected and of the card
+/// target a zone change of the program declared and moved, else the one
+/// card the producing instruction of an outcome moved or selected. A card
+/// is read where it is, for its characteristics (CR 400.7); a sacrificed
+/// permanent is not the card it became. `None` when no card is in scope,
+/// so the ordinary antecedents keep their diagnostics.
+fn restated_card_antecedent(environment: &BindingEnvironment) -> Option<PermanentEffectReference> {
+    let card_result = |result: &ActionResultObject| {
+        result.number == GrammaticalNumber::Singular
+            && !result.reference.permanent
+            && result.verb != Some(super::ActionResultVerb::Sacrificed)
+    };
+    let result = environment
+        .result_object
+        .as_ref()
+        .filter(|result| card_result(result));
+    let target = moved_card_target_reference(environment, TargetNominal::Domain(ObjectKind::Card));
+    let nearest = match (result, target) {
+        (Some(result), Some(PermanentEffectReference::ActionResult(target)))
+            if target.effect_index > result.reference.effect_index =>
+        {
+            Some(PermanentEffectReference::ActionResult(target))
+        }
+        (Some(result), _) => Some(result.permanent_reference()),
+        (None, target) => target,
+    };
+    if nearest.is_some() {
+        return nearest;
+    }
+    environment
+        .frame
+        .prior_step_result
+        .as_ref()
+        .filter(|prior| card_result(prior))
+        .map(ActionResultObject::permanent_reference)
 }
 
 /// The diagnostic of a nominal anaphor naming the permanent a cast spell
@@ -4419,3 +4629,7 @@ mod antecedent_consumer_tests;
 #[cfg(test)]
 #[path = "antecedent_producer_batch14_tests.rs"]
 mod antecedent_producer_batch14_tests;
+
+#[cfg(test)]
+#[path = "antecedent_producer_batch15_tests.rs"]
+mod antecedent_producer_batch15_tests;

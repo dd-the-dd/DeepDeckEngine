@@ -1042,7 +1042,7 @@ pub(in crate::oracle::canonical) fn resolve_prior_step_result_readers(
         let result = producer
             .effects
             .get(effect_index)
-            .and_then(|effect| action_result_object(effect, effect_index))
+            .and_then(|effect| outcome_producer_result(effect, effect_index))
             .ok_or("the producing instruction's one selected or moved object for the outcome")?;
         let plan = if result.reference.permanent {
             battlefield_producer_plan(producer_effects, effect_index)
