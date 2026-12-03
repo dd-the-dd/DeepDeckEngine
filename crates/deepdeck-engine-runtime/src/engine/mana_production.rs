@@ -1203,12 +1203,18 @@ pub(in crate::engine) fn mana_group_options(value: &Value) -> Option<Vec<Vec<Str
             })
             .collect();
     }
+    // The produced mana is a multiset (CR 106.4): orders of the same units
+    // are one production.
     let mut seen = BTreeSet::new();
     Some(
         combined
             .into_iter()
             .map(|(symbols, _)| symbols)
-            .filter(|symbols| seen.insert(symbols.clone()))
+            .filter(|symbols| {
+                let mut units = symbols.clone();
+                units.sort();
+                seen.insert(units)
+            })
             .collect(),
     )
 }

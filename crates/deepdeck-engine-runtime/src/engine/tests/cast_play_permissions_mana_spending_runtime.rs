@@ -329,3 +329,156 @@ fn festival_of_embers_adds_a_life_payment_to_graveyard_casts() {
         0
     );
 }
+
+/// `a spell from your graveyard` (CR 601.2a): the produced mana pays only
+/// for a spell cast from the caster's own graveyard; another player's
+/// graveyard, another zone, and a non-cast payment are refused.
+#[test]
+fn a_graveyard_origin_restriction_pays_only_casts_from_your_graveyard() {
+    let rules = parsed_rules(
+        "Lord of the Forsaken",
+        "Legendary Creature — Demon",
+        "{3}{B}{B}",
+        "Pay 1 life: Add {C}. Spend this mana only to cast a spell from your graveyard.",
+    );
+    assert!(rule_is_executable(&rules[0]), "{:#}", rules[0]);
+    let restriction = rules[0]["effects"][0]["spendRestriction"].clone();
+    assert_eq!(restriction["kind"], "castSpellFromZone", "{restriction:#}");
+    assert_eq!(restriction["zone"], "graveyard");
+    assert_eq!(restriction["zoneOwner"], "caster");
+    assert!(mana_spending_policy::cast_from_zone_supported(&restriction));
+    let spell = definition("reanimated-spell", "Sorcery", vec![]);
+    let foreign = mana_spending_policy::cast_payment_zone("graveyard", false);
+    assert_eq!(foreign, "foreignGraveyard");
+    assert_eq!(
+        mana_spending_policy::cast_payment_zone("exile", false),
+        "exile",
+        "exile is one shared zone"
+    );
+    let mut e = engine();
+    e.state.players[0].mana_pool = vec![FloatingMana {
+        symbol: "C".to_string(),
+        spend_restriction: Some(restriction),
+    }];
+    let mut resolve = |source: &CardInstance, spending: Option<&CardDefinition>| {
+        Ok::<_, Infallible>(e.mana_choices_for_permanent(source, spending, false, false))
+    };
+    let mut pays = |zone: Option<&str>| {
+        e.try_plan_mana_payment(
+            0,
+            &["{1}".to_string()],
+            &BTreeSet::new(),
+            Some(&spell),
+            None,
+            zone,
+            &mut resolve,
+        )
+        .expect("infallible")
+        .is_some()
+    };
+    assert!(pays(Some("graveyard")), "a cast from your graveyard");
+    assert!(!pays(Some(foreign)), "a cast from another graveyard");
+    assert!(!pays(Some("hand")), "a cast from your hand");
+    assert!(!pays(None), "a payment that is not such a cast");
+}
+
+/// A zone restriction with a spell filter and no owner (`creature spells
+/// from exile`): the filter and the shared zone are both read.
+#[test]
+fn an_exile_origin_restriction_reads_its_spell_filter() {
+    let restriction = json!({
+        "kind": "castSpellFromZone",
+        "zone": "exile",
+        "where": {"kind": "cardTypeContains", "value": "Creature"},
+    });
+    assert!(mana_spending_policy::cast_from_zone_supported(&restriction));
+    let creature = definition("exiled-creature", "Creature — Bear", vec![]);
+    let sorcery = definition("exiled-sorcery", "Sorcery", vec![]);
+    let foreign_exile = mana_spending_policy::cast_payment_zone("exile", false);
+    assert!(mana_spending_policy::cast_from_zone_permits(
+        &restriction,
+        Some(&creature),
+        Some(foreign_exile)
+    ));
+    assert!(!mana_spending_policy::cast_from_zone_permits(
+        &restriction,
+        Some(&sorcery),
+        Some("exile")
+    ));
+    assert!(!mana_spending_policy::cast_from_zone_supported(&json!({
+        "kind": "castSpellFromZone",
+        "zone": "exile",
+        "zoneOwner": "caster",
+    })));
+}
+
+/// `Choose a color. Add an amount of mana of that color equal to your
+/// devotion to that color.` (CR 700.5): the chosen-color group folds into
+/// one production whose amount is the devotion to the chosen color.
+#[test]
+fn a_chosen_color_production_adds_the_devotion_to_that_color() {
+    let rules = parsed_rules(
+        "Nyx Lotus",
+        "Legendary Artifact",
+        "{4}",
+        "{T}: Choose a color. Add an amount of mana of that color equal to your devotion to that color.",
+    );
+    assert!(rule_is_executable(&rules[0]), "{:#}", rules[0]);
+    let mut e = engine();
+    let lotus = put_onto_battlefield(&mut e, 0, &definition("nyx-lotus", "Artifact", rules));
+    let mut bear = definition("green-bear", "Creature — Bear", vec![]);
+    bear.mana_cost = "{1}{G}{G}".to_string();
+    put_onto_battlefield(&mut e, 0, &bear);
+    let produced = produced(&e, &lotus);
+    assert!(
+        produced.contains(&symbols(&["G", "G"])),
+        "devotion to green is two: {produced:?}"
+    );
+    assert!(
+        !produced.iter().any(|choice| choice.len() > 2),
+        "{produced:?}"
+    );
+}
+
+/// `Add two mana of any one color and two mana of any other color` and
+/// `Add two mana of different colors`: the constrained groups enumerate
+/// exactly the legal productions.
+#[test]
+fn constrained_mana_groups_enumerate_their_legal_productions() {
+    let groups = |oracle: &str| {
+        let rules = parsed_rules("Test Group Mana", "Artifact", "{3}", oracle);
+        assert!(rule_is_executable(&rules[0]), "{:#}", rules[0]);
+        let mut e = engine();
+        let source = put_onto_battlefield(&mut e, 0, &definition("group-mana", "Artifact", rules));
+        produced(&e, &source)
+    };
+    let pairs = groups("{T}: Add two mana of different colors.");
+    assert_eq!(pairs.len(), 10, "five colors choose two: {pairs:?}");
+    assert!(
+        pairs
+            .iter()
+            .all(|choice| choice.len() == 2 && choice[0] != choice[1])
+    );
+    let split = groups("{T}: Add two mana of any one color and two mana of any other color.");
+    assert_eq!(
+        split.len(),
+        10,
+        "unordered pairs of distinct colors: {split:?}"
+    );
+    assert!(split.iter().all(|choice| choice.len() == 4));
+    let combination = groups("{T}: Add two mana in any combination of {R} and/or {G}.")
+        .into_iter()
+        .map(|mut choice| {
+            choice.sort();
+            choice
+        })
+        .collect::<BTreeSet<_>>();
+    assert_eq!(
+        combination,
+        BTreeSet::from([
+            symbols(&["G", "G"]),
+            symbols(&["G", "R"]),
+            symbols(&["R", "R"])
+        ])
+    );
+}
