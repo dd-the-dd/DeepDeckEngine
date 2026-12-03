@@ -4736,7 +4736,7 @@ fn recognize_subject_frame(
                 || super::lookup_auxiliary(raw)
                     .is_some_and(|(auxiliary, _)| auxiliary != super::Auxiliary::Would)
         };
-        if super::recognize_source_reference_with_typed_antecedent(
+        if super::recognize_damage_source_operand(
             &mut verb,
             name_links,
             name_failure,

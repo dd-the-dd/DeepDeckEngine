@@ -1,0 +1,210 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "antecedent-producers-batch15",
+  "cases": [
+    {
+      "id": "erratic-mutation-exact-declared-target-across-reveal",
+      "request": {
+        "cardName": "Erratic Mutation",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Choose target creature. Reveal cards from the top of your library until you reveal a nonland card. That creature gets +X/-X until end of turn, where X is that card's mana value. Put all cards revealed this way on the bottom of your library in any order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "judge-unworthy-exact-declared-target-across-scry-reveal",
+      "request": {
+        "cardName": "Judge Unworthy",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Choose target attacking or blocking creature. Scry 3, then reveal the top card of your library. Judge Unworthy deals damage equal to that card's mana value to that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "spiked-pit-trap-exact-declared-target-across-roll",
+      "request": {
+        "cardName": "Spiked Pit Trap",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{5}, {T}, Sacrifice this artifact: Choose target creature, then roll a d20.\n1—9 | This artifact deals 5 damage to that creature.\n10—20 | This artifact deals 5 damage to that creature. Create a Treasure token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "fistful-of-force-exact-target-across-clash",
+      "request": {
+        "cardName": "Fistful of Force",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Target creature gets +2/+2 until end of turn. Clash with an opponent. If you win, that creature gets an additional +2/+2 and gains trample until end of turn. (Each clashing player reveals the top card of their library, then puts that card on their choice of the top or bottom. A player wins if their card had a greater mana value.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "secret-salvage-exact-restated-exiled-card",
+      "request": {
+        "cardName": "Secret Salvage",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Exile target nonland card from your graveyard. Search your library for any number of cards with the same name as that card, reveal them, put them into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "court-of-ire-exact-pronoun-damage-source",
+      "request": {
+        "cardName": "Court of Ire",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{R}",
+        "oracleText": "When this enchantment enters, you become the monarch.\nAt the beginning of your upkeep, this enchantment deals 2 damage to any target. If you're the monarch, it deals 7 damage instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "sibling-revealed-hand-card-same-name",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Reveal a card from your hand. Search your library for a card with the same name as that card, reveal it, put it into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-copy-of-exiled-graveyard-card",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "At the beginning of combat on your turn, exile a creature card from your graveyard. Create a token that's a copy of that card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "new-combination-declared-artifact-roll-controller-life",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Choose target artifact. Roll a d20. That artifact's controller loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "new-combination-declared-target-flip-damage",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Choose target creature. Flip a coin. This spell deals 3 damage to that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-two-declared-artifacts-ambiguous",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Choose target artifact you control and target artifact an opponent controls. Roll a d20. Destroy that artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "exactly one declared target for the nominal anaphor"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-nominal-without-declared-producer",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Roll a d20. Destroy that artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "preceding"
+          }
+        ]
+      }
+    }
+  ]
+}

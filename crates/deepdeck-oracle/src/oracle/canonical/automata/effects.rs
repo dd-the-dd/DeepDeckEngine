@@ -7,7 +7,7 @@ use super::{
     ObjectCardType, ObjectKind, SelectorPredicate, TargetCardinality, TargetSelector,
     ZoneChangeAction, ZoneChangeDestination, ZoneChangeEffectNode, ZoneChangeRegenerationPolicy,
     recognize_equal_to_amount_expression, recognize_numeric_expression, recognize_player_reference,
-    recognize_source_reference_with_typed_antecedent, recognize_target_list,
+    recognize_target_list,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -212,18 +212,13 @@ pub(in crate::oracle::canonical) fn recognize_damage_effect_with_agreement(
     agreement: super::SubjectVerbAgreement,
 ) -> MachineResult<LocalEffectNode> {
     cursor.enter("effect.damage.source");
-    let source = recognize_source_reference_with_typed_antecedent(
+    let source = super::recognize_damage_source_operand(
         cursor,
         name_links,
         name_failure,
         source_antecedent,
     )?;
-    recognize_damage_predicate(
-        cursor,
-        super::PermanentOperandNode::Reference(source),
-        agreement,
-    )
-    .map(LocalEffectNode::DealDamage)
+    recognize_damage_predicate(cursor, source, agreement).map(LocalEffectNode::DealDamage)
 }
 
 /// `deals AMOUNT damage to RECIPIENTS` after an already recognized source:

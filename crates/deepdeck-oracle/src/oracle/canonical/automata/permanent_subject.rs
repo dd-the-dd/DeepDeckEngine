@@ -472,6 +472,20 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
             Local(Some(reference)) => Local(Some(reference)),
             _ => Local(None),
         },
+        // A coin flip, a die roll or a clash produces a result and no
+        // object (CR 705.1, 706.1, 701.30a): every antecedent stays, the
+        // ability's default subject included (`Choose target creature,
+        // then roll a d20. ... Tap that creature.`).
+        LocalEffectNode::ControllerKeywordAction(node)
+            if matches!(
+                node.action,
+                ControllerKeywordAction::FlipCoins
+                    | ControllerKeywordAction::RollDice(_)
+                    | ControllerKeywordAction::Clash
+            ) =>
+        {
+            previous
+        }
         LocalEffectNode::CardAction(_)
         | LocalEffectNode::CounterSpell(_)
         | LocalEffectNode::CopyStackObject(_)
@@ -1160,8 +1174,94 @@ fn singular_card_operand(operand: &CardOperandNode) -> Option<Option<ObjectPredi
         {
             Some(Some(choice.predicate.clone()))
         }
+        // `Reveal a card from your hand`, `exile a creature card from your
+        // graveyard`: the one card chosen from one named zone.
+        CardOperandNode::ZoneCollection(zone) => singular_zone_card(zone),
         _ => None,
     }
+}
+
+/// The predicate of a card collection of one zone from which exactly one
+/// card is chosen (`a creature card from your graveyard`, `a card from your
+/// hand`), `Some(None)` when it states none. Several zones or another
+/// quantity select no single card here.
+fn singular_zone_card(zone: &CardZoneCollectionNode) -> Option<Option<ObjectPredicate>> {
+    (zone.quantity
+        == Some(CardSelectionQuantityNode::Exactly(NumericExpression::from(
+            1,
+        )))
+        && zone.additional_zones.is_empty())
+    .then(|| zone.predicate.clone())
+}
+
+/// The one object the producing instruction of an outcome (`If you do`,
+/// `When you do`) selected or moved, as the outcome body reads it (CR
+/// 603.12, 608.2c): an ordinary action result, else the one card target a
+/// zone change of the producer declared and moved (`you may exile target
+/// creature card from your graveyard. If you do, ... that card`). The card
+/// stays readable for its characteristics in its new zone (CR 400.7,
+/// 707.2). The outcome lowering binds the same producer
+/// (`resolve_prior_step_result_readers`): a declared card move records the
+/// card it moved (`exileTargetCards`).
+pub(in crate::oracle::canonical) fn outcome_producer_result(
+    effect: &LocalEffectNode,
+    effect_index: usize,
+) -> Option<ActionResultObject> {
+    if let Some(result) = action_result_object(effect, effect_index) {
+        return Some(result);
+    }
+    let card = |predicate: ObjectPredicate, exiled: bool| ActionResultObject {
+        reference: ActionResultReference {
+            effect_index,
+            permanent: false,
+        },
+        selector: TargetSelector::Object(predicate),
+        number: GrammaticalNumber::Singular,
+        verb: exiled.then_some(ActionResultVerb::Exiled),
+    };
+    match effect {
+        LocalEffectNode::TargetCardZoneChange(change)
+            if change.cardinality == ExpressedTargetCardinality::EXACTLY_ONE =>
+        {
+            Some(card(
+                change.predicate.clone(),
+                change.action == CardZoneChangeAction::Exile,
+            ))
+        }
+        LocalEffectNode::CardAction(CardActionNode::Move { cards, destination })
+            if destination.zone != CardZoneName::Battlefield =>
+        {
+            let exiled = destination.zone == CardZoneName::Exile;
+            match cards {
+                CardOperandNode::Targets(target)
+                    if !target.unbounded
+                        && target.cardinality == ExpressedTargetCardinality::EXACTLY_ONE =>
+                {
+                    Some(card(target.predicate.clone(), exiled))
+                }
+                _ => None,
+            }
+        }
+        LocalEffectNode::Performed(node) => outcome_producer_result(&node.effect, effect_index),
+        _ => None,
+    }
+}
+
+/// The result an outcome body reads after its producing instruction's
+/// `effects`: the latest `outcome_producer_result` every later action of the
+/// producer keeps the nearest (`keeps_action_result`).
+pub(in crate::oracle::canonical) fn outcome_program_result(
+    effects: &[LocalEffectNode],
+) -> Option<ActionResultObject> {
+    for (effect_index, effect) in effects.iter().enumerate().rev() {
+        if let Some(result) = outcome_producer_result(effect, effect_index) {
+            return Some(result);
+        }
+        if !keeps_action_result(effect) {
+            return None;
+        }
+    }
+    None
 }
 
 /// True when `effect` neither selects nor moves another object nor declares
