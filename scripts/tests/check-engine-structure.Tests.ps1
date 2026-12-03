@@ -1,12 +1,13 @@
 $ErrorActionPreference = 'Stop'
 
-# Fixture test for the crate-local #[path] guard of check-engine-structure.ps1.
+# Fixture tests for the crate-local #[path] and engine-root validator guards
+# of check-engine-structure.ps1.
 $checkerPath = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\check-engine-structure.ps1'))
 $tokens = $null
 $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($checkerPath, [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors.Count) { throw "check-engine-structure.ps1 parse errors: $($parseErrors.Message -join '; ')" }
-foreach ($name in @('Get-RepoRelativePath', 'Get-OwningPackage', 'Get-CrossCrateModulePaths')) {
+foreach ($name in @('Get-RepoRelativePath', 'Get-OwningPackage', 'Get-CrossCrateModulePaths', 'Get-RootFreeValidators')) {
     $function = $ast.Find({
         param($node)
         $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
@@ -45,8 +46,15 @@ try {
         throw "Unexpected cross-crate #[path] report: $($violations.Edge -join ', ')"
     }
     if ($violations[0].Location -ne 'crates/b/src/lib.rs:3') { throw "Wrong location: $($violations[0].Location)" }
+
+    Write-Fixture 'engine/mod.rs' "use support::*;`nfn helper() {}`nimpl GameEngine {`n    fn effect_supported(&self) -> bool { true }`n}`nfn cost_supported(cost: &Value) -> bool { true }`npub(in crate::engine) fn rule_supported(rule: &Value) -> bool { true }`n// fn comment_supported() {}`n"
+    $validators = @(Get-RootFreeValidators $fixtureRoot (Join-Path $fixtureRoot 'engine/mod.rs'))
+    if (($validators.Name -join '|') -cne 'cost_supported|rule_supported') {
+        throw "Unexpected engine-root validator report: $($validators.Name -join ', ')"
+    }
+    if ($validators[0].Location -ne 'engine/mod.rs:6') { throw "Wrong validator location: $($validators[0].Location)" }
 }
 finally {
     if (Test-Path -LiteralPath $fixtureRoot) { Remove-Item -LiteralPath $fixtureRoot -Recurse -Force }
 }
-Write-Host 'Engine structure #[path] guard harness passed.'
+Write-Host 'Engine structure #[path] and validator guard harness passed.'

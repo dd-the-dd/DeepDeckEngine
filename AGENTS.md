@@ -77,6 +77,12 @@ These rules apply to every agent working in this repository.
   the move with `scripts/rebase-across-source-move.ps1`
   (map: `docs/architecture/source-move-rename-map.tsv`).
 - Prefer small domain modules with narrow interfaces. Do not add new responsibilities to `crates/deepdeck-engine-runtime/src/engine/mod.rs` when a domain module is appropriate.
+- Executable-IR validators (`*_supported`) live in `engine/support/<domain>.rs`;
+  card facts, legacy filters, decision providers and simulation types live in
+  `engine/card_facts/`, `engine/filters/`, `engine/decisions/` and
+  `engine/simulation/`. Keep literal `Some("kind")` arms of a validator match
+  in alphabetical order. `scripts/check-engine-structure.ps1` rejects a free
+  `fn *_supported` in `engine/mod.rs`.
 - Reuse `crates/deepdeck-engine-runtime/src/engine/mana.rs` for mana-cost parsing and transformations.
 - Engine internals take `&mut dyn DecisionProvider`. Only the public `run*` and
   canonical-execution facade stays generic, as shims over `<name>_dyn`;
