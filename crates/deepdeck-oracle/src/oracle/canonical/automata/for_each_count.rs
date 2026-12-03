@@ -65,6 +65,18 @@ pub(in crate::oracle::canonical) fn recognize_for_each_count(
     recognize_beyond_the_first(cursor, count)
 }
 
+/// The countable operand of the shared counting child without its `for`
+/// introducer, for a parent that owns another introducer (`and each X` after
+/// `for each W`, `for every N X`). `plural` selects the plural noun of the
+/// distinct-colors measure. The operand grammar is the same child.
+pub(in crate::oracle::canonical) fn recognize_countable_operand(
+    cursor: &mut OracleTokenCursor<'_>,
+    plural: bool,
+) -> MachineResult<NumericExpression> {
+    let count = recognize_counted_collection(cursor, if plural { "colors" } else { "color" })?;
+    recognize_beyond_the_first(cursor, count)
+}
+
 /// `... beyond the first` after a counted collection (rampage, CR 702.23a:
 /// `for each creature blocking it beyond the first`): every counted member
 /// but one, never below zero. It composes the shared arithmetic (`count - 1`)

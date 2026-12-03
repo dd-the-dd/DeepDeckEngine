@@ -1522,41 +1522,25 @@
         "layout": "normal"
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "staticAbility",
-            "noUnknownTokens": true
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "static-continuous-effect",
-            "state": "static.continuous.for-each.other-antecedent",
-            "expected": "an `other` count whose antecedent is the source, not each modified object",
-            "found": ".",
-            "tokenIndex": 11
-          },
-          {
-            "code": "oracle_machine_failure",
-            "automaton": "static-continuous-effect",
-            "state": "static.continuous.for-each.other-antecedent",
-            "expected": "an `other` count whose antecedent is the source, not each modified object",
-            "found": ".",
-            "tokenIndex": 11
-          }
-        ],
-        "resultAssertions": [
-          {
-            "pointer": "/abilities/0/rule",
-            "absent": true
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/power",
+                "contains": "\"excludeAffectedObject\":true"
+              },
+              {
+                "pointer": "/modifiers/0/power",
+                "notContains": "\"excludeSource\""
+              }
+            ]
           }
         ]
       }
@@ -1571,41 +1555,25 @@
         "layout": "normal"
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "staticAbility",
-            "noUnknownTokens": true
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "static-continuous-effect",
-            "state": "static.continuous.for-each.other-antecedent",
-            "expected": "an `other` count whose antecedent is the source, not each modified object",
-            "found": ".",
-            "tokenIndex": 14
-          },
-          {
-            "code": "oracle_machine_failure",
-            "automaton": "static-continuous-effect",
-            "state": "static.continuous.for-each.other-antecedent",
-            "expected": "an `other` count whose antecedent is the source, not each modified object",
-            "found": ".",
-            "tokenIndex": 14
-          }
-        ],
-        "resultAssertions": [
-          {
-            "pointer": "/abilities/0/rule",
-            "absent": true
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/power",
+                "contains": "\"excludeAffectedObject\":true"
+              },
+              {
+                "pointer": "/modifiers/0/power",
+                "notContains": "\"excludeSource\""
+              }
+            ]
           }
         ]
       }
@@ -1620,8 +1588,8 @@
         "layout": "normal"
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 2,
         "abilities": [
           {
@@ -1645,35 +1613,19 @@
           },
           {
             "index": 1,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "staticAbility",
-            "noUnknownTokens": true
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "automaton": "static-continuous-effect",
-            "state": "static.continuous.for-each.other-antecedent",
-            "expected": "an `other` count whose antecedent is the source, not each modified object",
-            "found": ".",
-            "tokenIndex": 10
-          },
-          {
-            "code": "oracle_machine_failure",
-            "automaton": "static-continuous-effect",
-            "state": "static.continuous.for-each.other-antecedent",
-            "expected": "an `other` count whose antecedent is the source, not each modified object",
-            "found": ".",
-            "tokenIndex": 10
-          }
-        ],
-        "resultAssertions": [
-          {
-            "pointer": "/abilities/1/rule",
-            "absent": true
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/power",
+                "contains": "\"excludeAffectedObject\":true"
+              },
+              {
+                "pointer": "/modifiers/0/power",
+                "notContains": "\"excludeSource\""
+              }
+            ]
           }
         ]
       }
