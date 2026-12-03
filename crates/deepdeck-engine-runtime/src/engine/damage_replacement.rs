@@ -75,6 +75,23 @@ fn attached_to_source(selector: &Value) -> bool {
         && value_kind(&selector["attachment"]) == Some("self")
 }
 
+/// A source filter that reads counters (`a creature you control with a
+/// +1/+1 counter on it`, CR 122.1): a permanent source is read on its
+/// effective state; a spell has no counters (CR 122.1a), so the counter
+/// leaf is false for it, which the definition matcher reads. Any other
+/// permanent-state leaf (a designation a spell may also have) refuses.
+fn counter_source_filter_supported(filter: &Value) -> bool {
+    match value_kind(filter) {
+        Some("hasCounter") => permanent_filter_supported(filter),
+        Some("hasDesignation") => false,
+        Some("and" | "or") => filter["operands"].as_array().is_some_and(|operands| {
+            !operands.is_empty() && operands.iter().all(counter_source_filter_supported)
+        }),
+        Some("not") => counter_source_filter_supported(&filter["operand"]),
+        _ => card_filter_supported(filter),
+    }
+}
+
 fn source_selector_supported(selector: &Value) -> bool {
     match value_kind(selector) {
         Some("self") => true,
@@ -87,10 +104,12 @@ fn source_selector_supported(selector: &Value) -> bool {
                         "kind" | "where" | "domain" | "controller" | "excludeSource"
                     )
                 })
-            }) && selector.get("where").is_none_or(card_filter_supported)
-                && selector
-                    .get("domain")
-                    .is_none_or(|domain| domain.as_str() == Some("spell"))
+            }) && selector.get("where").is_none_or(|filter| {
+                card_filter_supported(filter)
+                    || (selector.get("domain").is_none() && counter_source_filter_supported(filter))
+            }) && selector
+                .get("domain")
+                .is_none_or(|domain| domain.as_str() == Some("spell"))
                 && selector
                     .get("controller")
                     .is_none_or(player_relation_supported)

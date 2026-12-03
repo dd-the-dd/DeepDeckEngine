@@ -125,7 +125,7 @@ pub(in crate::engine) fn stack_filter_supported(filter: &Value) -> bool {
                     Some(">=" | ">" | "<=" | "<" | "==")
                 )
         }
-        Some("isLegendary") => true,
+        Some("isLegendary" | "isCommander") => true,
         Some("not") => stack_filter_supported(&filter["operand"]),
         Some("or" | "and") => filter["operands"].as_array().is_some_and(|operands| {
             !operands.is_empty() && operands.iter().all(stack_filter_supported)

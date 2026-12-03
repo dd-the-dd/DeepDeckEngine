@@ -80,7 +80,17 @@ fn supports_known_effect(effect: &Value) -> bool {
         Some("scheduleSacrificeAtEndCombat") => target_reference_supported(&effect["object"]),
         Some("installDelayedSpellCastTrigger") => {
             player_reference_supported(&effect["player"])
-                && card_filter_supported(&effect["where"])
+                // `with mana value less than or equal to this creature's
+                // power`: the source's amount is read when the spell is
+                // cast (`bind_source_relative_filter`).
+                && (card_filter_supported(&effect["where"])
+                    || (super::super::source_bound_operands::contains_source_operand(
+                        &effect["where"],
+                    ) && card_filter_supported(
+                        &super::super::source_bound_operands::with_placeholder_bindings(
+                            &json!({ "where": effect["where"] }),
+                        )["where"],
+                    )))
                 && value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
                 && effect["effects"].as_array().is_some_and(|effects| {
                     !effects.is_empty() && effects.iter().all(effect_supported)
@@ -116,9 +126,11 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect.get("captureReferences").is_none_or(
                     super::super::captured_binding::captured_references_supported,
                 )
-                && effect["effects"].as_array().is_some_and(|effects| {
-                    !effects.is_empty() && effects.iter().all(effect_supported)
-                })
+                && super::super::captured_binding::captured_program(effect)
+                    .as_array()
+                    .is_some_and(|effects| {
+                        !effects.is_empty() && effects.iter().all(effect_supported)
+                    })
         }
         _ => false,
     }
@@ -304,7 +316,7 @@ impl GameEngine {
                             _ => None,
                         })
                         .collect::<BTreeMap<_, _>>();
-                    let inherited_decisions = bindings
+                    let mut inherited_decisions = bindings
                         .iter()
                         .filter_map(|(id, binding)| match binding {
                             RuntimeBinding::Objects(objects) => Some((
@@ -320,6 +332,10 @@ impl GameEngine {
                             _ => None,
                         })
                         .collect::<BTreeMap<_, _>>();
+                    super::super::entry_observation::inherit_observed_object(
+                        &stack_object.decisions,
+                        &mut inherited_decisions,
+                    );
                     if ability.get("condition").is_some_and(|condition| {
                         !self.runtime_condition_value(
                             condition,
@@ -522,7 +538,7 @@ impl GameEngine {
                     return Ok(());
                 };
                 let delayed_effects = self.materialize_runtime_numeric_expressions(
-                    &effect["effects"],
+                    &super::super::captured_binding::captured_program(effect),
                     stack_object,
                     bindings,
                     decisions,

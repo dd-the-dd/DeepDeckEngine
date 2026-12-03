@@ -90,7 +90,10 @@ pub(super) fn observed_object_reference_supported(reference: &Value) -> bool {
 /// ability definitions establish their OWN event scope; a parent's observation
 /// cannot leak into a granted spell/activated/triggered ability.
 pub(super) fn reference_scope_supported(rule: &Value) -> bool {
-    let mut pending = vec![(rule, false)];
+    // A reflexive ability (CR 603.12) is created while its parent resolves
+    // and keeps the parent's observed object (`inherit_observed_object`):
+    // its own scope is the parent's, which the parent's walk checks.
+    let mut pending = vec![(rule, is_reflexive_ability(rule))];
     while let Some((value, inherited_scope)) = pending.pop() {
         match value {
             Value::Object(fields) => {
@@ -101,6 +104,7 @@ pub(super) fn reference_scope_supported(rule: &Value) -> bool {
                     continue;
                 }
                 let scope = match value_kind(value) {
+                    Some("triggeredAbility") if is_reflexive_ability(value) => inherited_scope,
                     // A created trigger (CR 603.7) is published at the entry
                     // site with the observed object, as a printed one is.
                     Some("triggeredAbility" | "installCreatedTrigger") => {
@@ -135,6 +139,24 @@ pub(super) fn reference_scope_supported(rule: &Value) -> bool {
         }
     }
     true
+}
+
+/// A triggered ability created by its parent's resolution (`when you do`).
+fn is_reflexive_ability(rule: &Value) -> bool {
+    value_kind(rule) == Some("triggeredAbility")
+        && value_kind(&rule["event"]) == Some("reflexiveTriggerCreated")
+}
+
+/// Copies the parent's observed entry object into a reflexive ability's
+/// decisions (CR 603.12): `that creature` still names the object the
+/// parent observed entering. A parent without an observation copies none.
+pub(super) fn inherit_observed_object(
+    parent: &BTreeMap<String, Value>,
+    reflexive: &mut BTreeMap<String, Value>,
+) {
+    if let Some(observed) = parent.get(OBSERVED_OBJECT_DECISION) {
+        reflexive.insert(OBSERVED_OBJECT_DECISION.to_string(), observed.clone());
+    }
 }
 
 pub(super) fn node_requires_checkpoint(node: &Value) -> bool {

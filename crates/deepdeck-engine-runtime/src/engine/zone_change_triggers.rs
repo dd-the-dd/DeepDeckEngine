@@ -42,9 +42,11 @@ pub(super) fn zone_change_effect_supported(effect: &Value) -> Option<bool> {
                 && effect
                     .get("captureReferences")
                     .is_none_or(super::captured_binding::captured_references_supported)
-                && effect["effects"].as_array().is_some_and(|effects| {
-                    !effects.is_empty() && effects.iter().all(effect_supported)
-                }),
+                && super::captured_binding::captured_program(effect)
+                    .as_array()
+                    .is_some_and(|effects| {
+                        !effects.is_empty() && effects.iter().all(effect_supported)
+                    }),
         ),
         Some("moveTriggeringCard") => Some(
             value_kind(&effect["from"]) == Some("triggeringDestination")
@@ -91,7 +93,7 @@ impl GameEngine {
                     "trackedObjectId": object_id,
                     "controllerId": controller_id,
                     "destinations": effect["destinations"],
-                    "effects": effect["effects"],
+                    "effects": super::captured_binding::captured_program(effect).into_owned(),
                     "sourceCard": stack_object.card,
                 });
                 if effect["anyDestination"].as_bool() == Some(true) {

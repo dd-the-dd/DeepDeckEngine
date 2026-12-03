@@ -482,7 +482,15 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                     .is_none_or(Value::is_boolean)
         }
         Some("grantKeyword") => {
-            static_keyword_selector_supported(&modifier["objects"])
+            (static_keyword_selector_supported(&modifier["objects"])
+                || (static_related_selector::related_static_selector_supported(
+                    &modifier["objects"],
+                ) && modifier["keyword"].as_str().is_some_and(|keyword| {
+                    // Riot and the combat markers read their selector
+                    // through their own matchers, which see no relation.
+                    keyword != "riot"
+                        && !attack_defender_restriction::is_combat_restriction_marker(keyword)
+                })))
                 && (keyword_kind_supported(&json!({ "kind": modifier["keyword"] }))
                     || modifier["keyword"].as_str() == Some("myriad"))
                 && modifier.get("condition").is_none_or(condition_supported)
@@ -558,7 +566,8 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         }
         Some("modifyActivationCost") => casting_cost::modify_activation_cost_supported(modifier),
         Some("modifyPowerToughness") => {
-            static_object_selector_supported(&modifier["objects"])
+            (static_object_selector_supported(&modifier["objects"])
+                || static_related_selector::related_static_selector_supported(&modifier["objects"]))
                 && numeric_expression_supported(&modifier["power"])
                 && numeric_expression_supported(&modifier["toughness"])
                 && modifier.get("condition").is_none_or(condition_supported)
@@ -643,7 +652,7 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         }
         Some("reduceCastingCost") => {
             player_query::population_supported(&modifier["player"])
-                && card_filter_supported(&modifier["where"])
+                && casting_cost::reduction_spell_filter_supported(modifier)
                 && numeric_expression_supported(&modifier["amount"])
                 && modifier
                     .get("coloredMana")

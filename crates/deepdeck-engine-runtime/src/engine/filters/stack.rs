@@ -14,6 +14,8 @@ pub(in crate::engine) fn matches_stack_filter(card: &CardDefinition, filter: &Va
             .type_line
             .split_whitespace()
             .any(|word| word.eq_ignore_ascii_case("Legendary")),
+        // CR 903.3: a commander card is a commander on the stack too.
+        Some("isCommander") => card.is_commander,
         Some("isBasic") => card
             .type_line
             .split_whitespace()

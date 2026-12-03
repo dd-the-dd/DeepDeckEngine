@@ -240,9 +240,13 @@ impl GameEngine {
             if value_kind(modifier) == Some("delayedSpellCastTrigger")
                 && modifier["playerId"].as_str() == Some(casting_player_id)
                 && modifier["expiresAfterTurn"].as_u64() == Some(u64::from(self.state.turn_number))
-                && matches_card_filter(spell, &modifier["where"])
                 && let Ok(source) =
                     serde_json::from_value::<CardInstance>(modifier["sourceCard"].clone())
+                // A source-relative amount is read as the spell is cast.
+                && matches_card_filter(
+                    spell,
+                    &self.bind_source_relative_filter(&modifier["where"], &source),
+                )
             {
                 triggers.push((
                     source,

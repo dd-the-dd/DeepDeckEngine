@@ -762,6 +762,9 @@ impl GameEngine {
                 }
             }
             Some("chooseCards") => {
+                let prepared =
+                    self.resolved_set_constraints(effect, stack_object, bindings, decisions)?;
+                let effect: &Value = &prepared;
                 if card_selection::ordinary_bound_selection(effect) {
                     return self.execute_bound_card_selection(
                         effect,
@@ -841,6 +844,14 @@ impl GameEngine {
                             Some("ownedBy") => required_owner_id
                                 .as_ref()
                                 .is_some_and(|owner_id| card.owner == *owner_id),
+                            // A share prepared on the resolving ability
+                            // (`resolution_card_share_filter_supported`).
+                            _ if object_relation_eval::filter_has_relation(where_filter) => self
+                                .card_matches_prepared_share_filter(
+                                    &card.definition,
+                                    where_filter,
+                                    decisions,
+                                ),
                             _ => matches_card_filter_with_decisions(
                                 &card.definition,
                                 where_filter,
@@ -1265,7 +1276,7 @@ fn set_constraints_supported(constraints: &Value) -> bool {
         !constraints.is_empty()
             && constraints
                 .iter()
-                .all(object_predicate_eval::set_constraint_supported)
+                .all(object_predicate_eval::resolution_set_constraint_supported)
     })
 }
 
