@@ -297,6 +297,7 @@ impl CardCollectionMemory {
             | CardActionNode::Copy { cards: operand, .. }
             | CardActionNode::Permit(CardPermissionNode { cards: operand, .. }) => restore(operand),
             CardActionNode::GrantKeyword(grant) => restore(&mut grant.cards),
+            CardActionNode::PerpetualChange(change) => restore(&mut change.cards),
             CardActionNode::Look { .. }
             | CardActionNode::ChooseFromZone(_)
             | CardActionNode::ChooseHidden(_)
@@ -2330,6 +2331,25 @@ impl CardCollectionMemory {
                     target_decisions,
                 )?;
                 self.observe_chosen_cards(chosen, maximum, Some(targets.zone));
+            }
+            CardActionNode::PerpetualChange(change) => {
+                cursor.enter("lower.card-action.perpetual-change.cards");
+                let (cards, maximum) = self.operand(
+                    cursor,
+                    &change.cards,
+                    declarations,
+                    &mut effects,
+                    target_decisions,
+                )?;
+                let binding = self.allocate_selection_id("perpetuallyChanged");
+                effects.extend(lower_perpetual_card_changes(
+                    cursor,
+                    change,
+                    cards,
+                    maximum,
+                    declarations,
+                    &binding,
+                )?);
             }
             CardActionNode::GrantKeyword(grant) => {
                 cursor.enter("lower.card-action.grant-keyword");

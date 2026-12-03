@@ -670,3 +670,265 @@ fn recognize_seek_reminder(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<
     cursor.enter("reminder.seek.close");
     cursor.consume(")")
 }
+
+/// One change a lifetime-scoped card clause states. Each payload is the
+/// node of the shared predicate frame that reads the same verb after a
+/// permanent subject; the card subject is this frame's own, so the payload
+/// keeps no subject (`()`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum PerpetualCardChangeNode {
+    /// `get(s) +N/+N [and gain(s) ...]` (layer 7c).
+    Stats(TemporaryPowerToughnessNode<()>),
+    /// `gain(s) KEYWORDS|"ABILITY"` (layer 6).
+    Grant(TemporaryKeywordGrantNode<()>),
+    /// `become(s) TYPES`, `has base power and toughness N/N`, `loses ...`
+    /// (layers 4-7b).
+    Characteristics(BecomeTypesNode<()>),
+    /// `incorporate(s) MANA` (Alchemy): the mana symbols are added to the
+    /// card's mana cost, which also changes its color and mana value.
+    Incorporate(ManaCostNode),
+}
+
+/// `CARDS perpetually CHANGE {(","|"and"|", and") [perpetually] CHANGE}`:
+/// changes of cards in any zone with the card-identity lifetime the
+/// adverb states (`duration.rs`). The cards are the shared card operand
+/// (a chosen, sought, conjured or declared card, or every matching card of
+/// named zones); the changes are fixed per card when the effect begins
+/// (CR 611.2c) and follow each card across zone changes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct PerpetualCardChangeSetNode {
+    pub cards: CardOperandNode,
+    pub changes: Vec<PerpetualCardChangeNode>,
+    pub lifetime: EffectDurationNode,
+}
+
+/// The outcome of the card-subject lifetime frame: it claims a clause only
+/// once a card subject and a lifetime adverb are read; after that commit
+/// point every failure is the frame's own.
+pub(in crate::oracle::canonical) enum PerpetualCardChangeAttempt {
+    NotClaimed,
+    Recognized(PerpetualCardChangeSetNode),
+    FailedCommitted(super::super::MachineFailure),
+}
+
+/// The surfaces of the `incorporate` verb in either finite number. The
+/// verb lexicon has no entry for this digital-only verb yet; the frame reads
+/// it only in the predicate slot after a lifetime adverb.
+fn incorporate_verb_at(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_at(cursor, 0, "incorporates") || word_at(cursor, 0, "incorporate")
+}
+
+/// Whether a predicate this frame reads stands at the cursor.
+fn perpetual_predicate_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    lifetime_predicate_starts(cursor) || incorporate_verb_at(cursor)
+}
+
+/// `CARD-QUERY cards in|from ZONES`: a bare plural card noun phrase with a
+/// zone denotes every matching card of those zones, the same collection as
+/// with the universal determiner (`all`). It is read by the shared zone
+/// collection over a view of the tokens with that determiner written; the
+/// view's tokens after the inserted determiner keep their order, so the end
+/// position maps back by one. `None` consumes nothing.
+fn read_bare_plural_zone_cards(cursor: &mut OracleTokenCursor<'_>) -> Option<CardOperandNode> {
+    let start = cursor.position();
+    let first = cursor.peek_token()?.clone();
+    if [
+        "all", "each", "a", "an", "the", "target", "that", "those", "it", "they",
+    ]
+    .iter()
+    .any(|word| first.raw.eq_ignore_ascii_case(word))
+    {
+        return None;
+    }
+    let mut view = cursor.token_slice(0, start).to_vec();
+    let mut determiner = first.clone();
+    determiner.raw = "all".to_string();
+    determiner.span_end = determiner.span_start;
+    view.push(determiner);
+    view.extend(cursor.token_slice(start, usize::MAX).iter().cloned());
+    let mut trial = cursor.with_tokens(&view);
+    match try_recognize_card_zone_collection(&mut trial) {
+        CollectionOperandAttempt::Recognized(fragment) if fragment.node.quantity.is_none() => {
+            let end = fragment.end_position.checked_sub(1)?;
+            cursor.enter("perpetual-card-change.cards.bare-plural-zone");
+            cursor.advance_to(end).ok()?;
+            Some(CardOperandNode::ZoneCollection(fragment.node))
+        }
+        _ => None,
+    }
+}
+
+/// Reads one change after its verb position. The shared stat, grant and
+/// characteristic frames read the predicate with the lifetime as their
+/// supplied duration; the subject they would read is already this frame's.
+fn read_perpetual_card_change(
+    cursor: &mut OracleTokenCursor<'_>,
+    lifetime: &EffectDurationNode,
+) -> MachineResult<PerpetualCardChangeNode> {
+    cursor.enter("perpetual-card-change.predicate");
+    if incorporate_verb_at(cursor) {
+        cursor.enter("perpetual-card-change.incorporate");
+        consume_current(cursor)?;
+        let cost = recognize_mana_cost(cursor)?;
+        cursor.enter("perpetual-card-change.incorporate.fixed");
+        cursor.require(
+            cost.fixed_runtime_mana_value().is_ok(),
+            "fixed whole mana symbols to incorporate into the mana cost",
+        )?;
+        return Ok(PerpetualCardChangeNode::Incorporate(cost));
+    }
+    let raw = cursor
+        .peek()
+        .ok_or_else(|| cursor.fail("a perpetual change verb"))?
+        .to_string();
+    let singular = [
+        VerbLemma::Get,
+        VerbLemma::Gain,
+        VerbLemma::Become,
+        VerbLemma::Lose,
+        VerbLemma::Have,
+    ]
+    .iter()
+    .any(|lemma| is_verb_form(&raw, *lemma, VerbForm::ThirdPersonSingular));
+    let (agreement, number) = if singular {
+        (
+            VerbAgreement::ThirdPersonSingular,
+            TypeChangeNumber::Singular,
+        )
+    } else {
+        (VerbAgreement::Base, TypeChangeNumber::Plural)
+    };
+    let get = is_verb_form(&raw, VerbLemma::Get, agreement.form());
+    if get || super::temporary_power_toughness::granted_stats_coordination_starts(cursor) {
+        let fragment =
+            super::temporary_power_toughness::recognize_temporary_power_toughness_subject(
+                cursor,
+                |_| Ok(()),
+                Some(lifetime),
+            )?;
+        return Ok(PerpetualCardChangeNode::Stats(fragment.node));
+    }
+    if super::become_types::characteristic_change_verb_starts(cursor, agreement, number) {
+        let fragment = super::become_types::recognize_become_types_subject(
+            cursor,
+            |_| Ok(()),
+            |cursor| Err(cursor.fail("no copy effect on a card outside the battlefield")),
+            Some(lifetime),
+            agreement,
+            number,
+        )?;
+        return Ok(PerpetualCardChangeNode::Characteristics(fragment.node));
+    }
+    if is_verb_form(&raw, VerbLemma::Gain, agreement.form())
+        || is_verb_form(&raw, VerbLemma::Have, agreement.form())
+    {
+        let grant = super::keyword_grant::recognize_temporary_keyword_grant_subject(
+            cursor,
+            |_| Ok(()),
+            false,
+            Some(lifetime),
+        )?;
+        return Ok(PerpetualCardChangeNode::Grant(grant));
+    }
+    Err(cursor.fail(
+        "a change a lifetime scopes: `gets`, `gains`, `becomes`, `has`, `loses` or `incorporates`",
+    ))
+}
+
+/// The coordinator before a further change of the same cards (`and`, `,`,
+/// `, and`), with the lifetime adverb optionally restated before its verb.
+/// Consumes it only when a change verb follows; anything else (`and target
+/// creature ...`, the sentence end) stays with the sequence.
+fn consume_change_coordinator(
+    cursor: &mut OracleTokenCursor<'_>,
+    lifetime: &EffectDurationNode,
+) -> MachineResult<bool> {
+    let mut trial = cursor.clone();
+    let mut coordinated = false;
+    if word_at(&trial, 0, ",") {
+        consume_current(&mut trial)?;
+        coordinated = true;
+    }
+    if word_at(&trial, 0, "and") {
+        consume_current(&mut trial)?;
+        coordinated = true;
+    }
+    if !coordinated {
+        return Ok(false);
+    }
+    if lifetime_adverb_starts(&trial) {
+        recognize_lifetime_adverb(&mut trial, Some(lifetime))?;
+    }
+    if !perpetual_predicate_starts(&trial) {
+        return Ok(false);
+    }
+    *cursor = trial;
+    Ok(true)
+}
+
+/// Reads `CARDS perpetually CHANGE ...` (see `PerpetualCardChangeSetNode`).
+/// `read_cards` is the caller's shared card operand; a bare plural zone
+/// collection is read when it makes no claim. `supplied_duration` is a
+/// sentence-level window, which a lifetime adverb never joins.
+pub(in crate::oracle::canonical) fn try_recognize_perpetual_card_change(
+    cursor: &mut OracleTokenCursor<'_>,
+    supplied_duration: Option<&EffectDurationNode>,
+    read_cards: impl FnOnce(&mut OracleTokenCursor<'_>) -> MachineResult<CardOperandNode>,
+) -> PerpetualCardChangeAttempt {
+    // Only a sentence that states a lifetime adverb can be this frame's.
+    let adverb_ahead = (0..)
+        .map_while(|offset| cursor.peek_ahead(offset).map(|raw| (offset, raw)))
+        .take_while(|(_, raw)| *raw != "." && *raw != ";")
+        .any(|(offset, _)| lifetime_adverb_at(cursor, offset).is_some());
+    if !adverb_ahead {
+        return PerpetualCardChangeAttempt::NotClaimed;
+    }
+    let mut trial = cursor.clone();
+    trial.enter("perpetual-card-change.cards");
+    let mut operand = trial.clone();
+    let cards = match read_cards(&mut operand) {
+        Ok(cards) if lifetime_adverb_starts(&operand) => {
+            trial = operand;
+            cards
+        }
+        _ => match read_bare_plural_zone_cards(&mut trial) {
+            Some(cards) if lifetime_adverb_starts(&trial) => cards,
+            _ => return PerpetualCardChangeAttempt::NotClaimed,
+        },
+    };
+    // Committed: a card subject and a lifetime adverb are read.
+    match finish_perpetual_card_change(&mut trial, supplied_duration, cards) {
+        Ok(node) => {
+            *cursor = trial;
+            PerpetualCardChangeAttempt::Recognized(node)
+        }
+        Err(failure) => PerpetualCardChangeAttempt::FailedCommitted(failure),
+    }
+}
+
+fn finish_perpetual_card_change(
+    cursor: &mut OracleTokenCursor<'_>,
+    supplied_duration: Option<&EffectDurationNode>,
+    cards: CardOperandNode,
+) -> MachineResult<PerpetualCardChangeSetNode> {
+    cursor.enter("perpetual-card-change.lifetime");
+    cursor.require(
+        supplied_duration.is_none(),
+        "no lifetime adverb under a sentence-level duration",
+    )?;
+    let lifetime = recognize_lifetime_adverb(cursor, None)?;
+    let mut changes = Vec::new();
+    loop {
+        changes.push(read_perpetual_card_change(cursor, &lifetime)?);
+        cursor.enter("perpetual-card-change.coordinator");
+        if !consume_change_coordinator(cursor, &lifetime)? {
+            break;
+        }
+    }
+    cursor.enter("perpetual-card-change.complete");
+    Ok(PerpetualCardChangeSetNode {
+        cards,
+        changes,
+        lifetime,
+    })
+}

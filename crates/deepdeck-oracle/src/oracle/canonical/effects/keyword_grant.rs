@@ -49,6 +49,9 @@ fn lower_keyword_grant_duration(duration: EffectDurationNode) -> Option<Value> {
             "counter": counter.as_str(),
         }),
         EffectDurationNode::UntilEndOfNextTurn { .. } => return None,
+        // `perpetually`: the grant is the card's own, in every zone
+        // (`engine/perpetual_modifications.rs`).
+        EffectDurationNode::Perpetual => json!({ "kind": "perpetual" }),
     })
 }
 
@@ -124,6 +127,20 @@ fn quoted_ability_grantable(rule: &Value, object: &Value, duration: &Value) -> b
     );
     let temporary = duration["kind"].as_str() == Some("untilEndOfCurrentTurn");
     let indefinite_single = duration["kind"].as_str() == Some("permanent") && single;
+    // `perpetually` (Alchemy): the rule becomes one of each card's own, in
+    // every zone, fixed per card when the effect begins (CR 611.2c).
+    if duration["kind"].as_str() == Some("perpetual") {
+        return matches!(
+            rule["kind"].as_str(),
+            Some(
+                "triggeredAbility"
+                    | "activatedAbility"
+                    | "manaAbility"
+                    | "keywordAbility"
+                    | "staticAbility"
+            )
+        );
+    }
     // A watched window (CR 611.2b) is recorded on one object with its watch:
     // a target, the source, or the one permanent an earlier action of the
     // program bound (`Return target creature card ... to the battlefield.

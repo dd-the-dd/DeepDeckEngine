@@ -37,6 +37,9 @@ fn lower_become_types_duration(duration: Option<&EffectDurationNode>) -> Option<
             "kind": "whileAffectedObjectHasCounter",
             "counter": counter.as_str(),
         })),
+        // `perpetually`: the change is the card's own, in every zone
+        // (`engine/perpetual_modifications.rs`).
+        Some(EffectDurationNode::Perpetual) => Some(json!({ "kind": "perpetual" })),
         Some(
             EffectDurationNode::UntilNextTurn { .. }
             | EffectDurationNode::UntilEndOfNextTurn { .. }
@@ -74,11 +77,15 @@ fn quoted_ability_grantable(rule: &Value, object: &Value, duration: &Value) -> b
         object["kind"].as_str(),
         Some("chosenTarget" | "self" | "abilitySource")
     );
-    single
-        && matches!(
-            duration["kind"].as_str(),
-            Some("untilEndOfCurrentTurn" | "permanent")
-        )
+    // `perpetually` (Alchemy): each affected card keeps the rule in every
+    // zone, fixed per card when the effect begins (CR 611.2c).
+    let perpetual = duration["kind"].as_str() == Some("perpetual");
+    (single || perpetual)
+        && (perpetual
+            || matches!(
+                duration["kind"].as_str(),
+                Some("untilEndOfCurrentTurn" | "permanent")
+            ))
         && matches!(
             rule["kind"].as_str(),
             Some("triggeredAbility" | "activatedAbility" | "manaAbility" | "staticAbility")
@@ -530,7 +537,8 @@ pub(in crate::oracle::canonical) fn lower_become_types_to_object_in_scope(
     if let Some(power) = &node.characteristics.base_power {
         // CR 613.4b: the base power alone; the runtime keeps one object's
         // temporary base power until the turn ends.
-        if !(single_object && until_end_of_turn) {
+        // `perpetually`: the card's own base power (Alchemy), in every zone.
+        if !(single_object && (until_end_of_turn || duration["kind"] == "perpetual")) {
             return Err("a base power of one object until end of turn");
         }
         effects.push(json!({

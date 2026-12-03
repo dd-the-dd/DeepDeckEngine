@@ -549,6 +549,9 @@ pub(super) fn reset_movement_card(
         ));
     }
     super::reset_after_leaving_battlefield(card);
+    // Perpetual changes (Alchemy) belong to the card, not to the object
+    // that left: they are rendered again after the reset.
+    super::perpetual_modifications::retain_after_zone_change(card)?;
     GameEngine::assign_tracked_zone_identity(card, &source.identity.zone_identity);
     Ok(())
 }

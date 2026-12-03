@@ -336,14 +336,21 @@ impl GameEngine {
                 self.static_set_power(permanent).map_or_else(
                     || current_power(permanent),
                     |base_power| {
-                        base_power + permanent.counters.get("+1/+1").copied().unwrap_or(0)
+                        base_power
+                            + super::super::perpetual_modifications::stat_delta(
+                                &permanent.definition,
+                            )
+                            .0
+                            + permanent.counters.get("+1/+1").copied().unwrap_or(0)
                             - permanent.counters.get("-1/-1").copied().unwrap_or(0)
                             + permanent.power_modifier
                     },
                 )
             },
             |(base_power, _)| {
-                base_power + permanent.counters.get("+1/+1").copied().unwrap_or(0)
+                base_power
+                    + super::super::perpetual_modifications::stat_delta(&permanent.definition).0
+                    + permanent.counters.get("+1/+1").copied().unwrap_or(0)
                     - permanent.counters.get("-1/-1").copied().unwrap_or(0)
                     + permanent.power_modifier
             },
@@ -367,7 +374,9 @@ impl GameEngine {
         let intrinsic = self.static_base_power_toughness(permanent).map_or_else(
             || current_toughness(permanent),
             |(_, base_toughness)| {
-                base_toughness + permanent.counters.get("+1/+1").copied().unwrap_or(0)
+                base_toughness
+                    + super::super::perpetual_modifications::stat_delta(&permanent.definition).1
+                    + permanent.counters.get("+1/+1").copied().unwrap_or(0)
                     - permanent.counters.get("-1/-1").copied().unwrap_or(0)
                     + permanent.toughness_modifier
             },

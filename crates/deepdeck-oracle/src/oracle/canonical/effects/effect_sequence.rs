@@ -87,6 +87,9 @@ fn lower_duration(duration: &EffectDurationNode) -> Option<Value> {
         // A counter on the affected object is watched per object; only the
         // type-change primitives record one watch per object so far.
         EffectDurationNode::WhileAffectedObjectHasCounter(_) => return None,
+        // `perpetually`: the change is the card's own and follows it across
+        // zones (`engine/perpetual_modifications.rs`).
+        EffectDurationNode::Perpetual => json!({ "kind": "perpetual" }),
     })
 }
 

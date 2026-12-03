@@ -1573,6 +1573,12 @@ pub(super) enum EffectDurationNode {
     /// effect on an object ends when that object becomes a new object
     /// (CR 400.7). Produced only at the end of a continuous-effect clause.
     Indefinite,
+    /// `perpetually` (Alchemy digital rules): the change belongs to the card
+    /// itself and follows it across every zone change, so no new object
+    /// sheds it. Produced only by the pre-verb lifetime adverb reader
+    /// (`duration::recognize_lifetime_adverb`); a consumer without a
+    /// card-identity lifetime refuses it.
+    Perpetual,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2790,8 +2796,10 @@ mod permanent_subject;
 mod token_window;
 mod unsupported_word;
 pub(in crate::oracle::canonical) use digital_card_action::{
-    CreatedCardSourceNode, DRAFT_OFFERED_CARDS, SpellbookNode, SpellbookSelection,
+    CreatedCardSourceNode, DRAFT_OFFERED_CARDS, PerpetualCardChangeAttempt,
+    PerpetualCardChangeNode, PerpetualCardChangeSetNode, SpellbookNode, SpellbookSelection,
     recognize_digital_card_action, recognize_digital_card_action_reminder,
+    try_recognize_perpetual_card_change,
 };
 pub(in crate::oracle::canonical) use permanent_action::{
     PermanentActionAttempt, ordinary_keyword_subject, permanent_operand_is_plural,
