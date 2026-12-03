@@ -1068,11 +1068,11 @@ fn recognize_optional_action_block(
         // `If you do|don't, that player ...`: a performed or declined outcome
         // sentence reads the player the producer declared (CR 608.2c).
         &match outcome {
-            PerformanceOutcome::Reflexive => with_prior_step_result(
+            PerformanceOutcome::Reflexive => super::with_prior_step_amount(with_prior_step_result(
                 reflexive_body_context(context, reading.result.as_ref()),
                 &action,
-            ),
-            PerformanceOutcome::Performed => with_prior_step_target(
+            )),
+            PerformanceOutcome::Performed => super::with_prior_step_amount(with_prior_step_target(
                 with_prior_step_result(
                     inherit_sequence_antecedents(
                         &inherit_producer_player_antecedent(context, &action),
@@ -1081,7 +1081,7 @@ fn recognize_optional_action_block(
                     &action,
                 ),
                 &action,
-            ),
+            )),
             PerformanceOutcome::Declined => inherit_sequence_antecedents(
                 &inherit_producer_player_antecedent(context, &action),
                 &action,
@@ -1302,11 +1302,11 @@ fn recognize_instruction_outcome_block(
         // `If you do|don't, that player ...`: a performed or declined outcome
         // sentence reads the player the producer declared (CR 608.2c).
         &match outcome {
-            PerformanceOutcome::Reflexive => with_prior_step_result(
+            PerformanceOutcome::Reflexive => super::with_prior_step_amount(with_prior_step_result(
                 reflexive_body_context(context, reading.result.as_ref()),
                 &action,
-            ),
-            PerformanceOutcome::Performed => with_prior_step_target(
+            )),
+            PerformanceOutcome::Performed => super::with_prior_step_amount(with_prior_step_target(
                 with_prior_step_result(
                     inherit_sequence_antecedents(
                         &inherit_producer_player_antecedent(context, &action),
@@ -1315,7 +1315,7 @@ fn recognize_instruction_outcome_block(
                     &action,
                 ),
                 &action,
-            ),
+            )),
             PerformanceOutcome::Declined => inherit_sequence_antecedents(
                 &inherit_producer_player_antecedent(context, &action),
                 &action,

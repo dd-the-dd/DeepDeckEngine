@@ -272,6 +272,16 @@ fn lower_unlimited_program_step<E>(
         cursor.enter("lower.program.outcome.producer-result");
         resolve_prior_step_result_readers(producer, &mut action.effects, &mut body.effects)
             .and_then(|()| resolve_prior_step_target_readers(&action.decisions, &mut body.effects))
+            // `If you do, draw that many cards`: the body's restated amount
+            // names the instruction's recorded quantity (CR 608.2c, 603.12).
+            .and_then(|()| {
+                resolve_prior_step_quantity_readers(
+                    &mut action.effects,
+                    &mut body.decisions,
+                    &mut body.effects,
+                    result.as_ref(),
+                )
+            })
             .map_err(|expected| program_failure(cursor.fail(expected)))?;
         // `You may copy the exiled card. If you do, you may cast the copy`:
         // the body casts the copies its producer created (CR 707.12).
@@ -1443,6 +1453,11 @@ pub(in crate::oracle::canonical) fn concatenate_program_steps(
     // `You may VERB. If you do or ...`: an outcome whose producer is the
     // previous step's instruction (`optional_outcome.rs`).
     resolve_program_optional_outcomes(cursor, &mut program.effects)?;
+    // `You may reveal that card. If a creature card is revealed this way`: a
+    // restated result of the optional instruction before it.
+    cursor.enter("lower.action-result.optional-producer");
+    absorb_optional_result_conditions(&mut program.effects)
+        .map_err(|expected| cursor.fail(expected))?;
     Ok(program)
 }
 

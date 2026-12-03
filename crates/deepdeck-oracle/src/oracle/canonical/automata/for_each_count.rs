@@ -208,6 +208,14 @@ fn recognize_counted_collection(
     if !distinct_measure_among_starts(cursor) && action_result_reference_starts(cursor) {
         return recognize_action_result_count(cursor);
     }
+    // `cards exiled with it|this NOUN|NAME` (CR 607.2a): the cards the
+    // source's linked abilities exiled, counted where they are.
+    if !distinct_measure_among_starts(cursor) && linked_exile_cards_starts(cursor) {
+        let predicate = recognize_linked_exile_cards(cursor)?;
+        return Ok(NumericExpression::Quantity(Box::new(
+            NumericQuantity::LinkedExileCards { predicate },
+        )));
+    }
     if counter_operand_starts(cursor) {
         return recognize_source_counter_operand(cursor);
     }
@@ -983,6 +991,11 @@ pub(in crate::oracle::canonical) fn recognize_greatest_property_among(
     cursor.consume(&superlative)?;
     // `the greatest number of PERMANENTS that have a creature type in
     // common`: the members sharing the most common creature type.
+    // `the greatest number of cards a player discarded this way`: the
+    // largest per-member result of a population's preceding action.
+    if function == AggregateFunction::Greatest && super::member_result_count_starts(cursor) {
+        return super::recognize_greatest_member_result_count(cursor);
+    }
     if function == AggregateFunction::Greatest
         && word_at(cursor, 0, "number")
         && word_at(cursor, 1, "of")

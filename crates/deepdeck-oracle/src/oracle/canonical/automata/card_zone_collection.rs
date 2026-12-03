@@ -413,6 +413,62 @@ pub(in crate::oracle::canonical) fn recognize_card_location(
     Ok(CardLocationNode::LinkedExile)
 }
 
+/// Offset of `exiled with` after a card noun phrase at the cursor, within
+/// the clause: the linked-exile collection as a countable (`cards exiled
+/// with it`, `creature cards exiled with this artifact`). The words before
+/// it must contain the card noun. Lexical lookahead only.
+fn linked_exile_cards_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let card_noun = |offset: usize| {
+        cursor.peek_ahead(offset).is_some_and(|raw| {
+            raw.eq_ignore_ascii_case("card") || raw.eq_ignore_ascii_case("cards")
+        })
+    };
+    (1..10)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(offset - 1)
+                .is_some_and(|raw| !matches!(raw, "." | "," | ";" | ":"))
+        })
+        .find(|offset| {
+            let mut probe = cursor.clone();
+            probe.advance_to(cursor.position() + offset).is_ok() && card_location_starts(&probe)
+        })
+        .filter(|offset| (0..*offset).any(card_noun))
+}
+
+/// Lexical lookahead for a linked-exile card collection at the cursor.
+pub(in crate::oracle::canonical) fn linked_exile_cards_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    linked_exile_cards_offset(cursor).is_some()
+}
+
+/// `[QUERY] card(s) exiled with SOURCE` (CR 607.2a): the predicate of the
+/// cards the source's linked abilities exiled. The noun is the shared
+/// object collection bounded before `exiled with`, in the card domain and
+/// without a controller relation; the source is the shared location tail
+/// (`recognize_card_location`). Which ability exiled them is card
+/// composition's pairing, not this reader's.
+pub(in crate::oracle::canonical) fn recognize_linked_exile_cards(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ObjectPredicate> {
+    cursor.enter("collection.linked-exile.cards");
+    let offset = linked_exile_cards_offset(cursor)
+        .ok_or_else(|| cursor.fail("a card noun followed by `exiled with`"))?;
+    let end = cursor.position() + offset;
+    let query = cursor.bounded(end, recognize_object_collection)?;
+    cursor.enter("collection.linked-exile.card-domain");
+    cursor.require(
+        !query.exclude_source
+            && query.controller.is_none()
+            && query.predicate.has_nominal_head()
+            && query.predicate.is_in_domain(ObjectKind::Card),
+        "a card noun without a controller relation before `exiled with`",
+    )?;
+    let CardLocationNode::LinkedExile = recognize_card_location(cursor)?;
+    Ok(query.predicate)
+}
+
 #[cfg(test)]
 #[path = "card_zone_collection_tests.rs"]
 mod tests;

@@ -1,6 +1,7 @@
 mod ability_frame_claim;
 mod ability_loss_destroy;
 mod ability_signal;
+mod action_result_lowering;
 mod activated_top_card_delayed_draw;
 mod activated_zone_change;
 mod activation_restriction;
@@ -164,6 +165,7 @@ mod zone_change_token;
 pub(super) use ability_frame_claim::*;
 pub(super) use ability_loss_destroy::*;
 pub(super) use ability_signal::*;
+pub(super) use action_result_lowering::*;
 pub(super) use activated_top_card_delayed_draw::*;
 pub(super) use activated_zone_change::*;
 pub(super) use activation_restriction::*;

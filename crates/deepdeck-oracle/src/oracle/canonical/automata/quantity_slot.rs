@@ -317,7 +317,10 @@ impl CostAmountVerb {
             ActionResultVerb::Revealed => Self::Revealed,
             ActionResultVerb::Destroyed
             | ActionResultVerb::Milled
-            | ActionResultVerb::DealtDamage => return None,
+            | ActionResultVerb::DealtDamage
+            | ActionResultVerb::Drawn
+            | ActionResultVerb::PutIntoGraveyard
+            | ActionResultVerb::PutIntoYourGraveyard => return None,
         })
     }
 }

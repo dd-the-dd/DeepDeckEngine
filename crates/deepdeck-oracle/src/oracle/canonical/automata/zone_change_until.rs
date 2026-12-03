@@ -30,7 +30,21 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_until(
     cursor.enter("zone-change.until.boundary");
     cursor.consume("until")?;
     cursor.enter("zone-change.until.source");
-    let source = recognize_source_reference(cursor, name_links, name_failure)?;
+    // `until it leaves the battlefield` (older templating): the exiled
+    // objects are in exile and never leave the battlefield, so the only
+    // object `it` can name is the current source (CR 610.3a).
+    let source = if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("it"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("leaves"))
+    {
+        cursor.consume("it")?;
+        LocalObjectReference::SourceSelf
+    } else {
+        recognize_source_reference(cursor, name_links, name_failure)?
+    };
     cursor.require(
         source == LocalObjectReference::SourceSelf,
         "the current source object",

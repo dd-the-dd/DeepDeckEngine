@@ -29,8 +29,69 @@ pub(super) fn player_iteration_supported(effect: &Value) -> Option<bool> {
                     .as_str()
                     .is_some_and(|id| !id.is_empty() && Some(id) != effect["bind"].as_str())
                     && object_expression_supported(&collect["objects"])
-            }),
+            })
+            && effect
+                .get("recordMemberValues")
+                .is_none_or(|records| member_records_supported(records, effect["bind"].as_str())),
     )
+}
+
+/// `recordMemberValues`: the quantities each member's iteration produced
+/// (`Each player discards any number of cards, then draws that many cards`,
+/// CR 608.2c, 101.4), each evaluated in that member's own scope once its
+/// body ran and recorded under a distinct id for a later loop.
+fn member_records_supported(records: &Value, bind: Option<&str>) -> bool {
+    let Some(records) = records.as_array().filter(|records| !records.is_empty()) else {
+        return false;
+    };
+    let mut ids = BTreeSet::new();
+    records.iter().all(|record| {
+        record.as_object().is_some_and(|fields| {
+            fields
+                .keys()
+                .all(|key| matches!(key.as_str(), "as" | "value"))
+        }) && record["as"]
+            .as_str()
+            .is_some_and(|id| !id.is_empty() && Some(id) != bind && ids.insert(id))
+            && numeric_expression_supported(&record["value"])
+    })
+}
+
+/// The binding of the value `record` holds for `player`.
+fn member_record_key(record: &str, player: &str) -> String {
+    format!("{record}@{player}")
+}
+
+/// The value `record` holds for `player`: 0 for a member that did not
+/// iterate (it had left the game, CR 800.4a).
+fn member_record_value(
+    bindings: &BTreeMap<String, RuntimeBinding>,
+    record: &str,
+    player: &str,
+) -> i32 {
+    match bindings.get(&member_record_key(record, player)) {
+        Some(RuntimeBinding::Integer(value)) => *value,
+        _ => 0,
+    }
+}
+
+/// The readers of a member record: the value of one member
+/// (`recordedMemberValue`, a later loop's own member) or the greatest value
+/// of all members (`greatestRecordedMemberValue`). `None` for any other
+/// expression.
+pub(super) fn member_record_value_supported(expression: &Value) -> Option<bool> {
+    let record = || {
+        expression["record"]
+            .as_str()
+            .is_some_and(|id| !id.is_empty())
+    };
+    match value_kind(expression) {
+        Some("recordedMemberValue") => {
+            Some(record() && player_reference_supported(&expression["player"]))
+        }
+        Some("greatestRecordedMemberValue") => Some(record()),
+        _ => None,
+    }
 }
 
 /// `two|any number of target players each VERB` (CR 115.1, 601.2c): the
@@ -217,6 +278,39 @@ impl GameEngine {
         Ok(players)
     }
 
+    /// The value of a member record reader (`member_record_value_supported`):
+    /// `Some(None)` when the record was never made, so a reader never counts
+    /// zero for a loop that did not run. `None` for any other expression.
+    pub(in crate::engine) fn member_record_numeric(
+        &self,
+        expression: &Value,
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+    ) -> Option<Option<i32>> {
+        let kind = value_kind(expression).filter(|kind| {
+            matches!(*kind, "recordedMemberValue" | "greatestRecordedMemberValue")
+        })?;
+        let Some(record) = expression["record"].as_str() else {
+            return Some(None);
+        };
+        let Some(RuntimeBinding::Objects(members)) = bindings.get(record) else {
+            return Some(None);
+        };
+        if kind == "greatestRecordedMemberValue" {
+            return Some(Some(
+                members
+                    .iter()
+                    .map(|member| member_record_value(bindings, record, member))
+                    .max()
+                    .unwrap_or(0),
+            ));
+        }
+        Some(
+            self.resolve_player(&expression["player"], stack_object, bindings)
+                .map(|player| member_record_value(bindings, record, &player)),
+        )
+    }
+
     pub(super) fn execute_player_iteration(
         &mut self,
         effect: &Value,
@@ -247,6 +341,7 @@ impl GameEngine {
             ),
         };
         let mut performed_members = record.map(|_| Vec::new());
+        let mut member_values = Vec::new();
         // CR 101.4: the same instruction performed by each player is one
         // simultaneous event, so `one or more` triggers see it once.
         let children = effect["effects"].as_array().map_or(0, Vec::len);
@@ -262,6 +357,7 @@ impl GameEngine {
             &mut collected,
             &mut seen,
             performed_members.as_mut(),
+            &mut member_values,
         );
         self.end_shared_child_batches(enclosing);
         result?;
@@ -269,6 +365,27 @@ impl GameEngine {
         // (this module) reads it, as the ids of the performing members.
         if let (Some(record), Some(members)) = (record, performed_members) {
             bindings.insert(record.to_string(), RuntimeBinding::Objects(members));
+        }
+        // Each member record: its members in turn order, and the value of
+        // each under its own key (`member_record_key`).
+        if let Some(records) = effect.get("recordMemberValues").and_then(Value::as_array) {
+            for record in records {
+                let id = record["as"]
+                    .as_str()
+                    .ok_or_else(|| EngineError::new("a member record requires an id"))?;
+                let members = member_values
+                    .iter()
+                    .filter(|(record, _, _)| record == id)
+                    .map(|(_, member, value)| {
+                        bindings.insert(
+                            member_record_key(id, member),
+                            RuntimeBinding::Integer(*value),
+                        );
+                        member.clone()
+                    })
+                    .collect::<Vec<_>>();
+                bindings.insert(id.to_string(), RuntimeBinding::Objects(members));
+            }
         }
         if let Some(collect) = effect.get("collect") {
             let id = collect["bind"]
@@ -295,6 +412,7 @@ impl GameEngine {
         collected: &mut Vec<String>,
         seen: &mut BTreeSet<String>,
         mut performed_members: Option<&mut Vec<String>>,
+        member_values: &mut Vec<(String, String, i32)>,
     ) -> Result<(), EngineError> {
         for player_id in players {
             self.restart_shared_child_batches();
@@ -332,6 +450,26 @@ impl GameEngine {
                     &mut local_decisions,
                     provider,
                 )?;
+            }
+            // The member's own result, read in its scope before the scope
+            // is dropped (`recordMemberValues`).
+            if let Some(records) = effect.get("recordMemberValues").and_then(Value::as_array) {
+                for record in records {
+                    let id = record["as"]
+                        .as_str()
+                        .ok_or_else(|| EngineError::new("a member record requires an id"))?;
+                    let value = self
+                        .runtime_numeric_expression(
+                            &record["value"],
+                            stack_object,
+                            &local_bindings,
+                            &local_decisions,
+                        )
+                        .ok_or_else(|| {
+                            EngineError::new("a member record has no value for its member")
+                        })?;
+                    member_values.push((id.to_string(), player_id.clone(), value));
+                }
             }
             if self.state.outcome.is_some() {
                 break;

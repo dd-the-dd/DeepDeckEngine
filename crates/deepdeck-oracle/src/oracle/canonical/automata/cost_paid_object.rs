@@ -76,7 +76,10 @@ impl CostObjectAction {
             super::ActionResultVerb::Destroyed
             | super::ActionResultVerb::Milled
             | super::ActionResultVerb::Returned
-            | super::ActionResultVerb::DealtDamage => None,
+            | super::ActionResultVerb::DealtDamage
+            | super::ActionResultVerb::Drawn
+            | super::ActionResultVerb::PutIntoGraveyard
+            | super::ActionResultVerb::PutIntoYourGraveyard => None,
         }
     }
 

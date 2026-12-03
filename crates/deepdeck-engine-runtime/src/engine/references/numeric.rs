@@ -29,6 +29,9 @@ impl GameEngine {
         if let Some(value) = random_outcome::random_outcome_value(expression, bindings) {
             return Some(value);
         }
+        if let Some(value) = self.member_record_numeric(expression, stack_object, bindings) {
+            return value;
+        }
         if let Some(value) = self.bound_object_numeric_read(expression, bindings, decisions) {
             return value;
         }
@@ -754,6 +757,8 @@ impl GameEngine {
                     | "singleBoundObject"
                     | "boundValue"
                     | "randomOutcomeValue"
+                    | "recordedMemberValue"
+                    | "greatestRecordedMemberValue"
                     | "countBoundObjects"
                     | "decisionResult"
                     | "countDecisionCardsMatching"

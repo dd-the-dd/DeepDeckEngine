@@ -32,6 +32,9 @@ mod linked_duration_runtime;
 #[path = "tests/antecedent_producers_runtime.rs"]
 mod antecedent_producers_runtime;
 
+#[path = "tests/action_result_domains_countables_runtime.rs"]
+mod action_result_domains_countables_runtime;
+
 #[path = "tests/antecedent_producers_batch11_runtime.rs"]
 mod antecedent_producers_batch11_runtime;
 #[path = "tests/card_collections_lowering_batch13_runtime.rs"]
