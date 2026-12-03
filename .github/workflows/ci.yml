@@ -79,11 +79,12 @@ jobs:
         # The wrapper smoke tests copy the Windows runner executable.
         if: runner.os == 'Windows'
         shell: pwsh
+        # Each smoke test throws on a failed check; the native commands it runs
+        # on purpose leave non-zero exit codes behind, so do not test those.
         run: |
           ./scripts/tests/run-contract-fixture.Tests.ps1 -RunnerBinary target/debug/deepdeck-contract-fixture-runner.exe -SmokeRoot target/contract-wrapper-smoke
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./scripts/tests/run-runtime-fixture.Tests.ps1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          exit 0
       - name: Run integration tests
         run: cargo test --locked --test integration --test playable_model
       - name: Audit public tree
