@@ -146,11 +146,13 @@ fn capture_references(
     key: Option<&str>,
     parent: Option<&str>,
     scope: EventScope,
+    own_targets: &BTreeSet<String>,
     captures: &mut Captures,
 ) {
     let kind = value.get("kind").and_then(Value::as_str).map(str::to_owned);
     if let Some(kind) = kind.as_deref()
         && !scope.own_event_reference(kind)
+        && !reads_own_target(value, own_targets)
     {
         let captured = CAPTURED_OBJECT_REFERENCES.contains(&kind)
             || CAPTURED_PLAYER_REFERENCES.contains(&kind)
@@ -172,7 +174,7 @@ fn capture_references(
     match value {
         Value::Array(items) => items
             .iter_mut()
-            .for_each(|item| capture_references(item, key, parent, scope, captures)),
+            .for_each(|item| capture_references(item, key, parent, scope, own_targets, captures)),
         Value::Object(object) => {
             for (child_key, child) in object.iter_mut() {
                 capture_references(
@@ -180,12 +182,38 @@ fn capture_references(
                     Some(child_key.as_str()),
                     kind.as_deref(),
                     scope,
+                    own_targets,
                     captures,
                 );
             }
         }
         _ => {}
     }
+}
+
+/// A declared target of the created trigger itself: chosen when the
+/// trigger is put on the stack (CR 603.3d), never captured.
+fn reads_own_target(value: &Value, own_targets: &BTreeSet<String>) -> bool {
+    matches!(
+        value.get("kind").and_then(Value::as_str),
+        Some("chosenTarget" | "chosenTargets")
+    ) && value
+        .get("id")
+        .and_then(Value::as_str)
+        .is_some_and(|id| own_targets.contains(id))
+}
+
+fn mentions_own_target(value: &Value, own_targets: &BTreeSet<String>) -> bool {
+    reads_own_target(value, own_targets)
+        || match value {
+            Value::Array(items) => items
+                .iter()
+                .any(|item| mentions_own_target(item, own_targets)),
+            Value::Object(object) => object
+                .values()
+                .any(|child| mentions_own_target(child, own_targets)),
+            _ => false,
+        }
 }
 
 /// True when an action uses the event object other than as the object of
@@ -260,11 +288,17 @@ fn scan(value: &Value, uses: &mut BindingUse) {
         Value::Array(values) => values.iter().for_each(|nested| scan(nested, uses)),
         Value::Object(object) => {
             let kind = object.get("kind").and_then(Value::as_str);
-            if let Some(bind) = object.get("bind").and_then(Value::as_str) {
-                uses.produced.insert(bind.to_string());
+            // `bind` names an action's result; `bindAs` names the player or
+            // object a choice binds for later readers.
+            for key in ["bind", "bindAs"] {
+                if let Some(bind) = object.get(key).and_then(Value::as_str) {
+                    uses.produced.insert(bind.to_string());
+                }
             }
             match kind {
-                Some("bind" | "chooseNumber" | "chooseOrder" | "chooseCards") => {
+                // Every resolution choice (`chooseCards`, `choosePermanents`,
+                // `choosePlayers`, ...) produces the decision its `id` names.
+                Some(kind) if kind == "bind" || kind.starts_with("choose") => {
                     if let Some(id) = object.get("id").and_then(Value::as_str) {
                         uses.produced.insert(id.to_string());
                     }
@@ -376,6 +410,7 @@ pub(super) fn apply_delayed_frames(
     target_bindings: &[(TargetBinding, String)],
     inherited_bindings: &BTreeSet<String>,
     action_starts: &mut [(usize, usize)],
+    decisions: &mut Vec<Value>,
     effects: &mut Vec<Value>,
 ) -> Result<(), EffectSequenceLoweringFailure> {
     let mut frames = frames.to_vec();
@@ -383,9 +418,12 @@ pub(super) fn apply_delayed_frames(
     for frame in frames {
         let from = action_starts[frame.first_effect].0;
         let to = action_starts[frame.end_effect].0;
+        let decisions_from = action_starts[frame.first_effect].1;
+        let decisions_to = action_starts[frame.end_effect].1;
         cursor.enter("lower.delayed.actions");
         cursor.require(from < to, "delayed actions that lower to executable steps")?;
         let mut delayed = effects[from..to].to_vec();
+        let own_declarations = &decisions[decisions_from..decisions_to];
         let install = if let EffectCreatedRuleNode::Replacement(replacement) = &frame.rule {
             // A replacement is created now and acts on the current object;
             // it captures nothing.
@@ -398,17 +436,33 @@ pub(super) fn apply_delayed_frames(
                 &frame,
                 target_bindings,
                 inherited_bindings,
+                own_declarations,
                 &mut delayed,
                 &effects[..from],
                 &effects[to..],
             )?
         };
+        // The created trigger declares its own targets (CR 603.3d): they
+        // leave the declaration of the ability that created it.
+        let moved_declarations = if install.get("declaration").is_some() {
+            decisions_to - decisions_from
+        } else {
+            0
+        };
+        if moved_declarations > 0 {
+            decisions.drain(decisions_from..decisions_to);
+        }
         effects.splice(from..to, [install]);
         for start in action_starts.iter_mut() {
             if start.0 >= to {
                 start.0 = start.0 - (to - from) + 1;
             } else if start.0 > from {
                 start.0 = from;
+            }
+            if start.1 >= decisions_to {
+                start.1 -= moved_declarations;
+            } else if start.1 > decisions_from {
+                start.1 = decisions_from;
             }
         }
     }
@@ -507,6 +561,7 @@ fn lower_delayed_trigger(
     frame: &DelayedFrameNode,
     target_bindings: &[(TargetBinding, String)],
     inherited_bindings: &BTreeSet<String>,
+    own_declarations: &[Value],
     delayed: &mut Vec<Value>,
     before: &[Value],
     after: &[Value],
@@ -549,26 +604,62 @@ fn lower_delayed_trigger(
     };
     // A target an action of the created trigger declares is chosen when that
     // trigger is put on the stack (CR 603.3d), not by the ability that
-    // created it; the shared declaration has no such moment yet.
-    if scope == EventScope::Occurrence {
+    // created it: the trigger owns the declarations of its range. Only an
+    // occurrence trigger has a moment the shared declaration describes; a
+    // step trigger keeps the creating ability's declaration.
+    // A range declaring no target leaves every declaration of its actions
+    // (a mana `X`) with the creating ability, as before.
+    let own_declarations = if scope == EventScope::Occurrence
+        && own_declarations
+            .iter()
+            .any(|decision| decision["kind"] == "chooseTargets")
+    {
+        own_declarations
+    } else {
+        &[][..]
+    };
+    let own_targets = if scope == EventScope::Occurrence {
         cursor.enter("lower.created-trigger.own-targets");
-        let declared_before = target_bindings
+        cursor.require(
+            own_declarations
+                .iter()
+                .all(|decision| decision["kind"] == "chooseTargets" && decision["id"].is_string()),
+            "created trigger actions declaring only targets of their own",
+        )?;
+        let own_targets = own_declarations
+            .iter()
+            .filter_map(|decision| decision["id"].as_str())
+            .map(str::to_owned)
+            .collect::<BTreeSet<_>>();
+        let declared = target_bindings
             .iter()
             .filter(|(binding, _)| binding.effect_index < frame.first_effect)
             .map(|(_, id)| id.as_str())
+            .chain(own_targets.iter().map(String::as_str))
             .collect::<BTreeSet<_>>();
         cursor.require(
             delayed
                 .iter()
-                .all(|effect| targets_declared_before(effect, &declared_before)),
-            "created trigger actions reading only targets the creating ability declared",
+                .all(|effect| targets_declared_before(effect, &declared)),
+            "created trigger actions reading only targets the creating ability or the trigger itself declared",
         )?;
-    }
+        // The trigger's targets exist only on its own stack object.
+        cursor.require(
+            !after
+                .iter()
+                .chain(before)
+                .any(|effect| mentions_own_target(effect, &own_targets)),
+            "no immediate action reading a target the created trigger declares",
+        )?;
+        own_targets
+    } else {
+        BTreeSet::new()
+    };
     cursor.enter("lower.delayed.object-references");
     let mut captures = Captures::new(frame.first_effect);
-    delayed
-        .iter_mut()
-        .for_each(|effect| capture_references(effect, None, None, scope, &mut captures));
+    delayed.iter_mut().for_each(|effect| {
+        capture_references(effect, None, None, scope, &own_targets, &mut captures)
+    });
     if captures.untransported.is_some() {
         return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(
             "delayed actions reading only results bound earlier, single objects and players the trigger captures, or its own event",
@@ -618,6 +709,16 @@ fn lower_delayed_trigger(
                 DelayedStepTurnNode::NextTurn => install["nextTurn"] = json!(true),
                 // Expires with this turn when no such step comes.
                 DelayedStepTurnNode::ThisTurn => install["thisTurnOnly"] = json!(true),
+                DelayedStepTurnNode::ControllerThisTurn => {
+                    install["turnOf"] = controller();
+                    install["thisTurnOnly"] = json!(true);
+                }
+                // The controller's next turn: neither a step of this turn
+                // nor one of another player's turn.
+                DelayedStepTurnNode::ControllerNextTurn => {
+                    install["turnOf"] = controller();
+                    install["nextTurn"] = json!(true);
+                }
             }
             install
         }
@@ -634,6 +735,7 @@ fn lower_delayed_trigger(
                     event,
                     condition.as_ref(),
                     delayed,
+                    own_declarations,
                     &captures,
                 );
             }
@@ -709,6 +811,7 @@ fn lower_created_event_trigger(
     event: &GenericTriggerEventNode,
     condition: Option<&EventTimeConditionNode>,
     delayed: &[Value],
+    own_declarations: &[Value],
     captures: &Captures,
 ) -> Result<Value, EffectSequenceLoweringFailure> {
     cursor.enter("lower.created-trigger.event");
@@ -729,6 +832,10 @@ fn lower_created_event_trigger(
     });
     if let Some(condition) = condition {
         install["eventCondition"] = lower_event_time_condition(cursor, condition)?;
+    }
+    if !own_declarations.is_empty() {
+        install["declaration"] =
+            json!({"kind": "castingDeclaration", "decisions": own_declarations});
     }
     if !captures.references.is_empty() {
         install["captureReferences"] = captures.lowered();

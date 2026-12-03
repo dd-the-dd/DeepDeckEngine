@@ -57,7 +57,7 @@ impl GameEngine {
             .saturating_add(self.additional_land_play_count(&action.player_id))
             .saturating_sub(used_after_play)
             .max(0);
-        self.apply_enter_replacements(&mut card, provider)?;
+        self.apply_enter_replacements_allowing_replaced_entry(&mut card, provider)?;
         if card.flags.remove("enterGraveyardInstead").unwrap_or(false) {
             let card_id = card.instance_id.clone();
             let destination = if self.put_owned_card_into_prepared_graveyard(

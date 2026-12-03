@@ -538,8 +538,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 2,
         "abilities": [
           {
@@ -550,18 +550,9 @@
           },
           {
             "index": 1,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "event.counters.batch",
-            "found": "a"
           }
         ]
       }
@@ -1273,8 +1264,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 4,
         "abilities": [
           {
@@ -1297,17 +1288,9 @@
           },
           {
             "index": 3,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "staticAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 3,
-            "code": "oracle_machine_failure",
-            "automaton": "saga-chapter",
-            "state": "lower.created-trigger.own-targets"
+            "abilityType": "triggeredAbility"
           }
         ]
       }
@@ -3998,8 +3981,8 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "contextual-effect-program",
-            "state": "delayed-step.timing.step",
-            "found": "first"
+            "state": "effect.add-mana.expression-amount.runtime",
+            "found": "."
           }
         ]
       }

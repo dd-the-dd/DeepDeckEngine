@@ -1080,7 +1080,7 @@ fn recognize_optional_action_block(
         // sentence reads the player the producer declared (CR 608.2c).
         &match outcome {
             PerformanceOutcome::Reflexive => super::with_prior_step_amount(with_prior_step_result(
-                reflexive_body_context(context, reading.result.as_ref()),
+                reflexive_body_context(context, reading.result.as_ref(), &action),
                 &action,
             )),
             PerformanceOutcome::Performed => super::with_prior_step_amount(with_prior_step_target(
@@ -1314,7 +1314,7 @@ fn recognize_instruction_outcome_block(
         // sentence reads the player the producer declared (CR 608.2c).
         &match outcome {
             PerformanceOutcome::Reflexive => super::with_prior_step_amount(with_prior_step_result(
-                reflexive_body_context(context, reading.result.as_ref()),
+                reflexive_body_context(context, reading.result.as_ref(), &action),
                 &action,
             )),
             PerformanceOutcome::Performed => super::with_prior_step_amount(with_prior_step_target(
@@ -1600,6 +1600,10 @@ fn producer_connector_at(
             let (start, end) = producer?;
             restated_declined_connector_at(cursor, offset, start, end)
                 .map(|width| (PerformanceOutcome::Declined, width))
+                .or_else(|| {
+                    restated_reflexive_connector_at(cursor, offset, start, end)
+                        .map(|width| (PerformanceOutcome::Reflexive, width))
+                })
         })
 }
 
@@ -1654,6 +1658,24 @@ fn read_outcome_connector(
             outcome: PerformanceOutcome::Reflexive,
             restated: false,
             result: Some(result),
+        });
+    }
+    // `When it connives this way,` (CR 603.12): the restated instruction's
+    // reflexive ability, read as `When you do,`.
+    if let Some((start, end)) = producer
+        && outcome_connector_at(cursor, 0).is_none()
+        && let Some(width) = restated_reflexive_connector_at(cursor, 0, start, end)
+    {
+        cursor.enter("program.outcome.restated-reflexive");
+        cursor.require(
+            slot.performer != OutcomePerformer::OtherPlayer,
+            "a restated reflexive `When ... this way` after an instruction the controller performs",
+        )?;
+        cursor.advance_to(cursor.position() + width)?;
+        return Ok(ConnectorReading {
+            outcome: PerformanceOutcome::Reflexive,
+            restated: false,
+            result: None,
         });
     }
     if let Some((start, end)) = producer
@@ -1721,8 +1743,11 @@ fn recognize_reflexive_guard(
 fn reflexive_body_context(
     context: &EffectRecognitionContext,
     result: Option<&ReflexiveResultNode>,
+    producer: &EffectSequenceNode,
 ) -> EffectRecognitionContext {
-    let mut body = context.clone();
+    // The source the producer sacrificed or named in place is the reflexive
+    // body's subject (`When you do, it deals 7 damage`, CR 603.12, 608.2h).
+    let mut body = super::inherit_reflexive_source_subject(context, producer);
     if result.is_some() {
         body.permanent_subject_scope = super::PermanentSubjectScope::Local(None);
     }

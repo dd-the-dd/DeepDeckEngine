@@ -768,6 +768,16 @@ fn lower_object_condition(
     node: &ReferencedObjectConditionNode,
     bindings: Option<&ConditionObjectBindings<'_>>,
 ) -> Lowered {
+    // `this spell was bargained`, `it was foretold` (CR 702.166b,
+    // 702.143d): a cast-record designation of the ability's own source is
+    // the choice its cast record keeps, read on the resolving spell or on
+    // the permanent it became.
+    if node.object == ConditionObjectReference::SOURCE
+        && let ObjectPredicate::Designation(designation) = &node.predicate
+        && let Some(choice) = designation.cast_choice()
+    {
+        return Ok(json!({ "kind": "castChoiceMade", "spell": self_ref(), "choice": choice }));
+    }
     let Some(bindings) = bindings else {
         if let ConditionObjectReference::Permanent(PermanentEffectReference::Attached(_)) =
             node.object

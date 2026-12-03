@@ -347,8 +347,15 @@ fn zone_change_witness_requires_the_object_to_leave_its_zone() {
     assert_eq!(engine.state.players[0].life, life + 3);
 
     // An unmeasured instruction is unsupported rather than `chosen = performed`.
+    // Proliferate is executable on its own but has no performance witness
+    // (a library shuffle is now measured by its `zoneShuffled` event).
+    let proliferate = json!({ "kind": "proliferate", "player": { "kind": "controllerOf", "object": { "kind": "self" } } });
+    assert!(effect_supported(&proliferate));
+    let mut shuffled = effect.clone();
+    shuffled["action"] = json!({ "kind": "shuffleZone", "zone": { "kind": "library", "player": { "kind": "controllerOf", "object": { "kind": "self" } } } });
+    assert!(effect_supported(&shuffled));
     let mut unmeasured = effect.clone();
-    unmeasured["action"] = json!({ "kind": "shuffleZone", "zone": { "kind": "library", "player": { "kind": "controllerOf", "object": { "kind": "self" } } } });
+    unmeasured["action"] = proliferate;
     assert!(!effect_supported(&unmeasured));
 }
 

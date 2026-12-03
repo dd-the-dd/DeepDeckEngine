@@ -1,0 +1,269 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "winds-of-change-each-player-draws-their-own-shuffled-count-batch16",
+  "seed": 160501,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "kind": "forEachPlayer",
+        "players": {
+          "kind": "eachPlayer"
+        },
+        "bind": "performer0",
+        "recordMemberValues": [
+          {
+            "as": "memberActionResult:0.1.objectCount",
+            "value": {
+              "kind": "countObjects",
+              "objects": {
+                "kind": "boundObjects",
+                "binding": "shuffledCards"
+              }
+            }
+          }
+        ],
+        "effects": [
+          {
+            "bind": "shuffledCards",
+            "cards": {
+              "kind": "cardsInZone",
+              "where": null,
+              "zone": {
+                "kind": "hand",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            },
+            "kind": "moveCards",
+            "order": {
+              "kind": "random"
+            },
+            "performer": {
+              "id": "performer0",
+              "kind": "boundValue"
+            },
+            "to": {
+              "kind": "library",
+              "player": {
+                "kind": "ownerOf",
+                "object": {
+                  "kind": "candidate"
+                }
+              },
+              "position": "bottom"
+            }
+          },
+          {
+            "cards": {
+              "binding": "shuffledCards",
+              "kind": "boundObjects"
+            },
+            "kind": "shuffleLibrariesHolding",
+            "performer": {
+              "id": "performer0",
+              "kind": "boundValue"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "forEachPlayer",
+        "players": {
+          "kind": "eachPlayer"
+        },
+        "bind": "performer1",
+        "effects": [
+          {
+            "count": {
+              "kind": "recordedMemberValue",
+              "record": "memberActionResult:0.1.objectCount",
+              "player": {
+                "kind": "boundValue",
+                "id": "performer1"
+              }
+            },
+            "kind": "drawCards",
+            "performer": {
+              "id": "performer1",
+              "kind": "boundValue"
+            },
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Winds caster",
+        "hand": [
+          {
+            "id": "winds-of-change",
+            "name": "Winds of Change",
+            "typeLine": "Sorcery",
+            "manaCost": "{R}"
+          },
+          {
+            "id": "player-0-hand-0",
+            "name": "Hand Card 0",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-0-hand-1",
+            "name": "Hand Card 1",
+            "typeLine": "Instant"
+          }
+        ],
+        "library": [
+          {
+            "id": "player-0-library-0",
+            "name": "Library Card 0",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-0-library-1",
+            "name": "Library Card 1",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-0-library-2",
+            "name": "Library Card 2",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-0-library-3",
+            "name": "Library Card 3",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-0-library-4",
+            "name": "Library Card 4",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-0-library-5",
+            "name": "Library Card 5",
+            "typeLine": "Instant"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Full hand",
+        "hand": [
+          {
+            "id": "player-1-hand-0",
+            "name": "Hand Card 0",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-1-hand-1",
+            "name": "Hand Card 1",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-1-hand-2",
+            "name": "Hand Card 2",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-1-hand-3",
+            "name": "Hand Card 3",
+            "typeLine": "Instant"
+          }
+        ],
+        "library": [
+          {
+            "id": "player-1-library-0",
+            "name": "Library Card 0",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-1-library-1",
+            "name": "Library Card 1",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-1-library-2",
+            "name": "Library Card 2",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-1-library-3",
+            "name": "Library Card 3",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-1-library-4",
+            "name": "Library Card 4",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-1-library-5",
+            "name": "Library Card 5",
+            "typeLine": "Instant"
+          }
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "winds-of-change",
+    "targets": {}
+  },
+  "assertions": [
+    {
+      "kind": "eventCount",
+      "eventKind": "cardDrawn",
+      "playerId": "player-0",
+      "equals": 2
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardDrawn",
+      "playerId": "player-1",
+      "equals": 4
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "hand",
+      "equals": 2
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "hand",
+      "equals": 4
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "library",
+      "equals": 6
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "library",
+      "equals": 6
+    }
+  ]
+}

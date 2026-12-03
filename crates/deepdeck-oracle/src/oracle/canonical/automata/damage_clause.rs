@@ -16,7 +16,7 @@ use super::{
     DamageReplacementContext, NumericExpression, SubjectVerbAgreement, VerbAgreement, VerbLemma,
     Voice, recognize_clause, recognize_damage_dealt_complement, recognize_damage_effect_arguments,
     recognize_damage_kind, recognize_damage_replacement_recipients, recognize_damage_threshold,
-    recognize_dealt_damage_complement, recognize_event_quantity_expression, recognize_numeric_atom,
+    recognize_event_quantity_expression, recognize_numeric_atom,
 };
 
 /// The only lemma of this frame.
@@ -67,6 +67,8 @@ pub(in crate::oracle::canonical) enum DamageClauseArguments {
     Effect(DamageEffectArguments),
     Complement(DamageDealtComplement),
     Kind(DamageKind),
+    /// A passive frame with a bound on the recipient's total.
+    BoundedKind(DamageKind, super::DamageAmountBound),
     ReplacementEvent {
         kind: DamageKind,
         minimum: Option<i64>,
@@ -129,8 +131,13 @@ pub(in crate::oracle::canonical) fn read_damage_arguments(
         DamageArguments::EventComplement => {
             DamageClauseArguments::Complement(recognize_damage_dealt_complement(cursor)?)
         }
+        // `is dealt [N or more] [KIND] damage`: a written bound is its own
+        // argument shape, so a parent that reads only the kind refuses it.
         DamageArguments::PassiveKind => {
-            DamageClauseArguments::Kind(recognize_dealt_damage_complement(cursor)?)
+            match super::recognize_bounded_dealt_damage_complement(cursor)? {
+                (None, kind) => DamageClauseArguments::Kind(kind),
+                (Some(bound), kind) => DamageClauseArguments::BoundedKind(kind, bound),
+            }
         }
         DamageArguments::ReplacementEvent(context) => {
             let (minimum, maximum) = recognize_damage_threshold(cursor)?;
@@ -210,6 +217,30 @@ fn divided_damage_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     false
 }
 
+/// The one reader of a division policy (CR 601.2d), shared by the damage
+/// frame and the next-N prevention shield:
+///
+/// ```text
+/// Division := "divided" ("as" "you" "choose" | "evenly" "," "rounded" "down" ",")
+/// ```
+///
+/// The caller decides which policies its frame can represent.
+pub(in crate::oracle::canonical) fn recognize_damage_division(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<DamageDivision> {
+    cursor.enter("effect.damage.divided.policy");
+    cursor.consume("divided")?;
+    if peek_is(cursor, "as") {
+        cursor.consume_phrase(&["as", "you", "choose"])?;
+        Ok(DamageDivision::Chosen)
+    } else if peek_is(cursor, "evenly") {
+        cursor.consume_phrase(&["evenly", ",", "rounded", "down", ","])?;
+        Ok(DamageDivision::EvenlyRoundedDown)
+    } else {
+        Err(cursor.fail("`as you choose` or `evenly, rounded down,`"))
+    }
+}
+
 /// The division tail of the effect frame (CR 601.2d):
 ///
 /// ```text
@@ -231,17 +262,7 @@ pub(in crate::oracle::canonical) fn recognize_divided_damage_arguments(
     let amount = super::recognize_numeric_expression(cursor, None)?;
     cursor.enter("effect.damage.divided.resource");
     cursor.consume("damage")?;
-    cursor.enter("effect.damage.divided.policy");
-    cursor.consume("divided")?;
-    let division = if peek_is(cursor, "as") {
-        cursor.consume_phrase(&["as", "you", "choose"])?;
-        DamageDivision::Chosen
-    } else if peek_is(cursor, "evenly") {
-        cursor.consume_phrase(&["evenly", ",", "rounded", "down", ","])?;
-        DamageDivision::EvenlyRoundedDown
-    } else {
-        return Err(cursor.fail("`as you choose` or `evenly, rounded down,`"));
-    };
+    let division = recognize_damage_division(cursor)?;
     cursor.enter("effect.damage.divided.among");
     cursor.consume("among")?;
     cursor.enter("effect.damage.divided.cardinals");

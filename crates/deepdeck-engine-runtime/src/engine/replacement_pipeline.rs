@@ -342,7 +342,7 @@ pub(super) fn graveyard_destination_modifier_supported(modifier: &Value) -> bool
 }
 
 /// The player relations `event_player_reference_matches` evaluates.
-fn event_player_pattern_supported(reference: &Value) -> bool {
+pub(super) fn event_player_pattern_supported(reference: &Value) -> bool {
     match value_kind(reference) {
         Some("abilityController" | "eachPlayer") => true,
         Some("controllerOf") => matches!(

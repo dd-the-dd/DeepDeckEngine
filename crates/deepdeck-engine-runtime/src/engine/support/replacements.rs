@@ -60,6 +60,8 @@ pub(in crate::engine) fn replacement_operation_supported(operation: &Value) -> b
         Some("putEnteringCountersForChosenType") => {
             operation["counter"].is_string() && operation["decisionId"].is_string()
         }
+        // CR 614.1c, 614.12: the entry is replaced by the owner's graveyard.
+        Some("replaceEntryDestination") => operation["destination"].as_str() == Some("graveyard"),
         Some("setBasicLandType") => {
             value_kind(&operation["object"]) == Some("self") && operation["decisionId"].is_string()
         }
@@ -156,6 +158,13 @@ pub(in crate::engine) fn replacement_rule_supported(rule: &Value) -> bool {
                         Some("chooseWhetherToPay") => {
                             value_kind(&decision["cost"]) == Some("payLife")
                                 && integer_value(&decision["cost"]["amount"]).is_some()
+                        }
+                        // CR 614.1c, 614.12: the shared resolution cost paid
+                        // instead of entering; `optional` offers a decline.
+                        Some("payEntryCost") => {
+                            crate::engine::resolution_costs::cost_program_supported(
+                                &decision["cost"],
+                            ) && decision["optional"].is_boolean()
                         }
                         _ => false,
                     }

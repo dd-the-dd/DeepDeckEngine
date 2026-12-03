@@ -153,9 +153,21 @@ impl GameEngine {
                     })
             })
             .fold((0, 0), |(power, toughness), (source, modifier)| {
+                // CR 611.3a: an amount naming `other` than each affected
+                // object is evaluated for this permanent.
                 (
-                    power + self.static_numeric_expression(source, &modifier["power"]),
-                    toughness + self.static_numeric_expression(source, &modifier["toughness"]),
+                    power
+                        + self.static_numeric_expression_for_object(
+                            source,
+                            &modifier["power"],
+                            permanent,
+                        ),
+                    toughness
+                        + self.static_numeric_expression_for_object(
+                            source,
+                            &modifier["toughness"],
+                            permanent,
+                        ),
                 )
             });
         let creature_type_bonus = self

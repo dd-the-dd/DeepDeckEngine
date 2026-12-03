@@ -1,0 +1,73 @@
+//! State of the command-zone variants (CR 901 Planechase, CR 904
+//! Archenemy): the planar and scheme decks and the face-up planar cards and
+//! schemes. These cards are no player's library, hand or command-zone
+//! object a player can cast (CR 901.3, 904.3); they keep their own typed
+//! state instead of joining `EnginePlayer::command_zone`.
+
+use serde::{Deserialize, Serialize};
+
+use crate::CardInstance;
+
+/// One player's planar or scheme deck, top card first (CR 901.3, 904.3).
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VariantDeck {
+    pub owner_id: String,
+    #[serde(default)]
+    pub cards: Vec<CardInstance>,
+}
+
+/// The planar die rolls of the current turn (CR 901.9: each roll after the
+/// first costs one more generic mana).
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanarDieRolls {
+    pub turn_number: u32,
+    pub count: u32,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandZoneVariants {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub planar_decks: Vec<VariantDeck>,
+    /// Face-up planes and phenomena (CR 901.5, 312.5); `controller` is the
+    /// planar controller (CR 311.5, 901.6).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub face_up_planar_cards: Vec<CardInstance>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scheme_decks: Vec<VariantDeck>,
+    /// Face-up schemes, set in motion and not yet turned face down or
+    /// abandoned (CR 314.6, 701.33); `controller` is the owner (CR 314.5).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub face_up_schemes: Vec<CardInstance>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planar_die_rolls: Option<PlanarDieRolls>,
+}
+
+impl CommandZoneVariants {
+    /// No planar or scheme card in the game.
+    pub fn is_empty(&self) -> bool {
+        self.planar_decks.is_empty()
+            && self.face_up_planar_cards.is_empty()
+            && self.scheme_decks.is_empty()
+            && self.face_up_schemes.is_empty()
+            && self.planar_die_rolls.is_none()
+    }
+
+    /// The planar die rolls made this turn (CR 901.9).
+    pub fn planar_die_rolls_this_turn(&self, turn_number: u32) -> u32 {
+        self.planar_die_rolls
+            .as_ref()
+            .filter(|rolls| rolls.turn_number == turn_number)
+            .map_or(0, |rolls| rolls.count)
+    }
+
+    /// Face-up planar cards and schemes, the objects whose abilities
+    /// function from the command zone (CR 311.4, 314.4).
+    pub fn face_up_cards(&self) -> impl Iterator<Item = &CardInstance> {
+        self.face_up_planar_cards
+            .iter()
+            .chain(self.face_up_schemes.iter())
+    }
+}

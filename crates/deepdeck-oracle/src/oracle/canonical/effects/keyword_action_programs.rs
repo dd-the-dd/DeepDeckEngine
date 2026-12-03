@@ -162,19 +162,25 @@ fn lower_adapt_program(object: Value, quantity: Value) -> Vec<Value> {
     })]
 }
 
-/// The permanent gets the designation (kept until it leaves, CR 701.37b).
+/// The permanent gets the designation (kept until it leaves, CR 701.37b;
+/// a saddled permanent only until end of turn, CR 702.171b).
 fn set_designation(object: Value, designation: PermanentDesignation) -> Value {
     // Prepare: the engine's `setPrepared` installs the permission to cast a
     // copy of the prepare spell with the flag; a bare flag would not.
     if designation == PermanentDesignation::Prepared {
         return json!({ "kind": "setPrepared", "object": object, "value": true });
     }
-    json!({
+    let mut effect = json!({
         "kind": "setPermanentFlag",
         "object": object,
         "flag": designation.flag(),
         "value": true,
-    })
+    });
+    // CR 702.171b: a saddled permanent stays saddled until end of turn.
+    if designation.lasts_until_end_of_turn() {
+        effect["duration"] = json!({ "kind": "untilEndOfCurrentTurn" });
+    }
+    effect
 }
 
 /// CR 701.37a-b: if this permanent isn't monstrous, put N +1/+1 counters on
@@ -737,6 +743,7 @@ pub(in crate::oracle::canonical) fn lower_controller_keyword_action(
         ControllerKeywordAction::ExchangeZones(ZoneExchange(None)) => {
             Err("the two zones of an exchange (CR 701.12a)".to_string())
         }
+        ControllerKeywordAction::CommandZone(action) => Ok(vec![lower_command_zone_action(action)]),
     }
 }
 

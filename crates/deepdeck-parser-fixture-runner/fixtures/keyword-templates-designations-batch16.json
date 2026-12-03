@@ -1,0 +1,984 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch16/keyword-templates-designations",
+  "cases": [
+    {
+      "id": "exact-dracosaur-auxiliary-saddle-while-saddled",
+      "request": {
+        "cardName": "Dracosaur Auxiliary",
+        "typeLine": "Creature — Dinosaur Dragon Mount",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "Flying, haste\nWhenever this creature attacks while saddled, it deals 2 damage to any target.\nSaddle 3 (Tap any number of other creatures you control with total power 3 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              },
+              {
+                "pointer": "/eventCondition",
+                "equals": {
+                  "kind": "objectMatchesFilter",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "where": {
+                    "kind": "hasDesignation",
+                    "designation": "saddled"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordExpansion"
+              },
+              {
+                "pointer": "/keyword",
+                "equals": "saddle"
+              },
+              {
+                "pointer": "/parameters/N",
+                "equals": 3
+              },
+              {
+                "pointer": "/definition/rulesSection",
+                "equals": "702.171a"
+              },
+              {
+                "pointer": "/rules/0/kind",
+                "equals": "activatedAbility"
+              },
+              {
+                "pointer": "/rules/0/costs/0/kind",
+                "equals": "tapPermanentsWithTotalPower"
+              },
+              {
+                "pointer": "/rules/0/costs/0/minimumPower",
+                "equals": {
+                  "kind": "integer",
+                  "value": 3
+                }
+              },
+              {
+                "pointer": "/rules/0/costs/0/excludeSource",
+                "equals": true
+              },
+              {
+                "pointer": "/rules/0/effects/0/kind",
+                "equals": "setPermanentFlag"
+              },
+              {
+                "pointer": "/rules/0/effects/0/flag",
+                "equals": "saddled"
+              },
+              {
+                "pointer": "/rules/0/effects/0/value",
+                "equals": true
+              },
+              {
+                "pointer": "/rules/0/effects/0/duration",
+                "equals": {
+                  "kind": "untilEndOfCurrentTurn"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ornery-tumblewagg-saddle-two",
+      "request": {
+        "cardName": "Ornery Tumblewagg",
+        "typeLine": "Creature — Brushwagg Mount",
+        "manaCost": "{2}{G}",
+        "oracleText": "At the beginning of combat on your turn, put a +1/+1 counter on target creature.\nWhenever this creature attacks while saddled, double the number of +1/+1 counters on target creature.\nSaddle 2 (Tap any number of other creatures you control with total power 2 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              },
+              {
+                "pointer": "/eventCondition",
+                "equals": {
+                  "kind": "objectMatchesFilter",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "where": {
+                    "kind": "hasDesignation",
+                    "designation": "saddled"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordExpansion"
+              },
+              {
+                "pointer": "/keyword",
+                "equals": "saddle"
+              },
+              {
+                "pointer": "/parameters/N",
+                "equals": 2
+              },
+              {
+                "pointer": "/definition/rulesSection",
+                "equals": "702.171a"
+              },
+              {
+                "pointer": "/rules/0/kind",
+                "equals": "activatedAbility"
+              },
+              {
+                "pointer": "/rules/0/costs/0/kind",
+                "equals": "tapPermanentsWithTotalPower"
+              },
+              {
+                "pointer": "/rules/0/costs/0/minimumPower",
+                "equals": {
+                  "kind": "integer",
+                  "value": 2
+                }
+              },
+              {
+                "pointer": "/rules/0/costs/0/excludeSource",
+                "equals": true
+              },
+              {
+                "pointer": "/rules/0/effects/0/kind",
+                "equals": "setPermanentFlag"
+              },
+              {
+                "pointer": "/rules/0/effects/0/flag",
+                "equals": "saddled"
+              },
+              {
+                "pointer": "/rules/0/effects/0/value",
+                "equals": true
+              },
+              {
+                "pointer": "/rules/0/effects/0/duration",
+                "equals": {
+                  "kind": "untilEndOfCurrentTurn"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-seraphic-steed-saddle-four",
+      "request": {
+        "cardName": "Seraphic Steed",
+        "typeLine": "Creature — Unicorn Mount",
+        "manaCost": "{G}{W}",
+        "oracleText": "First strike, lifelink\nWhenever this creature attacks while saddled, create a 3/3 white Angel creature token with flying.\nSaddle 4 (Tap any number of other creatures you control with total power 4 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/eventCondition",
+                "equals": {
+                  "kind": "objectMatchesFilter",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "where": {
+                    "kind": "hasDesignation",
+                    "designation": "saddled"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordExpansion"
+              },
+              {
+                "pointer": "/keyword",
+                "equals": "saddle"
+              },
+              {
+                "pointer": "/parameters/N",
+                "equals": 4
+              },
+              {
+                "pointer": "/definition/rulesSection",
+                "equals": "702.171a"
+              },
+              {
+                "pointer": "/rules/0/kind",
+                "equals": "activatedAbility"
+              },
+              {
+                "pointer": "/rules/0/costs/0/kind",
+                "equals": "tapPermanentsWithTotalPower"
+              },
+              {
+                "pointer": "/rules/0/costs/0/minimumPower",
+                "equals": {
+                  "kind": "integer",
+                  "value": 4
+                }
+              },
+              {
+                "pointer": "/rules/0/costs/0/excludeSource",
+                "equals": true
+              },
+              {
+                "pointer": "/rules/0/effects/0/kind",
+                "equals": "setPermanentFlag"
+              },
+              {
+                "pointer": "/rules/0/effects/0/flag",
+                "equals": "saddled"
+              },
+              {
+                "pointer": "/rules/0/effects/0/value",
+                "equals": true
+              },
+              {
+                "pointer": "/rules/0/effects/0/duration",
+                "equals": {
+                  "kind": "untilEndOfCurrentTurn"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-bulwark-ox-saddle-one",
+      "request": {
+        "cardName": "Bulwark Ox",
+        "typeLine": "Creature — Ox Mount",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever this creature attacks while saddled, put a +1/+1 counter on target creature.\nSacrifice this creature: Creatures you control with counters on them gain hexproof and indestructible until end of turn.\nSaddle 1 (Tap any number of other creatures you control with total power 1 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/eventCondition",
+                "equals": {
+                  "kind": "objectMatchesFilter",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "where": {
+                    "kind": "hasDesignation",
+                    "designation": "saddled"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordExpansion"
+              },
+              {
+                "pointer": "/keyword",
+                "equals": "saddle"
+              },
+              {
+                "pointer": "/parameters/N",
+                "equals": 1
+              },
+              {
+                "pointer": "/definition/rulesSection",
+                "equals": "702.171a"
+              },
+              {
+                "pointer": "/rules/0/kind",
+                "equals": "activatedAbility"
+              },
+              {
+                "pointer": "/rules/0/costs/0/kind",
+                "equals": "tapPermanentsWithTotalPower"
+              },
+              {
+                "pointer": "/rules/0/costs/0/minimumPower",
+                "equals": {
+                  "kind": "integer",
+                  "value": 1
+                }
+              },
+              {
+                "pointer": "/rules/0/costs/0/excludeSource",
+                "equals": true
+              },
+              {
+                "pointer": "/rules/0/effects/0/kind",
+                "equals": "setPermanentFlag"
+              },
+              {
+                "pointer": "/rules/0/effects/0/flag",
+                "equals": "saddled"
+              },
+              {
+                "pointer": "/rules/0/effects/0/value",
+                "equals": true
+              },
+              {
+                "pointer": "/rules/0/effects/0/duration",
+                "equals": {
+                  "kind": "untilEndOfCurrentTurn"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-bare-saddle-line",
+      "request": {
+        "cardName": "Generic Bare Mount",
+        "typeLine": "Creature — Horse Mount",
+        "manaCost": "{3}{G}",
+        "oracleText": "Saddle 5",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordExpansion"
+              },
+              {
+                "pointer": "/keyword",
+                "equals": "saddle"
+              },
+              {
+                "pointer": "/parameters/N",
+                "equals": 5
+              },
+              {
+                "pointer": "/definition/rulesSection",
+                "equals": "702.171a"
+              },
+              {
+                "pointer": "/rules/0/kind",
+                "equals": "activatedAbility"
+              },
+              {
+                "pointer": "/rules/0/costs/0/kind",
+                "equals": "tapPermanentsWithTotalPower"
+              },
+              {
+                "pointer": "/rules/0/costs/0/minimumPower",
+                "equals": {
+                  "kind": "integer",
+                  "value": 5
+                }
+              },
+              {
+                "pointer": "/rules/0/costs/0/excludeSource",
+                "equals": true
+              },
+              {
+                "pointer": "/rules/0/effects/0/kind",
+                "equals": "setPermanentFlag"
+              },
+              {
+                "pointer": "/rules/0/effects/0/flag",
+                "equals": "saddled"
+              },
+              {
+                "pointer": "/rules/0/effects/0/value",
+                "equals": true
+              },
+              {
+                "pointer": "/rules/0/effects/0/duration",
+                "equals": {
+                  "kind": "untilEndOfCurrentTurn"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-kolodin-mount-becomes-saddled",
+      "request": {
+        "cardName": "Generic Saddling Herald",
+        "typeLine": "Creature — Human Pilot",
+        "manaCost": "{R}{W}",
+        "oracleText": "Whenever a Mount you control enters, it becomes saddled until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-guidelight-target-mount-becomes-saddled",
+      "request": {
+        "cardName": "Generic Saddle Rack",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{2}, {T}: Target Mount you control becomes saddled until end of turn. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "activatedAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-saddled-creature-attacks",
+      "request": {
+        "cardName": "Generic Saddle Captain",
+        "typeLine": "Creature — Human Knight",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever a saddled creature you control attacks, it gets +2/+2 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-source-isnt-saddled-intervening-if",
+      "request": {
+        "cardName": "Generic Unsaddled Mount",
+        "typeLine": "Creature — Horse Mount",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever this creature attacks, if this creature isn't saddled, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-blocks-while-saddled",
+      "request": {
+        "cardName": "Generic Guard Mount",
+        "typeLine": "Creature — Ox Mount",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever this creature blocks while saddled, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              },
+              {
+                "pointer": "/eventCondition",
+                "equals": {
+                  "kind": "objectMatchesFilter",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "where": {
+                    "kind": "hasDesignation",
+                    "designation": "saddled"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-non-mount-while-saddled-stays-legal",
+      "request": {
+        "cardName": "Generic Plain Bear",
+        "typeLine": "Creature — Bear",
+        "manaCost": "{1}{G}",
+        "oracleText": "Whenever this creature attacks while saddled, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/eventCondition",
+                "equals": {
+                  "kind": "objectMatchesFilter",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "where": {
+                    "kind": "hasDesignation",
+                    "designation": "saddled"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-while-saddled-without-source-subject",
+      "request": {
+        "cardName": "Generic Saddle Watcher",
+        "typeLine": "Creature — Human",
+        "manaCost": "{1}{G}",
+        "oracleText": "Whenever a creature you control attacks while saddled, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "event.modifier.while.elided-subject"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-troublemaker-ouphe-bargain",
+      "request": {
+        "cardName": "Troublemaker Ouphe",
+        "typeLine": "Creature — Ouphe",
+        "manaCost": "{1}{G}",
+        "oracleText": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nWhen this creature enters, if it was bargained, exile target artifact or enchantment an opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordExpansion"
+              },
+              {
+                "pointer": "/keyword",
+                "equals": "bargain"
+              },
+              {
+                "pointer": "/definition/rulesSection",
+                "equals": "702.166a"
+              },
+              {
+                "pointer": "/rules/0/kind",
+                "equals": "spellAbility"
+              },
+              {
+                "pointer": "/rules/0/declaration/decisions/0/id",
+                "equals": "additionalCostMode"
+              },
+              {
+                "pointer": "/rules/0/declaration/decisions/0/options",
+                "equals": [
+                  "decline",
+                  "pay"
+                ]
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-high-fae-negotiator-bargain",
+      "request": {
+        "cardName": "High Fae Negotiator",
+        "typeLine": "Creature — Faerie Warlock",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nFlying\nWhen this creature enters, if it was bargained, each opponent loses 3 life and you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/keyword",
+                "equals": "bargain"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-bare-bargain-spell-reads-bargained",
+      "request": {
+        "cardName": "Generic Bargain Hex",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Bargain\nTarget creature gets -2/-2 until end of turn. If this spell was bargained, you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/keyword",
+                "equals": "bargain"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-bargained-without-bargain",
+      "request": {
+        "cardName": "Generic Unbargained Hex",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target creature gets -2/-2 until end of turn. If this spell was bargained, you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "composition.bargain-record.producer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-poison-the-cup-foretold",
+      "request": {
+        "cardName": "Poison the Cup",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Destroy target creature. If this spell was foretold, scry 2.\nForetell {1}{B} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": []
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-foretold-without-foretell",
+      "request": {
+        "cardName": "Generic Unforetold Cup",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Destroy target creature. If this spell was foretold, scry 2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "composition.foretell-record.producer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-krosan-vorine-provoke",
+      "request": {
+        "cardName": "Krosan Vorine",
+        "typeLine": "Creature — Cat Beast",
+        "manaCost": "{3}{G}",
+        "oracleText": "Provoke (Whenever this creature attacks, you may have target creature defending player controls untap and block it if able.)\nThis creature can't be blocked by more than one creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordExpansion"
+              },
+              {
+                "pointer": "/keyword",
+                "equals": "provoke"
+              },
+              {
+                "pointer": "/definition/rulesSection",
+                "equals": "702.39a"
+              },
+              {
+                "pointer": "/rules/0/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-goblin-grappler-provoke",
+      "request": {
+        "cardName": "Goblin Grappler",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{R}",
+        "oracleText": "Provoke (Whenever this creature attacks, you may have target creature defending player controls untap and block it if able.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/keyword",
+                "equals": "provoke"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-bare-provoke-line",
+      "request": {
+        "cardName": "Generic Taunting Soldier",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "Provoke",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/keyword",
+                "equals": "provoke"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

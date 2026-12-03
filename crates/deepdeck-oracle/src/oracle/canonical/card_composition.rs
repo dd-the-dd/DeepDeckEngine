@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
 use crate::oracle::model::{OracleCardParseRequest, ParsedOracleAbility, ParserDiagnostic};
+use crate::oracle::{CommandZoneFace, command_zone_face};
 
 use super::automata::{
     ObjectTypeHead, lowered_candidate_domains, lowered_candidate_type_heads, type_heads_name,
@@ -100,6 +101,76 @@ fn reject(ability: &mut ParsedOracleAbility, state: &str, message: &str, expecte
         trace: Vec::new(),
         owner: None,
     });
+}
+
+/// Whether a lowered rule anywhere holds a primitive of `kind`.
+fn holds_kind(value: &Value, kind: &str) -> bool {
+    match value {
+        Value::Object(map) => {
+            map.get("kind").and_then(Value::as_str) == Some(kind)
+                || map.values().any(|item| holds_kind(item, kind))
+        }
+        Value::Array(items) => items.iter().any(|item| holds_kind(item, kind)),
+        _ => false,
+    }
+}
+
+/// The zone of function of a plane, phenomenon or scheme (CR 311.4, 312.4,
+/// 314.4) is the command zone: each of its rules is a triggered ability
+/// observed there (`triggerZone: command`) or a static ability active while
+/// the card is there. A scheme action (`abandon this scheme`, `that scheme`)
+/// is about a scheme source only (CR 701.32, 701.33), and an ability of
+/// any other face that names one fails here.
+fn validate_command_zone_function(
+    ability: &mut ParsedOracleAbility,
+    face: Option<CommandZoneFace>,
+) {
+    let Some(rule) = ability.rule.as_ref() else {
+        return;
+    };
+    if let Some(face) = face {
+        let functions_there = match rule["kind"].as_str() {
+            Some("triggeredAbility") => rule["triggerZone"].as_str() == Some("command"),
+            Some("staticAbility") => {
+                rule["activeWhile"]["kind"] == "inZone"
+                    && rule["activeWhile"]["object"]["kind"] == "self"
+                    && rule["activeWhile"]["zone"]["kind"] == "command"
+            }
+            _ => false,
+        };
+        if !functions_there {
+            reject_command_zone(
+                ability,
+                "composition.command-zone.zone-of-function",
+                "A plane, phenomenon or scheme functions only from the command zone (CR 311.4, 312.4, 314.4); this rule declares no command-zone function.",
+                "a triggered or static ability functioning from the command zone",
+            );
+            return;
+        }
+        if face.is_scheme() {
+            return;
+        }
+    }
+    if holds_kind(rule, "abandonScheme") || holds_kind(rule, "triggeringScheme") {
+        reject_command_zone(
+            ability,
+            "composition.command-zone.scheme-source",
+            "Abandoning a scheme or setting it in motion again is an ability of a scheme (CR 701.32, 701.33).",
+            "a scheme face for a scheme action",
+        );
+    }
+}
+
+fn reject_command_zone(
+    ability: &mut ParsedOracleAbility,
+    state: &str,
+    message: &str,
+    expected: &str,
+) {
+    reject(ability, state, message, expected);
+    if let Some(diagnostic) = ability.diagnostics.last_mut() {
+        diagnostic.automaton = Some("command-zone-composition".to_string());
+    }
 }
 
 /// Linked abilities (CR 607.2a): an ability that exiles and an ability of the
@@ -357,6 +428,10 @@ struct CastPaymentProducers {
     kicker: bool,
     kicker_costs: Vec<String>,
     repeated_additional_cost: bool,
+    /// The bargain keyword (CR 702.166a-b).
+    bargain: bool,
+    /// The foretell keyword (CR 702.143a, 702.143d).
+    foretell: bool,
 }
 
 /// Collects the payment producers a rule (or a keyword expansion's rules)
@@ -385,6 +460,18 @@ fn collect_cast_payment_producers(value: &Value, producers: &mut CastPaymentProd
             }
             if map.get("kind").and_then(Value::as_str) == Some("repeat") {
                 producers.repeated_additional_cost = true;
+            }
+            let template_keyword = match map.get("kind").and_then(Value::as_str) {
+                Some("keywordExpansion") => map.get("keyword").and_then(Value::as_str),
+                _ => map
+                    .get("keywordProvenance")
+                    .and_then(|provenance| provenance["keyword"].as_str()),
+            };
+            if template_keyword == Some("bargain") {
+                producers.bargain = true;
+            }
+            if map.get("kind").and_then(Value::as_str) == Some("foretell") {
+                producers.foretell = true;
             }
             for child in map.values() {
                 collect_cast_payment_producers(child, producers);
@@ -431,6 +518,23 @@ fn unproduced_cast_payment_reader(
                         "a repeatable additional cost on the same face (CR 702.157a)",
                     ));
                 }
+                // `this spell was bargained|foretold`: a cast record only the
+                // face's own bargain or foretell keyword produces.
+                Some("castChoiceMade") => match map.get("choice").and_then(Value::as_str) {
+                    Some("bargain") if !producers.bargain => {
+                        return Some((
+                            "composition.bargain-record.producer",
+                            "a bargain keyword on the same face (CR 702.166b)",
+                        ));
+                    }
+                    Some("foretell") if !producers.foretell => {
+                        return Some((
+                            "composition.foretell-record.producer",
+                            "a foretell keyword on the same face (CR 702.143d)",
+                        ));
+                    }
+                    _ => {}
+                },
                 _ => {}
             }
             map.values()
@@ -473,6 +577,100 @@ fn validate_cast_payment_readers(abilities: &mut [ParsedOracleAbility]) {
             state,
             "A reader of the source's kick or repeated-payment record has no producing kicker or repeatable additional cost on the same face (CR 607.2, 702.33g).",
             expected,
+        );
+    }
+}
+
+/// The definite binding (`randomOutcome:dieRoll`, `randomOutcome:coinFlip`,
+/// `randomOutcome:clash`) a random-outcome reader or producer names; the
+/// derived readers (`randomOutcome:coinFlip:lost`) share their producer's.
+fn random_outcome_root(binding: &str) -> Option<&str> {
+    let rest = binding.strip_prefix("randomOutcome:")?;
+    let kind = rest.split(':').next()?;
+    Some(&binding[.."randomOutcome:".len() + kind.len()])
+}
+
+/// The first reader of `value`, in program order, whose random outcome no
+/// earlier action of the same rule produced. A producer (`rollDice`,
+/// `flipCoins`, `clash`) declares its definite binding before its own
+/// nested consequences are read.
+fn unproduced_random_outcome_reader<'a>(
+    value: &'a Value,
+    produced: &mut Vec<&'a str>,
+) -> Option<&'a str> {
+    match value {
+        Value::Object(map) => {
+            if let Some(root) = map
+                .get("bind")
+                .and_then(Value::as_str)
+                .and_then(random_outcome_root)
+            {
+                produced.push(root);
+            }
+            if matches!(
+                map.get("kind").and_then(Value::as_str),
+                Some("randomOutcomeValue" | "countDieResults")
+            ) && let Some(root) = map
+                .get("binding")
+                .and_then(Value::as_str)
+                .and_then(random_outcome_root)
+                && !produced.contains(&root)
+            {
+                return Some(root);
+            }
+            map.values()
+                .find_map(|child| unproduced_random_outcome_reader(child, produced))
+        }
+        Value::Array(items) => items
+            .iter()
+            .find_map(|item| unproduced_random_outcome_reader(item, produced)),
+        _ => None,
+    }
+}
+
+/// `the result`, `for each odd result`, `for each flip you win` (CR 705.2,
+/// 706.2) read the latest outcome of a random action of the same program.
+/// Without such an action the reader would count zero for a roll or flip
+/// that never happened, so it fails explicitly instead.
+fn validate_random_outcome_readers(abilities: &mut [ParsedOracleAbility]) {
+    for ability in abilities.iter_mut() {
+        let Some(root) = ability
+            .rule
+            .as_ref()
+            .and_then(|rule| unproduced_random_outcome_reader(rule, &mut Vec::new()))
+            .map(ToOwned::to_owned)
+        else {
+            continue;
+        };
+        reject(
+            ability,
+            "composition.random-outcome.producer",
+            &format!(
+                "A reader of `{root}` has no earlier die roll, coin flip or clash of the same program that produces it (CR 705.2, 706.2)."
+            ),
+            "an earlier random action of the same program that produces the outcome",
+        );
+    }
+}
+
+/// A source move whose origin is presupposed (`return this card to your
+/// hand`) is proved by its parent, which strips the transient mark. A mark
+/// that reaches composition belongs to a parent that proves no zone, so the
+/// ability is refused instead of moving a card from a zone it may not be in.
+fn validate_presupposed_source_origins(abilities: &mut [ParsedOracleAbility]) {
+    for ability in abilities.iter_mut() {
+        if !ability
+            .rule
+            .as_ref()
+            .is_some_and(super::effects::holds_presupposed_source_origin)
+        {
+            continue;
+        }
+        reject(
+            ability,
+            "composition.source-origin.unproved",
+            "This card is moved from a zone its text does not write, and no cost, condition or event of the ability proves the card is there (CR 113.6k).",
+            "a written origin, or a cost, condition or event proving the card's zone",
         );
     }
 }
@@ -531,8 +729,11 @@ fn compose_card_rules_with_sources(
     face_type_line: &dyn Fn(Option<&str>) -> Option<String>,
 ) {
     for ability in abilities.iter_mut() {
-        let source_heads = face_type_line(ability.source.face_id.as_deref())
-            .map(|type_line| type_line_type_heads(&type_line));
+        let type_line = face_type_line(ability.source.face_id.as_deref());
+        let source_heads = type_line.as_deref().map(type_line_type_heads);
+        if let Some(type_line) = type_line.as_deref() {
+            validate_command_zone_function(ability, command_zone_face(type_line));
+        }
         if let Some(rule) = ability.rule.as_mut() {
             compose_other_target_relation_for_source(rule, source_heads.as_deref());
             super::effects::lift_target_set_constraints(rule);
@@ -566,6 +767,8 @@ fn compose_card_rules_with_sources(
     }
     link_exiles_to_linked_readers(abilities);
     validate_cast_payment_readers(abilities);
+    validate_random_outcome_readers(abilities);
+    validate_presupposed_source_origins(abilities);
     super::effects::validate_bestow_attachment_subjects(abilities);
     let directives = abilities
         .iter()

@@ -58,6 +58,7 @@ fn declared_cast_choice(condition: &Value, decisions: &BTreeMap<String, Value>) 
         Some("gift") => decisions.get("giftRecipient").is_some_and(Value::is_string),
         Some("teamwork") => decisions.get("teamworkPaid").and_then(Value::as_bool) == Some(true),
         Some("escape") => decisions.get("useEscape").and_then(Value::as_bool) == Some(true),
+        Some("foretell") => decisions.get("useForetell").and_then(Value::as_bool) == Some(true),
         _ => false,
     }
 }

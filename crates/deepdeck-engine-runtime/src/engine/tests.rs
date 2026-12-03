@@ -149,6 +149,9 @@ mod arcane_denial_runtime;
 #[path = "tests/effect_created_rules_runtime.rs"]
 mod effect_created_rules_runtime;
 
+#[path = "tests/created_delayed_triggers_b16_runtime.rs"]
+mod created_delayed_triggers_b16_runtime;
+
 #[path = "tests/replacement_vocabulary_runtime.rs"]
 mod replacement_vocabulary_runtime;
 
@@ -341,6 +344,9 @@ mod condition_antecedents_outcomes_runtime;
 #[path = "tests/event_slot_tails_runtime.rs"]
 mod event_slot_tails_runtime;
 
+#[path = "tests/event_object_slot_tails_b16_runtime.rs"]
+mod event_object_slot_tails_b16_runtime;
+
 #[path = "tests/cast_event_model_runtime.rs"]
 mod cast_event_model_runtime;
 
@@ -362,6 +368,8 @@ mod event_count_runtime;
 mod graveyard_departure_history_runtime;
 #[path = "tests/graveyard_source_return_runtime.rs"]
 mod graveyard_source_return_runtime;
+#[path = "tests/keyword_designations_batch16_runtime.rs"]
+mod keyword_designations_batch16_runtime;
 #[path = "tests/keyword_template_batch13_runtime.rs"]
 mod keyword_template_batch13_runtime;
 #[path = "tests/keyword_template_batch7_runtime.rs"]
@@ -20674,6 +20682,8 @@ mod verb_lexicon_rows_runtime;
 #[path = "tests/random_outcome_runtime.rs"]
 mod random_outcome_runtime;
 
+#[path = "tests/antecedent_registry_b16_runtime.rs"]
+mod antecedent_registry_b16_runtime;
 #[path = "tests/choice_quantity_runtime.rs"]
 mod choice_quantity_runtime;
 #[path = "tests/choose_instruction_runtime.rs"]
@@ -20682,6 +20692,8 @@ mod choose_instruction_runtime;
 mod clause_subject_cells_runtime;
 #[path = "tests/combat_restriction_family_runtime.rs"]
 mod combat_restriction_family_runtime;
+#[path = "tests/command_zone_variants_runtime.rs"]
+mod command_zone_variants_runtime;
 #[path = "tests/damage_prevention_runtime.rs"]
 mod damage_prevention_runtime;
 #[path = "tests/described_object_anchor_runtime.rs"]
@@ -20732,3 +20744,6 @@ mod stack_and_damage_cells_runtime;
 mod static_frame_runtime;
 #[path = "tests/where_x_declaration_runtime.rs"]
 mod where_x_declaration_runtime;
+
+#[path = "tests/could_enchant_relation_runtime.rs"]
+mod could_enchant_relation_runtime;

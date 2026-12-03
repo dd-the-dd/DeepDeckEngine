@@ -12,6 +12,17 @@ pub(in crate::oracle::canonical) enum DelayedTurnStep {
     EndStep,
     /// The end of combat step (CR 511): `at end of combat`.
     EndOfCombat,
+    /// The draw step (CR 504).
+    Draw,
+    /// The beginning of combat step of a combat phase (CR 507):
+    /// `the next combat [phase]`.
+    BeginCombat,
+    /// The precombat main phase (CR 505.1a): `first main phase`.
+    PrecombatMain,
+    /// The postcombat main phase (CR 505.1a): `second main phase`.
+    PostcombatMain,
+    /// Either main phase (CR 505.1): `main phase`.
+    MainPhase,
 }
 
 impl DelayedTurnStep {
@@ -21,6 +32,11 @@ impl DelayedTurnStep {
             Self::Upkeep => "upkeep",
             Self::EndStep => "endStep",
             Self::EndOfCombat => "endOfCombat",
+            Self::Draw => "draw",
+            Self::BeginCombat => "beginCombat",
+            Self::PrecombatMain => "precombatMain",
+            Self::PostcombatMain => "postcombatMain",
+            Self::MainPhase => "mainPhase",
         }
     }
 }

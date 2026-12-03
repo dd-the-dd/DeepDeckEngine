@@ -1015,8 +1015,27 @@ fn lower_departure_move_pattern(
         "subject": {"object": object},
         "from": "battlefield",
     });
-    if event.verb == ObjectEventVerb::PutIntoGraveyardFromBattlefield {
-        lowered["to"] = json!("graveyard");
+    // The destination zone, with the owner relation of a written graveyard
+    // (`your graveyard`: the card's owner is the ability controller, CR
+    // 400.3), a relation of the move pattern and never a characteristic.
+    match event.verb {
+        ObjectEventVerb::PutIntoGraveyardFromBattlefield => lowered["to"] = json!("graveyard"),
+        ObjectEventVerb::PutIntoGraveyard(owner, _) => {
+            lowered["to"] = json!("graveyard");
+            match owner {
+                GraveyardOwner::Any => {}
+                GraveyardOwner::Controller => lowered["ownership"] = json!("owned"),
+                GraveyardOwner::Opponent => lowered["ownership"] = json!("notOwned"),
+            }
+        }
+        ObjectEventVerb::PutIntoExile(_) => lowered["to"] = json!("exile"),
+        _ => {}
+    }
+    // An excluded origin qualifies an arrival from another zone than the
+    // battlefield; a departure has its one origin.
+    if event.modifiers.excluded_origin.is_some() {
+        cursor.enter("trigger.object-event.departure-origin");
+        return Err(cursor.fail("a battlefield departure without an excluded origin"));
     }
     // `leaves the battlefield without dying` (CR 700.4): the same departure
     // whose destination is not a graveyard, a field of the move pattern.
@@ -1051,13 +1070,16 @@ fn lower_graveyard_arrival_pattern(
     cursor.enter("trigger.object-event.graveyard-arrival");
     cursor.require(
         subject.query.controller.is_none()
-            && !subject.exclude_source
             && subject.query.predicate.supports_domain(ObjectKind::Card)
             && !subject.query.predicate.contains_numeric_comparison()
             && domain_filter_is_representable(&subject.query.predicate),
-        "a representable card predicate without controller or source exclusion",
+        "a representable card predicate without a controller relation",
     )?;
     let mut object = json!({"kind": "cards"});
+    // `another card`: the observer's own card is no arriving member.
+    if subject.exclude_source {
+        object["excludeSource"] = json!(true);
+    }
     match owner {
         GraveyardOwner::Any => {}
         GraveyardOwner::Controller => object["owner"] = controller(),
@@ -1185,7 +1207,24 @@ fn lower_object_event(
         return Ok(lowered);
     }
     if let ObjectEventVerb::PutIntoGraveyard(owner, origin) = event.verb {
+        // A permanent put into a graveyard left the battlefield: its
+        // controller and the source exclusion are read on the last-known
+        // permanent by the departure observers (CR 603.10a).
+        if event.arrival_departs_battlefield() {
+            cursor.enter("trigger.object-event.departure-support");
+            return lower_departure_move_pattern(cursor, event);
+        }
         return lower_graveyard_arrival_pattern(cursor, event, owner, origin);
+    }
+    if let ObjectEventVerb::PutIntoExile(_) = event.verb {
+        cursor.enter("trigger.object-event.exile-arrival");
+        if !event.arrival_departs_battlefield() {
+            return Err(engine_gap(
+                cursor,
+                "an engine publication of cards put into exile from a zone other than the battlefield",
+            ));
+        }
+        return lower_departure_move_pattern(cursor, event);
     }
     if event.verb == ObjectEventVerb::DealDamage
         || (event.verb == ObjectEventVerb::DealCombatDamageToPlayer && !per_event)
@@ -1194,6 +1233,7 @@ fn lower_object_event(
             kind: DamageKind::Combat,
             recipient: Some(DamageRecipient::Player(EventActorScope::AnyPlayer)),
             alternatives: Vec::new(),
+            amount: None,
         };
         let complement = event.damage.as_ref().unwrap_or(&established);
         // `one or more SOURCES deal combat damage to you`: the received-combat
@@ -1201,6 +1241,7 @@ fn lower_object_event(
         if per_event
             && complement.kind == DamageKind::Combat
             && complement.recipient == Some(DamageRecipient::Player(EventActorScope::Controller))
+            && complement.amount.is_none()
             && subject.query.controller.is_none()
             && !subject.exclude_source
         {
@@ -1259,6 +1300,14 @@ fn lower_object_event(
         // pattern with the subject's controller relation and predicate.
         ObjectEventVerb::Attack if !per_event => {
             cursor.enter("trigger.object-event.attack-subject");
+            // `your commander attacks` (CR 903.3): the attack record has no
+            // ownership relation of the attacker to evaluate.
+            if predicate_reads_ownership(&subject.query.predicate) {
+                return Err(engine_gap(
+                    cursor,
+                    "an engine attack matcher for the attacker's owner",
+                ));
+            }
             cursor.require(
                 subject
                     .query
@@ -1510,7 +1559,8 @@ fn lower_object_event(
         }
         ObjectEventVerb::LeaveBattlefield
         | ObjectEventVerb::PutIntoGraveyardFromBattlefield
-        | ObjectEventVerb::PutIntoGraveyard(..) => {
+        | ObjectEventVerb::PutIntoGraveyard(..)
+        | ObjectEventVerb::PutIntoExile(_) => {
             unreachable!("zone changes are lowered before the per-verb support checks")
         }
         ObjectEventVerb::BeDealtDamage(damage) => {
@@ -1856,6 +1906,10 @@ fn lower_damage_dealt_event(
     // at once: the generic damage pattern triggers once per source and
     // simultaneous event, with the total amount (docs/oracle-event-model.md).
     let Some(recipient) = complement.recipient.as_ref() else {
+        cursor.require(
+            complement.amount.is_none(),
+            "a damage amount bound with a written recipient",
+        )?;
         let source = lowered["source"].take();
         let mut pattern = json!({"kind": "eventPattern", "lemma": "dealDamage", "source": source});
         for flag in ["combatOnly", "noncombatOnly"] {
@@ -1867,6 +1921,10 @@ fn lower_damage_dealt_event(
     };
     lowered["recipient"] = match recipient {
         DamageRecipient::PermanentBatch(query) => {
+            cursor.require(
+                complement.amount.is_none(),
+                "a damage amount bound on one recipient",
+            )?;
             return lower_damage_recipient_batch(cursor, lowered, query);
         }
         DamageRecipient::Player(actor) => {
@@ -1879,7 +1937,45 @@ fn lower_damage_dealt_event(
             }
             recipient
         }
+        DamageRecipient::Source(source) => {
+            cursor.enter("trigger.dealt-damage.recipient-source");
+            cursor.require(
+                *source == LocalObjectReference::SourceSelf,
+                "the current source as damaged object",
+            )?;
+            json!({"kind": "self"})
+        }
     };
+    match complement.amount {
+        None => Ok(lowered),
+        Some(bound) => lower_damage_amount_bound(cursor, lowered, bound),
+    }
+}
+
+/// `is dealt N or more damage`, `deals exactly N damage to RECIPIENT`: the
+/// generic damage pattern with an amount bound. A passive bound reads the
+/// recipient's total from every source in one simultaneous event (CR 120.3,
+/// 603.2c); that total only grows, so it has no upper bound here.
+fn lower_damage_amount_bound(
+    cursor: &mut OracleTokenCursor<'_>,
+    mut lowered: Value,
+    bound: DamageAmountBound,
+) -> MachineResult<Value> {
+    cursor.enter("trigger.dealt-damage.amount-support");
+    cursor.require(
+        !(bound.recipient_total && bound.maximum.is_some()),
+        "a recipient damage total without an upper bound",
+    )?;
+    lowered["kind"] = json!("eventPattern");
+    lowered["lemma"] = json!("dealDamage");
+    let mut amount = json!({"minimum": bound.minimum});
+    if let Some(maximum) = bound.maximum {
+        amount["maximum"] = json!(maximum);
+    }
+    lowered["amount"] = amount;
+    if bound.recipient_total {
+        lowered["amountScope"] = json!("recipientEvent");
+    }
     Ok(lowered)
 }
 
@@ -2547,6 +2643,7 @@ fn lower_local_event(
             };
             lower_damage_dealt_event(cursor, source, complement)
         }
+        LocalTriggerEventNode::CommandZone(event) => Ok(lower_command_zone_event(*event)),
         LocalTriggerEventNode::CardDrawn { .. }
         | LocalTriggerEventNode::OrdinalCardDrawn { .. } => {
             cursor.enter("trigger.program.local-event-support");

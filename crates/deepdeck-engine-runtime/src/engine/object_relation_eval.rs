@@ -65,6 +65,7 @@ pub(super) fn is_relation_kind(kind: &str) -> bool {
             | "convoked"
             | "sharesCharacteristic"
             | IS_ANCHOR
+            | COULD_ENCHANT
             | ENTERED_UNDER_CONTROL
             | ATTACKING_PLAYER
             | BLOCKED_ANCHOR_THIS_TURN
@@ -80,6 +81,11 @@ pub(super) fn is_relation_kind(kind: &str) -> bool {
 /// it negated for `other` before a collection related to a bound object
 /// (`all other creatures with the same name as that creature`).
 const IS_ANCHOR: &str = "isAnchor";
+
+/// `an Aura card that could enchant it` (CR 303.4a, 303.4f): the candidate's
+/// enchant ability allows an anchor permanent and the anchor is not
+/// protected from it (CR 702.16c), as an entering Aura's host is checked.
+pub(super) const COULD_ENCHANT: &str = "couldEnchant";
 
 /// `that dealt damage to that creature this turn` (CR 120.1): one of this
 /// turn's damage records names the candidate as the source and an anchor
@@ -130,6 +136,9 @@ fn entry_player_role_supported(role: &Value) -> bool {
 fn anchor_supported(anchor: &Value) -> bool {
     match value_kind(anchor) {
         Some("self" | "abilitySource" | "triggeringPermanent" | "combatCounterpart") => true,
+        // The spell a cast event records, on the stack or as its countered
+        // card (`resolve_target`, CR 601.2i, 608.2h).
+        Some("triggeringStackObject") => true,
         Some("chosenTarget" | "chosenTargets") => anchor["id"].is_string(),
         Some("singleBoundObject" | "boundObjects") => anchor["binding"].is_string(),
         Some("observedEventObject") => anchor["event"].is_string(),
@@ -167,6 +176,7 @@ pub(super) fn relation_atom_supported(atom: &Value) -> bool {
             | "blockedBy"
             | "convoked"
             | IS_ANCHOR
+            | COULD_ENCHANT
             | BLOCKED_ANCHOR_THIS_TURN
             | BLOCKED_BY_ANCHOR_THIS_TURN
             | DEALT_DAMAGE_TO_ANCHOR_THIS_TURN
@@ -693,6 +703,15 @@ impl GameEngine {
                 read = true;
                 shared = Self::card_values(&source.card, characteristic);
             }
+            // The event's object that left the battlefield: the values its
+            // record captured as it last existed (CR 603.10a, 608.2h).
+            if !read
+                && value_kind(anchor) == Some("triggeringPermanent")
+                && let Some(values) = self.event_object_last_known_values(source, characteristic)
+            {
+                read = true;
+                shared.values.extend(values);
+            }
             // A query anchor may name no permanent: then nothing shares with
             // it. A bound anchor with no object and no last known
             // information is not read as an empty set.
@@ -1076,6 +1095,20 @@ impl GameEngine {
                 .is_some_and(|attached| anchored(attached)),
             (Some(IS_ANCHOR), ObjectFilterView::Permanent(permanent)) => {
                 anchored(&permanent.instance_id)
+            }
+            // The candidate's printed enchant ability against each anchor
+            // still on the battlefield; a departed anchor has nothing to
+            // enchant.
+            (Some(COULD_ENCHANT), view) => {
+                anchor_ids.iter().filter_map(Value::as_str).any(|anchor| {
+                    self.permanent_position(anchor)
+                        .is_some_and(|(player_index, card_index)| {
+                            self.aura_could_enchant(
+                                view.definition(),
+                                &self.state.players[player_index].battlefield[card_index],
+                            )
+                        })
+                })
             }
             (Some("blocking"), ObjectFilterView::Permanent(permanent)) => {
                 self.state.combat.blockers.iter().any(|block| {

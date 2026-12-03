@@ -278,18 +278,80 @@ pub(in crate::oracle::canonical) fn while_condition_starts(cursor: &OracleTokenC
     word_at(cursor, 0, "while")
 }
 
+/// The object an elided `while STATUS` describes: the subject of the
+/// occurrence it follows (`this creature attacks while saddled`), when that
+/// subject is the ability's own source. Any other subject has no object
+/// binding the event-time condition can read.
+fn elided_while_subject(
+    event: &super::GenericTriggerEventNode,
+) -> Option<super::LocalObjectReference> {
+    use super::{GenericTriggerEventNode as Event, LocalTriggerEventNode as Local};
+    match event {
+        Event::SourceEvent(node) => Some(node.source),
+        Event::SourceTransition(node) => Some(node.source),
+        Event::Local(
+            Local::SourceAttacked { source }
+            | Local::SourceEntered { source }
+            | Local::CombatDamageToPlayer { source, .. },
+        ) => Some(*source),
+        _ => None,
+    }
+}
+
+/// `while STATUS` without a subject (CR 603.2): the registered status or
+/// designation (`saddled`, `tapped`) of the occurrence's own subject, which
+/// must be the ability's source. `None` when no lone status follows.
+fn recognize_elided_while_status(
+    cursor: &mut OracleTokenCursor<'_>,
+    event: &super::GenericTriggerEventNode,
+) -> MachineResult<Option<super::SentenceConditionNode>> {
+    let Some(predicate) = cursor.peek().and_then(super::lookup_status_predicate) else {
+        return Ok(None);
+    };
+    let ends = cursor
+        .peek_ahead(1)
+        .is_none_or(|raw| matches!(raw, "," | "." | ";"));
+    if !ends {
+        return Ok(None);
+    }
+    cursor.enter("event.modifier.while.elided-subject");
+    let source = elided_while_subject(event).ok_or_else(|| {
+        cursor.fail("an occurrence of the ability's own source before an elided `while STATUS`")
+    })?;
+    cursor.require(
+        source == super::LocalObjectReference::SourceSelf,
+        "the ability's own source as the subject of an elided `while STATUS`",
+    )?;
+    cursor.require(
+        predicate.supports_domain(super::ObjectKind::Permanent),
+        "a status or designation a permanent can have",
+    )?;
+    cursor.advance_to(cursor.position() + 1)?;
+    Ok(Some(super::BooleanConditionNode::Atom(
+        super::ConditionAtom::ObjectSatisfies(super::ReferencedObjectConditionNode {
+            object: super::ConditionObjectReference::SOURCE,
+            predicate,
+        }),
+    )))
+}
+
 /// Reads `while CONDITION` after a complete occurrence. The condition is the
 /// one condition language (`recognize_condition_atom`) in the state scope: no
 /// cast record, previous action or target exists when the event occurs. The
-/// ability's own source is the only object referent. The enclosing clause
-/// owns the following boundary.
+/// ability's own source is the only object referent; a lone status after
+/// `while` describes the occurrence's own subject (`attacks while saddled`).
+/// The enclosing clause owns the following boundary.
 pub(in crate::oracle::canonical) fn recognize_while_condition(
     cursor: &mut OracleTokenCursor<'_>,
+    event: &super::GenericTriggerEventNode,
     name_links: &[ResolvedNameLink],
     name_failure: Option<&NameResolutionFailure>,
 ) -> MachineResult<super::SentenceConditionNode> {
     cursor.enter("event.modifier.while");
     cursor.consume("while")?;
+    if let Some(condition) = recognize_elided_while_status(cursor, event)? {
+        return Ok(condition);
+    }
     let effects =
         super::EffectRecognitionContext::for_source(super::LocalObjectReference::SourceSelf);
     let program = super::SentenceConditionContext {

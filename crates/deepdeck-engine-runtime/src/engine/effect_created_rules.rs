@@ -120,6 +120,11 @@ fn created_rule(effect: &Value, effects: Value) -> Value {
     if let Some(condition) = effect.get("eventCondition") {
         rule["eventCondition"] = condition.clone();
     }
+    // The targets the created trigger's own actions declare are chosen when
+    // it is put on the stack (CR 603.3d), like a printed trigger's.
+    if let Some(declaration) = effect.get("declaration") {
+        rule["declaration"] = declaration.clone();
+    }
     rule
 }
 
@@ -145,6 +150,7 @@ pub(super) fn created_rule_effect_supported(effect: &Value) -> Option<bool> {
                     effect,
                     super::captured_binding::captured_program(effect).into_owned(),
                 ))
+                && declaration_shape_supported(effect)
                 && effect
                     .get("captureReferences")
                     .is_none_or(super::captured_binding::captured_references_supported),

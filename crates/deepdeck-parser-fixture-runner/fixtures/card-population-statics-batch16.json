@@ -1,0 +1,683 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "card-population-statics-batch16",
+  "cases": [
+    {
+      "id": "underworld-breach-exact-graveyard-population-has-escape-stated-by-amendment",
+      "request": {
+        "cardName": "Underworld Breach",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}",
+        "oracleText": "Each nonland card in your graveyard has escape. The escape cost is equal to the card's mana cost plus exile three other cards from your graveyard. (You may cast cards from your graveyard for their escape cost.)\nAt the beginning of the end step, sacrifice this enchantment.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantCardRule\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"cardsInZone\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"escape\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"manaCostOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"exileGraveyardCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"count\":{\"kind\":\"integer\",\"value\":3}"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "sedris-exact-graveyard-population-has-unearth-with-reminder",
+      "request": {
+        "cardName": "Sedris, the Traitor King",
+        "typeLine": "Legendary Creature — Zombie Warrior",
+        "manaCost": "{3}{U}{B}{R}",
+        "oracleText": "Each creature card in your graveyard has unearth {2}{B}. ({2}{B}: Return the card to the battlefield. The creature gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantCardRule\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"graveyard\""
+              },
+              {
+                "pointer": "",
+                "contains": "{2}{B}"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "rhet-tomb-mystic-exact-hand-population-has-cycling-with-reminder",
+      "request": {
+        "cardName": "Rhet-Tomb Mystic",
+        "typeLine": "Creature — Zombie Bird Wizard",
+        "manaCost": "{1}{U}",
+        "oracleText": "Flying\nEach creature card in your hand has cycling {1}{U}. ({1}{U}, Discard that card: Draw a card.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantCardRule\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"hand\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"cycling\""
+              },
+              {
+                "pointer": "",
+                "contains": "{1}{U}"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "teferi-mage-of-zhalfir-exact-owned-cards-outside-battlefield-have-flash",
+      "request": {
+        "cardName": "Teferi, Mage of Zhalfir",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{2}{U}{U}{U}",
+        "oracleText": "Flash\nCreature cards you own that aren't on the battlefield have flash.\nEach opponent can cast spells only any time they could cast a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantCardRule\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"cardsOutsideBattlefield\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"flash\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 3
+      }
+    },
+    {
+      "id": "ground-seal-exact-cards-in-graveyards-cant-be-targeted",
+      "request": {
+        "cardName": "Ground Seal",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{G}",
+        "oracleText": "When this enchantment enters, draw a card.\nCards in graveyards can't be the targets of spells or abilities.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"cardsCantBeTargeted\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"graveyard\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"eachPlayer\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "lier-exact-graveyard-population-has-flashback-equal-to-that-cards-mana-cost",
+      "request": {
+        "cardName": "Lier, Disciple of the Drowned",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "Spells can't be countered.\nEach instant and sorcery card in your graveyard has flashback. The flashback cost is equal to that card's mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantCardRule\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"flashback\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"manaCostOf\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "return-the-past-exact-during-your-turn-population-flashback-its-mana-cost",
+      "request": {
+        "cardName": "Return the Past",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "During your turn, each instant and sorcery card in your graveyard has flashback. Its flashback cost is equal to its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantCardRule\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"flashback\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"condition\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "tectonic-reformation-exact-land-cards-in-hand-have-cycling",
+      "request": {
+        "cardName": "Tectonic Reformation",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}",
+        "oracleText": "Each land card in your hand has cycling {R}.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantCardRule\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"cycling\""
+              },
+              {
+                "pointer": "",
+                "contains": "{R}"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "dregscape-sliver-sibling-subtype-population-unearth-beside-printed-unearth",
+      "request": {
+        "cardName": "Dregscape Sliver",
+        "typeLine": "Creature — Sliver",
+        "manaCost": "{1}{B}",
+        "oracleText": "Each Sliver creature card in your graveyard has unearth {2}.\nUnearth {2} ({2}: Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantCardRule\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"graveyard\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "unused-combination-instant-cards-in-hand-have-cycling-one",
+      "request": {
+        "cardName": "Population Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Each instant card in your hand has cycling {1}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantCardRule\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"hand\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"cycling\""
+              },
+              {
+                "pointer": "",
+                "contains": "{1}"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "unused-combination-during-your-turn-cards-in-your-hand-cant-be-targeted",
+      "request": {
+        "cardName": "Population Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "During your turn, cards in your hand can't be the targets of spells or abilities.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"cardsCantBeTargeted\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"hand\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"condition\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-unknown-keyword-in-graveyard-population-fails-at-compile",
+      "request": {
+        "cardName": "Population Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Each creature card in your graveyard has blorbing {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "card-population.keyword.compile"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-miracle-granted-to-hand-population-is-an-engine-gap",
+      "request": {
+        "cardName": "Population Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Each instant card in your hand has miracle {R}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.granted-nonactivated-ability"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-flashback-without-cost-amendment-fails",
+      "request": {
+        "cardName": "Population Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Each instant card in your graveyard has flashback.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "card-population.keyword-cost.subject"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-population-without-zone-stays-a-battlefield-collection",
+      "request": {
+        "cardName": "Population Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Creatures you control have haste.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantKeyword\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "defend-the-hearth-exact-combat-damage-shield-for-bare-plural-players",
+      "request": {
+        "cardName": "Defend the Hearth",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Prevent all combat damage that would be dealt to players this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"eachPlayer\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "unused-combination-damage-shield-for-your-opponents-this-turn",
+      "request": {
+        "cardName": "Population Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Prevent all damage that would be dealt to your opponents this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"opponentsOf\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-bare-opponents-without-possessor-is-no-player-population",
+      "request": {
+        "cardName": "Population Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Prevent all damage that would be dealt to opponents this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-cannot-singular-target-spells-your-opponents-control-population",
+      "request": {
+        "cardName": "Population Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Cards in your graveyard cannot be the target of spells your opponents control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"cardsCantBeTargeted\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"stackObject\":\"spell\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"opponentsOf\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-white-spells-or-abilities-from-sources-population",
+      "request": {
+        "cardName": "Population Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Cards in graveyards can't be the targets of white spells or abilities from black sources.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"cardsCantBeTargeted\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"stackObject\":\"ability\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"where\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-adjacent-source-characteristics-population-refused",
+      "request": {
+        "cardName": "Population Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Cards in graveyards can't be the targets of white artifact spells.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "static.targeting-prohibition.characteristic-sequence"
+          }
+        ]
+      }
+    }
+  ]
+}

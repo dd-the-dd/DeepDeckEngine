@@ -42,8 +42,10 @@ const MERGED_RULE_GRANT_KINDS: [&str; 2] = ["grantTriggeredAbility", "grantKeywo
 /// loss (layer 6 is computed from the printed layer, never from itself), and
 /// type, subtype, control or mana-production changes, whose ordered
 /// projections read the printed static layer only (`static_modifier_site.rs`).
-const GRANTED_STATIC_EXCLUDED_MODIFIERS: [&str; 22] = [
+const GRANTED_STATIC_EXCLUDED_MODIFIERS: [&str; 24] = [
     "grantTriggeredAbility",
+    "grantCardRule",
+    "cardsCantBeTargeted",
     "grantKeywordAbility",
     "grantStaticAbility",
     "grantActivatedAbility",
@@ -82,9 +84,116 @@ pub(super) fn granted_rule_modifier_supported(modifier: &Value) -> Option<bool> 
                 && granted_static_rule_supported(&modifier["ability"])
                 && condition_supported_or_absent,
         ),
+        // CR 113.6: a rule granted to each card of a population outside the
+        // battlefield, functioning from the population's zone.
+        Some("grantCardRule") => Some(
+            card_population_supported(&modifier["cards"])
+                && granted_card_rule_supported(&modifier["ability"]),
+        ),
+        // CR 115.4: cards of a population that can't be targeted.
+        Some("cardsCantBeTargeted") => Some(
+            card_population_supported(&modifier["cards"])
+                && card_targeting_sources_supported(&modifier["sources"]),
+        ),
         _ => None,
     }
 }
+
+/// The targeting sources of a card-population prohibition (the shared
+/// `cantBeTargeted` branches). A card target is chosen and checked knowing
+/// only the targeting player, not the spell or ability, so only branches
+/// that depend on nothing else are evaluated: no source characteristics, and
+/// the same controller scopes for spells as for abilities. Any other branch
+/// set is refused instead of being approximated.
+fn card_targeting_sources_supported(sources: &Value) -> bool {
+    let Some(branches) = sources.as_array().filter(|branches| !branches.is_empty()) else {
+        return false;
+    };
+    let scopes = |kind: &str| {
+        let mut scopes = branches
+            .iter()
+            .filter(|branch| branch["stackObject"].as_str() == Some(kind))
+            .map(|branch| value_kind(&branch["controller"]).unwrap_or("any"))
+            .collect::<Vec<_>>();
+        scopes.sort_unstable();
+        scopes.dedup();
+        scopes
+    };
+    branches.iter().all(|branch| {
+        static_object_prohibitions::targeting_source_supported(branch)
+            && branch.get("where").is_none()
+    }) && scopes("spell") == scopes("ability")
+}
+
+/// The card zones a card population may name: a population is never the
+/// battlefield, whose objects are permanents (CR 110.1).
+const CARD_POPULATION_ZONES: [&str; 4] = ["hand", "graveyard", "library", "exile"];
+
+/// A population of cards outside the battlefield, relative to its source:
+/// the cards in the zones of a holder population (`cardsInZone`), their
+/// union, or the cards a player owns outside the battlefield.
+fn card_population_supported(cards: &Value) -> bool {
+    let filter_supported = cards
+        .get("where")
+        .is_none_or(|filter| filter.is_null() || card_filter_supported(filter));
+    match value_kind(cards) {
+        Some("union") => cards["sets"]
+            .as_array()
+            .is_some_and(|sets| !sets.is_empty() && sets.iter().all(card_population_supported)),
+        Some("cardsInZone") => {
+            value_kind(&cards["zone"]).is_some_and(|zone| CARD_POPULATION_ZONES.contains(&zone))
+                && player_query::zone_holders_supported(&cards["zone"])
+                && filter_supported
+        }
+        Some("cardsOutsideBattlefield") => {
+            player_query::reference_supported(&cards["owner"]) && filter_supported
+        }
+        _ => false,
+    }
+}
+
+/// The placeholder a granted rule uses for the receiving card's own mana
+/// cost (flashback or escape `equal to its mana cost`).
+fn is_card_mana_cost_placeholder(value: &Value) -> bool {
+    value_kind(value) == Some("manaCostOf") && value_kind(&value["card"]) == Some("abilitySource")
+}
+
+/// The granted rule with each own-mana-cost placeholder replaced by
+/// `mana_cost`; `None` when it needs a mana cost the card lacks (CR 202.1b).
+fn rule_with_card_mana_cost(rule: &Value, mana_cost: &str) -> Option<Value> {
+    fn substitute(value: &mut Value, mana_cost: &str) -> bool {
+        if is_card_mana_cost_placeholder(value) {
+            if mana_cost.is_empty() {
+                return false;
+            }
+            *value = Value::String(mana_cost.to_string());
+            return true;
+        }
+        match value {
+            Value::Array(items) => items.iter_mut().all(|item| substitute(item, mana_cost)),
+            Value::Object(fields) => fields
+                .values_mut()
+                .all(|field| substitute(field, mana_cost)),
+            _ => true,
+        }
+    }
+    let mut rule = rule.clone();
+    substitute(&mut rule, mana_cost).then_some(rule)
+}
+
+/// A rule a card population may receive: a keyword or activated ability the
+/// engine reads from the card's printed rules, checked with a stand-in mana
+/// cost for an own-mana-cost placeholder.
+fn granted_card_rule_supported(rule: &Value) -> bool {
+    rule_with_card_mana_cost(rule, "{1}").is_some_and(|rule| {
+        (value_kind(&rule) == Some("keywordAbility") && keyword_rule_supported(&rule))
+            || (value_kind(&rule) == Some("activatedAbility") && activated_rule_supported(&rule))
+    })
+}
+
+/// The marker of a rule materialized on a card by a card-population grant;
+/// its value is the grantor's instance id (CR 113.2c).
+const CARD_RULE_GRANTOR: &str = "grantedToCardBy";
 
 /// A static ability another permanent can have: a supported battlefield
 /// static rule carrying none of the excluded modifiers.
@@ -676,6 +785,228 @@ impl GameEngine {
     }
 }
 
+/// Card-population grants (CR 113.6, 604.3). A rule granted to cards in a
+/// hand, graveyard, library or exile is materialized on each card of the
+/// population, marked with its grantor, so every printed-rule reader of that
+/// zone (cycling, flashback, escape, unearth, flash) sees it. The grant set
+/// is recomputed at each state-based action check: a card that leaves the
+/// population, or a grantor that leaves the battlefield, loses the rule.
+impl GameEngine {
+    /// Whether a card in `zone` of `holder` belongs to a source-relative
+    /// card population.
+    fn card_population_contains(
+        &self,
+        source: &CardInstance,
+        cards: &Value,
+        card: &CardInstance,
+        zone: &str,
+        holder: &str,
+    ) -> bool {
+        let context = player_query::PlayerQueryContext::source(&source.controller, Some(source));
+        let located = match value_kind(cards) {
+            Some("union") => {
+                return cards["sets"].as_array().is_some_and(|sets| {
+                    sets.iter()
+                        .any(|set| self.card_population_contains(source, set, card, zone, holder))
+                });
+            }
+            Some("cardsInZone") => {
+                value_kind(&cards["zone"]) == Some(zone)
+                    && context
+                        .zone_holders(self, &cards["zone"])
+                        .is_ok_and(|holders| holders.iter().any(|id| id == holder))
+            }
+            // Every zone but the battlefield, the command zone included.
+            Some("cardsOutsideBattlefield") => {
+                zone != "battlefield"
+                    && context
+                        .resolve_ref(self, &cards["owner"])
+                        .is_ok_and(|owner| owner == card.owner)
+            }
+            _ => false,
+        };
+        located
+            && cards.get("where").is_none_or(|filter| {
+                filter.is_null() || matches_card_filter(&card.definition, filter)
+            })
+    }
+
+    /// Active card-population modifiers of one kind.
+    fn card_population_modifiers(&self, kind: &str) -> Vec<(CardInstance, Value)> {
+        let printed = self
+            .state
+            .players
+            .iter()
+            .flat_map(|player| player.battlefield.iter())
+            .flat_map(|source| source.definition.rules.iter())
+            .filter_map(|rule| rule["modifiers"].as_array())
+            .flatten()
+            .any(|modifier| value_kind(modifier) == Some(kind));
+        if !printed {
+            return Vec::new();
+        }
+        self.battlefield_static_modifiers()
+            .into_iter()
+            .filter(|(_, modifier)| value_kind(modifier) == Some(kind))
+            .collect()
+    }
+
+    /// CR 115.4: whether a card outside the battlefield belongs to a
+    /// population that can't be the target of the spells or abilities
+    /// `targeting_controller` controls.
+    pub(super) fn card_targeting_prohibited(
+        &self,
+        instance_id: &str,
+        targeting_controller: &str,
+    ) -> bool {
+        let modifiers = self.card_population_modifiers("cardsCantBeTargeted");
+        if modifiers.is_empty() {
+            return false;
+        }
+        self.state.players.iter().any(|player| {
+            [
+                ("hand", &player.hand),
+                ("graveyard", &player.graveyard),
+                ("library", &player.library),
+                ("exile", &player.exile),
+            ]
+            .into_iter()
+            .any(|(zone, cards)| {
+                cards
+                    .iter()
+                    .filter(|card| card.instance_id == instance_id)
+                    .any(|card| {
+                        modifiers.iter().any(|(source, modifier)| {
+                            self.card_population_contains(
+                                source,
+                                &modifier["cards"],
+                                card,
+                                zone,
+                                &player.id,
+                            ) && modifier["sources"].as_array().is_some_and(|branches| {
+                                branches.iter().any(|branch| {
+                                    match value_kind(&branch["controller"]) {
+                                        None => true,
+                                        Some("opponentsOf") => {
+                                            targeting_controller != source.controller
+                                        }
+                                        Some(_) => targeting_controller == source.controller,
+                                    }
+                                })
+                            })
+                        })
+                    })
+            })
+        })
+    }
+
+    /// Recompute the rules card-population grants give: strip every
+    /// materialized rule, then give each card of each active population its
+    /// grantor's rule. Cards on the battlefield or on the stack keep none
+    /// (CR 400.7).
+    pub(super) fn refresh_card_rule_grants(&mut self) {
+        let marked = |card: &CardInstance| {
+            card.definition
+                .rules
+                .iter()
+                .any(|rule| rule.get(CARD_RULE_GRANTOR).is_some())
+        };
+        let modifiers = self.card_population_modifiers("grantCardRule");
+        let any_marked = self.state.stack.iter().any(|object| marked(&object.card))
+            || self.state.players.iter().any(|player| {
+                [
+                    &player.hand,
+                    &player.graveyard,
+                    &player.library,
+                    &player.exile,
+                    &player.battlefield,
+                    &player.command_zone,
+                ]
+                .into_iter()
+                .flatten()
+                .any(marked)
+            });
+        if modifiers.is_empty() && !any_marked {
+            return;
+        }
+        // Desired grants, keyed by (player index, zone, card index).
+        let mut desired: Vec<(usize, &'static str, usize, Vec<Value>)> = Vec::new();
+        for (player_index, player) in self.state.players.iter().enumerate() {
+            for (zone, cards) in [
+                ("hand", &player.hand),
+                ("graveyard", &player.graveyard),
+                ("library", &player.library),
+                ("exile", &player.exile),
+                ("command", &player.command_zone),
+            ] {
+                for (card_index, card) in cards.iter().enumerate() {
+                    let mut rules = Vec::new();
+                    for (source, modifier) in &modifiers {
+                        if !self.card_population_contains(
+                            source,
+                            &modifier["cards"],
+                            card,
+                            zone,
+                            &player.id,
+                        ) {
+                            continue;
+                        }
+                        let Some(mut rule) = rule_with_card_mana_cost(
+                            &modifier["ability"],
+                            &card.definition.mana_cost,
+                        ) else {
+                            continue;
+                        };
+                        rule[CARD_RULE_GRANTOR] = Value::String(source.instance_id.clone());
+                        if !rules.contains(&rule) {
+                            rules.push(rule);
+                        }
+                    }
+                    if !rules.is_empty() {
+                        desired.push((player_index, zone, card_index, rules));
+                    }
+                }
+            }
+        }
+        let strip = |card: &mut CardInstance| {
+            card.definition
+                .rules
+                .retain(|rule| rule.get(CARD_RULE_GRANTOR).is_none());
+        };
+        for object in &mut self.state.stack {
+            strip(&mut object.card);
+        }
+        for player in &mut self.state.players {
+            for card in player
+                .hand
+                .iter_mut()
+                .chain(player.graveyard.iter_mut())
+                .chain(player.library.iter_mut())
+                .chain(player.exile.iter_mut())
+                .chain(player.battlefield.iter_mut())
+                .chain(player.command_zone.iter_mut())
+            {
+                strip(card);
+            }
+        }
+        for (player_index, zone, card_index, rules) in desired {
+            let player = &mut self.state.players[player_index];
+            let cards = match zone {
+                "hand" => &mut player.hand,
+                "graveyard" => &mut player.graveyard,
+                "library" => &mut player.library,
+                "exile" => &mut player.exile,
+                _ => &mut player.command_zone,
+            };
+            cards[card_index].definition.rules.extend(rules);
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "effective_rules_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "card_population_grants_tests.rs"]
+mod card_population_grants_tests;

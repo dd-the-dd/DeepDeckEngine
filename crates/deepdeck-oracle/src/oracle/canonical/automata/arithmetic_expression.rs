@@ -515,7 +515,7 @@ fn recognize_stated_rounding(cursor: &mut OracleTokenCursor<'_>) -> MachineResul
     }
 }
 
-fn devotion_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+pub(in crate::oracle::canonical) fn devotion_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     ["your", "devotion", "to"]
         .iter()
         .enumerate()
@@ -526,13 +526,39 @@ fn devotion_starts(cursor: &OracleTokenCursor<'_>) -> bool {
         })
 }
 
-/// `your devotion to COLOR ("and" COLOR)*` (CR 700.5, 700.5a): one count
-/// over a non-empty set of distinct colors. An `and` that is not followed by
-/// a color is left to the enclosing frame.
-fn recognize_devotion(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<NumericExpression> {
+/// The colors a devotion count reads (CR 700.5, 700.5a): written colors, or
+/// `that color`, the color an enclosing choice binds. Only a parent that
+/// owns that choice can accept the second form.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum DevotionColors {
+    Written(Vec<crate::oracle::characteristic_vocabulary::CardColor>),
+    ChosenColor,
+}
+
+/// The one reader of the devotion phrase:
+///
+/// ```text
+/// Devotion := "your" "devotion" "to" ("that" "color" | COLOR ("and" COLOR)*)
+/// ```
+///
+/// An `and` that is not followed by a color is left to the enclosing frame.
+pub(in crate::oracle::canonical) fn recognize_devotion_colors(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<DevotionColors> {
     use crate::oracle::characteristic_vocabulary::lookup_card_color;
     cursor.enter("numeric.devotion");
     cursor.consume_phrase(&["your", "devotion", "to"])?;
+    if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("that"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("color"))
+    {
+        cursor.enter("numeric.devotion.chosen-color");
+        cursor.consume_phrase(&["that", "color"])?;
+        return Ok(DevotionColors::ChosenColor);
+    }
     let mut colors = Vec::new();
     loop {
         cursor.enter("numeric.devotion.color");
@@ -553,7 +579,20 @@ fn recognize_devotion(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Numer
         }
         cursor.consume("and")?;
     }
-    Ok(NumericExpression::Devotion(colors))
+    Ok(DevotionColors::Written(colors))
+}
+
+/// `your devotion to COLOR ("and" COLOR)*` as a numeric expression: one
+/// count over a non-empty set of distinct written colors. `that color` has
+/// no binding here; the chosen-color production that binds it reads the
+/// same phrase through `recognize_devotion_colors`.
+fn recognize_devotion(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<NumericExpression> {
+    match recognize_devotion_colors(cursor)? {
+        DevotionColors::Written(colors) => Ok(NumericExpression::Devotion(colors)),
+        DevotionColors::ChosenColor => Err(cursor.fail(
+            "a written devotion color, or a production whose own color choice binds `that color`",
+        )),
+    }
 }
 
 fn peek_operator(cursor: &OracleTokenCursor<'_>) -> MachineResult<Option<ArithmeticOperator>> {

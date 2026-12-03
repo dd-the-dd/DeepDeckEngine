@@ -1341,7 +1341,7 @@
       }
     },
     {
-      "id": "known-gap-sylvan-advocate-source-overlaps-collection",
+      "id": "exact-sylvan-advocate-source-overlaps-collection-as-union",
       "request": {
         "cardName": "Sylvan Advocate",
         "typeLine": "Creature — Elf Druid Ally",
@@ -1351,12 +1351,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure"
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/objects/kind",
+                "equals": "union"
+              }
+            ]
           }
         ]
       }
@@ -1621,7 +1627,7 @@
       }
     },
     {
-      "id": "near-miss-coordination-overlapping-unmergeable-subjects",
+      "id": "coordination-overlapping-subjects-become-one-union-selector",
       "request": {
         "cardName": "Static frame probe",
         "typeLine": "Creature — Goblin Shaman",
@@ -1631,14 +1637,31 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "static.continuous.subject.union",
-            "found": "have"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantKeyword"
+              },
+              {
+                "pointer": "/modifiers/0/objects/kind",
+                "equals": "union"
+              },
+              {
+                "pointer": "/modifiers/0/objects/selectors/0/controller/kind",
+                "equals": "controllerOf"
+              },
+              {
+                "pointer": "/modifiers/0/objects/selectors/1/controller",
+                "absent": true
+              }
+            ]
           }
         ]
       }
@@ -1654,14 +1677,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "static.continuous.subject.union",
-            "found": "get"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/objects/kind",
+                "equals": "union"
+              },
+              {
+                "pointer": "/modifiers/0/objects/selectors/1/excludeSource",
+                "equals": true
+              }
+            ]
           }
         ]
       }

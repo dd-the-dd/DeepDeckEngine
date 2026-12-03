@@ -514,7 +514,7 @@
         "cardName": "Mishra's Bauble",
         "typeLine": "Artifact",
         "manaCost": "{0}",
-        "oracleText": "{T}, Sacrifice this artifact: Look at the top card of target player's library. Draw a card at the beginning of the next turn's draw step.",
+        "oracleText": "{T}, Sacrifice this artifact: Look at the top card of target player's library. Draw a card at the beginning of the next turn's combat damage step.",
         "layout": "normal"
       },
       "expect": {
@@ -537,7 +537,7 @@
             "automaton": "activated-top-card-delayed-draw",
             "state": "effect.delayed-step.step",
             "expected": "`upkeep` or `end step`",
-            "found": "draw",
+            "found": "combat",
             "tokenIndex": 26
           },
           {
@@ -545,7 +545,7 @@
             "automaton": "activated-top-card-delayed-draw",
             "state": "effect.delayed-step.step",
             "expected": "`upkeep` or `end step`",
-            "found": "draw",
+            "found": "combat",
             "tokenIndex": 26
           }
         ],

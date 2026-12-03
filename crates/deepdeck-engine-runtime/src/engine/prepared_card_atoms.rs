@@ -44,9 +44,19 @@ fn prepared_mana_value_comparison_supported(leaf: &Value) -> bool {
         && numeric_expression_supported(&leaf["right"])
 }
 
+/// One `couldEnchant` leaf (`an Aura card that could enchant it`, CR
+/// 303.4a): its anchor is prepared like a share's, and each candidate card's
+/// printed enchant ability is tested against it.
+fn card_could_enchant_supported(leaf: &Value) -> bool {
+    value_kind(leaf) == Some(object_relation_eval::COULD_ENCHANT)
+        && object_relation_eval::relation_atom_supported(leaf)
+}
+
 /// One leaf this module admits in a prepared card collection.
 pub(super) fn prepared_card_atom_supported(leaf: &Value) -> bool {
-    card_share_supported(leaf) || prepared_mana_value_comparison_supported(leaf)
+    card_share_supported(leaf)
+        || card_could_enchant_supported(leaf)
+        || prepared_mana_value_comparison_supported(leaf)
 }
 
 /// A card filter whose leaves are ordinary card atoms or prepared atoms.

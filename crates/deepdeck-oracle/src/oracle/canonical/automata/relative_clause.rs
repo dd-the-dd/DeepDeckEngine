@@ -49,6 +49,7 @@
 //!             | "that's" Participle Anchor
 //!             | Pronoun Share
 //!             | Pronoun "convoked" Anchor                CR 702.51c
+//!             | Pronoun "could" "enchant" Anchor         CR 303.4a, 303.4f
 //! Participle := "attached" "to"                        CR 301.5, 303.4
 //!             | "blocking" ["or" "blocked" "by"]        CR 509.1
 //!             | "blocked" "by"
@@ -658,7 +659,8 @@ pub(in crate::oracle::canonical) fn relative_clause_starts(cursor: &OracleTokenC
     if is_relative_pronoun(cursor)
         && (copular_participle_at(cursor, 1).is_some()
             || share_verb_at(cursor, 1).is_some()
-            || word_at(cursor, 1, "convoked"))
+            || word_at(cursor, 1, "convoked")
+            || could_enchant_at(cursor, 1))
     {
         return true;
     }
@@ -801,7 +803,12 @@ pub(in crate::oracle::canonical) fn recognize_same_characteristic_relation(
         "`the same name as` or `the same mana value as`",
     )?;
     consume_words(cursor, width)?;
-    let anchor = recognize_relation_anchor(cursor, false)?;
+    // A demonstrative anchor is a characteristic read the antecedent
+    // registry resolves (last known information, the cast event's spell).
+    let anchor = match super::recognize_characteristic_relation_anchor(cursor)? {
+        Some(anchor) => anchor,
+        None => recognize_relation_anchor(cursor, false)?,
+    };
     Ok(ObjectPredicate::Relation(ObjectRelation::Related(
         RelatedObject {
             kind: ObjectRelationKind::Shares(characteristic),
@@ -1017,6 +1024,13 @@ pub(in crate::oracle::canonical) fn relative_predicate_starts(
         || targets_clause_starts(cursor, 0)
         || zone_arrival_width_at(cursor, 0).is_some()
         || same_characteristic_possession_at(cursor, 0).is_some()
+        || could_enchant_at(cursor, 0)
+}
+
+/// `could enchant` at `offset`: the attachment-legality relation of an Aura
+/// (CR 303.4a). Lexical lookahead only.
+fn could_enchant_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    word_at(cursor, offset, "could") && word_at(cursor, offset + 1, "enchant")
 }
 
 /// The verb phrase of a relative clause after its pronoun (or after the
@@ -1037,6 +1051,21 @@ pub(in crate::oracle::canonical) fn recognize_relative_predicate(
     }
     if share_verb_at(cursor, 0).is_some() {
         return recognize_share_clause(cursor);
+    }
+    if could_enchant_at(cursor, 0) {
+        // `an Aura card that could enchant it`, `that could enchant that
+        // creature` (CR 303.4a, 303.4f): the legality of attaching the
+        // candidate Aura to one bound anchor. Without an anchor the clause
+        // has nothing to relate and fails at the anchor.
+        cursor.enter("selector.relative-clause.could-enchant");
+        consume_words(cursor, 2)?;
+        let anchor = recognize_relation_anchor(cursor, true)?;
+        return Ok(ObjectPredicate::Relation(ObjectRelation::Related(
+            RelatedObject {
+                kind: ObjectRelationKind::CouldEnchant,
+                anchor,
+            },
+        )));
     }
     if word_at(cursor, 0, "convoked") {
         // `each creature that convoked it|this spell` (CR 702.51c): the
@@ -1548,8 +1577,13 @@ pub(in crate::oracle::canonical) enum ObjectRelationKind {
     DealtCombatDamageToThisTurn,
     /// The candidate is the anchor object itself. Only its negation is
     /// written, by `other` before a collection related to a bound object
-    /// (`all other creatures with the same name as that creature`).
+    /// (`all other creatures with the same name as that creature`), or by
+    /// `other than that creature` after the noun.
     IsAnchor,
+    /// The candidate is an Aura that could enchant the anchor (CR 303.4a,
+    /// 303.4f): its enchant ability allows the anchor and nothing (such as
+    /// protection, CR 702.16c) prevents the attachment.
+    CouldEnchant,
 }
 
 impl ObjectRelationKind {
@@ -1565,6 +1599,7 @@ impl ObjectRelationKind {
             Self::DealtDamageToThisTurn => "dealtDamageToAnchorThisTurn",
             Self::DealtCombatDamageToThisTurn => "dealtCombatDamageToAnchorThisTurn",
             Self::IsAnchor => "isAnchor",
+            Self::CouldEnchant => "couldEnchant",
         }
     }
 }
@@ -1593,6 +1628,11 @@ impl RelatedObject {
             // The identity of a battlefield permanent; a card in a zone has
             // no identity this relation reads.
             | ObjectRelationKind::IsAnchor => domain == ObjectKind::Permanent,
+            // The enchant ability is printed on the Aura's card (CR 303.4a):
+            // a card in a zone or an Aura permanent has it.
+            ObjectRelationKind::CouldEnchant => {
+                matches!(domain, ObjectKind::Permanent | ObjectKind::Card)
+            }
             // A spell has the characteristics of its card (CR 112.1).
             ObjectRelationKind::Shares(_) => {
                 matches!(
@@ -1860,7 +1900,10 @@ fn recognize_share_clause(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<O
     // `creatures that share a creature type` compares the members of the
     // set with each other: no anchor is invented for it here.
     cursor.consume("with")?;
-    let anchor = recognize_relation_anchor(cursor, false)?;
+    let anchor = match super::recognize_characteristic_relation_anchor(cursor)? {
+        Some(anchor) => anchor,
+        None => recognize_relation_anchor(cursor, false)?,
+    };
     let relation = ObjectPredicate::Relation(ObjectRelation::Related(RelatedObject {
         kind: ObjectRelationKind::Shares(characteristic),
         anchor,

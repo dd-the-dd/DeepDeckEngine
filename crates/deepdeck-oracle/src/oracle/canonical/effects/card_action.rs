@@ -71,6 +71,21 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// (`player_antecedent::inherited_player_binding`): an `If you do` body
     /// reads its producer's, a `you may` sentence its sequence's.
     inherited_player_targets: Vec<(PlayerTargetBinding, String)>,
+    /// A later step of the same program shuffles a library (`... put it
+    /// into your hand. If ..., put that card onto the battlefield instead.
+    /// Then shuffle.`): a search of this step that ends at its selection is
+    /// followed by its written shuffle (CR 701.23a) in program order.
+    later_step_shuffles_library: bool,
+    /// The binding of the object an exile of the ability's own source
+    /// became in exile (CR 400.7), when a later instruction of the program
+    /// returns that source (`exile NAME, then return her to the battlefield
+    /// transformed`). Only that binding still finds the card.
+    exiled_source: Option<String>,
+    /// The objects a pronoun or demonstrative named that this program
+    /// exiled (`exile it. ... you may cast that card`), with the binding of
+    /// the card each became in exile (CR 400.7): a later reference to the
+    /// same object reads that card.
+    exiled_antecedents: Vec<(PermanentEffectReference, String)>,
 }
 
 impl CardCollectionMemory {
@@ -105,6 +120,17 @@ impl CardCollectionMemory {
         targets: Vec<(PlayerTargetBinding, String)>,
     ) {
         self.inherited_player_targets = targets;
+    }
+
+    /// Records whether a later step of the program, after the step lowered
+    /// next, shuffles a library (`lower_program_steps`).
+    pub(in crate::oracle::canonical) fn set_later_step_shuffles_library(&mut self, shuffles: bool) {
+        self.later_step_shuffles_library = shuffles;
+    }
+
+    /// Whether a later step of the program shuffles a library.
+    pub(in crate::oracle::canonical) fn later_step_shuffles_library(&self) -> bool {
+        self.later_step_shuffles_library
     }
 
     /// Marks that the outcome body sharing this scope reads a card
@@ -586,6 +612,20 @@ impl CardCollectionMemory {
     /// collection of its program: a later `that card` or `it` reads the
     /// object it became in exile (CR 400.7, 610.3). Returns the binding the
     /// exile primitive must record.
+    /// Observes the exile of the ability's own source as the singular
+    /// exiled object and remembers its binding for a later return of the
+    /// source from exile (`exiled_source_binding`).
+    pub(in crate::oracle::canonical) fn observe_exiled_source(&mut self) -> String {
+        let id = self.observe_exiled_object();
+        self.exiled_source = Some(id.clone());
+        id
+    }
+
+    /// The binding of the source's exile earlier in this program, if any.
+    pub(in crate::oracle::canonical) fn exiled_source_binding(&self) -> Option<&str> {
+        self.exiled_source.as_deref()
+    }
+
     pub(in crate::oracle::canonical) fn observe_exiled_object(&mut self) -> String {
         self.observe_exiled_objects(Some(1))
     }
@@ -971,6 +1011,18 @@ impl CardCollectionMemory {
             return Err(cursor.fail("the command zone only as the origin of a cast"));
         }
         if let CardOperandNode::ObjectAntecedent { reference, object } = operand {
+            // The object this program already exiled is the card it became
+            // in exile (CR 400.7): only that binding still finds it.
+            if let Some((_, id)) = self
+                .exiled_antecedents
+                .iter()
+                .rev()
+                .find(|(exiled, _)| exiled == object)
+            {
+                let value = (bound(id), Some(1));
+                self.mention(value.clone());
+                return Ok(value);
+            }
             let value = self.object_antecedent_cards(cursor, *reference, *object)?;
             self.mention(value.clone());
             return Ok(value);
@@ -2971,14 +3023,32 @@ impl CardCollectionMemory {
                 // bound only when a later action reads it
                 // (`effect_sequence.rs`): an unread binding would escape an
                 // optional block for nothing.
-                if matches!(operand, CardOperandNode::Targets(_))
+                // The typed object a pronoun names (`exile it, then return
+                // it to the battlefield transformed`): the source, a target
+                // or the event's object becomes a new object in exile (CR
+                // 400.7), which only this binding still finds.
+                // The card a zone change put into a public zone (`Whenever
+                // an Aura ... is put into your graveyard, exile it`) is one
+                // such object too.
+                let event_card = matches!(operand, CardOperandNode::Reference(_))
+                    && value_kind_name(&cards) == Some("triggeringCard");
+                if (matches!(
+                    operand,
+                    CardOperandNode::Targets(_) | CardOperandNode::ObjectAntecedent { .. }
+                ) || event_card)
                     && destination.zone == CardZoneName::Exile
                 {
                     // Bound to the objects they became (CR 400.7).
-                    movement["bind"] = json!(match maximum {
+                    let id = match maximum {
                         Some(1) => self.observe_exiled_object(),
                         maximum => self.observe_exiled_objects(maximum),
-                    });
+                    };
+                    if let CardOperandNode::ObjectAntecedent { object, .. } = operand
+                        && maximum == Some(1)
+                    {
+                        self.exiled_antecedents.push((*object, id.clone()));
+                    }
+                    movement["bind"] = json!(id);
                 }
                 if let Some(order) = order {
                     movement["order"] = order;

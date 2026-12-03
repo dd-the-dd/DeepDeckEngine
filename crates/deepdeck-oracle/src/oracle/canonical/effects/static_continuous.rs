@@ -343,6 +343,17 @@ fn read_static_continuous_effect(
     if let [subject] = subjects.as_slice() {
         return read_subject_predicates(cursor, input, subject, condition, committed);
     }
+    // Overlapping object subjects (`Skeletons you control and other Zombies
+    // you control`, `this creature and land creatures you control`) form one
+    // union population: an object in two members is one affected object.
+    let subjects = if coordinated_subjects_disjoint(&subjects) {
+        subjects
+    } else {
+        unite_overlapping_object_subjects(subjects)
+    };
+    if let [subject] = subjects.as_slice() {
+        return read_subject_predicates(cursor, input, subject, condition, committed);
+    }
     cursor.require(
         coordinated_subjects_disjoint(&subjects),
         "coordinated subjects forming one population or provably disjoint populations",
@@ -493,6 +504,61 @@ fn coordinated_subjects_disjoint(subjects: &[StaticSubjectItem]) -> bool {
     })
 }
 
+/// The selector kind of an object population that is the union of several
+/// coordinated object subjects (CR 604.1, 611.3): an object belongs to it
+/// when it belongs to any member, so it is affected once.
+pub(in crate::oracle::canonical) const UNION_SELECTOR_KIND: &str = "union";
+
+/// Coordinated object subjects whose populations may overlap become one
+/// union population; the player subjects stay their own (disjoint)
+/// populations. A list with more than one player subject, or an object
+/// subject the union cannot carry (a possessive or a source-bound amount),
+/// is returned unchanged so the disjointness requirement reports it.
+fn unite_overlapping_object_subjects(subjects: Vec<StaticSubjectItem>) -> Vec<StaticSubjectItem> {
+    let players = subjects
+        .iter()
+        .filter(|subject| matches!(subject, StaticSubjectItem::Player(_)))
+        .count();
+    let objects = subjects
+        .iter()
+        .filter_map(|subject| match subject {
+            StaticSubjectItem::Objects(object) => Some(object),
+            StaticSubjectItem::Player(_) => None,
+        })
+        .collect::<Vec<_>>();
+    let unitable = players <= 1
+        && objects.len() >= 2
+        && objects.iter().all(|object| {
+            !object.possessive
+                && !object.source_bound_amounts
+                && matches!(
+                    object.objects["kind"].as_str(),
+                    Some("self" | "attachedPermanent" | "permanents")
+                )
+        });
+    if !unitable {
+        return subjects;
+    }
+    let selectors = objects
+        .iter()
+        .map(|object| object.objects.clone())
+        .collect::<Vec<_>>();
+    let union = StaticSubjectItem::Objects(StaticObjectSubject {
+        objects: json!({ "kind": UNION_SELECTOR_KIND, "selectors": selectors }),
+        // The union guarantees no single member's characteristic.
+        predicate: None,
+        number: TypeChangeNumber::Plural,
+        possessive: false,
+        contracted_copula: false,
+        source_bound_amounts: false,
+    });
+    subjects
+        .into_iter()
+        .filter(|subject| matches!(subject, StaticSubjectItem::Player(_)))
+        .chain(std::iter::once(union))
+        .collect()
+}
+
 /// One coordinated subject of a static ability (CR 604.1): an object
 /// subject of the shared object grammar or a player population.
 #[derive(Clone, Debug)]
@@ -565,6 +631,9 @@ fn read_static_subject_list(
         cursor.consume(&raw)?;
         Some(reference)
     } else {
+        if let Some(subject) = read_condition_unique_object_subject(cursor, condition)? {
+            return Ok(vec![StaticSubjectItem::Objects(subject)]);
+        }
         recognize_condition_pronoun_subject(cursor, condition)?
     };
     if let Some(reference) = reference {
@@ -572,9 +641,13 @@ fn read_static_subject_list(
             bound_permanent_reference_value(reference, &[]),
             "a static subject the condition's object lowers to",
         )?;
+        // `As long as enchanted permanent is an Equipment, it has …`: what
+        // the condition proves about its object while the ability applies.
+        let predicate =
+            condition.and_then(|condition| condition_object_predicate(condition, reference));
         return Ok(vec![StaticSubjectItem::Objects(StaticObjectSubject {
             objects,
-            predicate: None,
+            predicate,
             number: TypeChangeNumber::Singular,
             possessive: false,
             contracted_copula,
@@ -625,6 +698,18 @@ fn read_static_subject_list(
                 }
             }
         }
+        // `This creature and enchanted creature each get +X/+X`: the floating
+        // distributive quantifier restates that every member is affected; the
+        // verb keeps the plural agreement of the coordinated subject.
+        if word_in(cursor.peek(), &["each"]) {
+            let mut ahead = cursor.clone();
+            if ahead.advance_to(ahead.position() + 1).is_ok()
+                && static_predicate_head(&ahead).is_some()
+            {
+                cursor.enter("static.continuous.subject.distributive");
+                cursor.consume("each")?;
+            }
+        }
     }
     Ok(items)
 }
@@ -638,6 +723,143 @@ fn subject_starts_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
         && !static_player_predicate_starts(&ahead)
         && !trailing_condition_starts(&ahead)
         && !word_in(ahead.peek(), &["its", "their", "also"])
+}
+
+/// What every positive atom of a condition proves about one object: the
+/// intersection of the predicates the conjunction tests on `reference`.
+/// A negated or disjunctive branch proves nothing.
+fn condition_object_predicate(
+    condition: &StaticConditionNode,
+    reference: PermanentEffectReference,
+) -> Option<ObjectPredicate> {
+    fn collect(
+        condition: &StaticConditionNode,
+        reference: PermanentEffectReference,
+        found: &mut Vec<ObjectPredicate>,
+    ) {
+        match condition {
+            BooleanConditionNode::Atom(ConditionAtom::ObjectSatisfies(node))
+                if node.object == ConditionObjectReference::Permanent(reference) =>
+            {
+                found.push(node.predicate.clone());
+            }
+            BooleanConditionNode::And(operands) => {
+                for operand in operands {
+                    collect(operand, reference, found);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    collect(condition, reference, &mut found);
+    match found.len() {
+        0 => None,
+        1 => found.pop(),
+        _ => Some(ObjectPredicate::Intersection(found)),
+    }
+}
+
+/// The one permanent a leading condition proves the controller has (`As
+/// long as you control exactly one creature, that creature …`): the
+/// condition's controlled-permanent count compared equal to one, in the
+/// conjunction that gates the whole ability. While the condition holds, the
+/// collection it counts has exactly that member (CR 611.3a), so the subject
+/// is that collection.
+fn condition_unique_controlled_object(
+    condition: &StaticConditionNode,
+) -> Option<(ObjectPredicate, bool)> {
+    match condition {
+        BooleanConditionNode::And(operands) => {
+            let mut found = operands
+                .iter()
+                .filter_map(condition_unique_controlled_object);
+            let first = found.next()?;
+            found.next().is_none().then_some(first)
+        }
+        atom => {
+            let (predicate, operator, threshold, exclude_source) =
+                controlled_permanent_count(atom)?;
+            (operator == NumericComparisonOperator::Equal && threshold == 1)
+                .then(|| (predicate.clone(), exclude_source))
+        }
+    }
+}
+
+/// `that NOUN` after a leading condition naming one controlled permanent.
+/// `Ok(None)` when no `that PERMANENT-TYPE` subject starts; a subject whose
+/// noun the condition's permanent does not guarantee, or a condition that
+/// proves no unique permanent, is a committed diagnostic.
+fn read_condition_unique_object_subject(
+    cursor: &mut OracleTokenCursor<'_>,
+    condition: Option<&StaticConditionNode>,
+) -> MachineResult<Option<StaticObjectSubject>> {
+    let Some(condition) = condition else {
+        return Ok(None);
+    };
+    let Some(card_type) = word_in(cursor.peek(), &["that"])
+        .then(|| cursor.peek_ahead(1))
+        .flatten()
+        .and_then(|noun| lookup_permanent_card_type(noun, AcceptedForms::SingularOnly))
+    else {
+        return Ok(None);
+    };
+    cursor.enter("static.condition-antecedent.unique-object");
+    let unique = condition_unique_controlled_object(condition)
+        .filter(|(predicate, _)| predicate.guarantees_card_type(card_type));
+    let (predicate, exclude_source) = cursor.require_value(
+        unique,
+        "a leading condition that you control exactly one permanent of that type for `that NOUN`",
+    )?;
+    let mut objects = cursor.require_value(
+        lower_permanent_collection(&predicate),
+        "a controlled permanent collection the static subject lowers to",
+    )?;
+    objects["controller"] = controller();
+    if exclude_source {
+        objects["excludeSource"] = json!(true);
+    }
+    cursor.consume("that")?;
+    let noun = cursor.peek().unwrap_or_default().to_string();
+    cursor.consume(&noun)?;
+    Ok(Some(StaticObjectSubject {
+        objects,
+        predicate: Some(predicate),
+        number: TypeChangeNumber::Singular,
+        possessive: false,
+        contracted_copula: false,
+        source_bound_amounts: false,
+    }))
+}
+
+/// Whether every object of a predicate has the subtype `expected`.
+fn predicate_guarantees_subtype(predicate: &ObjectPredicate, expected: &str) -> bool {
+    match predicate {
+        ObjectPredicate::Subtype(name) => name.eq_ignore_ascii_case(expected),
+        ObjectPredicate::Intersection(operands) => operands
+            .iter()
+            .any(|operand| predicate_guarantees_subtype(operand, expected)),
+        ObjectPredicate::Union(operands) => {
+            !operands.is_empty()
+                && operands
+                    .iter()
+                    .all(|operand| predicate_guarantees_subtype(operand, expected))
+        }
+        _ => false,
+    }
+}
+
+/// The type line a quoted ability granted to the subject is read with
+/// (CR 113.1, 604.1): an object proven to be an Equipment reads its own
+/// `equipped creature` (CR 301.5); any other grantee is a creature.
+const GRANTED_EQUIPMENT_TYPE_LINE: &str = "Artifact \u{2014} Equipment";
+
+fn granted_type_line(predicate: Option<&ObjectPredicate>) -> &'static str {
+    if predicate.is_some_and(|predicate| predicate_guarantees_subtype(predicate, "Equipment")) {
+        GRANTED_EQUIPMENT_TYPE_LINE
+    } else {
+        GRANTED_OBJECT_TYPE_LINE
+    }
 }
 
 /// A player subject followed by a player predicate (or by a coordinated
@@ -860,6 +1082,14 @@ fn read_object_predicates(
             Some(StaticPredicateHead::ModifyStats) => {
                 cursor.consume(&verb)?;
                 *committed = true;
+                if word_in(cursor.peek(), &["an"]) && word_in(cursor.peek_ahead(1), &["additional"])
+                {
+                    // `it gets an additional +1/+0` (CR 613.4c): the bonus is
+                    // added to every other P/T change the object has; the
+                    // determiner states no other quantity.
+                    cursor.enter("static.continuous.additional-delta");
+                    cursor.consume_phrase(&["an", "additional"])?;
+                }
                 if !cursor
                     .peek_token()
                     .is_some_and(|token| token.token_type == "counterValue")
@@ -873,26 +1103,50 @@ fn read_object_predicates(
                         "toughness": toughness,
                     }));
                 } else {
-                    let delta = recognize_signed_power_toughness_delta(cursor)?;
-                    // The count may name the source (`for each counter on NAME`).
-                    let names = cursor.replace_source_names(Some(input.name_links.into()));
-                    let scale = read_optional_for_each_count(cursor, source_subject);
-                    cursor.replace_source_names(names);
-                    let scale = scale?;
-                    let scaled = |amount: i64| match &scale {
-                        None => integer(amount),
-                        Some(_) if amount == 0 => integer(0),
-                        Some(count) if amount == 1 => count.clone(),
-                        Some(count) => json!({
-                            "kind": "multiply", "left": integer(amount), "right": count.clone(),
-                        }),
-                    };
-                    modifiers.push(json!({
-                        "kind": "modifyPowerToughness",
-                        "objects": objects.clone(),
-                        "power": scaled(delta.power),
-                        "toughness": scaled(delta.toughness),
-                    }));
+                    let mut chained = false;
+                    loop {
+                        let delta = recognize_signed_power_toughness_delta(cursor)?;
+                        // The count may name the source (`for each counter on NAME`).
+                        let names = cursor.replace_source_names(Some(input.name_links.into()));
+                        let scale = read_optional_for_each_count(cursor, source_subject);
+                        cursor.replace_source_names(names);
+                        let scale = scale?;
+                        if chained {
+                            cursor.require(
+                                scale.is_some(),
+                                "a coordinated P/T change scaled by its own `for each` count",
+                            )?;
+                        }
+                        let scaled = |amount: i64| match &scale {
+                            None => integer(amount),
+                            Some(_) if amount == 0 => integer(0),
+                            Some(count) if amount == 1 => count.clone(),
+                            Some(count) => json!({
+                                "kind": "multiply", "left": integer(amount), "right": count.clone(),
+                            }),
+                        };
+                        modifiers.push(json!({
+                            "kind": "modifyPowerToughness",
+                            "objects": objects.clone(),
+                            "power": scaled(delta.power),
+                            "toughness": scaled(delta.toughness),
+                        }));
+                        // `gets +1/+1 for each creature you control and +1/+1
+                        // for each Aura you control`: the verb's next scaled
+                        // delta, a P/T change of its own (CR 613.4c).
+                        let another_delta = scale.is_some()
+                            && word_in(cursor.peek(), &["and"])
+                            && cursor
+                                .token_slice(cursor.position() + 1, cursor.position() + 2)
+                                .first()
+                                .is_some_and(|token| token.token_type == "counterValue");
+                        if !another_delta {
+                            break;
+                        }
+                        cursor.enter("static.continuous.scaled-delta.coordination");
+                        cursor.consume("and")?;
+                        chained = true;
+                    }
                 }
                 if word_in(cursor.peek(), &["instead"]) {
                     // `It gets +3/+1 instead …` replaces the earlier delta.
@@ -927,10 +1181,8 @@ fn read_object_predicates(
                 cursor.consume(&verb)?;
                 *committed = true;
                 cursor.enter("static.continuous.keywords");
-                for keyword in
-                    recognize_granted_list_before_connector(cursor, GRANTED_OBJECT_TYPE_LINE)?
-                        .keywords
-                {
+                let grantee = granted_type_line(subject_predicate.as_ref());
+                for keyword in recognize_granted_list_before_connector(cursor, grantee)?.keywords {
                     granted.push(keyword.clone());
                     modifiers.push(match keyword {
                         KeywordAtomNode::Quoted(ability) => {
@@ -1851,40 +2103,7 @@ fn read_passive_prohibition(
     cursor.enter("static.continuous.passive-prohibition");
     if targeting_prohibition_starts(cursor) {
         let node = recognize_targeting_prohibition(cursor)?;
-        cursor.enter("static.continuous.targeting-prohibition.lowering");
-        let mut sources = Vec::new();
-        for branch in &node.branches {
-            let mut source = json!({
-                "stackObject": match branch.kind {
-                    TargetingSourceKind::Spell => "spell",
-                    TargetingSourceKind::Ability => "ability",
-                },
-            });
-            if let Some(predicate) = &branch.source {
-                let filter = lower_card_object_predicate(predicate);
-                cursor.require(
-                    !filter.is_null(),
-                    "source characteristics the shared card filter represents",
-                )?;
-                source["where"] = filter;
-            }
-            if let Some(scope) = branch.controller {
-                source["controller"] = match scope {
-                    ObjectControllerScope::AbilityController => controller(),
-                    ObjectControllerScope::OpponentOfAbilityController => {
-                        json!({ "kind": "opponentsOf", "player": controller() })
-                    }
-                    ObjectControllerScope::NotAbilityController
-                    | ObjectControllerScope::EventPlayer
-                    | ObjectControllerScope::Player(_) => {
-                        return Err(cursor.fail(
-                            "a targeting controller relative to the ability controller (`you control`, `your opponents control`)",
-                        ));
-                    }
-                };
-            }
-            sources.push(source);
-        }
+        let sources = lower_targeting_prohibition_sources(cursor, &node)?;
         return Ok(json!({
             "kind": "cantBeTargeted",
             "objects": objects.clone(),
@@ -1898,6 +2117,52 @@ fn read_passive_prohibition(
     }
     cursor.consume_phrase(&["become", "untapped"])?;
     Ok(json!({ "kind": "cantBecomeUntapped", "objects": objects.clone() }))
+}
+
+/// The `sources` branches of a lowered targeting prohibition (CR 115.4): one
+/// per kind of targeting stack object, with the source's characteristics
+/// (the shared card filter) and its controller relative to the prohibition's
+/// controller. Every static parent that forbids targeting lowers through
+/// this one reader.
+pub(in crate::oracle::canonical) fn lower_targeting_prohibition_sources(
+    cursor: &mut OracleTokenCursor<'_>,
+    node: &TargetingProhibitionNode,
+) -> MachineResult<Vec<Value>> {
+    cursor.enter("static.continuous.targeting-prohibition.lowering");
+    let mut sources = Vec::new();
+    for branch in &node.branches {
+        let mut source = json!({
+            "stackObject": match branch.kind {
+                TargetingSourceKind::Spell => "spell",
+                TargetingSourceKind::Ability => "ability",
+            },
+        });
+        if let Some(predicate) = &branch.source {
+            let filter = lower_card_object_predicate(predicate);
+            cursor.require(
+                !filter.is_null(),
+                "source characteristics the shared card filter represents",
+            )?;
+            source["where"] = filter;
+        }
+        if let Some(scope) = branch.controller {
+            source["controller"] = match scope {
+                ObjectControllerScope::AbilityController => controller(),
+                ObjectControllerScope::OpponentOfAbilityController => {
+                    json!({ "kind": "opponentsOf", "player": controller() })
+                }
+                ObjectControllerScope::NotAbilityController
+                | ObjectControllerScope::EventPlayer
+                | ObjectControllerScope::Player(_) => {
+                    return Err(cursor.fail(
+                        "a targeting controller relative to the ability controller (`you control`, `your opponents control`)",
+                    ));
+                }
+            };
+        }
+        sources.push(source);
+    }
+    Ok(sources)
 }
 
 fn read_prohibition_word(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
@@ -2576,12 +2841,6 @@ fn read_where_x_power_toughness_delta(
         "a postposed `where X is` definition of the X in the stat delta",
     )?;
     let definition = recognize_where_x_definition(cursor)?;
-    // The same `other` antecedent rule as a `for each` count.
-    cursor.enter("static.continuous.where-x.other-antecedent");
-    cursor.require(
-        source_subject || !count_excludes_source(&definition),
-        "an `other` count whose antecedent is the source, not each modified object",
-    )?;
     cursor.enter("static.continuous.where-x.lowering");
     let mut lowered = [&delta.power, &delta.toughness]
         .into_iter()
@@ -2594,6 +2853,18 @@ fn read_where_x_power_toughness_delta(
     let (Some(Some(power)), Some(Some(toughness))) = (lowered.next(), lowered.next()) else {
         return Err(cursor.fail("a definition of X the shared numeric projection represents"));
     };
+    // The same `other` antecedent rule as a `for each` count. A component
+    // without X keeps its literal.
+    cursor.enter("static.continuous.where-x.other-antecedent");
+    let rebind = |cursor: &OracleTokenCursor<'_>, uses_x: bool, lowered: Value| {
+        if uses_x {
+            affected_object_other_count(cursor, source_subject, &definition, lowered)
+        } else {
+            Ok(lowered)
+        }
+    };
+    let power = rebind(cursor, delta.power.uses_x(), power)?;
+    let toughness = rebind(cursor, delta.toughness.uses_x(), toughness)?;
     Ok((power, toughness))
 }
 
@@ -2604,7 +2875,8 @@ fn read_optional_for_each_count(
     cursor: &mut OracleTokenCursor<'_>,
     source_subject: bool,
 ) -> MachineResult<Option<Value>> {
-    if !for_each_count_starts(cursor) {
+    let every = for_every_count_starts(cursor);
+    if !for_each_count_starts(cursor) && !every {
         return Ok(None);
     }
     cursor.enter("static.continuous.for-each");
@@ -2613,17 +2885,128 @@ fn read_optional_for_each_count(
     let subject = source_subject.then_some(PermanentEffectReference::Source(
         LocalObjectReference::SourceSelf,
     ));
-    let count = with_clause_subject(cursor, subject, recognize_for_each_count)?;
+    let count = if every {
+        with_clause_subject(cursor, subject, recognize_for_every_count)?
+    } else {
+        let count = with_clause_subject(cursor, subject, recognize_for_each_count)?;
+        read_optional_count_union(cursor, count)?
+    };
+    let lowered = lower_numeric_expression(&count)
+        .ok_or_else(|| cursor.fail("a counted collection lowered to a runtime count"))?;
     // `other` names the source only when the source is the modified object;
-    // otherwise it means other than each modified object.
+    // otherwise it means other than each modified object (CR 611.3a: the
+    // engine evaluates the amount for each affected object).
     cursor.enter("static.continuous.for-each.other-antecedent");
+    affected_object_other_count(cursor, source_subject, &count, lowered).map(Some)
+}
+
+/// `for each X and each Y` (CR 107.3): the counted collections of one
+/// `for each` multiplier, read by the shared countable child after each
+/// `and each`, summed. The collections name different populations (`each
+/// creature you control and each creature card in your graveyard`); each is
+/// counted as written.
+fn read_optional_count_union(
+    cursor: &mut OracleTokenCursor<'_>,
+    mut count: NumericExpression,
+) -> MachineResult<NumericExpression> {
+    while word_in(cursor.peek(), &["and"]) && word_in(cursor.peek_ahead(1), &["each"]) {
+        let mut trial = cursor.clone();
+        trial.enter("static.continuous.for-each.union");
+        trial.consume("and")?;
+        let Ok(next) = recognize_each_counted_collection(&mut trial) else {
+            // `and each …` that no countable reads belongs to the parent.
+            break;
+        };
+        *cursor = trial;
+        count = NumericExpression::Add {
+            left: Box::new(count),
+            right: Box::new(next),
+        };
+    }
+    Ok(count)
+}
+
+/// `each COUNTABLE` after `and`: the shared countable operand.
+fn recognize_each_counted_collection(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.consume("each")?;
+    recognize_countable_operand(cursor, false)
+}
+
+/// `for every N COUNTABLE` (CR 107.1a): one per complete group of N counted
+/// objects, the shared count divided by N and rounded down.
+fn for_every_count_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_in(cursor.peek(), &["for"]) && word_in(cursor.peek_ahead(1), &["every"])
+}
+
+fn recognize_for_every_count(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("static.continuous.for-every");
+    cursor.consume_phrase(&["for", "every"])?;
+    let group = match recognize_numeric_atom(cursor)? {
+        NumericAtom::Integer(value) if value > 1 => value,
+        _ => return Err(cursor.fail("a literal group size greater than one")),
+    };
+    cursor.enter("static.continuous.for-every.countable");
+    let count = recognize_countable_operand(cursor, true)?;
+    Ok(NumericExpression::Divide {
+        left: Box::new(count),
+        right: Box::new(NumericExpression::from(group)),
+        rounding: NumericRounding::Down,
+    })
+}
+
+/// The IR field of a permanent count that excludes the object the static
+/// modifier is being evaluated for (`for each other creature you control`
+/// on `Enchanted creature gets …`). The engine evaluates the amount once per
+/// affected object (CR 611.3a, 613.4c).
+pub(in crate::oracle::canonical) const EXCLUDE_AFFECTED_OBJECT: &str = "excludeAffectedObject";
+
+/// The lowered count of a static P/T amount. On the source subject `other`
+/// excludes the source; on any other subject it excludes each affected
+/// object, which only a permanent count can carry. Any other `other` count
+/// fails explicitly.
+fn affected_object_other_count(
+    cursor: &OracleTokenCursor<'_>,
+    source_subject: bool,
+    count: &NumericExpression,
+    mut lowered: Value,
+) -> MachineResult<Value> {
+    if source_subject || !count_excludes_source(count) {
+        return Ok(lowered);
+    }
+    fn rebind(value: &mut Value, rebound: &mut usize) -> bool {
+        match value {
+            Value::Object(map) => {
+                let excludes = map.get("excludeSource").and_then(Value::as_bool) == Some(true);
+                let mut clean = true;
+                if excludes {
+                    if map.get("kind").and_then(Value::as_str) == Some("countPermanents") {
+                        map.remove("excludeSource");
+                        map.insert(EXCLUDE_AFFECTED_OBJECT.to_string(), Value::Bool(true));
+                        *rebound += 1;
+                    } else {
+                        clean = false;
+                    }
+                }
+                map.values_mut()
+                    .fold(clean, |clean, child| rebind(child, rebound) && clean)
+            }
+            Value::Array(items) => items
+                .iter_mut()
+                .fold(true, |clean, child| rebind(child, rebound) && clean),
+            _ => true,
+        }
+    }
+    let mut rebound = 0;
+    let clean = rebind(&mut lowered, &mut rebound);
     cursor.require(
-        source_subject || !count_excludes_source(&count),
-        "an `other` count whose antecedent is the source, not each modified object",
+        clean && rebound > 0,
+        "an `other` permanent count evaluated for each modified object",
     )?;
-    lower_numeric_expression(&count)
-        .map(Some)
-        .ok_or_else(|| cursor.fail("a counted collection lowered to a runtime count"))
+    Ok(lowered)
 }
 
 /// Returns the lowered subject, its predicate for a queried collection, and

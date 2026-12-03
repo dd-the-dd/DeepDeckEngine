@@ -1170,7 +1170,7 @@ fn recognize_effect_sequence_attempt_scoped(
                         };
                         if causative {
                             attempt.enter("effect.causative.verb");
-                            attempt.consume("have")?;
+                            super::consume_causative_introducer(attempt)?;
                         }
                         // `create N of those tokens`: more tokens of the kind
                         // an earlier creation of this program described.
@@ -1752,7 +1752,7 @@ fn recognize_effect_sequence_attempt_scoped(
                             // infinitive; it never continues another one.
                             if causative {
                                 head.enter("effect.causative.performer");
-                                let _ = head.consume("have");
+                                let _ = super::consume_causative_introducer(&mut head);
                             }
                             let after_have = head.clone();
                             // A subjectless verb continues the performer of

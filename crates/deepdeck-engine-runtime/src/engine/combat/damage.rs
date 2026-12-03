@@ -838,6 +838,8 @@ impl GameEngine {
                 }
             }
         }
+        // Every combat damage of one step is dealt simultaneously (CR 510.2).
+        let damage_event = self.begin_combat_damage_event();
         for (source, target, damage) in damage_instances {
             let damaged_player = match &target {
                 TargetRef::Player { player_id } => Some(player_id.clone()),
@@ -857,7 +859,7 @@ impl GameEngine {
                     })
             });
             let damaged_player_target = damaged_player.is_some();
-            let dealt_damage = self.deal_damage_amount_with_kind_and_origin(
+            let dealt_damage = match self.deal_damage_amount_with_kind_and_origin(
                 target,
                 damage,
                 &source,
@@ -867,10 +869,21 @@ impl GameEngine {
                     Some(p) => Some(&mut **p),
                     None => None,
                 },
-            )?;
+            ) {
+                Ok(dealt_damage) => dealt_damage,
+                Err(error) => {
+                    self.end_combat_damage_event(damage_event);
+                    return Err(error);
+                }
+            };
             if let Some(player_id) = damaged_player {
                 *player_damage.entry(player_id.clone()).or_default() += dealt_damage;
-                self.record_commander_combat_damage(&source, &player_id, dealt_damage)?;
+                if let Err(error) =
+                    self.record_commander_combat_damage(&source, &player_id, dealt_damage)
+                {
+                    self.end_combat_damage_event(damage_event);
+                    return Err(error);
+                }
                 self.enqueue_combat_damage_to_player_triggers(&source, &player_id, dealt_damage);
             }
             if dealt_damage > 0 && (damaged_planeswalker || damaged_player_target) {
@@ -880,6 +893,7 @@ impl GameEngine {
                 *permanent_damage.entry(instance_id).or_default() += dealt_damage;
             }
         }
+        self.end_combat_damage_event(damage_event);
         for (instance_id, damage) in permanent_damage {
             self.record_event(
                 "combatDamage",

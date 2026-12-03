@@ -42,6 +42,8 @@ enum SubjectRelation<'a> {
     /// A card by its owner (the graveyard it arrives in, CR 400.3).
     Cards {
         owner: ControllerRelation<'a>,
+        /// `another card`: the observer's own card is not a member.
+        exclude_source: bool,
     },
 }
 
@@ -264,6 +266,7 @@ fn generic_move_pattern(event: &Value) -> Option<ZoneChangePattern<'_>> {
             "to",
             "aggregation",
             "withoutDying",
+            "ownership",
         ],
     ) || !event_batch::event_aggregation_supported(event)
     {
@@ -277,6 +280,9 @@ fn generic_move_pattern(event: &Value) -> Option<ZoneChangePattern<'_>> {
     let from_not = optional_str(event, "fromNot")?;
     let to = optional_str(event, "to")?;
     let without_dying = optional_bool(event, "withoutDying")?;
+    // `put into your graveyard from the battlefield` (CR 400.3): the moved
+    // permanent's owner relative to the observer's controller.
+    let ownership = ownership_relation(event)?;
     // `without dying` qualifies a departure to any zone (CR 700.4); an
     // origin exclusion qualifies a graveyard arrival without a written
     // origin (the arrival record carries the zone the card left).
@@ -321,7 +327,7 @@ fn generic_move_pattern(event: &Value) -> Option<ZoneChangePattern<'_>> {
             )
         }
         "cards" => {
-            if !known_fields(object, &["kind", "owner", "where"]) {
+            if !known_fields(object, &["kind", "owner", "where", "excludeSource"]) {
                 return None;
             }
             let owner = match object.get("owner") {
@@ -338,7 +344,13 @@ fn generic_move_pattern(event: &Value) -> Option<ZoneChangePattern<'_>> {
                     ObjectView::Printed,
                 )),
             };
-            (SubjectRelation::Cards { owner }, filter)
+            (
+                SubjectRelation::Cards {
+                    owner,
+                    exclude_source: optional_bool(object, "excludeSource")?,
+                },
+                filter,
+            )
         }
         _ => return None,
     };
@@ -363,12 +375,18 @@ fn generic_move_pattern(event: &Value) -> Option<ZoneChangePattern<'_>> {
         ) => ZoneChangeGroup::GraveyardArrival,
         _ => return None,
     };
+    // The ownership relation reads a card's owner: a card subject carries
+    // it as its own `owner`, so only a permanent subject writes it.
+    if ownership.is_some() && !matches!(subject, SubjectRelation::Permanents { .. }) {
+        return None;
+    }
     Some(ZoneChangePattern {
         filter,
         from,
         from_not,
         to,
         without_dying,
+        ownership,
         ..ZoneChangePattern::new(subject, group)
     })
 }
@@ -626,16 +644,22 @@ impl GameEngine {
                             .event_player_reference_matches(player, observer, &object.controller),
                     }
             }
-            SubjectRelation::Cards { owner } => match owner {
-                ControllerRelation::Any => true,
-                ControllerRelation::Reference(player) => {
-                    self.event_player_reference_matches(player, observer, &object.owner)
-                }
-                ControllerRelation::SourceController => object.owner == observer.controller,
-                ControllerRelation::OpponentOfSourceController => {
-                    object.owner != observer.controller
-                }
-            },
+            SubjectRelation::Cards {
+                owner,
+                exclude_source,
+            } => {
+                !(exclude_source && observer.instance_id == object.instance_id)
+                    && match owner {
+                        ControllerRelation::Any => true,
+                        ControllerRelation::Reference(player) => {
+                            self.event_player_reference_matches(player, observer, &object.owner)
+                        }
+                        ControllerRelation::SourceController => object.owner == observer.controller,
+                        ControllerRelation::OpponentOfSourceController => {
+                            object.owner != observer.controller
+                        }
+                    }
+            }
         };
         related
             && pattern.filter.is_none_or(|(filter, view)| {

@@ -236,14 +236,19 @@ fn recognize_party(
         )?;
         return Ok(DamagePartyNode::Targets(targets));
     }
-    // `each player`, `each opponent`: one shield per member (CR 615.1a).
+    // `each player`, `each opponent`, and the bare plurals `players` and
+    // `your opponents` (Defend the Hearth): the shared player population;
+    // one shield per member (CR 615.1a). The plural names the same players
+    // as `each player`; a shield read per member protects each of them.
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
     if role == PartyRole::Recipient
-        && cursor
-            .peek()
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("each"))
-        && cursor.peek_ahead(1).is_some_and(|raw| {
-            raw.eq_ignore_ascii_case("player") || raw.eq_ignore_ascii_case("opponent")
-        })
+        && ((word(0, "each") && (word(1, "player") || word(1, "opponent")))
+            || word(0, "players")
+            || (word(0, "your") && word(1, "opponents")))
     {
         cursor.enter("effect.prevent.party.players");
         return Ok(DamagePartyNode::Players(
@@ -662,8 +667,16 @@ fn recognize_damage_shield(
             // declared recipients (CR 601.2d).
             trial.enter("effect.prevent.division");
             trial.require(division.is_none(), "exactly one division")?;
-            trial.consume_phrase(&[",", "divided", "as", "you", "choose"])?;
-            division = Some(super::DamageDivision::Chosen);
+            trial.consume(",")?;
+            let policy = super::recognize_damage_division(trial)?;
+            // A shield records one announced split; `evenly, rounded down`
+            // has no prevention reading on any card and stays refused.
+            trial.enter("effect.prevent.division.policy");
+            trial.require(
+                policy == super::DamageDivision::Chosen,
+                "`divided as you choose` for a next-N prevention shield",
+            )?;
+            division = Some(policy);
         } else {
             break;
         }

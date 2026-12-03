@@ -53,6 +53,88 @@ pub struct CardStructurePlan {
     pub kind: CardStructureKind,
     pub layout: Option<String>,
     pub parts: Vec<CardStructurePart>,
+    /// The face class of a card that functions from the command zone
+    /// (CR 311.2, 312.2, 314.2); `None` for every other card.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command_zone_face: Option<CommandZoneFace>,
+}
+
+/// A card that remains in the command zone throughout the game and whose
+/// abilities function only there, face up (CR 311.2-311.4 planes, 312.2,
+/// 312.5 phenomena, 314.2-314.4 schemes, 901.7, 904.8). It is never a
+/// permanent and can't be cast. The face class is read from the card types
+/// of the type line, the same metadata every other face class reads; the
+/// ability readers derive the zone of function from it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CommandZoneFace {
+    /// CR 311: a plane, controlled by the planar controller (CR 311.5).
+    Plane,
+    /// CR 312: a phenomenon, encountered when it is turned face up (CR
+    /// 312.5) and left by the planar controller afterwards (CR 312.7).
+    Phenomenon,
+    /// CR 314: a non-ongoing scheme, turned face down once its triggered
+    /// abilities have left the stack (CR 314.6).
+    Scheme,
+    /// CR 904.11: an ongoing scheme, face up until it is abandoned.
+    OngoingScheme,
+}
+
+impl CommandZoneFace {
+    /// A card of a planar deck (CR 901.3): a plane or a phenomenon.
+    pub fn is_planar(self) -> bool {
+        matches!(self, Self::Plane | Self::Phenomenon)
+    }
+
+    /// A card of a scheme deck (CR 904.3).
+    pub fn is_scheme(self) -> bool {
+        matches!(self, Self::Scheme | Self::OngoingScheme)
+    }
+}
+
+/// The command-zone face class a type line names: exactly one of the card
+/// types Plane, Phenomenon or Scheme before the type line's dash (CR 205.2a),
+/// with the Ongoing supertype for a scheme (CR 205.4c). Any other card type
+/// beside it, or several of them, is no command-zone face.
+pub fn command_zone_face(type_line: &str) -> Option<CommandZoneFace> {
+    let card_types = type_line
+        .split_once('—')
+        .or_else(|| type_line.split_once(" - "))
+        .map_or(type_line, |(types, _)| types);
+    let mut face = None;
+    let mut ongoing = false;
+    let mut other = false;
+    for word in card_types
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+    {
+        let class = if word.eq_ignore_ascii_case("plane") {
+            Some(CommandZoneFace::Plane)
+        } else if word.eq_ignore_ascii_case("phenomenon") {
+            Some(CommandZoneFace::Phenomenon)
+        } else if word.eq_ignore_ascii_case("scheme") {
+            Some(CommandZoneFace::Scheme)
+        } else if word.eq_ignore_ascii_case("ongoing") {
+            ongoing = true;
+            None
+        } else {
+            other = true;
+            None
+        };
+        if let Some(class) = class {
+            if face.is_some() {
+                return None;
+            }
+            face = Some(class);
+        }
+    }
+    match (face?, ongoing, other) {
+        (_, _, true) => None,
+        (CommandZoneFace::Scheme, true, false) => Some(CommandZoneFace::OngoingScheme),
+        (face, false, false) => Some(face),
+        // `Ongoing` is a supertype of schemes only (CR 205.4c).
+        (_, true, false) => None,
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -297,6 +379,38 @@ pub fn plan_card_structure(
         }
         _ => CardPartRole::Primary,
     };
+    // CR 311.2, 312.2, 314.2: a planar or scheme layout is one card that
+    // stays in the command zone; its type line must name that face class,
+    // never a permanent or spell face that would read battlefield grammar.
+    let command_face = match request.layout.as_deref() {
+        Some(layout @ ("planar" | "scheme")) => {
+            let type_line = request
+                .faces
+                .first()
+                .map_or(request.type_line.as_str(), |face| face.type_line.as_str());
+            let face = command_zone_face(type_line).filter(|face| {
+                if layout == "planar" {
+                    face.is_planar()
+                } else {
+                    face.is_scheme()
+                }
+            });
+            if face.is_none() {
+                return Err(failure(
+                    request,
+                    false,
+                    "structure.command-zone-face",
+                    if layout == "planar" {
+                        "a Plane or Phenomenon type line for a planar card (CR 311, 312)"
+                    } else {
+                        "a Scheme or Ongoing Scheme type line for a scheme card (CR 314)"
+                    },
+                ));
+            }
+            face
+        }
+        _ => command_zone_face(&request.type_line),
+    };
     let parts = if count == 0 {
         vec![CardStructurePart {
             face_index: None,
@@ -319,6 +433,7 @@ pub fn plan_card_structure(
         kind,
         layout: request.layout.clone(),
         parts,
+        command_zone_face: command_face,
     })
 }
 

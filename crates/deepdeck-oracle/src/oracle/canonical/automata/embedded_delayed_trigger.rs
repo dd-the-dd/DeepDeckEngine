@@ -297,6 +297,12 @@ pub(in crate::oracle::canonical) fn effect_created_rule_starts(
         return word_at(cursor, width, "when") || word_at(cursor, width, "whenever");
     }
     if word_at(cursor, 0, "when") || word_at(cursor, 0, "whenever") {
+        // `When it connives this way,`: `this way` restates an instruction
+        // of the program (CR 603.12, 608.2c), whose reflexive ability the
+        // program owns; it never opens a created rule.
+        if reflexive_clause_closes(cursor) {
+            return false;
+        }
         return specialized_event_follows(cursor) || inline_lifetime_offset(cursor).is_some();
     }
     if word_at(cursor, 0, "the") && word_at(cursor, 1, "next") && word_at(cursor, 2, "time") {
@@ -326,6 +332,21 @@ pub(in crate::oracle::canonical) fn effect_created_rule_starts(
                     || (word_at(cursor, offset + 1, "leave")
                         && word_at(cursor, offset + 2, "the")
                         && word_at(cursor, offset + 3, "battlefield")))
+        })
+}
+
+/// True when the `when` clause at the cursor closes with `this way ,`.
+fn reflexive_clause_closes(cursor: &OracleTokenCursor<'_>) -> bool {
+    (1..24)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(*offset)
+                .is_some_and(|raw| raw != "." && raw != ",")
+        })
+        .any(|offset| {
+            word_at(cursor, offset, "this")
+                && word_at(cursor, offset + 1, "way")
+                && cursor.peek_ahead(offset + 2) == Some(",")
         })
 }
 

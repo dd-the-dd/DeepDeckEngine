@@ -12,9 +12,12 @@ impl GameEngine {
         provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         // All state-based actions of one pass happen simultaneously (CR 704.3).
+        // CR 113.6: card-population grants follow their populations.
+        self.refresh_card_rule_grants();
         let scope = self.begin_event_batch();
         let result = self.check_state_based_actions_pass_in_batch(provider);
         self.end_event_batch(scope);
+        self.refresh_card_rule_grants();
         result
     }
 
@@ -311,6 +314,7 @@ impl GameEngine {
                 json!({ "lastKnownController": controller, "zone": zone }),
             );
         }
+        self.check_command_zone_state_based_actions();
         self.check_life_totals();
         if self.state.outcome.is_none() {
             self.enqueue_state_triggers();

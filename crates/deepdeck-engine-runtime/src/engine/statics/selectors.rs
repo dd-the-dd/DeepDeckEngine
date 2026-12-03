@@ -64,6 +64,13 @@ impl GameEngine {
     ) -> bool {
         match value_kind(selector) {
             Some("self") => source.instance_id == permanent.instance_id,
+            // A union of coordinated subjects (CR 604.1): membership in any
+            // member, so an object in two members is matched once.
+            Some("union") => selector["selectors"].as_array().is_some_and(|members| {
+                members
+                    .iter()
+                    .any(|member| Self::static_selector_matches(source, member, permanent))
+            }),
             Some("attachedPermanent") => {
                 value_kind(&selector["attachment"]) == Some("self")
                     && source.attached_to.as_deref() == Some(permanent.instance_id.as_str())
@@ -98,6 +105,13 @@ impl GameEngine {
         selector: &Value,
         permanent: &CardInstance,
     ) -> bool {
+        if value_kind(selector) == Some("union") {
+            return selector["selectors"].as_array().is_some_and(|members| {
+                members.iter().any(|member| {
+                    self.block_restriction_selector_matches(source, member, permanent)
+                })
+            });
+        }
         let bound = self.bind_static_source_selector(selector, source);
         let selector = bound.as_ref();
         if value_kind(selector) != Some("permanents") {
@@ -121,6 +135,13 @@ impl GameEngine {
         selector: &Value,
         permanent: &CardInstance,
     ) -> bool {
+        if value_kind(selector) == Some("union") {
+            return selector["selectors"].as_array().is_some_and(|members| {
+                members
+                    .iter()
+                    .any(|member| self.static_keyword_selector_matches(source, member, permanent))
+            });
+        }
         // `creatures blocking or blocked by this creature` (CR 509.1).
         if static_related_selector::is_related_static_selector(selector) {
             return self.related_static_selector_matches(source, selector, permanent);

@@ -104,6 +104,8 @@ enum Domain {
     Mana,
     StackCasting,
     StackCopying,
+    /// Planechase and Archenemy actions (`engine::command_zone`).
+    CommandZone,
 }
 
 fn domain(effect: &Value) -> Option<Domain> {
@@ -298,6 +300,7 @@ fn domain(effect: &Value) -> Option<Domain> {
             | "installGraveyardDestinationReplacement"
             | "installQuantityReplacement"
             | "installDamageReplacement"
+            | "installDrawReplacement"
             | "installLeaveBattlefieldExileReplacement"
             | "installRuleModifier"
             | "installCreatureDeathLifeGainUntilEndOfTurn"
@@ -354,6 +357,7 @@ fn domain(effect: &Value) -> Option<Domain> {
             | "installDelayedStepTrigger",
         ) => Some(Domain::Triggers),
         Some("addMana" | "addFixedManaSymbols") => Some(Domain::Mana),
+        Some("planeswalk" | "abandonScheme" | "setSchemeInMotion") => Some(Domain::CommandZone),
         Some(
             "castAnyNumber"
             | "castParadigmCopy"
@@ -413,6 +417,7 @@ pub(super) fn effect_domain_supported(effect: &Value) -> Option<bool> {
         Domain::Mana => mana::supports_effect(effect),
         Domain::StackCasting => stack_casting::supports_effect(effect),
         Domain::StackCopying => stack_copying::supports_effect(effect),
+        Domain::CommandZone => command_zone::supports_effect(effect),
     }
 }
 
@@ -720,6 +725,7 @@ impl GameEngine {
                 decisions,
                 provider,
             ),
+            Domain::CommandZone => self.execute_command_zone_effect(effect, stack_object),
         }
     }
 }

@@ -43,10 +43,71 @@ fn step_and_turn_owner_are_independent_axes() {
 }
 
 #[test]
+fn steps_phases_and_turn_scopes_compose() {
+    for (text, step, turn) in [
+        (
+            "at the beginning of the next combat",
+            DelayedTurnStep::BeginCombat,
+            DelayedStepTurnNode::AnyTurn,
+        ),
+        (
+            "at the beginning of the next combat phase this turn",
+            DelayedTurnStep::BeginCombat,
+            DelayedStepTurnNode::ThisTurn,
+        ),
+        (
+            "at the beginning of your next main phase",
+            DelayedTurnStep::MainPhase,
+            DelayedStepTurnNode::ControllerTurn,
+        ),
+        (
+            "at the beginning of your next first main phase",
+            DelayedTurnStep::PrecombatMain,
+            DelayedStepTurnNode::ControllerTurn,
+        ),
+        (
+            "at the beginning of your next main phase this turn",
+            DelayedTurnStep::MainPhase,
+            DelayedStepTurnNode::ControllerThisTurn,
+        ),
+        (
+            "at the beginning of the next postcombat main phase",
+            DelayedTurnStep::PostcombatMain,
+            DelayedStepTurnNode::AnyTurn,
+        ),
+        (
+            "at the beginning of your next draw step",
+            DelayedTurnStep::Draw,
+            DelayedStepTurnNode::ControllerTurn,
+        ),
+        (
+            "at the beginning of the end step on your next turn",
+            DelayedTurnStep::EndStep,
+            DelayedStepTurnNode::ControllerNextTurn,
+        ),
+        (
+            "at the beginning of the upkeep of your next turn",
+            DelayedTurnStep::Upkeep,
+            DelayedStepTurnNode::ControllerNextTurn,
+        ),
+    ] {
+        let tokens = recognize_entities(text);
+        let mut cursor = OracleTokenCursor::new("delayed-timing-test", &tokens);
+        assert!(delayed_step_timing_starts(&cursor), "{text}");
+        assert_eq!(
+            recognize_delayed_step_timing(&mut cursor).expect(text),
+            DelayedStepTimingNode { step, turn },
+            "{text}"
+        );
+        cursor.finish().expect("the timing is consumed");
+    }
+}
+
+#[test]
 fn other_steps_and_turn_references_fail_explicitly() {
     for (text, state) in [
         (
-            "at the beginning of the next combat",
+            "at the beginning of the next cleanup step",
             "delayed-step.timing.step",
         ),
         (
@@ -55,7 +116,15 @@ fn other_steps_and_turn_references_fail_explicitly() {
         ),
         (
             "at the beginning of the end step",
-            "delayed-step.timing.next",
+            "delayed-step.timing.following-turn",
+        ),
+        (
+            "at the beginning of the end step of that player's next turn",
+            "delayed-step.timing.following-turn",
+        ),
+        (
+            "at the beginning of the next turn's end step this turn",
+            "delayed-step.timing.this-turn",
         ),
     ] {
         let tokens = recognize_entities(text);

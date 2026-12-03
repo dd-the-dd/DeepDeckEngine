@@ -643,6 +643,20 @@
       ]
     },
     {
+      "canonicalId": "bargain",
+      "templateVersion": 1,
+      "lexeme": "bargain",
+      "parameter": "none",
+      "rulesClause": "bargain.cr-702-166a",
+      "rulesSection": "702.166a",
+      "abilities": [
+        "As an additional cost to cast this spell, you may sacrifice an artifact, enchantment, or token."
+      ],
+      "reminders": [
+        "You may sacrifice an artifact, enchantment, or token as you cast this spell."
+      ]
+    },
+    {
       "canonicalId": "crew",
       "templateVersion": 1,
       "lexeme": "crew",

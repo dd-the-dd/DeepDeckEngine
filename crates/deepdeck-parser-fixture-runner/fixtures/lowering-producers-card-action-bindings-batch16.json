@@ -1,0 +1,185 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "lowering-producers-card-action-bindings-batch16",
+  "cases": [
+    {
+      "id": "winds-of-change-exact-member-loop-quantity",
+      "request": {
+        "cardName": "Winds of Change",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Each player shuffles the cards from their hand into their library, then draws that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-each-player-exiles-graveyard-gains-that-much-life",
+      "request": {
+        "cardName": "Probe Graveyard Tithe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Each player exiles their graveyard, then gains that much life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-member-quantity-read-outside-the-population",
+      "request": {
+        "cardName": "Probe Shared Total",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Each player shuffles the cards from their hand into their library, then you draw that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.action-result.member-quantity"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bottle-cap-blast-exact-condition-restated-excess",
+      "request": {
+        "cardName": "Bottle-Cap Blast",
+        "typeLine": "Instant",
+        "manaCost": "{4}{R}",
+        "oracleText": "Bottle-Cap Blast deals 5 damage to any target. If excess damage was dealt to a permanent this way, create that many tapped Treasure tokens. (They're artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "true-polymorph-exact-copy-target-base-ids",
+      "request": {
+        "cardName": "True Polymorph",
+        "typeLine": "Instant",
+        "manaCost": "{4}{U}{U}",
+        "oracleText": "Target artifact or creature becomes a copy of another target artifact or creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "shatter-the-oath-exact-role-target-base-ids",
+      "request": {
+        "cardName": "Shatter the Oath",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}{B}",
+        "oracleText": "Destroy target creature or enchantment. Create a Wicked Role token attached to up to one target creature you control. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "mazemind-tome-exact-state-trigger-exiles-source",
+      "request": {
+        "cardName": "Mazemind Tome",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}, Put a page counter on this artifact: Scry 1.\n{2}, {T}, Put a page counter on this artifact: Draw a card.\nWhen there are four or more page counters on this artifact, exile it. If you do, you gain 4 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3
+      }
+    },
+    {
+      "id": "near-miss-return-it-without-an-exile-binding",
+      "request": {
+        "cardName": "Probe Unbound Return",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Return it to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.bindings"
+          }
+        ]
+      }
+    },
+    {
+      "id": "increasing-ambition-ability-bound-search-with-shuffle-tail",
+      "request": {
+        "cardName": "Increasing Ambition",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{B}",
+        "oracleText": "Search your library for a card and put that card into your hand. If this spell was cast from a graveyard, instead search your library for two cards and put those cards into your hand. Then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-search-reveal-then-shuffle-later-step",
+      "request": {
+        "cardName": "Probe Vehicle Search",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Search your library for a Vehicle card, reveal it, and put it into your hand. If this spell was cast from a graveyard, put that card onto the battlefield instead. Then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.bindings"
+          }
+        ]
+      }
+    }
+  ]
+}

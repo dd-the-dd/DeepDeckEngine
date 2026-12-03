@@ -24,6 +24,12 @@ pub(super) struct EventBatchState {
     /// Discards of an open event, published as one `one or more` discard
     /// per player when that event ends (CR 603.2c).
     pending_discards: Vec<(u64, String, String)>,
+    /// Damage each recipient was dealt in an open event, by recipient key:
+    /// the total an `is dealt N or more damage` trigger reads (CR 603.2c).
+    recipient_damage: Vec<(u64, String, i64)>,
+    /// The open combat damage step: one simultaneous damage event (CR
+    /// 510.2), read only by dealt-damage records.
+    combat_damage: Option<u64>,
 }
 
 /// One event per child position of a player iteration, reused by every player.
@@ -130,6 +136,36 @@ impl EventBatchState {
         self.current
     }
 
+    /// The simultaneous event a dealt-damage record belongs to: the open
+    /// instruction, otherwise the open combat damage step.
+    pub(super) fn current_damage_batch(&self) -> Option<u64> {
+        self.current.or(self.combat_damage)
+    }
+
+    /// Adds `amount` to the damage `recipient` was dealt in `batch` and
+    /// returns the new total of that simultaneous event.
+    pub(super) fn add_recipient_damage(&mut self, batch: u64, recipient: &str, amount: i64) -> i64 {
+        if let Some(entry) = self
+            .recipient_damage
+            .iter_mut()
+            .find(|(pending, key, _)| *pending == batch && key == recipient)
+        {
+            entry.2 += amount;
+            return entry.2;
+        }
+        self.recipient_damage
+            .push((batch, recipient.to_string(), amount));
+        amount
+    }
+
+    /// The damage `recipient` was dealt so far in `batch`.
+    pub(super) fn recipient_damage_total(&self, batch: u64, recipient: &str) -> Option<i64> {
+        self.recipient_damage
+            .iter()
+            .find(|(pending, key, _)| *pending == batch && key == recipient)
+            .map(|(_, _, total)| *total)
+    }
+
     /// Defers one discarded card of `player_id` to the end of `batch`.
     pub(super) fn defer_discard(&mut self, batch: u64, player_id: &str, card_id: &str) {
         self.pending_discards
@@ -196,6 +232,23 @@ impl GameEngine {
             self.event_batches
                 .fired
                 .retain(|(_, _, batch)| *batch != ended);
+            self.event_batches
+                .recipient_damage
+                .retain(|(batch, _, _)| *batch != ended);
+        }
+    }
+
+    /// Opens the combat damage step's one damage event (CR 510.2).
+    pub(super) fn begin_combat_damage_event(&mut self) -> Option<u64> {
+        let id = self.event_batches.allocate();
+        self.event_batches.combat_damage.replace(id)
+    }
+
+    pub(super) fn end_combat_damage_event(&mut self, previous: Option<u64>) {
+        if let Some(ended) = std::mem::replace(&mut self.event_batches.combat_damage, previous) {
+            self.event_batches
+                .recipient_damage
+                .retain(|(batch, _, _)| *batch != ended);
         }
     }
 
@@ -227,6 +280,9 @@ impl GameEngine {
             self.event_batches
                 .fired
                 .retain(|(_, _, batch)| !plan.ids.contains(batch));
+            self.event_batches
+                .recipient_damage
+                .retain(|(batch, _, _)| !plan.ids.contains(batch));
         }
     }
 

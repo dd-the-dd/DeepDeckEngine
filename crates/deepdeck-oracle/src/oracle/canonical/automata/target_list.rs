@@ -401,6 +401,10 @@ pub(in crate::oracle::canonical) enum TargetChooserPlayer {
     /// `of their choice`, `of that player's choice`: the player the
     /// triggering event records, when no nearer player antecedent exists.
     EventPlayer,
+    /// `of defending player's choice`: the defending player an attack
+    /// trigger records as its event player (CR 506.2), named directly, so
+    /// no nearer player antecedent can compete with it.
+    DefendingPlayer,
 }
 
 /// The lowercase word at `offset`, with a typographic apostrophe read as `'`.
@@ -454,6 +458,23 @@ fn recognize_target_chooser(cursor: &mut OracleTokenCursor<'_>) -> MachineResult
         (
             4,
             TargetChooser::DelegatedTo(TargetChooserPlayer::EventPlayer),
+        )
+    } else if chooser_word(cursor, 1) == "defending"
+        && chooser_word(cursor, 2) == "player's"
+        && chooser_word(cursor, 3) == "choice"
+    {
+        // `of defending player's choice` (CR 506.2): the attacked player an
+        // attack trigger records, the event's player.
+        cursor.enter("target-list.slot.chooser.defending-player");
+        cursor.require(
+            super::installed_binding_environment(cursor)
+                .frame
+                .defending_player,
+            "an attack trigger event that records the defending player",
+        )?;
+        (
+            4,
+            TargetChooser::DelegatedTo(TargetChooserPlayer::DefendingPlayer),
         )
     } else {
         return Ok(TargetChooser::Controller);

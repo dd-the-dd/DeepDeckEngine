@@ -490,6 +490,11 @@ impl GameEngine {
             self.open_echo_upkeep_window();
             self.enqueue_initiative_upkeep_venture();
         }
+        // CR 904.9: the archenemy sets a scheme in motion as their
+        // precombat main phase begins, before that step's triggers.
+        if step == "precombatMain" {
+            self.set_archenemy_scheme_in_motion();
+        }
         let active_player_id = self.state.players[self.state.active_player].id.clone();
         let mut sources = self
             .state
@@ -676,7 +681,9 @@ impl GameEngine {
             .iter()
             .filter(|modifier| {
                 value_kind(modifier) == Some("delayedStepTrigger")
-                    && modifier["step"].as_str() == Some(step)
+                    && modifier["step"].as_str().is_some_and(|waiting| {
+                        super::super::created_trigger_sites::delayed_step_wakes(waiting, step)
+                    })
                     && modifier["expiresAfterTurn"]
                         .as_u64()
                         .is_none_or(|turn| u64::from(self.state.turn_number) <= turn)

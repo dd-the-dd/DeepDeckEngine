@@ -216,6 +216,7 @@ fn close_occurrence(
         )?;
         time.condition = Some(super::recognize_while_condition(
             cursor,
+            &event,
             name_links,
             name_failure,
         )?);
@@ -894,6 +895,24 @@ fn read_occurrence_alternatives(
         }
         Err(failure) => reading.reject(cursor, failure),
     }
+    // The command-zone events (`chaos ensues`, `you planeswalk to SOURCE`,
+    // `you set this scheme in motion`, CR 311.7, 701.31, 701.32): `chaos`
+    // is no targeted-object article, and the complete clause commits here
+    // before a subject reader could take `chaos` as a permanent. A reading
+    // this frame does not claim fails at its first token, so the targeting
+    // frame's earlier diagnostic is kept.
+    match super::recognize_command_zone_event(cursor, name_links, name_failure) {
+        Ok(event) => {
+            return reading
+                .finish(
+                    cursor,
+                    GenericTriggerEventNode::Local(event),
+                    BoundaryPolicy::Commit,
+                )
+                .expect("a committed alternative always concludes");
+        }
+        Err(failure) => reading.reject(cursor, failure),
+    }
     // The source subject with one or more event verbs (`attacks or blocks`).
     match super::recognize_source_event_union(cursor, name_links, name_failure) {
         Ok(event) => {
@@ -1007,9 +1026,12 @@ fn read_occurrence_alternatives(
             Err(failure) => reading.reject(cursor, failure),
         }
     }
-    let local_readers: [LocalReader; 5] = [
+    let local_readers: [LocalReader; 6] = [
         recognize_source_attacked_event,
         recognize_combat_damage_to_player_event,
+        // `SOURCE is dealt N or more damage`: the bounded total, before the
+        // unbounded source atom.
+        super::recognize_source_bounded_dealt_damage_event,
         recognize_source_dealt_damage_event,
         super::recognize_last_counter_removed_event,
         // `a source you control deals damage ...` (CR 120.1).
@@ -1359,7 +1381,7 @@ fn read_permanent_transition(
 
 /// Post-event control grammar; ObjectQuery continues to own pre-event
 /// controller qualifiers. Combining the two controller scopes is rejected.
-fn recognize_entering_controller(
+pub(in crate::oracle::canonical) fn recognize_entering_controller(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ObjectControllerScope> {
     cursor.enter("event.entering-controller.preposition");

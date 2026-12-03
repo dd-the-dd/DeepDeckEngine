@@ -300,6 +300,66 @@ fn resolution_chosen_color_grant_removes_a_matching_aura() {
     }
 }
 
+/// Mother of Runes: the color chosen while the grant resolves (CR 608.2d)
+/// is the protection's quality (CR 702.16e). Damage from a source of the
+/// chosen color is prevented; damage from another color is dealt, and a
+/// different choice protects from that color instead.
+#[test]
+fn resolution_chosen_color_grant_prevents_damage_from_that_color() {
+    let rules = compiled_rules(
+        "Mother of Runes",
+        "Creature — Human Cleric",
+        "{T}: Target creature you control gains protection from the color of your choice until end of turn.",
+    );
+    let rule = rules[0].clone();
+    assert_eq!(rule["kind"], "activatedAbility");
+    assert_eq!(rule["effects"][0]["kind"], "chooseColor");
+    let target_id = rule["declaration"]["decisions"][0]["id"]
+        .as_str()
+        .expect("the grant declares its target")
+        .to_string();
+    for (chosen, prevented, dealt) in [("red", "red", "black"), ("black", "black", "red")] {
+        let bear = permanent_with("bear", "Creature - Bear", "{1}{G}", Vec::new(), "player-0");
+        let red = permanent_with("red", "Creature - Goblin", "{R}", Vec::new(), "player-1");
+        let black = permanent_with("black", "Creature - Zombie", "{B}", Vec::new(), "player-1");
+        let mut engine = engine_with([vec![bear], vec![red, black]]);
+        let stack_object = StackObject {
+            id: "stack:mother-of-runes".to_string(),
+            controller: "player-0".to_string(),
+            card: test_instance(
+                "mother-of-runes",
+                test_definition("mother-of-runes", "Creature - Human Cleric"),
+                "player-0",
+            ),
+            cant_be_countered: false,
+            exile_on_leave_stack: false,
+            ability_kind: Some("activatedAbility".to_string()),
+            ability_rule: Some(rule.clone()),
+            decisions: BTreeMap::new(),
+            targets: BTreeMap::from([(
+                target_id.clone(),
+                TargetRef::Permanent {
+                    instance_id: "bear".to_string(),
+                },
+            )]),
+        };
+        engine
+            .execute_effects(
+                &rule["effects"],
+                &stack_object,
+                &mut BTreeMap::new(),
+                &mut BTreeMap::new(),
+                &mut ChooseWord(chosen),
+            )
+            .expect("the grant resolves with its color choice");
+
+        damage(&mut engine, "bear", 1, prevented);
+        assert_eq!(find(&engine, "bear").damage_marked, 0, "{chosen}");
+        damage(&mut engine, "bear", 1, dealt);
+        assert_eq!(find(&engine, "bear").damage_marked, 1, "{chosen}");
+    }
+}
+
 /// Earnest Fellowship: each creature has protection from each of its own
 /// colors; a red creature is protected from a red source, not a green one.
 #[test]

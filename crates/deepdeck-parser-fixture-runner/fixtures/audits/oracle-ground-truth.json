@@ -7161,8 +7161,8 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "contextual-effect-program",
-            "state": "delayed-step.timing.step",
-            "found": "first"
+            "state": "effect.add-mana.expression-amount.runtime",
+            "found": "."
           }
         ]
       }
@@ -10395,7 +10395,8 @@
                           "kind": "candidate"
                         }
                       }
-                    }
+                    },
+                    "bind": "exiledObject"
                   },
                   "kind": "optionalAction",
                   "onPerformed": [
@@ -20727,24 +20728,15 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "sequence.connector-or-end",
-            "found": "that"
           }
         ]
       }
@@ -20950,8 +20942,8 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "contextual-effect-program",
-            "state": "effect.set-ability-loss.action",
-            "found": "that"
+            "state": "selector.predicate.complete",
+            "found": "."
           }
         ]
       }

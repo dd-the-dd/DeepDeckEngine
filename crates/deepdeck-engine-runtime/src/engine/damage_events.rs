@@ -32,6 +32,16 @@ pub(super) struct DamageEventRecord {
     pub batch: Option<u64>,
 }
 
+impl DamageRecipientRecord {
+    /// The recipient's identity in an event's per-recipient damage totals.
+    fn total_key(&self) -> String {
+        match self {
+            Self::Player(id) => format!("player:{id}"),
+            Self::Permanent(id) => format!("permanent:{id}"),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum DamageSourcePattern<'a> {
     /// The trigger source itself.
@@ -88,14 +98,90 @@ pub(super) struct DamageEventPattern<'a> {
     /// One trigger per source and simultaneous event, with the total amount
     /// (`whenever SOURCE deals damage`).
     aggregated: bool,
+    /// The dealt amount's bound (`exactly N`, `N or more`).
+    amount: Option<DamageAmountBound>,
     pub group: DamageGroup,
 }
 
-impl DamageEventPattern<'_> {
-    /// One trigger per source and simultaneous event (`one or more`).
-    pub(super) fn aggregated(&self) -> bool {
-        self.aggregated
+/// A bound on a dealt amount. With `recipient_total`, the bound reads the
+/// damage the recipient was dealt in the whole simultaneous event, from every
+/// source (`is dealt 3 or more damage`, CR 120.3, 603.2c); otherwise the one
+/// record's amount.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct DamageAmountBound {
+    minimum: i64,
+    maximum: Option<i64>,
+    recipient_total: bool,
+}
+
+impl DamageAmountBound {
+    fn admits(self, amount: i64) -> bool {
+        amount >= self.minimum && self.maximum.is_none_or(|maximum| amount <= maximum)
     }
+}
+
+/// How a matching damage pattern publishes its trigger.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum DamageTriggerMode {
+    /// One trigger per record.
+    PerRecord,
+    /// One trigger per source and simultaneous event.
+    PerSourceEvent,
+    /// One trigger per recipient and simultaneous event, once its total
+    /// reaches the minimum.
+    PerRecipientEvent { minimum: i64 },
+}
+
+impl DamageEventPattern<'_> {
+    /// One trigger per source and simultaneous event (`one or more`), or
+    /// per recipient and event for a recipient total: never one per record.
+    pub(super) fn aggregated(&self) -> bool {
+        self.mode() != DamageTriggerMode::PerRecord
+    }
+
+    fn mode(&self) -> DamageTriggerMode {
+        match self.amount {
+            Some(bound) if bound.recipient_total => DamageTriggerMode::PerRecipientEvent {
+                minimum: bound.minimum,
+            },
+            _ if self.aggregated => DamageTriggerMode::PerSourceEvent,
+            _ => DamageTriggerMode::PerRecord,
+        }
+    }
+}
+
+/// `amount: {minimum, maximum?}` with an optional `amountScope`
+/// (`record` by default, `recipientEvent`). A recipient total has no maximum:
+/// the total only grows during the event.
+fn damage_amount_bound(event: &Value) -> Option<Option<DamageAmountBound>> {
+    let Some(amount) = event.get("amount") else {
+        return event.get("amountScope").is_none().then_some(None);
+    };
+    let fields = amount.as_object()?;
+    if !fields
+        .keys()
+        .all(|key| matches!(key.as_str(), "minimum" | "maximum"))
+    {
+        return None;
+    }
+    let minimum = amount["minimum"].as_i64().filter(|minimum| *minimum >= 1)?;
+    let maximum = match amount.get("maximum") {
+        None => None,
+        Some(maximum) => Some(maximum.as_i64().filter(|maximum| *maximum >= minimum)?),
+    };
+    let recipient_total = match event.get("amountScope").map(Value::as_str) {
+        None | Some(Some("record")) => false,
+        Some(Some("recipientEvent")) => true,
+        Some(_) => return None,
+    };
+    if recipient_total && maximum.is_some() {
+        return None;
+    }
+    Some(Some(DamageAmountBound {
+        minimum,
+        maximum,
+        recipient_total,
+    }))
 }
 
 fn damage_kind_flags(event: &Value) -> Option<Option<bool>> {
@@ -169,6 +255,13 @@ fn damage_recipient_pattern(recipient: &Value) -> Option<DamageRecipientPattern<
         Some("attachedPermanent") if value_kind(&recipient["attachment"]) == Some("self") => {
             Some(DamageRecipientPattern::AttachedTo)
         }
+        Some("self")
+            if recipient
+                .as_object()
+                .is_some_and(|fields| fields.len() == 1) =>
+        {
+            Some(DamageRecipientPattern::Source)
+        }
         _ => None,
     }
 }
@@ -192,6 +285,7 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
                 recipient: damage_recipient_pattern(&event["recipient"])?,
                 combat: damage_kind_flags(event)?,
                 aggregated: false,
+                amount: None,
                 group: DamageGroup::SourceObservers,
             })
         })(),
@@ -206,6 +300,8 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
                         | "combatOnly"
                         | "noncombatOnly"
                         | "aggregation"
+                        | "amount"
+                        | "amountScope"
                 )
             });
             if !known {
@@ -234,11 +330,20 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
             if batch && source.is_none() {
                 return None;
             }
+            // A recipient total needs one written recipient and no source
+            // batch: it counts every source's damage to that recipient.
+            let amount = damage_amount_bound(event)?;
+            if amount.is_some_and(|bound| bound.recipient_total)
+                && (batch || recipient == DamageRecipientPattern::Any)
+            {
+                return None;
+            }
             Some(DamageEventPattern {
                 source,
                 aggregated: batch || recipient == DamageRecipientPattern::Any,
                 recipient,
                 combat: damage_kind_flags(event)?,
+                amount,
                 group: DamageGroup::SourceObservers,
             })
         })(),
@@ -250,6 +355,7 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
                 recipient: DamageRecipientPattern::ControlledBySourceController(&event["where"]),
                 combat: damage_kind_flags(event)?,
                 aggregated: false,
+                amount: None,
                 group: DamageGroup::ControlledRecipient,
             })
         })(),
@@ -260,6 +366,7 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
                 recipient: DamageRecipientPattern::Source,
                 combat: damage_kind_flags(event)?,
                 aggregated: false,
+                amount: None,
                 group: DamageGroup::RecipientSelf,
             })
         })(),
@@ -275,6 +382,7 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
                 recipient: DamageRecipientPattern::AnyPlayer,
                 combat: Some(true),
                 aggregated: false,
+                amount: None,
                 group: DamageGroup::CombatToPlayer,
             })
         })(),
@@ -324,6 +432,16 @@ impl GameEngine {
     ) -> bool {
         if record.amount <= 0 || pattern.combat.is_some_and(|combat| combat != record.combat) {
             return false;
+        }
+        if let Some(bound) = pattern.amount {
+            let amount = if bound.recipient_total {
+                self.recipient_event_damage(record)
+            } else {
+                i64::from(record.amount)
+            };
+            if !bound.admits(amount) {
+                return false;
+            }
         }
         let source_matches = match pattern.source {
             None => true,
@@ -381,6 +499,18 @@ impl GameEngine {
             }
     }
 
+    /// The damage the record's recipient was dealt in its simultaneous
+    /// event, this record included; a record outside any event is its own.
+    fn recipient_event_damage(&self, record: &DamageEventRecord) -> i64 {
+        record
+            .batch
+            .and_then(|batch| {
+                self.event_batches
+                    .recipient_damage_total(batch, &record.recipient.total_key())
+            })
+            .unwrap_or(i64::from(record.amount))
+    }
+
     /// Whether some damage pattern of `rule` in `group` matches `record`;
     /// returns whether the matching pattern aggregates the event.
     pub(super) fn rule_matches_damage_record(
@@ -390,16 +520,61 @@ impl GameEngine {
         record: &DamageEventRecord,
         observer: &CardInstance,
     ) -> Option<bool> {
+        self.rule_damage_trigger_mode(rule, group, record, observer)
+            .map(|mode| mode != DamageTriggerMode::PerRecord)
+    }
+
+    /// How the first damage pattern of `rule` in `group` matching `record`
+    /// publishes its trigger.
+    fn rule_damage_trigger_mode(
+        &self,
+        rule: &Value,
+        group: DamageGroup,
+        record: &DamageEventRecord,
+        observer: &CardInstance,
+    ) -> Option<DamageTriggerMode> {
         rule_damage_patterns(rule)
             .iter()
             .filter(|pattern| pattern.group == group)
             .find(|pattern| self.damage_event_matches(pattern, record, observer))
-            .map(|pattern| pattern.aggregated)
+            .map(DamageEventPattern::mode)
     }
 
     /// The current simultaneous event (instruction, combat damage step).
     pub(super) fn current_damage_batch(&self) -> Option<u64> {
-        self.event_batches.current_batch()
+        self.event_batches.current_damage_batch()
+    }
+
+    /// A recipient-total trigger already published for this recipient in
+    /// this event: its amount becomes the recipient's new total.
+    fn merge_recipient_total_trigger(
+        &mut self,
+        observer: &CardInstance,
+        rule: &Value,
+        record: &DamageEventRecord,
+        total: i64,
+    ) -> bool {
+        let Some(batch) = record.batch else {
+            return false;
+        };
+        let (binding, recipient) = recipient_binding(&record.recipient);
+        let mut merged = false;
+        for pending in self.state.stack.iter_mut().filter(|object| {
+            object.card.instance_id == observer.instance_id
+                && object.ability_rule.as_ref() == Some(rule)
+                && object
+                    .decisions
+                    .get(DAMAGE_EVENT_BATCH)
+                    .and_then(Value::as_u64)
+                    == Some(batch)
+                && object.decisions.get(binding).and_then(Value::as_str) == Some(recipient)
+        }) {
+            pending
+                .decisions
+                .insert("damageAmount".to_string(), Value::from(total));
+            merged = true;
+        }
+        merged
     }
 
     /// An aggregated trigger already published for this source in this
@@ -450,6 +625,16 @@ impl GameEngine {
         if record.amount <= 0 {
             return;
         }
+        // The recipient's total in this event, read by recipient-total
+        // patterns (`is dealt 3 or more damage`).
+        let total = match record.batch {
+            Some(batch) => self.event_batches.add_recipient_damage(
+                batch,
+                &record.recipient.total_key(),
+                i64::from(record.amount),
+            ),
+            None => i64::from(record.amount),
+        };
         let triggers = self
             .state
             .players
@@ -464,13 +649,13 @@ impl GameEngine {
                             && self.rule_active_for_source(observer, rule)
                     })
                     .filter_map(|rule| {
-                        self.rule_matches_damage_record(
+                        self.rule_damage_trigger_mode(
                             rule,
                             DamageGroup::SourceObservers,
                             record,
                             observer,
                         )
-                        .map(|aggregated| (observer.clone(), rule.clone(), aggregated))
+                        .map(|mode| (observer.clone(), rule.clone(), mode))
                     })
                     .collect::<Vec<_>>()
             })
@@ -506,8 +691,26 @@ impl GameEngine {
                 );
             }
         }
-        for (observer, rule, aggregated) in triggers {
-            let decisions = if aggregated {
+        for (observer, rule, mode) in triggers {
+            let decisions = if let DamageTriggerMode::PerRecipientEvent { minimum } = mode {
+                // The total crossed the minimum earlier in this event: the
+                // published trigger sees the new total instead.
+                if total - i64::from(record.amount) >= minimum {
+                    self.merge_recipient_total_trigger(&observer, &rule, record, total);
+                    continue;
+                }
+                // Several sources may share the total: only the recipient
+                // and the amount are bound.
+                let (binding, recipient) = recipient_binding(&record.recipient);
+                let mut decisions = BTreeMap::from([
+                    ("damageAmount".to_string(), Value::from(total)),
+                    (binding.to_string(), Value::String(recipient.to_string())),
+                ]);
+                if let Some(batch) = record.batch {
+                    decisions.insert(DAMAGE_EVENT_BATCH.to_string(), Value::from(batch));
+                }
+                decisions
+            } else if mode == DamageTriggerMode::PerSourceEvent {
                 if self.merge_aggregated_damage_trigger(&observer, &rule, record) {
                     continue;
                 }
@@ -536,5 +739,14 @@ impl GameEngine {
                 return;
             }
         }
+    }
+}
+
+/// The binding naming a damaged recipient: `triggeringPlayerId` for a
+/// player, `triggeringPermanentId` for a permanent.
+fn recipient_binding(recipient: &DamageRecipientRecord) -> (&'static str, &str) {
+    match recipient {
+        DamageRecipientRecord::Player(id) => ("triggeringPlayerId", id),
+        DamageRecipientRecord::Permanent(id) => ("triggeringPermanentId", id),
     }
 }

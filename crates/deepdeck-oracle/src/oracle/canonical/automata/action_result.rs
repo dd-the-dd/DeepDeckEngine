@@ -1398,6 +1398,94 @@ pub(in crate::oracle::canonical) fn restated_declined_connector_at(
         .then_some(comma + 1)
 }
 
+/// The identity of a restated verb: an effect-verb lemma or an intransitive
+/// keyword action (`it connives`), whatever form either is written in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RestatedVerb {
+    Lemma(super::VerbLemma),
+    Keyword(super::PermanentKeywordAction),
+}
+
+/// Verbs whose restated event is not the instruction's performance: an
+/// object dealing damage (damage can be prevented, CR 615) and the event
+/// verbs of a later occurrence (entering, leaving, dying, becoming,
+/// attacking, blocking, casting).
+const UNRESTATED_LEMMAS: &[super::VerbLemma] = &[
+    super::VerbLemma::Deal,
+    super::VerbLemma::Enter,
+    super::VerbLemma::Leave,
+    super::VerbLemma::Die,
+    super::VerbLemma::Become,
+    super::VerbLemma::Attack,
+    super::VerbLemma::Block,
+    super::VerbLemma::Cast,
+];
+
+fn restated_verb(raw: &str) -> Option<RestatedVerb> {
+    super::lookup_effect_verb(raw)
+        .map(|(entry, _)| entry.lemma)
+        .filter(|lemma| !UNRESTATED_LEMMAS.contains(lemma))
+        .map(RestatedVerb::Lemma)
+        .or_else(|| {
+            super::PermanentKeywordAction::from_subject_verb(raw).map(RestatedVerb::Keyword)
+        })
+}
+
+/// `When SUBJECT VERB [RESTATEMENT] this way ,` at `offset` (CR 603.12): a
+/// reflexive ability whose event restates the instruction written between
+/// the absolute positions `producer_start` and `producer_end` (`it connives.
+/// When it connives this way,`, `Search your library ... When you search
+/// your library this way,`). The subject is `you` or an anaphor of the
+/// acting object, the verb is a verb of the producer, and every other
+/// restated word is one of the producer's words after that verb or an
+/// anaphor or article. It means `When you do,`: it triggers when the
+/// instruction is performed. A producer that writes a permission (`You may
+/// cast that card this turn. When you cast a spell this way,`) grants a
+/// later action instead and is never restated here. Lexical lookahead only;
+/// returns the connector's width with its comma.
+pub(in crate::oracle::canonical) fn restated_reflexive_connector_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+    producer_start: usize,
+    producer_end: usize,
+) -> Option<usize> {
+    let word = |index: usize| cursor.peek_ahead(offset + index);
+    let is = |index: usize, expected: &str| {
+        word(index).is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if !(is(0, "when") && (is(1, "you") || is(1, "it") || is(1, "they"))) {
+        return None;
+    }
+    let verb = word(2).and_then(restated_verb)?;
+    let this = (3..20)
+        .take_while(|index| word(*index).is_some_and(|raw| raw != "." && raw != ","))
+        .find(|index| is(*index, "this") && is(index + 1, "way") && is(index + 2, ","))?;
+    // The producer is read at its absolute positions: the connector reader
+    // runs after the producer was consumed (`read_outcome_connector`).
+    let producer = cursor
+        .token_slice(producer_start, producer_end)
+        .iter()
+        .map(|token| token.raw.as_str())
+        .collect::<Vec<_>>();
+    if producer.iter().any(|raw| raw.eq_ignore_ascii_case("may")) {
+        return None;
+    }
+    let position = producer
+        .iter()
+        .position(|raw| restated_verb(raw) == Some(verb))?;
+    let available = producer[position + 1..]
+        .iter()
+        .map(|raw| raw.to_ascii_lowercase())
+        .collect::<std::collections::BTreeSet<_>>();
+    (3..this)
+        .filter_map(word)
+        .all(|raw| {
+            let raw = raw.to_ascii_lowercase();
+            available.contains(&raw) || RESTATED_OBJECT_WORDS.contains(&raw.as_str())
+        })
+        .then_some(this + 3)
+}
+
 #[cfg(test)]
 #[path = "action_result_tests.rs"]
 mod tests;

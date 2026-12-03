@@ -62,6 +62,9 @@ fn supports_known_effect(effect: &Value) -> bool {
         Some("installDamageReplacement") => {
             super::super::damage_replacement::created_damage_replacement_supported(effect)
         }
+        Some("installDrawReplacement") => {
+            super::super::draw_replacement::created_draw_replacement_supported(effect)
+        }
         Some("installDeathExileReplacement") => {
             target_reference_supported(&effect["object"])
                 && value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
@@ -275,6 +278,9 @@ impl GameEngine {
             }
             Some("installDamageReplacement") => {
                 self.install_created_damage_replacement(effect, stack_object);
+            }
+            Some("installDrawReplacement") => {
+                self.install_created_draw_replacement(effect, stack_object, bindings)?;
             }
             Some("installCombatRequirement") => {
                 self.install_combat_requirement(effect, stack_object, bindings, decisions)?;

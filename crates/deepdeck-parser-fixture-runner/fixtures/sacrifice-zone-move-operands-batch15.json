@@ -49,7 +49,7 @@
       }
     },
     {
-      "id": "known-gap-all-is-dust-relative-clause-after-controller",
+      "id": "all-is-dust-relative-clause-after-controller",
       "request": {
         "cardName": "All Is Dust",
         "typeLine": "Kindred Sorcery — Eldrazi",
@@ -59,14 +59,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "sequence.connector-or-end",
-            "found": "that"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sacrificePermanents"
+              },
+              {
+                "pointer": "",
+                "contains": "colorCountOf"
+              }
+            ]
           }
         ]
       }
