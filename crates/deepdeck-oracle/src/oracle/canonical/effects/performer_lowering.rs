@@ -157,6 +157,15 @@ pub(in crate::oracle::canonical) fn linked_exile_owner_performer() -> Value {
     })
 }
 
+/// `that source's controller` (CR 120.1, 603.2): the player who controlled
+/// the source of the triggering damage as it dealt that damage. The damage
+/// event's record keeps it (`damageSourceControllerId`), so a source that
+/// left the battlefield or the stack is still answered by its last known
+/// controller (CR 608.2h); a trigger without that record has no performer.
+pub(in crate::oracle::canonical) fn damage_source_controller_performer() -> Value {
+    json!({"kind": "damageSourceController"})
+}
+
 /// The player targets `declared` (one sequence's own declarations and the
 /// ones it inherited) keyed as a sequence of an enclosed scope names them:
 /// each binding `i` becomes the inherited binding `BASE + i`

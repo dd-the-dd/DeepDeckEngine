@@ -5,7 +5,8 @@
 //! Population      := "player" | "opponent" | "other" "player"
 //! MemberIteration := "for" "each" "of" SetAnaphor ","       BODY "."
 //! CollectionIteration := "for" "each" ObjectQuery ","       BODY "."
-//!                        (BODY names the member: `that NOUN`)
+//!                        (BODY names the member: `that NOUN`, or
+//!                         its subject is `its controller|owner`)
 //! SetAnaphor      := "them" | "those" NOUN-PHRASE
 //! RepeatProcess   := "repeat" "this" "process" [Bound]
 //!                  | "repeat" "the" "following" "process" Amount "times"
@@ -152,6 +153,12 @@ pub(in crate::oracle::canonical) fn iteration_member_binding(member: usize) -> S
 /// lookahead over the one sentence (outside quoted abilities); it proves no
 /// binding: the body's reference resolver binds the member.
 fn sentence_names_member(cursor: &OracleTokenCursor<'_>, predicate: &ObjectPredicate) -> bool {
+    // `For each creature, its controller sacrifices it ...`: the body's
+    // performer is the member's player (CR 108.3, 109.4), so the possessive
+    // `its` of the subject can only name the member being iterated.
+    if member_player_performer_at(cursor) {
+        return true;
+    }
     let mut quoted = false;
     let mut offset = 0;
     while let Some(raw) = cursor.peek_ahead(offset) {
@@ -173,6 +180,17 @@ fn sentence_names_member(cursor: &OracleTokenCursor<'_>, predicate: &ObjectPredi
         offset += 1;
     }
     false
+}
+
+/// `its controller|owner` heading the body of a preposed `For each
+/// OBJECTS,` (`For each creature, its controller sacrifices ...`, `For each
+/// attacking creature, its owner puts it ...`): the subject of the body is
+/// the player related to the member. Lexical lookahead only; the shared
+/// object-related player reader binds the member once the frame installs it
+/// (`install_collection_member`).
+fn member_player_performer_at(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_at(cursor, 0, "its")
+        && (word_at(cursor, 1, "controller") || word_at(cursor, 1, "owner"))
 }
 
 /// The frame of a preposed `For each OBJECTS,` whose sentence names its

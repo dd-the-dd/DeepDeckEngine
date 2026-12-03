@@ -151,6 +151,12 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// (`read_member_step_action`); its lowering binds the reader to the
     /// preceding member action or fails (`bind_member_step_quantities`).
     pub member_step_amount: bool,
+    /// The event is one source dealing damage (`Whenever a source deals
+    /// damage to this creature`, CR 120.1, 603.2): its record keeps that
+    /// source's controller when it dealt the damage, the player `that
+    /// source's controller` names (`performer.rs`). Only the trigger parent
+    /// sets it.
+    pub damage_source: bool,
 }
 
 /// The index space of a producer result read across an outcome connector:

@@ -5478,6 +5478,9 @@ fn apply_performer(
         // `the player to your left|right` (CR 101.4).
         PerformerNode::SeatNeighbor(direction) => lower_seat_neighbor(*direction),
         PerformerNode::LinkedExileOwner => super::linked_exile_owner_performer(),
+        // `that source's controller` (CR 120.1): the player the damage
+        // event's record keeps for its source (`performer_lowering.rs`).
+        PerformerNode::DamageSourceController => super::damage_source_controller_performer(),
         // CR 608.2d: the controller chooses one player of the population on
         // resolution; every primitive of the action (and of the verbs that
         // continue it) names the same choice. The choice is the shared
