@@ -2,7 +2,12 @@
 //!
 //! A replaced draw whose program is `draw N cards` is the static draw-count
 //! replacement of the shared runtime: each replaced draw becomes N draws,
-//! excepting the first draw of the controller's draw step when stated.
+//! excepting the first draw of the controller's draw step when stated. A
+//! skipped draw is the shared `replaceDraw` modifier: the draw does not
+//! happen and the lowered instruction program is performed instead. A
+//! source entry replaced by a cost is the source's own entry replacement:
+//! the cost is the shared resolution cost, and an unpaid cost sends the
+//! source to its owner's graveyard instead (CR 614.1c, 614.12).
 use super::super::*;
 use crate::oracle::characteristic_vocabulary::type_line_has_permanent_card_type;
 use crate::oracle::syntax::AbilityInput;
@@ -11,7 +16,13 @@ pub(in crate::oracle::canonical) fn try_parse_event_replacement(
     input: &AbilityInput<'_>,
 ) -> ReplacementFrameAttempt {
     let mut cursor = OracleTokenCursor::new("event-replacement", input.tokens);
-    let node = match try_recognize_event_replacement(&mut cursor) {
+    // `If this land would enter`: the source's own name or noun.
+    cursor.replace_source_names(Some(input.name_links.into()));
+    let node = match try_recognize_event_replacement(
+        &mut cursor,
+        input.name_links,
+        input.name_resolution_failure,
+    ) {
         ChildOutcome::Matched(node) => node,
         ChildOutcome::Committed(failure) => return ReplacementFrameAttempt::Committed(failure),
         ChildOutcome::NoMatch(_) => return try_parse_created_replacement_spell(input),
@@ -32,6 +43,11 @@ fn lower_event_replacement(
         type_line_has_permanent_card_type(input.face_type_line),
         "a permanent source face for a battlefield-active replacement",
     )?;
+    if let (ReplacedEventNode::SourceEntry, ReplacementProgramNode::EntryCost { cost, optional }) =
+        (&node.event, &node.program)
+    {
+        return Ok(lower_source_entry_cost(cost, *optional));
+    }
     let modifier = match (&node.event, &node.program) {
         (
             ReplacedEventNode::Draw {
@@ -41,7 +57,7 @@ fn lower_event_replacement(
             ReplacementProgramNode::Draw { count },
         ) => {
             cursor.require(
-                *player == LocalPlayerReference::Controller,
+                *player == ReplacedEventPlayer::Controller,
                 "the ability controller's draws",
             )?;
             json!({
@@ -67,6 +83,20 @@ fn lower_event_replacement(
                 "to": symbol,
             })
         }
+        // CR 614.1a, 614.10: the draw does not happen; the program is
+        // performed instead, with the drawing player as `that player`.
+        (
+            ReplacedEventNode::Draw {
+                player,
+                except_first_in_draw_step,
+            },
+            ReplacementProgramNode::SkipDraw,
+        ) => json!({
+            "kind": "replaceDraw",
+            "player": lower_replaced_event_player(cursor, *player)?,
+            "exceptFirstInDrawStep": except_first_in_draw_step,
+            "effects": lower_replacement_body(cursor, node.body.as_ref())?,
+        }),
         _ => {
             return Err(cursor.fail("a replacement program that applies to the replaced event"));
         }
@@ -84,6 +114,85 @@ fn lower_event_replacement(
             "Install one battlefield-active event replacement modifier",
         ],
     ))
+}
+
+/// The player pattern of a static replaced event. A target player is
+/// declared only by a resolving spell that creates the replacement.
+fn lower_replaced_event_player(
+    cursor: &mut OracleTokenCursor<'_>,
+    player: ReplacedEventPlayer,
+) -> MachineResult<Value> {
+    cursor.enter("replacement.event.player");
+    match player {
+        ReplacedEventPlayer::Controller => Ok(controller()),
+        ReplacedEventPlayer::Opponent => Ok(json!({
+            "kind": "opponentsOf",
+            "player": controller(),
+        })),
+        ReplacedEventPlayer::Any => Ok(json!({ "kind": "eachPlayer" })),
+        ReplacedEventPlayer::Target => {
+            Err(cursor.fail("a replaced event's player that a static ability can name"))
+        }
+    }
+}
+
+/// The instruction program performed instead of a skipped draw; an empty
+/// program when the replacement only skips it. The program declares no
+/// targets: nothing is put on the stack (CR 614.1a, 115.1).
+fn lower_replacement_body(
+    cursor: &mut OracleTokenCursor<'_>,
+    body: Option<&EffectProgramNode>,
+) -> MachineResult<Vec<Value>> {
+    let Some(body) = body else {
+        return Ok(Vec::new());
+    };
+    cursor.enter("replacement.program.body.lowering");
+    let lowered = lower_effect_program(cursor, body)?;
+    cursor.require(
+        lowered.decisions.is_empty(),
+        "a replacement program without targets or declarations of its own",
+    )?;
+    cursor.require(
+        !lowered.effects.is_empty(),
+        "at least one instruction performed instead",
+    )?;
+    Ok(lowered.effects)
+}
+
+/// `[you may] COST instead. If you do, put SOURCE onto the battlefield. If
+/// you don't, put it into its owner's graveyard.` (CR 614.1c, 614.12): the
+/// entry decision pays the shared resolution cost, and the unpaid outcome
+/// replaces the entry with the owner's graveyard.
+fn lower_source_entry_cost(cost: &ResolutionCostNode, optional: bool) -> CanonicalRuleDraft {
+    let decision = "entryCost";
+    draft(
+        json!({
+            "kind": "replacementEffect",
+            "source": self_ref(),
+            "event": { "kind": "wouldEnterBattlefield", "object": self_ref() },
+            "decisions": [{
+                "id": decision,
+                "kind": "payEntryCost",
+                "cost": lower_resolution_cost(cost),
+                "optional": optional,
+            }],
+            "replacement": [{
+                "kind": "conditional",
+                "condition": {
+                    "kind": "costWasPaid",
+                    "decisionId": decision,
+                    "value": false,
+                },
+                "then": [{ "kind": "replaceEntryDestination", "destination": "graveyard" }],
+                "else": [],
+            }],
+        }),
+        &[
+            "Recognize the source's own entry as the replaced event",
+            "Read the shared resolution cost paid instead",
+            "Replace an unpaid entry with the owner's graveyard",
+        ],
+    )
 }
 
 /// A spell ability that is one replacement-creating sentence (`If a card
@@ -110,17 +219,28 @@ fn try_parse_created_replacement_spell(input: &AbilityInput<'_>) -> ReplacementF
         lower_created_replacement_step(&mut cursor, &node)
     });
     match lowered {
-        Ok(lowered) => ReplacementFrameAttempt::Parsed(draft(
-            json!({
+        Ok(lowered) => {
+            let mut rule = json!({
                 "kind": "spellAbility",
                 "source": self_ref(),
                 "effects": lowered.effects,
-            }),
-            &[
-                "Read one sentence creating a replacement with the shared frames",
-                "Install the replacement when the spell resolves, through this turn",
-            ],
-        )),
+            });
+            // `if target player would draw`: the spell declares the player
+            // the replacement it creates names (CR 115.1, 611.2a).
+            if !lowered.decisions.is_empty() {
+                rule["declaration"] = json!({
+                    "kind": "castingDeclaration",
+                    "decisions": lowered.decisions,
+                });
+            }
+            ReplacementFrameAttempt::Parsed(draft(
+                rule,
+                &[
+                    "Read one sentence creating a replacement with the shared frames",
+                    "Install the replacement when the spell resolves, through this turn",
+                ],
+            ))
+        }
         Err(failure) => ReplacementFrameAttempt::Committed(failure),
     }
 }
@@ -136,6 +256,10 @@ pub(in crate::oracle::canonical) fn lower_created_replacement_step(
     replacement: &CreatedReplacementRuleNode,
 ) -> MachineResult<LoweredEffectSequence> {
     let effect = match replacement {
+        CreatedReplacementRuleNode::Draw {
+            replacement,
+            lifetime,
+        } => return lower_created_draw_replacement(cursor, replacement, *lifetime),
         CreatedReplacementRuleNode::Departure(node) => {
             lower_created_departure_replacement(cursor, node)?
         }
@@ -198,5 +322,51 @@ pub(in crate::oracle::canonical) fn lower_created_replacement_step(
     Ok(LoweredEffectSequence {
         decisions: Vec::new(),
         effects: vec![effect],
+    })
+}
+
+/// `Until end of turn, if PLAYER would draw a card, instead ...` (CR 611.2a,
+/// 614.1a): the static replaced-draw modifier, installed by the resolving
+/// program for this turn. A `target player` is declared by the program and
+/// fixed when the replacement is created.
+fn lower_created_draw_replacement(
+    cursor: &mut OracleTokenCursor<'_>,
+    replacement: &EventReplacementNode,
+    lifetime: Option<CreatedRuleLifetime>,
+) -> MachineResult<LoweredEffectSequence> {
+    cursor.enter("lower.created-draw-replacement.lifetime");
+    cursor.require(
+        lifetime == Some(CreatedRuleLifetime::ThisTurn),
+        "a created draw replacement lasting this turn (`Until end of turn,`)",
+    )?;
+    cursor.enter("lower.created-draw-replacement.program");
+    let (
+        ReplacedEventNode::Draw {
+            player,
+            except_first_in_draw_step,
+        },
+        ReplacementProgramNode::SkipDraw,
+    ) = (&replacement.event, &replacement.program)
+    else {
+        return Err(cursor.fail("a skipped draw and the program performed instead"));
+    };
+    let mut decisions = Vec::new();
+    let player = if *player == ReplacedEventPlayer::Target {
+        let id = "targetPlayer";
+        decisions.push(target_decision(id, json!({ "kind": "players" }), 1, 1));
+        chosen_target(id)
+    } else {
+        lower_replaced_event_player(cursor, *player)?
+    };
+    let effects = lower_replacement_body(cursor, replacement.body.as_ref())?;
+    Ok(LoweredEffectSequence {
+        decisions,
+        effects: vec![json!({
+            "kind": "installDrawReplacement",
+            "player": player,
+            "exceptFirstInDrawStep": except_first_in_draw_step,
+            "effects": effects,
+            "duration": { "kind": "untilEndOfCurrentTurn" },
+        })],
     })
 }

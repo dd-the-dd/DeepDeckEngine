@@ -569,6 +569,7 @@ impl GameEngine {
             if self.state.outcome.is_some() || self.state.players[player_index].has_lost {
                 break;
             }
+            self.reject_unchosen_draw_replacement(player_id)?;
             self.draw_one_card_without_state_check(player_id)?;
         }
         Ok(())
@@ -604,6 +605,9 @@ impl GameEngine {
                     })
                 })
                 .collect::<Vec<_>>();
+            if self.replace_draw_with_program(player_id, !dredge_cards.is_empty(), provider)? {
+                continue;
+            }
             if dredge_cards.is_empty() {
                 self.draw_one_card_without_state_check(player_id)?;
                 continue;

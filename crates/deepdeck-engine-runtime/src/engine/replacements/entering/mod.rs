@@ -1,11 +1,42 @@
 //! Replacement effects for permanents entering the battlefield.
 
 mod decisions;
+#[cfg(test)]
+#[path = "entry_cost_tests.rs"]
+mod entry_cost_tests;
 
 use super::super::*;
 
 impl GameEngine {
+    /// Entry replacements of an entry path that always puts the object onto
+    /// the battlefield. A replacement that sends the object to its owner's
+    /// graveyard instead (CR 614.1c, 614.12) needs a path that can move it
+    /// there (`apply_enter_replacements_allowing_replaced_entry`); on any
+    /// other path it is an explicit error, never a silent entry.
     pub(in crate::engine) fn apply_enter_replacements(
+        &mut self,
+        card: &mut CardInstance,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
+        self.apply_enter_replacements_with_decisions(card, provider, &BTreeMap::new())?;
+        if card
+            .flags
+            .get("enterGraveyardInstead")
+            .copied()
+            .unwrap_or(false)
+        {
+            return Err(EngineError::new(format!(
+                "the entry of {} was replaced by its owner's graveyard on an entry path that cannot move it there",
+                card.instance_id
+            )));
+        }
+        Ok(())
+    }
+
+    /// Entry replacements of a path that moves the object to its owner's
+    /// graveyard when a replacement replaced its entry (the caller reads and
+    /// removes `enterGraveyardInstead`).
+    pub(in crate::engine) fn apply_enter_replacements_allowing_replaced_entry(
         &mut self,
         card: &mut CardInstance,
         provider: &mut dyn DecisionProvider,
@@ -233,6 +264,17 @@ impl GameEngine {
                     }
                     Some("chooseWhetherToPay") => {
                         self.choose_whether_to_pay_entry_decision(
+                            card,
+                            provider,
+                            decision,
+                            decision_id,
+                            &mut decisions,
+                        )?;
+                    }
+                    // CR 614.1c, 614.12: the cost paid instead of entering;
+                    // the rule's operations read whether it was paid.
+                    Some("payEntryCost") => {
+                        self.pay_entry_cost_decision(
                             card,
                             provider,
                             decision,

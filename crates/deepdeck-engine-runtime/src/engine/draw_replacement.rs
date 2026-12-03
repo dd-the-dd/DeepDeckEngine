@@ -1,0 +1,307 @@
+//! Draw replacements that perform a program instead (CR 614.1a, 614.10).
+//!
+//! `If PLAYER would draw a card [except the first one they draw in each of
+//! their draw steps], [instead] that player skips that draw [and PROGRAM]`:
+//! the draw does not happen and the instruction program is performed by the
+//! replacement's controller, with the drawing player as `that player`. A
+//! static ability proposes the `replaceDraw` modifier while its source is on
+//! the battlefield; a resolving effect installs the same program as a
+//! `createdDrawReplacement` rule modifier through this turn (CR 611.2a).
+//!
+//! Several applicable replacements are ordered by the drawing player
+//! (CR 616.1) through the shared replacement chooser. Once one applies the
+//! draw no longer exists, so no other one applies to it. No Oracle text is
+//! interpreted here.
+use std::cell::Cell;
+
+use super::replacement_pipeline::{ReplacementChoiceOption, ReplacementProposal};
+use super::*;
+
+/// A replaced draw performs a new program, which may itself draw. Two
+/// replacements feeding each other's draws never end; that loop stops as an
+/// explicit engine error instead of exhausting the stack.
+const MAX_NESTED_DRAW_REPLACEMENTS: usize = 16;
+
+thread_local! {
+    static DRAW_REPLACEMENT_DEPTH: Cell<usize> = const { Cell::new(0) };
+}
+
+struct DepthGuard;
+
+impl DepthGuard {
+    fn enter() -> Result<Self, EngineError> {
+        DRAW_REPLACEMENT_DEPTH.with(|depth| {
+            if depth.get() >= MAX_NESTED_DRAW_REPLACEMENTS {
+                return Err(EngineError::new(
+                    "draw replacements keep replacing the draws they perform",
+                ));
+            }
+            depth.set(depth.get() + 1);
+            Ok(DepthGuard)
+        })
+    }
+}
+
+impl Drop for DepthGuard {
+    fn drop(&mut self) {
+        DRAW_REPLACEMENT_DEPTH.with(|depth| depth.set(depth.get().saturating_sub(1)));
+    }
+}
+
+fn replacement_program_supported(modifier: &Value) -> bool {
+    modifier["exceptFirstInDrawStep"].is_boolean()
+        && modifier["effects"]
+            .as_array()
+            .is_some_and(|effects| effects.iter().all(effect_supported))
+}
+
+/// The static `replaceDraw` modifier; `None` for any other modifier kind.
+pub(super) fn draw_replacement_modifier_supported(modifier: &Value) -> Option<bool> {
+    (value_kind(modifier) == Some("replaceDraw")).then(|| {
+        replacement_pipeline::event_player_pattern_supported(&modifier["player"])
+            && replacement_program_supported(modifier)
+    })
+}
+
+/// `installDrawReplacement`: a player pattern read from the creating
+/// effect's controller, or one declared target player fixed at creation.
+pub(super) fn created_draw_replacement_supported(effect: &Value) -> bool {
+    let player_supported = replacement_pipeline::event_player_pattern_supported(&effect["player"])
+        || (value_kind(&effect["player"]) == Some("chosenTarget")
+            && player_reference_supported(&effect["player"]));
+    player_supported
+        && replacement_program_supported(effect)
+        && value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
+}
+
+#[derive(Clone, Debug)]
+struct ReplacedDrawProgram {
+    /// The replacement's source, with the replacement's controller.
+    source: CardInstance,
+    effects: Value,
+}
+
+impl GameEngine {
+    /// Installs an effect-created draw replacement for the resolving
+    /// object's controller, through this turn. A chosen target player is
+    /// fixed now; a pattern keeps the creating controller's perspective.
+    pub(super) fn install_created_draw_replacement(
+        &mut self,
+        effect: &Value,
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+    ) -> Result<(), EngineError> {
+        let mut modifier = json!({
+            "kind": "createdDrawReplacement",
+            "exceptFirstInDrawStep": effect["exceptFirstInDrawStep"].clone(),
+            "effects": effect["effects"].clone(),
+            "sourceCardInstanceId": stack_object.card.instance_id.clone(),
+            "controllerId": stack_object.controller.clone(),
+            "expiresAfterTurn": self.state.turn_number,
+        });
+        if value_kind(&effect["player"]) == Some("chosenTarget") {
+            // CR 608.2b: an illegal target player installs nothing.
+            let Some(player_id) = self.resolve_player(&effect["player"], stack_object, bindings)
+            else {
+                return Ok(());
+            };
+            modifier["playerId"] = json!(player_id);
+        } else {
+            modifier["player"] = effect["player"].clone();
+        }
+        self.state.rule_modifiers.push(modifier);
+        Ok(())
+    }
+
+    /// CR 614.1a: the draw is the first one `player_id` draws in their own
+    /// draw step this turn.
+    fn first_draw_of_own_draw_step(&self, player_id: &str) -> bool {
+        self.state.step == GameStep::Draw
+            && self
+                .state
+                .players
+                .get(self.state.active_player)
+                .is_some_and(|active| active.id == player_id)
+            && !self.state.events.iter().any(|event| {
+                event.turn_number == self.state.turn_number
+                    && event.step == GameStep::Draw
+                    && event.kind == "cardDrawn"
+                    && event.player_id.as_deref() == Some(player_id)
+            })
+    }
+
+    fn draw_replacement_applies(&self, modifier: &Value, player_id: &str) -> bool {
+        !(modifier["exceptFirstInDrawStep"].as_bool() == Some(true)
+            && self.first_draw_of_own_draw_step(player_id))
+    }
+
+    /// Every program replacement that applies to `player_id`'s next draw, in
+    /// proposal order: static modifiers, then created ones.
+    fn draw_replacement_proposals(
+        &self,
+        player_id: &str,
+    ) -> Vec<ReplacementProposal<ReplacedDrawProgram>> {
+        let mut proposals = Vec::new();
+        for (ordinal, (source, modifier)) in
+            self.battlefield_static_modifiers().into_iter().enumerate()
+        {
+            if value_kind(&modifier) != Some("replaceDraw")
+                || !self.event_player_reference_matches(&modifier["player"], &source, player_id)
+                || !self.draw_replacement_applies(&modifier, player_id)
+            {
+                continue;
+            }
+            proposals.push(ReplacementProposal {
+                id: format!("{}:replaceDraw:{ordinal}", source.instance_id),
+                source_id: source.instance_id.clone(),
+                source_name: source.definition.name.clone(),
+                program: ReplacedDrawProgram {
+                    source,
+                    effects: modifier["effects"].clone(),
+                },
+            });
+        }
+        for (ordinal, modifier) in self.state.rule_modifiers.iter().enumerate() {
+            if value_kind(modifier) != Some("createdDrawReplacement")
+                || modifier["expiresAfterTurn"].as_u64() != Some(u64::from(self.state.turn_number))
+                || !self.draw_replacement_applies(modifier, player_id)
+            {
+                continue;
+            }
+            let (Some(source_id), Some(controller_id)) = (
+                modifier["sourceCardInstanceId"].as_str(),
+                modifier["controllerId"].as_str(),
+            ) else {
+                continue;
+            };
+            // CR 611.2c: the creating effect's controller, whatever became of
+            // its source since; the source's last known card carries it.
+            let Some(source) = self
+                .permanent_position(source_id)
+                .map(|(player, index)| &self.state.players[player].battlefield[index])
+                .or_else(|| self.card_outside_battlefield(source_id))
+            else {
+                continue;
+            };
+            let mut source = source.clone();
+            source.controller = controller_id.to_string();
+            let matches = match modifier["playerId"].as_str() {
+                Some(fixed) => fixed == player_id,
+                None => {
+                    self.event_player_reference_matches(&modifier["player"], &source, player_id)
+                }
+            };
+            if !matches {
+                continue;
+            }
+            proposals.push(ReplacementProposal {
+                id: format!("{source_id}:createdDrawReplacement:{ordinal}"),
+                source_id: source_id.to_string(),
+                source_name: source.definition.name.clone(),
+                program: ReplacedDrawProgram {
+                    source,
+                    effects: modifier["effects"].clone(),
+                },
+            });
+        }
+        proposals
+    }
+
+    /// The no-chooser draw paths cannot perform a replacement program; a
+    /// draw it applies to fails explicitly instead of happening.
+    pub(super) fn reject_unchosen_draw_replacement(
+        &self,
+        player_id: &str,
+    ) -> Result<(), EngineError> {
+        if self.draw_replacement_proposals(player_id).is_empty() {
+            Ok(())
+        } else {
+            Err(EngineError::new(format!(
+                "a draw of {player_id} is replaced by a program on a draw path without a decision provider"
+            )))
+        }
+    }
+
+    /// Replace `player_id`'s next draw with a program when one applies.
+    /// Returns whether the draw was replaced. `dredge_available` reports an
+    /// optional dredge replacement for the same draw; its order against a
+    /// program replacement is not chosen here and fails explicitly.
+    pub(super) fn replace_draw_with_program(
+        &mut self,
+        player_id: &str,
+        dredge_available: bool,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<bool, EngineError> {
+        let proposals = self.draw_replacement_proposals(player_id);
+        if proposals.is_empty() {
+            return Ok(false);
+        }
+        if dredge_available {
+            return Err(EngineError::new(
+                "ordering dredge against a draw replacement program is not supported",
+            ));
+        }
+        let chosen = if proposals.len() == 1 {
+            0
+        } else {
+            // CR 616.1: the affected player chooses which one applies.
+            let options = proposals
+                .iter()
+                .map(|proposal| ReplacementChoiceOption {
+                    id: &proposal.id,
+                    source_id: &proposal.source_id,
+                    source_name: &proposal.source_name,
+                })
+                .collect::<Vec<_>>();
+            let id = self.choose_replacement(
+                player_id,
+                "drawReplacement",
+                "drawReplacement",
+                0,
+                &options,
+                provider,
+            )?;
+            proposals
+                .iter()
+                .position(|proposal| proposal.id == id)
+                .ok_or_else(|| EngineError::new("draw replacement choice has no proposal"))?
+        };
+        let proposal = &proposals[chosen];
+        self.record_event(
+            "cardDrawReplaced",
+            Some(player_id.to_string()),
+            None,
+            json!({ "replacementSourceId": proposal.source_id }),
+        );
+        let program = &proposal.program;
+        let stack_object = StackObject {
+            id: format!("drawReplacement:{}", proposal.id),
+            controller: program.source.controller.clone(),
+            card: program.source.clone(),
+            cant_be_countered: false,
+            exile_on_leave_stack: false,
+            ability_kind: Some("replacementEffect".to_string()),
+            ability_rule: None,
+            decisions: BTreeMap::from([(
+                "triggeringPlayerId".to_string(),
+                Value::String(player_id.to_string()),
+            )]),
+            targets: BTreeMap::new(),
+        };
+        let _depth = DepthGuard::enter()?;
+        let mut bindings = BTreeMap::new();
+        let mut decisions = stack_object.decisions.clone();
+        self.execute_effects(
+            &program.effects,
+            &stack_object,
+            &mut bindings,
+            &mut decisions,
+            provider,
+        )?;
+        Ok(true)
+    }
+}
+
+#[cfg(test)]
+#[path = "draw_replacement_tests.rs"]
+mod tests;
