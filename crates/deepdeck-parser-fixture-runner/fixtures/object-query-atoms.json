@@ -150,10 +150,10 @@
     {
       "id": "near-miss-unknown-status-adjective-keeps-its-diagnostic",
       "request": {
-        "cardName": "Synthetic Saddle Snare",
+        "cardName": "Synthetic Pair Snare",
         "typeLine": "Instant",
         "manaCost": "{W}",
-        "oracleText": "Destroy target saddled creature.",
+        "oracleText": "Destroy target paired creature.",
         "layout": "normal",
         "faces": []
       },

@@ -3328,12 +3328,20 @@ fn lower_local_effect_sequence_with_collections(
                     }
                 };
                 cursor.enter("lower.create-named-token.quantity");
-                effects.push(lower_named_token_creation(
+                let mut lowered = lower_named_token_creation(
                     cursor,
                     &creation.creation,
                     token_controller,
                     false,
-                )?);
+                )?;
+                // `Create a Food token. ... that token`: bound only when the
+                // next action names the created tokens (`prior_object_set`).
+                if created_tokens_are_next_antecedent(sequence, effect_index)
+                    && lowered["kind"] == "createTokens"
+                {
+                    lowered["bind"] = json!(CREATED_TOKENS_BINDING);
+                }
+                effects.push(lowered);
             }
             LocalEffectNode::GainLife(life) => {
                 effects.push(lower_sequence_bound_life(

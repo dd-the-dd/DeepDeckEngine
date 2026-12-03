@@ -81,6 +81,11 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// returns that source (`exile NAME, then return her to the battlefield
     /// transformed`). Only that binding still finds the card.
     exiled_source: Option<String>,
+    /// The objects a pronoun or demonstrative named that this program
+    /// exiled (`exile it. ... you may cast that card`), with the binding of
+    /// the card each became in exile (CR 400.7): a later reference to the
+    /// same object reads that card.
+    exiled_antecedents: Vec<(PermanentEffectReference, String)>,
 }
 
 impl CardCollectionMemory {
@@ -1006,6 +1011,18 @@ impl CardCollectionMemory {
             return Err(cursor.fail("the command zone only as the origin of a cast"));
         }
         if let CardOperandNode::ObjectAntecedent { reference, object } = operand {
+            // The object this program already exiled is the card it became
+            // in exile (CR 400.7): only that binding still finds it.
+            if let Some((_, id)) = self
+                .exiled_antecedents
+                .iter()
+                .rev()
+                .find(|(exiled, _)| exiled == object)
+            {
+                let value = (bound(id), Some(1));
+                self.mention(value.clone());
+                return Ok(value);
+            }
             let value = self.object_antecedent_cards(cursor, *reference, *object)?;
             self.mention(value.clone());
             return Ok(value);
@@ -3010,16 +3027,28 @@ impl CardCollectionMemory {
                 // it to the battlefield transformed`): the source, a target
                 // or the event's object becomes a new object in exile (CR
                 // 400.7), which only this binding still finds.
-                if matches!(
+                // The card a zone change put into a public zone (`Whenever
+                // an Aura ... is put into your graveyard, exile it`) is one
+                // such object too.
+                let event_card = matches!(operand, CardOperandNode::Reference(_))
+                    && value_kind_name(&cards) == Some("triggeringCard");
+                if (matches!(
                     operand,
                     CardOperandNode::Targets(_) | CardOperandNode::ObjectAntecedent { .. }
-                ) && destination.zone == CardZoneName::Exile
+                ) || event_card)
+                    && destination.zone == CardZoneName::Exile
                 {
                     // Bound to the objects they became (CR 400.7).
-                    movement["bind"] = json!(match maximum {
+                    let id = match maximum {
                         Some(1) => self.observe_exiled_object(),
                         maximum => self.observe_exiled_objects(maximum),
-                    });
+                    };
+                    if let CardOperandNode::ObjectAntecedent { object, .. } = operand
+                        && maximum == Some(1)
+                    {
+                        self.exiled_antecedents.push((*object, id.clone()));
+                    }
+                    movement["bind"] = json!(id);
                 }
                 if let Some(order) = order {
                     movement["order"] = order;

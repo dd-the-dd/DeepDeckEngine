@@ -685,11 +685,22 @@ fn plural_target_set(targets: &TargetListNode, effect_index: usize) -> Option<Ob
 /// The selector the card types of written tokens guarantee (`a 1/1 white
 /// Soldier creature token` is a creature); a copy states no type.
 fn created_token_selector(template: &ExplicitTokenTemplateNode) -> Option<TargetSelector> {
+    // The subtypes the creation wrote are guaranteed too (`create a 1/1
+    // black Rat creature token. That Rat ...`, CR 111.4, 205.3).
     let types = template
         .types
         .iter()
         .map(|kind| ObjectPredicate::CardType(*kind))
+        .chain(
+            template
+                .subtypes
+                .iter()
+                .map(|subtype| ObjectPredicate::Subtype((*subtype).to_owned())),
+        )
         .collect::<Vec<_>>();
+    if template.types.is_empty() {
+        return None;
+    }
     match types.len() {
         0 => None,
         1 => types.into_iter().next().map(TargetSelector::Object),
@@ -772,6 +783,25 @@ pub(in crate::oracle::canonical) fn prior_object_set(
     }
     if let LocalEffectNode::CreateExplicitTokens(node) = effect {
         return Some(created_token_set(&node.body));
+    }
+    // `Create a Food token. ... that token` (CR 111.10): one catalog token
+    // kind; its quantity states the set's number. A choice among kinds
+    // (`a Food or Treasure token`) states no single description.
+    if let LocalEffectNode::CreateNamedTokens(node) = effect
+        && let super::NamedTokenCreationPattern::Single(spec) = &node.creation
+    {
+        return Some(ObjectSetAntecedent {
+            denotes: ObjectSetDenotation::Bound(PermanentEffectReference::Observed(
+                TypedObservedEventObject::CreatedTokens,
+            )),
+            selector: None,
+            number: if spec.quantity == super::NumericAtom::Integer(1) {
+                GrammaticalNumber::Singular
+            } else {
+                GrammaticalNumber::Plural
+            },
+            tokens: true,
+        });
     }
     // `Draw a card for each creature you control with a +1/+1 counter on
     // it. Those creatures gain indestructible ...`: the battlefield
@@ -1367,6 +1397,9 @@ pub(in crate::oracle::canonical) fn declared_target_list(
         LocalEffectNode::PutCounters(node) => &node.permanent,
         LocalEffectNode::TapPermanents(node) => &node.targets,
         LocalEffectNode::UntapRestriction(node) => &node.objects,
+        // `target creature ... blocks this creature this combat if able`:
+        // the rule's permanents are a declared slot (CR 115.1).
+        LocalEffectNode::RuleChange(node) => node.objects()?,
         LocalEffectNode::PermanentKeywordAction(node) => &node.targets,
         LocalEffectNode::ControlChange(node) => &node.objects,
         LocalEffectNode::Attach(node) => &node.recipient,

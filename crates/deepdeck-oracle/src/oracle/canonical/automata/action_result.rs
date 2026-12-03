@@ -1460,9 +1460,12 @@ pub(in crate::oracle::canonical) fn restated_reflexive_connector_at(
     let this = (3..20)
         .take_while(|index| word(*index).is_some_and(|raw| raw != "." && raw != ","))
         .find(|index| is(*index, "this") && is(index + 1, "way") && is(index + 2, ","))?;
-    let first = producer_start.max(cursor.position());
-    let producer = (first..producer_end)
-        .filter_map(|position| cursor.peek_ahead(position - cursor.position()))
+    // The producer is read at its absolute positions: the connector reader
+    // runs after the producer was consumed (`read_outcome_connector`).
+    let producer = cursor
+        .token_slice(producer_start, producer_end)
+        .iter()
+        .map(|token| token.raw.as_str())
         .collect::<Vec<_>>();
     if producer.iter().any(|raw| raw.eq_ignore_ascii_case("may")) {
         return None;

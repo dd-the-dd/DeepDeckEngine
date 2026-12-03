@@ -19,7 +19,7 @@
           {
             "abilityIndex": 1,
             "code": "oracle_machine_failure",
-            "state": "event.became-target.subject.article"
+            "state": "engine.gap.event-matcher"
           }
         ],
         "abilities": [

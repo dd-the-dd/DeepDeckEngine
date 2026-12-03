@@ -378,7 +378,7 @@
       "rulesClause": "provoke.cr-702-39a",
       "rulesSection": "702.39a",
       "abilities": [
-        "Whenever this creature attacks, you may have target creature defending player controls block this creature this combat if able. If you do, untap that creature."
+        "Whenever this creature attacks, you may choose to have target creature defending player controls block this creature this combat if able. If you do, untap that creature."
       ],
       "reminders": [
         "Whenever this creature attacks, you may have target creature defending player controls untap and block it if able."

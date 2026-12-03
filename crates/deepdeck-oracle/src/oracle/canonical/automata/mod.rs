@@ -334,6 +334,7 @@ pub(super) use casting_permission::*;
 pub(super) use casting_reduction::*;
 pub(in crate::oracle::canonical) use causative::{
     causative_action_starts, causative_performer_agreement, causative_performer_starts,
+    consume_causative_introducer,
 };
 pub(super) use characteristic::*;
 pub(super) use choose_instruction::*;

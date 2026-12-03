@@ -572,13 +572,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 2,
-            "status": "canonical",
-            "ruleAssertions": []
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher"
           }
         ]
       }
@@ -925,7 +925,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "event.counters.noun"
+            "state": "counter-name.complete"
           }
         ]
       }

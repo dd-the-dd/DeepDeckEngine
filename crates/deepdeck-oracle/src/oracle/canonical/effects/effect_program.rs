@@ -1163,6 +1163,19 @@ fn optional_action_measured(instruction: &Value) -> bool {
             single_player(&instruction["player"]) && instruction.get("objects").is_none()
         }
         Some("createTokens") => true,
+        // The face-up source scheme was turned face down (CR 701.33a).
+        Some("abandonScheme") => instruction["scheme"]["kind"] == "self",
+        // A combat requirement applies to its creatures while they remain
+        // on the battlefield (CR 508.1d, 509.1c), as a temporary
+        // modification does.
+        Some("installCombatRequirement") => instruction["creatures"].is_object(),
+        // A library shuffle always happens, whatever it holds (CR 701.24d,
+        // 701.24e): the shuffle event is its performance.
+        Some("shuffleZone") => {
+            instruction["zone"]["kind"] == "library"
+                && single_player(&instruction["zone"]["player"])
+                && instruction.get("excludeCards").is_none()
+        }
         Some("putCounters") => matches!(
             instruction["permanent"]["kind"].as_str(),
             Some("self" | "abilitySource" | "chosenTarget")

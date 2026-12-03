@@ -36,8 +36,10 @@ fn blocked_and_unblocked_are_status_adjectives_of_the_shared_query() {
         ObjectStatus::Unblocked.ir_atom(),
         ("isUnblockedAttacker", false)
     );
-    // An unregistered status keeps the atom diagnostic.
-    let tokens = recognize_entities("saddled creature");
+    // An unregistered status keeps the atom diagnostic. (`saddled` is a
+    // registered designation since CR 702.171b was read; soulbond's
+    // `paired` is not.)
+    let tokens = recognize_entities("paired creature");
     let mut cursor = OracleTokenCursor::new("object-query-atoms-test", &tokens);
     let failure = recognize_object_noun_query(&mut cursor, ObjectQueryContext::ORDINARY)
         .expect_err("an unknown status is not an object predicate");

@@ -38,13 +38,13 @@
         "event": {
           "kind": "cardDrawn",
           "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-          "drawOrdinal": { "kind": "integer", "value": 3 }
+          "drawOrdinal": 3
         },
         "effects": [
           {
             "kind": "moveCards",
             "cards": { "kind": "self" },
-            "bind": "exiledSource",
+            "bind": "exiledObject",
             "to": {
               "kind": "exile",
               "player": { "kind": "ownerOf", "object": { "kind": "self" } },
@@ -53,7 +53,8 @@
           },
           {
             "kind": "moveCards",
-            "cards": { "kind": "boundObjects", "binding": "exiledSource" },
+            "cards": { "kind": "boundObjects", "binding": "exiledObject" },
+            "bind": "movedOntoBattlefield",
             "to": {
               "kind": "battlefield",
               "player": { "kind": "ownerOf", "object": { "kind": "self" } },

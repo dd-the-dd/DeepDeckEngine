@@ -79,6 +79,18 @@ pub(super) fn optional_action_witness_supported(action: &Value) -> bool {
         Some("exileCards") => single_player(&action["from"]["player"]),
         Some("removeCounters") => super::quantity_cost_payers::counter_removal_supported(action),
         Some("createTokens") => true,
+        // The face-up source scheme was turned face down (CR 701.33a).
+        Some("abandonScheme") => value_kind(&action["scheme"]) == Some("self"),
+        // A combat requirement applies to its creatures while they remain
+        // on the battlefield (CR 508.1d, 509.1c).
+        Some("installCombatRequirement") => action["creatures"].is_object(),
+        // A library shuffle always happens, whatever it holds (CR 701.24d,
+        // 701.24e): its `zoneShuffled` event is its performance.
+        Some("shuffleZone") => {
+            value_kind(&action["zone"]) == Some("library")
+                && single_player(&action["zone"]["player"])
+                && action.get("excludeCards").is_none()
+        }
         Some("putCounters") => matches!(
             value_kind(&action["permanent"]),
             Some("self" | "abilitySource" | "chosenTarget")
@@ -787,6 +799,14 @@ impl GameEngine {
                         .next(),
                 }
             }
+            Some("installCombatRequirement") => PerformanceWitness::Present {
+                objects: self.optional_action_objects(
+                    &action["creatures"],
+                    stack_object,
+                    bindings,
+                    decisions,
+                ),
+            },
             Some("modifyPowerToughness" | "grantKeyword") => {
                 let objects = match value_kind(&action["object"]) {
                     Some("self" | "abilitySource") => vec![stack_object.card.instance_id.clone()],
@@ -799,6 +819,21 @@ impl GameEngine {
                 };
                 PerformanceWitness::Present { objects }
             }
+            Some("shuffleZone") => events(
+                &["zoneShuffled"],
+                player(&action["zone"]["player"]),
+                EventMeasure::Count,
+                1,
+            ),
+            // `abandon this scheme` was performed when the source scheme
+            // was turned face down by it (`schemeAbandoned`).
+            Some("abandonScheme") => PerformanceWitness::Events {
+                kinds: &["schemeAbandoned"],
+                player: None,
+                objects: Some(vec![stack_object.card.instance_id.clone()]),
+                measure: EventMeasure::Count,
+                required: 1,
+            },
             Some(kind @ ("tapPermanent" | "untapPermanent")) => {
                 let objects = self.optional_action_objects(
                     &action["permanent"],

@@ -59,6 +59,8 @@ fn swamp(engine: &mut GameEngine) -> String {
     let card = card_instance("player-0", &definition("swamp", "Basic Land — Swamp"), 41);
     let id = card.instance_id.clone();
     engine.state.players[0].battlefield.push(card);
+    // A sacrificed permanent is an admitted battlefield incarnation.
+    engine.admit_explicit_test_fixture_objects().unwrap();
     id
 }
 

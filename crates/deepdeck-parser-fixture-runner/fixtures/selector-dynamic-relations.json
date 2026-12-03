@@ -541,7 +541,8 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "sequence.connector-or-end"
+            "state": "selector.predicate.start",
+            "found": "target"
           }
         ]
       }

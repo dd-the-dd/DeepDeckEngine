@@ -91,8 +91,10 @@ fn unseen_frame_members_are_claimed_without_new_rules() {
         ),
         (
             "Enchantment",
+            // The draw verb commits the replaced-draw frame; its program
+            // keeps the member's own diagnostic.
             "If an opponent would draw a card, that player mills a card instead.",
-            "ability-frame.replacement.event",
+            "replacement.program.draw",
         ),
         (
             "Artifact",

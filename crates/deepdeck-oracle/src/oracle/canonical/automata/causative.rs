@@ -23,12 +23,41 @@ use super::source_sacrifice::atomic_action::player_subject::{
 pub(in crate::oracle::canonical) fn causative_action_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
-    cursor
-        .peek()
-        .is_some_and(|raw| raw.eq_ignore_ascii_case("have"))
-        && cursor
-            .peek_ahead(1)
+    causative_introducer_length(cursor).is_some_and(|length| {
+        cursor
+            .peek_ahead(length)
             .is_some_and(|raw| raw.chars().next().is_some_and(char::is_alphanumeric))
+    })
+}
+
+/// The words of the causative introducer at the cursor: `have`, or the
+/// equivalent volitional `choose to have` (CR 702.39a: `you may choose to
+/// have target creature ... block`). Choosing to have a subject act names
+/// no choice domain of its own; the subject-verb readers own the action.
+fn causative_introducer_length(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let is = |offset: usize, word: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+    };
+    if is(0, "have") {
+        Some(1)
+    } else if is(0, "choose") && is(1, "to") && is(2, "have") {
+        Some(3)
+    } else {
+        None
+    }
+}
+
+/// Consumes the causative introducer (`have` | `choose to have`) at the
+/// cursor; fails at the cursor's state when none starts there.
+pub(in crate::oracle::canonical) fn consume_causative_introducer(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> super::super::MachineResult<()> {
+    match causative_introducer_length(cursor) {
+        Some(3) => cursor.consume_phrase(&["choose", "to", "have"]),
+        _ => cursor.consume("have"),
+    }
 }
 
 /// True when the causative `have` at the cursor names a player subject the
@@ -43,7 +72,7 @@ pub(in crate::oracle::canonical) fn causative_performer_starts(
         return false;
     }
     let mut subject = cursor.clone();
-    if subject.advance_to(subject.position() + 1).is_err() {
+    if consume_causative_introducer(&mut subject).is_err() {
         return false;
     }
     let is = |offset: usize, word: &str| {

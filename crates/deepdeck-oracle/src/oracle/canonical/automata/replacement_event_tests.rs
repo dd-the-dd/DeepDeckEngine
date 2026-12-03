@@ -1,8 +1,9 @@
 use super::*;
-use crate::oracle::syntax::recognize_entities;
 
+/// The ability's entities as the pipeline recognizes them, catalog token
+/// names (`Treasure`) included.
 fn read(text: &str) -> ChildOutcome<EventReplacementNode> {
-    let tokens = recognize_entities(text);
+    let tokens = crate::oracle::pipeline::recognize_entities_with_named_tokens(text);
     let mut cursor = OracleTokenCursor::new("event-replacement-test", &tokens);
     try_recognize_event_replacement(&mut cursor, &[], None)
 }
@@ -121,8 +122,11 @@ fn a_skipped_draw_reads_each_player_and_its_restated_subject() {
             false,
         ),
     ] {
-        let ChildOutcome::Matched(node) = read(text) else {
-            panic!("{text}");
+        let node = match read(text) {
+            ChildOutcome::Matched(node) => node,
+            ChildOutcome::NoMatch(failure) | ChildOutcome::Committed(failure) => {
+                panic!("{text}: {} at {}", failure.state, failure.token_index)
+            }
         };
         assert_eq!(
             node.event,
