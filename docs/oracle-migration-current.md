@@ -134,6 +134,23 @@ still refuses, with its own state (`card-structure.omen-runtime`).
 - Replay delta for the Adventure parts whose status changed:
   `docs/migration-baselines/adventure-runtime-2026-11-23.md`.
 
+## Batch 13 explicit refusals (PR #87)
+
+- Temporary static bodies (commit a28f36b6): the word-searched static-body
+  frame was removed. Armor Wars, Domri, Anarch of Bolas, Tax Collector, Will,
+  Scion of Peace and Ballad of the Black Flag lose support until the static
+  families read the body on the cursor with a typed lifetime.
+- `Otherwise` after a run of adjacent whole-sentence conditionals (`If A, X.
+  If B, Y. Otherwise, Z.`) is refused at
+  `sequence.conditional.otherwise.after-conditional-run`: it means that no
+  condition held, a joint else the sequence does not represent. Misfortune
+  Teller loses support until that chain is lowered.
+- `that is[n't] from your starting deck` is the shared object relation
+  `FromStartingDeck` of the relative-clause grammar. Only the spell-cast
+  record evaluates it (the card is owned by the ability controller and not
+  conjured); any other query refuses it at `selector.card-origin.consumer`,
+  and another player's starting deck at `event.spell-cast.starting-deck-player`.
+
 ## Historical handoff (superseded status and owners)
 
 Goal ACTIVE and unfinished: every Magic card through generic compositional typed

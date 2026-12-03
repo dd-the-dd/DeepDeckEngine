@@ -10,7 +10,7 @@ $partitionCounts = [ordered]@{
 $expectedPartitionCounts = [ordered]@{
     "ci-unit-tests-1" = 366
     "ci-unit-tests-2" = 255
-    "ci-unit-tests-3" = 1258
+    "ci-unit-tests-3" = 1259
     "ci-unit-tests-4" = 407
 }
 $expectedDedicatedEngineTestFileCount = 349

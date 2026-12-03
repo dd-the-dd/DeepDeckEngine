@@ -204,6 +204,11 @@ pub(in crate::oracle::canonical) struct QueryRelations {
     /// spells were cast from. Only a parent that records the cast zone takes
     /// it (`take_cast_origin`); every projection refuses one left in place.
     cast_origin: Option<ReadCastOrigin>,
+    /// `that isn't from your starting deck`: the origin of the card, a fact
+    /// only a parent that records it (the cast record) evaluates. Only such
+    /// a parent takes it (`take_card_origin`); every projection refuses one
+    /// left in place.
+    card_origin: Option<ReadCastOrigin>,
 }
 
 /// The cast origin a cast relation states, composed as the shared spell
@@ -234,6 +239,7 @@ impl QueryRelations {
             && self.source_exclusion.is_none()
             && self.exclusion.is_none()
             && self.cast_origin.is_none()
+            && self.card_origin.is_none()
     }
 
     /// The departure history the phrase states, if any.
@@ -479,6 +485,13 @@ impl RecognizedObjectQuery {
         self.relations.cast_origin.take().map(|read| read.predicate)
     }
 
+    /// Takes over the card origin a relative clause stated (`a spell that
+    /// isn't from your starting deck`), as its predicate. A parent that
+    /// records where the card came from calls this before projecting.
+    pub(in crate::oracle::canonical) fn take_card_origin(&mut self) -> Option<SelectorPredicate> {
+        self.relations.card_origin.take().map(|read| read.predicate)
+    }
+
     /// The projections' shared refusals: a departure history, a postnominal
     /// exclusion or a cast origin the projection cannot carry.
     fn refuse_unprojected(&self, cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
@@ -499,6 +512,17 @@ impl RecognizedObjectQuery {
                 site.raw.clone(),
             ));
         }
+        if let Some(origin) = &self.relations.card_origin {
+            let site = &origin.site;
+            cursor.enter("selector.card-origin.consumer");
+            return Err(cursor.fail_with_span(
+                "a parent that records where its cards came from (the cast record)",
+                site.token_index,
+                site.span_start,
+                site.span_end,
+                site.raw.clone(),
+            ));
+        }
         Ok(())
     }
 
@@ -512,7 +536,9 @@ impl RecognizedObjectQuery {
     ) -> Option<RecognizedObjectQuery> {
         let (last, preceding) = branches.split_last()?;
         if preceding.iter().any(|branch| {
-            branch.relations.source_exclusion.is_some() || branch.relations.exclusion.is_some()
+            branch.relations.source_exclusion.is_some()
+                || branch.relations.exclusion.is_some()
+                || branch.relations.card_origin.is_some()
         }) {
             return None;
         }
@@ -1435,11 +1461,23 @@ fn recognize_object_query_frame_from(
                 } else if super::relative_clause_starts_in(cursor, context.stack_targets) {
                     // `that was dealt damage this turn`, `that has a counter
                     // on it`, `that aren't enchanted`: the relative slot.
+                    let site = relation_site_at(cursor, 0)?;
                     let predicate = super::recognize_relative_clause(cursor)?;
-                    frame.postnominal_qualifiers.push(PostnominalQualifier {
-                        predicate,
-                        scope: PostnominalQualifierScope::WholeQuery,
-                    });
+                    if card_origin_predicate(&predicate) {
+                        // `that isn't from your starting deck`: kept apart
+                        // for the one parent that records it.
+                        cursor.enter("selector.card-origin");
+                        cursor.require(
+                            frame.relations.card_origin.is_none(),
+                            "one card-origin clause",
+                        )?;
+                        frame.relations.card_origin = Some(ReadCastOrigin { predicate, site });
+                    } else {
+                        frame.postnominal_qualifiers.push(PostnominalQualifier {
+                            predicate,
+                            scope: PostnominalQualifierScope::WholeQuery,
+                        });
+                    }
                     ObjectQueryState::ReadPostnominalQualifier
                 } else if cursor.peek().is_some_and(|token| {
                     token.eq_ignore_ascii_case("that's") || token.eq_ignore_ascii_case("that’s")
@@ -2604,6 +2642,16 @@ fn bound_player_relation_starts(cursor: &OracleTokenCursor<'_>) -> bool {
         return false;
     };
     word(head, "controls") || word(head, "owns") || word(head, "casts")
+}
+
+/// A card-origin relation (`from your starting deck`) or its negation, as
+/// the relative slot reads it.
+fn card_origin_predicate(predicate: &SelectorPredicate) -> bool {
+    match predicate {
+        SelectorPredicate::Relation(super::ObjectRelation::FromStartingDeck(_)) => true,
+        SelectorPredicate::Not(operand) => card_origin_predicate(operand),
+        _ => false,
+    }
 }
 
 /// A token of a clause the query read, `offset` tokens ahead, as the site a

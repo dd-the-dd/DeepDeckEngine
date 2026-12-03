@@ -367,3 +367,43 @@ fn cast_record_facts_match_the_kicker_and_the_casting_choice() {
     assert!(matches(&spectacle_event, &spectacle));
     assert!(!matches(&spectacle_event, &kicked));
 }
+
+#[test]
+fn starting_deck_origin_reads_conjuring_and_ownership() {
+    let mut engine = engine();
+    let observer = add(&mut engine, 0, 0, "observer", "Enchantment", Vec::new());
+    let spell = definition("origin-spell", "Sorcery", Vec::new());
+    let not_from = json!({
+        "kind": "spellCast", "player": controller(), "where": null, "fromStartingDeck": false,
+    });
+    let from = json!({
+        "kind": "spellCast", "player": controller(), "where": null, "fromStartingDeck": true,
+    });
+    assert!(triggered_rule_supported(&draw_rule(not_from.clone())));
+    let targets = BTreeMap::new();
+    let matches = |event: &Value, owner: &str, decisions: &BTreeMap<String, Value>| {
+        engine.spell_cast_matches(
+            event,
+            &CastEventRecord {
+                caster: "player-0",
+                owner: Some(owner),
+                spell: &spell,
+                decisions,
+                targets: &targets,
+            },
+            &observer,
+            CastSubject::AnySpell,
+        )
+    };
+    let printed = BTreeMap::new();
+    let conjured = BTreeMap::from([("conjured".to_string(), json!(true))]);
+    // A card of the controller's deck.
+    assert!(!matches(&not_from, "player-0", &printed));
+    assert!(matches(&from, "player-0", &printed));
+    // A conjured card was created during the game.
+    assert!(matches(&not_from, "player-0", &conjured));
+    assert!(!matches(&from, "player-0", &conjured));
+    // A card the opponent owns is not from the controller's starting deck.
+    assert!(matches(&not_from, "player-1", &printed));
+    assert!(!matches(&from, "player-1", &printed));
+}

@@ -497,6 +497,110 @@
       }
     },
     {
+      "id": "sibling-creature-spell-from-starting-deck-shared-relation",
+      "request": {
+        "cardName": "Event Residual Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast a creature spell that is from your starting deck, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/fromStartingDeck",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-kicked-spell-not-from-starting-deck",
+      "request": {
+        "cardName": "Event Residual Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast a kicked spell that isn't from your starting deck, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kicked",
+                "equals": true
+              },
+              {
+                "pointer": "/event/fromStartingDeck",
+                "equals": false
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-opponent-starting-deck-is-refused",
+      "request": {
+        "cardName": "Event Residual Near Miss",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast a spell that isn't from an opponent's starting deck, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "event.spell-cast.starting-deck-player"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-starting-deck-origin-outside-the-cast-record",
+      "request": {
+        "cardName": "Event Residual Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Destroy target creature that isn't from your starting deck.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.card-origin.consumer"
+          }
+        ]
+      }
+    },
+    {
       "id": "near-miss-warp-cost-not-a-recorded-cast-choice",
       "request": {
         "cardName": "Event Residual Near Miss",
@@ -788,7 +892,7 @@
       }
     },
     {
-      "id": "real-misfortune-teller-enters-or-deals-combat-damage",
+      "id": "real-misfortune-teller-otherwise-after-two-conditionals-is-refused",
       "request": {
         "cardName": "Misfortune Teller",
         "typeLine": "Creature — Human Warlock",
@@ -798,39 +902,64 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
+        "outcome": "failure",
+        "cardStatus": "unsupported",
         "abilities": [
           {
             "index": 1,
-            "status": "canonical",
-            "recognizer": "native",
-            "ruleAssertions": [
-              {
-                "pointer": "/event/kind",
-                "equals": "oneOf"
-              },
-              {
-                "pointer": "/event/events/0",
-                "equals": {
-                  "kind": "enterBattlefield",
-                  "object": {
-                    "kind": "self"
-                  }
-                }
-              },
-              {
-                "pointer": "/event/events/1",
-                "equals": {
-                  "kind": "combatDamageToPlayer",
-                  "source": {
-                    "kind": "self"
-                  }
-                }
-              }
-            ]
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "sequence.conditional.otherwise.after-conditional-run"
           }
         ]
+      }
+    },
+    {
+      "id": "sibling-otherwise-after-two-conditionals-is-refused",
+      "request": {
+        "cardName": "Otherwise Chain Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Exile target card from a graveyard. If it was an artifact card, draw a card. If it was an enchantment card, you gain 2 life. Otherwise, each opponent loses 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "sequence.conditional.otherwise.after-conditional-run"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-otherwise-after-one-conditional-is-its-else",
+      "request": {
+        "cardName": "Otherwise Chain Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Exile target card from a graveyard. If it was an artifact card, draw a card. Otherwise, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {

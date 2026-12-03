@@ -928,6 +928,22 @@ fn status_after_copula(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
     cursor
         .peek_ahead(offset)
         .is_some_and(|raw| super::lookup_status_predicate(&raw).is_some())
+        || starting_deck_origin_at(cursor, offset).is_some()
+}
+
+/// `from PLAYER's starting deck` at `offset`, with its player (read by the
+/// shared player possessive) and its width: the origin of the card, a
+/// relation the copula of a relative clause states.
+fn starting_deck_origin_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<(DeparturePlayer, usize)> {
+    if !word_at(cursor, offset, "from") {
+        return None;
+    }
+    let (player, width) = possessive_player_at(cursor, offset + 1)?;
+    (word_at(cursor, offset + 1 + width, "starting") && word_at(cursor, offset + 2 + width, "deck"))
+        .then_some((player, width + 3))
 }
 
 /// Reads one relative clause into the object predicate it states.
@@ -1110,6 +1126,18 @@ pub(in crate::oracle::canonical) fn recognize_relative_predicate(
         if word_at(cursor, 0, "not") {
             cursor.consume("not")?;
             negated = !negated;
+        }
+        if let Some((player, width)) = starting_deck_origin_at(cursor, 0) {
+            // `that isn't from your starting deck`: one origin relation of
+            // the card, negated by the copula. It takes no coordination.
+            cursor.enter("selector.relative-clause.starting-deck");
+            consume_words(cursor, width)?;
+            let relation = ObjectPredicate::Relation(ObjectRelation::FromStartingDeck(player));
+            return Ok(if negated {
+                ObjectPredicate::Not(Box::new(relation))
+            } else {
+                relation
+            });
         }
         let mut members = Vec::new();
         // One connector coordinates the statuses: `tapped or attacking` is a

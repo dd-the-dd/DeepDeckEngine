@@ -225,6 +225,16 @@ fn lower_object_predicate(
             "zone": origin.zone.ir_name(),
             "casterOwned": origin.caster_owned,
         })),
+        // The origin of a card. Only the cast record evaluates it (split off
+        // by `split_cast_record_status`); left in a filter it stays an atom
+        // the runtime validators refuse.
+        ObjectPredicate::Relation(ObjectRelation::FromStartingDeck(player)) => Some(json!({
+            "kind": "fromStartingDeck",
+            "player": match player {
+                DeparturePlayer::AbilityController => "you",
+                DeparturePlayer::OpponentOfAbilityController => "opponent",
+            },
+        })),
         // CR 115.1: a stack object one of whose targets is a listed player
         // or a permanent of the listed query. Players and controllers are
         // roles relative to the ability controller choosing the candidates.

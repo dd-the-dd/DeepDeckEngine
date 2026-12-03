@@ -110,8 +110,8 @@ pub(in crate::oracle::canonical) fn lower_generic_trigger_event(
                 match fact {
                     SpellCastRecordFact::Kicked => lowered["kicked"] = json!(true),
                     SpellCastRecordFact::Prepared => lowered["preparedOnly"] = json!(true),
-                    SpellCastRecordFact::NotFromStartingDeck => {
-                        lowered["fromStartingDeck"] = json!(false);
+                    SpellCastRecordFact::FromStartingDeck(from) => {
+                        lowered["fromStartingDeck"] = json!(from);
                     }
                     SpellCastRecordFact::Choice(choice) => {
                         let mut lowered_choice = match choice {

@@ -299,12 +299,16 @@ impl GameEngine {
         let ordinal_matches = integer_value(&event["spellCastOrdinal"]).is_none_or(|ordinal| {
             self.cast_turn_ordinal(casting_player_id, &event["where"]) == ordinal.max(0) as usize
         });
+        // `from your starting deck`: a card the ability controller owns that
+        // was not created during the game (conjured). A card another player
+        // owns is from that player's deck, never from the controller's.
         let starting_deck_matches = event["fromStartingDeck"].as_bool().is_none_or(|expected| {
             let conjured = cast_decisions
                 .get("conjured")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
-            expected != conjured
+            let from_starting_deck = !conjured && record.owner == Some(source.controller.as_str());
+            expected == from_starting_deck
         });
         let prepared_matches = event["preparedOnly"].as_bool() != Some(true)
             || cast_decisions

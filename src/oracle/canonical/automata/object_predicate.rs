@@ -204,6 +204,12 @@ pub(in crate::oracle::canonical) enum ObjectRelation {
     /// was cast from. A fact of the spell's cast, never a characteristic;
     /// only a consumer that records the cast zone evaluates it.
     CastFrom(CastOrigin),
+    /// `that is[n't] from your starting deck`: the card began the game in
+    /// that player's starting deck. A conjured card (created during the
+    /// game) or a card another player owns is not from it. A fact of the
+    /// card's origin, never a characteristic; only a consumer that records
+    /// the card's origin (the cast record) evaluates it.
+    FromStartingDeck(super::DeparturePlayer),
 }
 
 /// A zone a spell can be cast from (CR 601.2a), as a cast origin names it.
@@ -257,6 +263,8 @@ impl ObjectRelation {
             Self::Targets(_) => domain == ObjectKind::Spell,
             // The cast record of a spell (CR 601.2a).
             Self::CastFrom(_) => domain == ObjectKind::Spell,
+            // Recorded on the cast of a spell; no other consumer reads it.
+            Self::FromStartingDeck(_) => domain == ObjectKind::Spell,
             Self::Related(related) => related.supports_domain(domain),
         }
     }
@@ -270,6 +278,7 @@ impl ObjectRelation {
                 | Self::Targets(_)
                 | Self::Related(_)
                 | Self::CastFrom(_)
+                | Self::FromStartingDeck(_)
         )
     }
 }

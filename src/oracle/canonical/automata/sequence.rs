@@ -2109,6 +2109,24 @@ fn recognize_effect_sequence_attempt_scoped(
                                             "an `Otherwise` sentence directly after a conditional sentence",
                                         )
                                     })?;
+                                    // `If A, X. If B, Y. Otherwise, Z.`:
+                                    // after a run of whole-sentence
+                                    // conditionals, `Otherwise` means that
+                                    // no condition held, not only the last
+                                    // one. That joint else is not
+                                    // represented, so it is refused rather
+                                    // than attached to the last `If`.
+                                    cursor.enter(
+                                        "sequence.conditional.otherwise.after-conditional-run",
+                                    );
+                                    cursor.require(
+                                        index == 0
+                                            || memory.conditionals[index - 1].else_end.is_some()
+                                            || memory.conditionals[index - 1].then_end
+                                                != memory.conditionals[index].then_first,
+                                        "an `Otherwise` sentence after one conditional sentence, not after a run of adjacent conditional sentences",
+                                    )?;
+                                    cursor.enter("sequence.conditional.otherwise");
                                     cursor.consume("otherwise")?;
                                     cursor.consume(",")?;
                                     let snapshot = memory.branch_snapshots[index].clone();

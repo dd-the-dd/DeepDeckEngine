@@ -69,9 +69,10 @@ pub(in crate::oracle::canonical) enum SpellCastRecordFact {
     /// `for its spectacle cost`, `using teamwork`: the shared cast choice
     /// of the condition grammar (`CastChoice`).
     Choice(super::CastChoice),
-    /// `that isn't from your starting deck`: the card was created during
-    /// the game (conjured), not part of the starting deck.
-    NotFromStartingDeck,
+    /// `that is[n't] from your starting deck`: the shared object relation
+    /// `FromStartingDeck` of the ability controller, read on the cast card
+    /// (`true` when it is from that deck).
+    FromStartingDeck(bool),
 }
 
 /// `that targets [only] T [or T]...`: the spell's targets (CR 115.1).
@@ -153,6 +154,18 @@ fn split_cast_record_status(
         ObjectPredicate::Designation(super::PermanentDesignation::Prepared) => {
             Some(SpellCastRecordFact::Prepared)
         }
+        // The origin of the cast card (`that isn't from your starting
+        // deck`), from the shared relative clause. Another player's starting
+        // deck stays in the predicate, which the spell filter refuses.
+        ObjectPredicate::Relation(super::ObjectRelation::FromStartingDeck(
+            super::DeparturePlayer::AbilityController,
+        )) => Some(SpellCastRecordFact::FromStartingDeck(true)),
+        ObjectPredicate::Not(operand) => match operand.as_ref() {
+            ObjectPredicate::Relation(super::ObjectRelation::FromStartingDeck(
+                super::DeparturePlayer::AbilityController,
+            )) => Some(SpellCastRecordFact::FromStartingDeck(false)),
+            _ => None,
+        },
         _ => None,
     };
     match predicate {
@@ -177,16 +190,6 @@ fn split_cast_record_status(
             None => (predicate, Vec::new()),
         },
     }
-}
-
-/// `that isn't from your starting deck` (a lexical probe).
-fn not_from_starting_deck_at(cursor: &OracleTokenCursor<'_>) -> bool {
-    peek_word(cursor, 0, "that")
-        && (peek_word(cursor, 1, "isn't") || peek_word(cursor, 1, "isn’t"))
-        && ["from", "your", "starting", "deck"]
-            .iter()
-            .enumerate()
-            .all(|(offset, word)| peek_word(cursor, offset + 2, word))
 }
 
 /// `for its MODE cost` (CR 118.9): the alternative cost of a casting
@@ -493,11 +496,33 @@ fn read_spell_cast_event_atom(
             SpellCastEventState::Query => {
                 // The engine binds a source-relative comparison amount each
                 // time the event is matched (`bind_source_relative_filter`).
-                let mut query = super::recognize_object_noun_query(
+                let mut recognized = super::recognize_object_noun_query(
                     cursor,
                     super::ObjectQueryContext::SOURCE_BOUND_EVENT,
-                )?
-                .into_spell_cast_query(cursor)?;
+                )?;
+                // `that isn't from your starting deck`: the shared card-origin
+                // relation, which the cast record evaluates for the ability
+                // controller's own starting deck only.
+                let origin = recognized.take_card_origin();
+                if let Some(origin) = &origin {
+                    cursor.enter("event.spell-cast.starting-deck-player");
+                    cursor.require(
+                        split_cast_record_status(origin.clone()).1.len() == 1,
+                        "the ability controller's starting deck (`your starting deck`)",
+                    )?;
+                }
+                let mut query = recognized.into_spell_cast_query(cursor)?;
+                if let Some(origin) = origin {
+                    // One more member of the top-level conjunction, where
+                    // the cast-record split reads it.
+                    query.predicate = match query.predicate {
+                        ObjectPredicate::Intersection(mut operands) => {
+                            operands.push(origin);
+                            ObjectPredicate::Intersection(operands)
+                        }
+                        other => ObjectPredicate::Intersection(vec![other, origin]),
+                    };
+                }
                 // `a kicked spell`, `a prepared spell`: facts of the cast
                 // record, not characteristics of the spell.
                 let (predicate, facts) = split_cast_record_status(query.predicate);
@@ -527,13 +552,6 @@ fn read_spell_cast_event_atom(
                         )?;
                         ordinal.basis = SpellCastOrdinalBasis::MatchingSpellsByCasterThisTurn;
                     }
-                }
-                // `that isn't from your starting deck`: a fact of the card,
-                // read before the other relative clauses of the query.
-                if not_from_starting_deck_at(cursor) {
-                    cursor.enter("event.spell-cast.starting-deck");
-                    cursor.advance_to(cursor.position() + 6)?;
-                    frame.record.push(SpellCastRecordFact::NotFromStartingDeck);
                 }
                 // `an Equipment spell or a spell that targets ...`: a branch
                 // that is the whole spell domain is meaningful only with its
