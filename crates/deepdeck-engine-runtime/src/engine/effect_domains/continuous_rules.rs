@@ -96,6 +96,25 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && integer_value(&effect["factor"]).is_some_and(|factor| factor > 1)
                 && value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
         }
+        // Scoped, population and divided shields (`damage_shield_scope.rs`).
+        Some("preventDamage")
+            if super::super::damage_preparation::scoped_shield_effect(effect)
+                || effect.get("divisionDecisionId").is_some() =>
+        {
+            (value_kind(&effect["amount"]) == Some("all")
+                || numeric_expression_supported(&effect["amount"]))
+                && effect.get("combatOnly").is_none_or(Value::is_boolean)
+                && effect.get("sourceChoice").is_none_or(|choice| {
+                    effect.get("source").is_none() && card_filter_supported(&choice["where"])
+                })
+                && effect.get("nextTimeOnly").is_none_or(Value::is_boolean)
+                && value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
+                && if effect.get("divisionDecisionId").is_some() {
+                    super::super::damage_preparation::divided_shield_effect_supported(effect)
+                } else {
+                    super::super::damage_preparation::scoped_shield_effect_supported(effect)
+                }
+        }
         // CR 615: a prevention shield over a damage amount (`all` or a numeric
         // expression), optionally restricted to combat damage, one recipient
         // and one source, lasting for the current turn.
@@ -201,7 +220,7 @@ fn prevention_party_supported(reference: &Value) -> bool {
 }
 
 impl GameEngine {
-    fn resolve_prevention_party(
+    pub(in crate::engine) fn resolve_prevention_party(
         &self,
         reference: &Value,
         stack_object: &StackObject,
@@ -423,6 +442,23 @@ impl GameEngine {
                         "expiresAfterTurn": self.state.turn_number,
                     }));
                 }
+            }
+            // `the next N damage ... divided as you choose` (CR 601.2d): one
+            // shield per declared target holding its announced share.
+            Some("preventDamage") if effect["divisionDecisionId"].is_string() => {
+                for single in self.divided_prevention_shields(effect, stack_object, decisions)? {
+                    self.execute_continuous_rules_domain_known(
+                        &single,
+                        stack_object,
+                        bindings,
+                        decisions,
+                    )?;
+                }
+            }
+            Some("preventDamage")
+                if super::super::damage_preparation::scoped_shield_effect(effect) =>
+            {
+                self.install_scoped_damage_shields(effect, stack_object, bindings, decisions)?;
             }
             Some("preventDamage") if value_kind(&effect["recipient"]) == Some("chosenTargets") => {
                 // One shield per legal target of the slot, each with its own

@@ -23,6 +23,15 @@
 //! `preventScopedDamage` filter per recipient, which the engine evaluates
 //! generically (`engine/static_damage_prevention.rs`). A source that is not
 //! a battlefield permanent (a spell) is an explicit engine gap.
+//!
+//! ```text
+//! Redirection := "all" "damage" "that" "would" "be" "dealt" "to" Recipients
+//!                "is" "dealt" "to" Subject "instead" "." [reminder]
+//! ```
+//!
+//! A static redirection (CR 614.9) reads the same recipient slot and lowers
+//! one `redirectScopedDamage` filter per recipient; its new recipient is the
+//! source itself or the permanent the source is attached to.
 use super::super::*;
 use crate::oracle::characteristic_vocabulary::type_line_has_permanent_card_type;
 use crate::oracle::syntax::AbilityInput;
@@ -41,14 +50,22 @@ pub(in crate::oracle::canonical) fn try_parse_static_damage_prevention(
         return StaticDamagePreventionAttempt::NotClaimed;
     }
     let mut cursor = OracleTokenCursor::new("static-damage-prevention", input.tokens);
-    if recognize_optional_ability_word_envelope(&mut cursor).is_err()
-        || !cursor
-            .peek()
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("prevent"))
-    {
+    if recognize_optional_ability_word_envelope(&mut cursor).is_err() {
         return StaticDamagePreventionAttempt::NotClaimed;
     }
-    match read_static_damage_prevention(&mut cursor, input) {
+    // `All damage that would be dealt to RECIPIENTS is dealt to SUBJECT
+    // instead.` (CR 614.9): the same recipient slot, redirected.
+    let redirection =
+        word_is(&cursor, 0, "all") && word_is(&cursor, 1, "damage") && word_is(&cursor, 2, "that");
+    if !redirection && !word_is(&cursor, 0, "prevent") {
+        return StaticDamagePreventionAttempt::NotClaimed;
+    }
+    let read = if redirection {
+        read_static_damage_redirection(&mut cursor, input)
+    } else {
+        read_static_damage_prevention(&mut cursor, input)
+    };
+    match read {
         Ok(modifiers) => StaticDamagePreventionAttempt::Parsed(draft(
             json!({
                 "kind": "staticAbility",
@@ -133,6 +150,65 @@ fn read_static_damage_prevention(
         .into_iter()
         .map(|scope| lower_prevention_scope(cursor, kind, scope))
         .collect()
+}
+
+/// `all damage that would be dealt to RECIPIENTS is dealt to SUBJECT
+/// instead .` (CR 614.9): one `redirectScopedDamage` filter per recipient,
+/// whose new recipient is a permanent subject of the source (`this
+/// creature`, `enchanted creature`, `equipped creature`). A damage kind or a
+/// source slot is not read by this frame and stops it.
+fn read_static_damage_redirection(
+    cursor: &mut OracleTokenCursor<'_>,
+    input: &AbilityInput<'_>,
+) -> MachineResult<Vec<Value>> {
+    cursor.enter("static.redirect.amount");
+    cursor.consume("all")?;
+    cursor.consume("damage")?;
+    cursor.enter("static.redirect.frame");
+    cursor.consume("that")?;
+    recognize_relative_damage_clause(cursor, Voice::Passive)?;
+    cursor.enter("static.redirect.recipient");
+    cursor.consume("to")?;
+    let mut recipients = Vec::new();
+    loop {
+        cursor.enter("static.redirect.recipient");
+        if word_is(cursor, 0, "you") {
+            cursor.consume("you")?;
+            recipients.push(json!({ "player": controller() }));
+        } else {
+            let (objects, _, _) = read_static_subject(cursor, input)?;
+            recipients.push(json!({ "objects": objects }));
+        }
+        if word_is(cursor, 0, "and") {
+            cursor.consume("and")?;
+            continue;
+        }
+        break;
+    }
+    cursor.enter("static.redirect.new-recipient");
+    cursor.consume_phrase(&["is", "dealt", "to"])?;
+    let (to, _, _) = read_static_subject(cursor, input)?;
+    cursor.require(
+        to == self_ref() || (to["kind"] == "attachedPermanent" && to["attachment"] == self_ref()),
+        "a redirected damage recipient that is this permanent or the permanent it is attached to",
+    )?;
+    cursor.enter("static.redirect.instead");
+    cursor.consume("instead")?;
+    cursor.enter("static.redirect.terminator");
+    cursor.consume(".")?;
+    recognize_optional_trailing_reminder(cursor)?;
+    cursor.enter("static.redirect.complete");
+    cursor.finish()?;
+    Ok(recipients
+        .into_iter()
+        .map(|recipients| {
+            json!({
+                "kind": "redirectScopedDamage",
+                "recipients": recipients,
+                "to": to.clone(),
+            })
+        })
+        .collect())
 }
 
 fn word_is(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {

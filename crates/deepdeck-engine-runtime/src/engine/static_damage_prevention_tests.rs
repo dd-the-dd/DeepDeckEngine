@@ -313,3 +313,103 @@ fn rule_gate_toggles_a_static_prevention_with_the_active_player() {
         .unwrap();
     assert_eq!(damage(&e, &naga), 1, "dealt during another player's turn");
 }
+
+/// `All damage that would be dealt to you is dealt to enchanted creature
+/// instead.` (Pariah, CR 614.9): damage to the aura's controller is dealt
+/// to the enchanted creature; damage to another player is unchanged.
+#[test]
+fn static_redirection_deals_controller_damage_to_the_enchanted_creature() {
+    let mut e = game();
+    let creature = put(&mut e, 1, "enchanted", "Creature - Bear", vec![], None);
+    let source = put(&mut e, 1, "attacker", "Creature - Wolf", vec![], None);
+    put(
+        &mut e,
+        0,
+        "pariah",
+        "Enchantment - Aura",
+        vec![static_rule(vec![json!({
+            "kind": "redirectScopedDamage",
+            "recipients": {"player": {"kind": "controllerOf", "object": {"kind": "self"}}},
+            "to": {"kind": "attachedPermanent", "attachment": {"kind": "self"}},
+        })])],
+        Some(&creature),
+    );
+    e.deal_damage_amount_with_kind(player(0), 3, &source, false)
+        .unwrap();
+    assert_eq!(
+        e.state.players[0].life, 20,
+        "the aura's controller is dealt no damage"
+    );
+    assert_eq!(
+        damage(&e, &creature),
+        3,
+        "the enchanted creature is dealt it instead"
+    );
+    e.deal_damage_amount_with_kind(player(1), 2, &source, true)
+        .unwrap();
+    assert_eq!(
+        e.state.players[1].life, 18,
+        "another player is not in scope"
+    );
+}
+
+/// `All damage that would be dealt to you and other permanents you control
+/// is dealt to this creature instead.` (Palisade Giant): both recipient
+/// filters redirect, and damage already dealt to the creature stays.
+#[test]
+fn static_redirection_to_self_covers_each_recipient_filter() {
+    let mut e = game();
+    let controller = json!({"kind": "controllerOf", "object": {"kind": "self"}});
+    let giant = put(
+        &mut e,
+        0,
+        "giant",
+        "Creature - Giant",
+        vec![static_rule(vec![
+            json!({
+                "kind": "redirectScopedDamage",
+                "recipients": {"player": controller.clone()},
+                "to": {"kind": "self"},
+            }),
+            json!({
+                "kind": "redirectScopedDamage",
+                "recipients": {"objects": {
+                    "kind": "permanents",
+                    "where": {"kind": "cardTypeContains", "value": "Creature"},
+                    "controller": controller,
+                    "excludeSource": true,
+                }},
+                "to": {"kind": "self"},
+            }),
+        ])],
+        None,
+    );
+    let ally = put(&mut e, 0, "ally", "Creature - Bear", vec![], None);
+    let source = put(&mut e, 1, "attacker", "Creature - Wolf", vec![], None);
+    e.deal_damage_amount_with_kind(permanent(&ally), 1, &source, false)
+        .unwrap();
+    e.deal_damage_amount_with_kind(player(0), 1, &source, false)
+        .unwrap();
+    e.deal_damage_amount_with_kind(permanent(&giant), 1, &source, false)
+        .unwrap();
+    assert_eq!(damage(&e, &ally), 0);
+    assert_eq!(e.state.players[0].life, 20);
+    assert_eq!(damage(&e, &giant), 3, "two redirected events and its own");
+}
+
+#[test]
+fn malformed_static_redirections_are_not_supported() {
+    for modifier in [
+        json!({"kind": "redirectScopedDamage", "to": {"kind": "self"}}),
+        json!({
+            "kind": "redirectScopedDamage",
+            "recipients": {"player": {"kind": "controllerOf", "object": {"kind": "self"}}},
+            "to": {"kind": "permanents", "where": {"kind": "any"}},
+        }),
+    ] {
+        assert!(
+            !battlefield_static_rule_supported(&static_rule(vec![modifier.clone()])),
+            "{modifier}"
+        );
+    }
+}
