@@ -473,6 +473,15 @@ pub(in crate::oracle::canonical) fn recognize_damage_recipient_group(
             cursor, None,
         )?));
     }
+    // `that permanent or player` / `that player or permanent`: the declared
+    // slot that may be either; a damage recipient is the one operand that
+    // accepts both (CR 120.1). Read before `that player`, which would claim
+    // the second form's first noun.
+    if super::any_target_union_starts(cursor) {
+        let environment = super::installed_binding_environment(cursor);
+        return super::recognize_any_target_union_reference(cursor, &environment)
+            .map(DamageRecipientNode::BoundObject);
+    }
     // A player or object the enclosing frame and program already bound.
     if super::bound_player_reference_starts(cursor) {
         let environment = super::installed_binding_environment(cursor);

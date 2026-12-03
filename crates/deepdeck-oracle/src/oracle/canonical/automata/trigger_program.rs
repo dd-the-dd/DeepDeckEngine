@@ -839,6 +839,8 @@ pub(in crate::oracle::canonical) fn event_frame(
             GenericTriggerEventNode::SpellCast(node) if node.source_spell
         ),
         targeting_stack: event_records_targeting_stack(event),
+        // The objects a batch event records (`those creatures`, CR 603.2c).
+        event_objects: super::event_object_set(event),
     }
 }
 
