@@ -925,6 +925,78 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-chong-and-lily-lore-counter-on-each-of-any-number-of-target-sagas",
+      "request": {
+        "cardName": "Chong and Lily, Nomads",
+        "typeLine": "Legendary Creature — Human Bard Ally",
+        "manaCost": "{3}{R}",
+        "oracleText": "Whenever one or more Bards you control attack, choose one —\n• Put a lore counter on each of any number of target Sagas you control.\n• Creatures you control get +1/+0 until end of turn for each lore counter among Sagas you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"counter\":\"lore\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-counter-on-each-of-any-number-of-target-creatures",
+      "request": {
+        "cardName": "Distributed Blessing Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Put a +1/+1 counter on each of any number of target creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/kind",
+                "equals": "chooseTargets"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/kind",
+                "equals": "permanents"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-each-of-any-number-of-untargeted-creatures-is-not-a-target-list",
+      "request": {
+        "cardName": "Untargeted Distribution Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Put a +1/+1 counter on each of any number of creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }
