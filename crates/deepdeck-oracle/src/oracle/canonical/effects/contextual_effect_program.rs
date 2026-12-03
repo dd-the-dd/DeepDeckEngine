@@ -280,7 +280,38 @@ fn finish_contextual_effect_program(
     );
     let outcome = apply_activation_cost_reduction(cursor, outcome, reduction);
     let outcome = refuse_indefinite_grant_to_the_spell(cursor, context, outcome);
+    let outcome = prove_presupposed_source_origin(cursor, context, outcome);
     apply_activation_restrictions(cursor, outcome, restrictions)
+}
+
+/// `return this card to your hand` presupposes its origin (CR 113.6k). An
+/// activated ability proved it before lowering (`activation_zone_from_costs`
+/// requires a graveyard cost or written origin). A resolving spell is on
+/// the stack, never in its owner's graveyard, so the move is refused.
+fn prove_presupposed_source_origin(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: EffectProgramContext,
+    outcome: EffectProgramParseAttempt,
+) -> EffectProgramParseAttempt {
+    match outcome {
+        EffectProgramParseAttempt::Parsed(draft)
+            if context == EffectProgramContext::Spell
+                && holds_presupposed_source_origin(&draft.rule) =>
+        {
+            cursor.enter("program.spell.source-zone-unproved");
+            EffectProgramParseAttempt::Failed(cursor.fail(
+                "a written origin for this card; a resolving spell is on the stack, not in a graveyard",
+            ))
+        }
+        EffectProgramParseAttempt::Parsed(mut draft) => {
+            strip_presupposed_source_origin(&mut draft.rule);
+            for (_, value) in &mut draft.construction {
+                strip_presupposed_source_origin(value);
+            }
+            EffectProgramParseAttempt::Parsed(draft)
+        }
+        outcome => outcome,
+    }
 }
 
 /// A modal activated ability (CR 700.2, 602.2b): the shared activation-cost

@@ -102,8 +102,44 @@ pub(in crate::oracle::canonical) fn lower_source_move_effect(
     if let Some(origin) = origin {
         primitive["from"] = origin;
     }
+    // `return this card to your hand` writes no origin: the zone is a
+    // presupposition the enclosing ability must prove (a cost, an
+    // intervening `if`, a trigger on the source being put there). The
+    // parent that proves it strips this transient mark; an unproved mark is
+    // refused at card composition.
+    if effect.origin_presupposed {
+        primitive[ORIGIN_PRESUPPOSED_FIELD] = json!(true);
+    }
     if let Some(binding) = bind {
         primitive["bind"] = json!(binding);
     }
     primitive
+}
+
+/// The transient mark of a source move whose origin zone is presupposed,
+/// not written (see `lower_source_move_effect`). Never part of final IR.
+pub(in crate::oracle::canonical) const ORIGIN_PRESUPPOSED_FIELD: &str = "originPresupposed";
+
+/// Whether a lowered value holds a source move with a presupposed origin.
+pub(in crate::oracle::canonical) fn holds_presupposed_source_origin(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => {
+            map.get(ORIGIN_PRESUPPOSED_FIELD).and_then(Value::as_bool) == Some(true)
+                || map.values().any(holds_presupposed_source_origin)
+        }
+        Value::Array(items) => items.iter().any(holds_presupposed_source_origin),
+        _ => false,
+    }
+}
+
+/// Removes the presupposed-origin mark once its parent proved the zone.
+pub(in crate::oracle::canonical) fn strip_presupposed_source_origin(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            map.remove(ORIGIN_PRESUPPOSED_FIELD);
+            map.values_mut().for_each(strip_presupposed_source_origin);
+        }
+        Value::Array(items) => items.iter_mut().for_each(strip_presupposed_source_origin),
+        _ => {}
+    }
 }

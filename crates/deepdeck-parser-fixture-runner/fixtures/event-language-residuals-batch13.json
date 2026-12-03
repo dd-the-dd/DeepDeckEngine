@@ -1249,6 +1249,28 @@
         "cardName": "Event Residual Near Miss",
         "typeLine": "Creature — Rogue",
         "manaCost": "{2}",
+        "oracleText": "When this creature enters, it connives. When it connives this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.measured-performance"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-this-way-reflexive-restates-another-action",
+      "request": {
+        "cardName": "Event Residual Near Miss",
+        "typeLine": "Creature — Rogue",
+        "manaCost": "{2}",
         "oracleText": "When this creature enters, it connives. When it explores this way, draw a card.",
         "layout": "normal",
         "faces": []
@@ -1259,7 +1281,9 @@
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "found": "When"
           }
         ]
       }

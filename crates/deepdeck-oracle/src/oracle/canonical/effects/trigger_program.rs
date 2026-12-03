@@ -206,6 +206,26 @@ fn compile_recognized_trigger_program(
         &lowered.effects,
         &node.event.value,
     )?;
+    // `return this card to your hand` presupposes the card is in its
+    // owner's graveyard (CR 113.6k). Only the intervening `if` stating that
+    // zone or an event putting the source itself into a graveyard proves
+    // it; any other trigger (`At the beginning of your upkeep`, `When this
+    // creature enters`) would move a card from a zone it is not in.
+    if lowered
+        .effects
+        .iter()
+        .any(super::holds_presupposed_source_origin)
+    {
+        cursor.enter("trigger.program.source-zone-unproved");
+        cursor.require(
+            trigger_zone == TriggerZone::Graveyard || event_puts_source_into_graveyard(&event),
+            "an intervening `if this card is in your graveyard` or an event putting this card into a graveyard, for a source moved from an unwritten zone",
+        )?;
+        lowered
+            .effects
+            .iter_mut()
+            .for_each(super::strip_presupposed_source_origin);
+    }
     let trigger_zone = match command_face {
         Some(_) => {
             // The command-zone card's zone of function replaces the
@@ -585,7 +605,12 @@ fn program_source_origin(value: &Value) -> Option<TriggerZone> {
                 .into_iter()
                 .flatten()
                 .any(|moved| *moved == self_ref());
-            let origin = if moves_source {
+            // A presupposed origin proves no zone of function.
+            let presupposed = map
+                .get(super::ORIGIN_PRESUPPOSED_FIELD)
+                .and_then(Value::as_bool)
+                == Some(true);
+            let origin = if moves_source && !presupposed {
                 match map
                     .get("from")
                     .and_then(|from| from.get("kind"))
@@ -602,6 +627,26 @@ fn program_source_origin(value: &Value) -> Option<TriggerZone> {
         }
         Value::Array(items) => items.iter().find_map(program_source_origin),
         _ => None,
+    }
+}
+
+/// Whether a lowered event is the ability's own source being put into a
+/// graveyard (`When this creature dies`, `is put into a graveyard from
+/// anywhere|the battlefield`): it is in that graveyard as the ability
+/// resolves unless it left it again (CR 400.7).
+fn event_puts_source_into_graveyard(event: &Value) -> bool {
+    let source = |object: &Value| *object == self_ref();
+    match event["kind"].as_str() {
+        Some("permanentDied") => source(&event["object"]),
+        Some("permanentLeftBattlefield") => {
+            source(&event["object"]) && event["destination"].as_str() == Some("graveyard")
+        }
+        Some("eventPattern") => {
+            event["lemma"].as_str() == Some("move")
+                && event["to"].as_str() == Some("graveyard")
+                && source(&event["subject"]["object"])
+        }
+        _ => false,
     }
 }
 
