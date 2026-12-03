@@ -65,7 +65,7 @@ A proof of the unconditional path alone does not qualify:
 ## Adventure layout runtime (CR 716, PR #69)
 
 The Adventure part is linked to its card as an `adventureSpell` rule
-(`crates/deepdeck-oracle-engine-contracts/src/model.rs`) and cast through `crates/deepdeck-engine-runtime/src/engine/adventure.rs`. An Omen part
+(`crates/deepdeck-card-compiler/src/lib.rs`) and cast through `crates/deepdeck-engine-runtime/src/engine/adventure.rs`. An Omen part
 still refuses, with its own state (`card-structure.omen-runtime`).
 
 - Admission (CR 716.3a, 601.3e): the Adventure is offered from the hand, or

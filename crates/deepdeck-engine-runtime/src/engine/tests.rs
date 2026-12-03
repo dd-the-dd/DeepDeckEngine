@@ -14301,7 +14301,7 @@ fn counter_spell_effect_cannot_counter_a_triggered_ability() {
 #[test]
 fn treasure_token_has_and_executes_its_intrinsic_mana_ability() {
     let mut engine = test_engine(2);
-    let treasure_definition = compile_named_token_definition("Treasure")
+    let treasure_definition = crate::model::compile_named_token_definition("Treasure")
         .expect("token catalog loads")
         .expect("Treasure definition compiles");
     engine.state.players[0].battlefield =

@@ -5,8 +5,13 @@ $ErrorActionPreference = "Stop"
 #
 # Crate-local sources: every `#[path = "..."]` module attribute must point
 # inside the package that declares it, so each source file is compiled by the
-# one crate that owns it. The single documented exception is listed in
-# $allowedCrossCratePaths and must be removed by the engine-state stage.
+# one crate that owns it.
+#
+# One engine configuration: the runtime package declares no Cargo features
+# and does not depend on the Oracle parser, the card compiler or the card
+# catalog. Card definitions it does not find in the game state come from a
+# `CardDefinitionSource` (deepdeck-engine-state); its unit tests may use the
+# compiler as a dev-dependency.
 #
 # DecisionProvider dispatch: engine internals take `&mut dyn DecisionProvider`
 # so the rules engine is compiled once instead of once per provider type and
@@ -64,6 +69,26 @@ function Get-CrossCrateModulePaths([string]$Root) {
                     [pscustomobject]@{ Location = "${from}:$($index + 1)"; Edge = "$from -> $to" }
                 }
             }
+        }
+    }
+}
+
+# Features of a package manifest, and normal dependencies on forbidden packages.
+function Get-ManifestDependencyViolations([string]$Root, [string]$ManifestPath, [string[]]$ForbiddenDependencies) {
+    $relative = Get-RepoRelativePath $Root $ManifestPath
+    $section = ''
+    $lines = [IO.File]::ReadAllLines($ManifestPath)
+    for ($index = 0; $index -lt $lines.Length; $index++) {
+        $line = $lines[$index].Trim()
+        if ($line -match '^\[([^\]]+)\]$') {
+            $section = $Matches[1]
+            if ($section -eq 'features') {
+                "${relative}:$($index + 1): [features] in the runtime package; the engine compiles in one configuration"
+            }
+            continue
+        }
+        if ($section -eq 'dependencies' -and $line -match '^([A-Za-z0-9_-]+)\s*=' -and $ForbiddenDependencies -contains $Matches[1]) {
+            "${relative}:$($index + 1): the runtime depends on $($Matches[1]); obtain card definitions through a CardDefinitionSource"
         }
     }
 }
@@ -146,14 +171,13 @@ foreach ($name in $facade) {
     }
 }
 
-$allowedCrossCratePaths = @(
-    # TEMPORARY until the engine-state stage: the runtime's
-    # `oracle-compilation` model is the contracts crate's card model.
-    "crates/deepdeck-engine-runtime/src/lib.rs -> crates/deepdeck-oracle-engine-contracts/src/model.rs"
-)
 foreach ($violation in Get-CrossCrateModulePaths $repoRoot) {
-    if ($allowedCrossCratePaths -contains $violation.Edge) { continue }
     $errors.Add("$($violation.Location): #[path] points outside its crate ($($violation.Edge)); move the source into the crate that compiles it")
+}
+
+$runtimeManifest = Join-Path $repoRoot "crates/deepdeck-engine-runtime/Cargo.toml"
+foreach ($violation in Get-ManifestDependencyViolations $repoRoot $runtimeManifest @('deepdeck-oracle', 'deepdeck-card-compiler', 'deepdeck-card-catalog')) {
+    $errors.Add($violation)
 }
 
 foreach ($validator in Get-RootFreeValidators $repoRoot (Join-Path $engineRoot 'mod.rs')) {

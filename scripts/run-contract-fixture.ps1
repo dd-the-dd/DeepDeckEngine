@@ -53,6 +53,7 @@ function Get-ContractRunnerInputFiles {
     $files = [Collections.Generic.List[IO.FileInfo]]::new()
     foreach ($relative in @('Cargo.toml', 'Cargo.lock',
         'crates/deepdeck-oracle/Cargo.toml', 'crates/deepdeck-engine-runtime/Cargo.toml',
+        'crates/deepdeck-engine-state/Cargo.toml', 'crates/deepdeck-card-compiler/Cargo.toml',
         'crates/deepdeck-card-domain/Cargo.toml', 'crates/deepdeck-card-catalog/Cargo.toml',
         'crates/deepdeck-oracle-engine-contracts/Cargo.toml', 'crates/deepdeck-contract-fixture-runner/Cargo.toml',
         'data/builtin-game-pieces.json')) {
@@ -61,13 +62,14 @@ function Get-ContractRunnerInputFiles {
         $files.Add((Get-Item -LiteralPath $path))
     }
     foreach ($relative in @('crates/deepdeck-oracle/src', 'crates/deepdeck-engine-runtime/src',
+        'crates/deepdeck-engine-state/src', 'crates/deepdeck-card-compiler/src',
         'crates/deepdeck-card-domain/src', 'crates/deepdeck-card-catalog/src',
         'crates/deepdeck-oracle-engine-contracts/src', 'crates/deepdeck-contract-fixture-runner/src')) {
         $path = Join-Path $repoRoot $relative
         if (-not (Test-Path -LiteralPath $path -PathType Container)) { throw "Contract fingerprint root missing: $relative" }
         foreach ($file in Get-ChildItem -LiteralPath $path -Recurse -File -Filter '*.rs') { $files.Add($file) }
     }
-    foreach ($relative in @('crates/deepdeck-oracle/generated', 'crates/deepdeck-engine-runtime/generated',
+    foreach ($relative in @('crates/deepdeck-oracle/generated', 'crates/deepdeck-engine-state/generated',
         'data/ability-catalog', 'data/oracle-vocabulary')) {
         $path = Join-Path $repoRoot $relative
         if (-not (Test-Path -LiteralPath $path -PathType Container)) { throw "Contract data root missing: $relative" }

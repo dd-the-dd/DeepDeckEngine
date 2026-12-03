@@ -71,14 +71,14 @@ fn invalid_holder_shape_and_missing_producer_are_not_hidden_by_empty_zones() {
         context
             .zone_holders(&e, &zone)
             .unwrap_err()
-            .message
+            .message()
             .contains("mutually exclusive")
     );
     assert!(
         context
             .resolve_ref(&e, &json!({"kind":"boundValue","id":"missing"}))
             .unwrap_err()
-            .message
+            .message()
             .contains("unresolved binding")
     );
     assert_eq!(
@@ -117,7 +117,7 @@ fn direct_binding_requires_player_even_when_object_relationship_would_have_a_con
             PlayerQueryContext::runtime(&frame, &bindings)
                 .resolve_ref(&e, &json!({"kind":"boundValue","id":"holder"}))
                 .unwrap_err()
-                .message
+                .message()
                 .contains("binding is not a player")
         );
     }

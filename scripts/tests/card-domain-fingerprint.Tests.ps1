@@ -55,11 +55,11 @@ function Read-Frame([string]$Role){
 }
 try{
     foreach($name in @('Cargo.toml','Cargo.lock','rust-toolchain.toml','src/lib.rs','data/builtin-game-pieces.json','census.py','baseline.json')){Write-Synthetic $name 'synthetic'}
-    foreach($crate in @('deepdeck-card-catalog','deepdeck-oracle','deepdeck-engine-runtime','deepdeck-card-domain','deepdeck-parser-fixture-runner','deepdeck-runtime-fixture-runner','deepdeck-contract-fixture-runner','deepdeck-oracle-engine-contracts')){
+    foreach($crate in @('deepdeck-card-catalog','deepdeck-oracle','deepdeck-engine-state','deepdeck-engine-runtime','deepdeck-card-compiler','deepdeck-card-domain','deepdeck-parser-fixture-runner','deepdeck-runtime-fixture-runner','deepdeck-contract-fixture-runner','deepdeck-oracle-engine-contracts')){
         Write-Synthetic "crates/$crate/Cargo.toml" 'synthetic manifest'
         Write-Synthetic "crates/$crate/src/lib.rs" 'synthetic source'
     }
-    foreach($directory in @('crates/deepdeck-oracle/src/oracle','crates/deepdeck-engine-runtime/src/engine','tests','crates/deepdeck-oracle/generated','crates/deepdeck-engine-runtime/generated','crates/deepdeck-oracle-engine-contracts/tests','crates/deepdeck-oracle-engine-contracts/examples','data/ability-catalog')){Write-Synthetic "$directory/synthetic.rs" 'synthetic'}
+    foreach($directory in @('crates/deepdeck-oracle/src/oracle','crates/deepdeck-engine-runtime/src/engine','tests','crates/deepdeck-oracle/generated','crates/deepdeck-engine-state/generated','crates/deepdeck-oracle-engine-contracts/tests','crates/deepdeck-oracle-engine-contracts/examples','data/ability-catalog')){Write-Synthetic "$directory/synthetic.rs" 'synthetic'}
     Write-Synthetic 'crates/deepdeck-oracle/examples/audit_parser_set.rs' 'synthetic audit'
     Write-Synthetic 'crates/deepdeck-engine-runtime/src/engine/engine_tests.rs' 'test-only'
     Write-Synthetic 'crates/deepdeck-card-domain/src/domain_tests.rs' 'test-only'

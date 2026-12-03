@@ -78,5 +78,5 @@ fn canonical_activated_ability_rejects_an_ambiguous_definition_across_zones() {
         .canonical_activated_ability_available(&activation())
         .expect_err("definition-based deterministic selection remains exact");
 
-    assert!(error.message.contains("ambiguous across"));
+    assert!(error.message().contains("ambiguous across"));
 }

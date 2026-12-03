@@ -139,7 +139,7 @@ def engine_synthesized_executors(executor_only):
 
 def lowering_files(repo):
     """Parser and lowering sources: the only code that may emit Oracle IR kinds."""
-    roots=[repo/'crates/deepdeck-oracle/src/oracle',repo/'crates/deepdeck-oracle-engine-contracts/src/model.rs']
+    roots=[repo/'crates/deepdeck-oracle/src/oracle',repo/'crates/deepdeck-card-compiler/src/lib.rs']
     files=[]
     for root in roots:
         if root.is_file():files.append(root)

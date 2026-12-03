@@ -37,7 +37,12 @@ fn generated_payment_validates_selected_cost_instead_of_imposing_tap() {
         let before = e.state.clone();
         let result = e.validate_generated_mana_payment(&action);
         if requires_tap {
-            assert!(result.unwrap_err().message.contains("cannot pay tap cost"));
+            assert!(
+                result
+                    .unwrap_err()
+                    .message()
+                    .contains("cannot pay tap cost")
+            );
         } else {
             result.expect("a selected sacrifice-only cost has no tap requirement");
         }

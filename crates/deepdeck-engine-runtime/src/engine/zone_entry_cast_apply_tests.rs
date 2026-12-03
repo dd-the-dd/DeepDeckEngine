@@ -98,7 +98,7 @@ fn cast_apply_rechecks_both_source_zones_before_payment_then_allows_after_source
             let error = e
                 .apply_priority_action(&action, &mut NoChoices)
                 .expect_err("newly active prohibition must reject a previously legal cast");
-            assert!(error.message.contains("prohibited"));
+            assert!(error.message().contains("prohibited"));
             assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
             assert_eq!(e.rng.next_u64(), expected_rng.next_u64());
             e.state.players[0].battlefield.remove(0);

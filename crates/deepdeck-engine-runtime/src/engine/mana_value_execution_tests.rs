@@ -91,7 +91,7 @@ fn checked_mana_value_keeps_no_mana_separate_from_unsupported() {
         ExecutableManaOutputs::NoMana(NoManaReason::ZeroAmount)
     );
     let error=e.try_mana_options_for_value(&json!({"kind":"fixedMana","symbol":"G","amount":{"kind":"decisionResult","decisionId":"missing"}}),"player-0",Some(&source)).expect_err("missing binding is not zero");
-    assert!(error.message.contains("mana.execution.numeric-binding"));
+    assert!(error.message().contains("mana.execution.numeric-binding"));
     let error = e
         .try_mana_options_for_value(
             &json!({"kind":"chooseColors","amount":6}),
@@ -99,7 +99,11 @@ fn checked_mana_value_keeps_no_mana_separate_from_unsupported() {
             Some(&source),
         )
         .expect_err("no silent min5 truncation");
-    assert!(error.message.contains("mana.execution.choice-cardinality"));
+    assert!(
+        error
+            .message()
+            .contains("mana.execution.choice-cardinality")
+    );
 }
 
 #[test]
@@ -140,7 +144,7 @@ fn checked_mana_value_fixed_output_does_not_certify_unrelated_land_programs() {
             Some(&source),
         )
         .expect_err("query construction must retain unsupported source error");
-    assert!(error.message.contains("StatefulPrefix"));
-    assert!(error.message.contains("bad-land"));
+    assert!(error.message().contains("StatefulPrefix"));
+    assert!(error.message().contains("bad-land"));
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
 }

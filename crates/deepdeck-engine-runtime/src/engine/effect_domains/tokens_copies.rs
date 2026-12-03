@@ -391,8 +391,10 @@ impl GameEngine {
                 let Some(name) = effect["name"].as_str() else {
                     return Ok(());
                 };
-                let Some(definition) =
-                    compile_named_card_definition(name).map_err(EngineError::new)?
+                let Some(definition) = self
+                    .card_source
+                    .compile_named_card_definition(name)
+                    .map_err(EngineError::new)?
                 else {
                     return Err(EngineError::new(format!(
                         "conjured card is absent from the catalog: {name}"

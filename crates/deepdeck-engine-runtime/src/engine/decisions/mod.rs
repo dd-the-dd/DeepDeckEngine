@@ -2,9 +2,10 @@
 //! engine's decision requests.
 
 mod choices;
-mod provider;
 mod random_ai;
 mod resolution;
 
-pub use provider::*;
+pub use deepdeck_engine_state::{
+    DecisionProvider, decision_number_bounds, validate_decision_card_instance_ids,
+};
 pub use random_ai::*;

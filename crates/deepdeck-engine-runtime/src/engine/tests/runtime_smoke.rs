@@ -1312,7 +1312,7 @@ fn play_rule(
         }
     }
     if let Err(error) = engine.admit_explicit_test_fixture_objects() {
-        return uncovered(&format!("admission: {}", error.message), Path::Synthetic);
+        return uncovered(&format!("admission: {}", error.message()), Path::Synthetic);
     }
     // The real path, when there is one: the engine pays the costs and
     // makes the declaration.
@@ -1335,7 +1335,7 @@ fn play_rule(
     };
     let real = match real {
         Ok(real) => real,
-        Err(error) => return uncovered(&format!("legal actions: {}", error.message), path),
+        Err(error) => return uncovered(&format!("legal actions: {}", error.message()), path),
     };
     let mut combat_window = None;
     if let Some(action) = &real {
@@ -1347,7 +1347,7 @@ fn play_rule(
         }
         if let Err(error) = engine.apply_priority_action(action, &mut SmokeProvider) {
             return (
-                Outcome::Error(format!("{}: {}", path.name(), error.message)),
+                Outcome::Error(format!("{}: {}", path.name(), error.message())),
                 path,
             );
         }
@@ -1380,7 +1380,7 @@ fn play_rule(
             }
             Ok(None) => {}
             Err(error) => {
-                return uncovered(&format!("event scenario: {}", error.message), Path::Event);
+                return uncovered(&format!("event scenario: {}", error.message()), Path::Event);
             }
         }
     } else if kind == "activatedAbility" {
@@ -1464,7 +1464,7 @@ fn play_rule(
                     target_order: Vec::new(),
                 }],
                 Ok(None) => return uncovered("declaration unavailable", path),
-                Err(error) => return uncovered(&format!("declaration: {}", error.message), path),
+                Err(error) => return uncovered(&format!("declaration: {}", error.message()), path),
             };
         let Some(declaration) = declarations
             .into_iter()
@@ -1504,12 +1504,12 @@ fn play_rule(
                 );
             }
             if let Err(error) = engine.resolve_top_stack(&mut SmokeProvider) {
-                return uncovered(&format!("event scenario: {}", error.message), path);
+                return uncovered(&format!("event scenario: {}", error.message()), path);
             }
         }
         if let Err(error) = engine.commit_pending_triggered_targets(&mut SmokeProvider) {
             return (
-                Outcome::Error(format!("trigger targets: {}", error.message)),
+                Outcome::Error(format!("trigger targets: {}", error.message())),
                 path,
             );
         }
@@ -1539,8 +1539,8 @@ fn play_rule(
     match engine.resolve_top_stack(&mut SmokeProvider) {
         Ok(()) => {}
         Err(error)
-            if error.message.contains("activationCost")
-                || error.message.contains("sacrificedPermanent")
+            if error.message().contains("activationCost")
+                || error.message().contains("sacrificedPermanent")
                 || rule["effects"]
                     .to_string()
                     .contains("\"sacrificedPermanent") =>
@@ -1550,13 +1550,13 @@ fn play_rule(
         Err(error)
             if synthetic
                 && kind == "triggeredAbility"
-                && (error.message.contains("observed event")
-                    || error.message.contains("triggering")
-                    || error.message.contains("whereX")) =>
+                && (error.message().contains("observed event")
+                    || error.message().contains("triggering")
+                    || error.message().contains("whereX")) =>
         {
             return uncovered("synthetic trigger context", path);
         }
-        Err(error) => return (Outcome::Error(error.message), path),
+        Err(error) => return (Outcome::Error(error.into_message()), path),
     }
     let after = snapshot(&engine);
     if std::env::var("SMOKE_TRACE").is_ok() {

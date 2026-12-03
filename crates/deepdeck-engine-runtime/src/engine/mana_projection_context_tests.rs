@@ -218,8 +218,8 @@ fn mana_context_cap_provenance_survives_as_engine_error() {
     assert_eq!(error.source_instance_id, "bad-prefix");
     assert_eq!(error.detail, "StatefulPrefix");
     let error = error.into_engine_error();
-    assert!(error.message.contains("StatefulPrefix"));
-    assert!(error.message.contains("bad-prefix"));
+    assert!(error.message().contains("StatefulPrefix"));
+    assert!(error.message().contains("bad-prefix"));
 }
 
 #[test]

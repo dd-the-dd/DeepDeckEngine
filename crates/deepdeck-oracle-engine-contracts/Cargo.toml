@@ -10,16 +10,11 @@ publish = false
 parser-standalone = []
 
 [dependencies]
-deepdeck-engine-runtime = { path = "../deepdeck-engine-runtime", default-features = false }
+deepdeck-card-compiler = { path = "../deepdeck-card-compiler" }
+deepdeck-engine-runtime = { path = "../deepdeck-engine-runtime" }
 deepdeck-oracle = { path = "../deepdeck-oracle" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-
-# Contract tests that compile playable cards (card_structure_factory,
-# emeritus_of_ideation) need the runtime model built with Oracle compilation;
-# the library itself keeps the runtime boundary without it.
-[dev-dependencies]
-deepdeck-engine-runtime = { path = "../deepdeck-engine-runtime", features = ["oracle-compilation"] }
 
 [lib]
 name = "deepdeck_oracle_engine_contracts"

@@ -4,6 +4,7 @@
 //! candidate domain. Retargeting additionally validates constraints that apply
 //! to the complete selection.
 
+use crate::engine::PrintedRules;
 use serde_json::Value;
 use std::collections::BTreeMap;
 

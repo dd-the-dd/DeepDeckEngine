@@ -71,7 +71,7 @@ fn exact_admitted_casting_incarnation_excludes_only_one_of_two_identical_definit
     assert!(
         e.checked_cost_query_numeric(&query(), &context, "test.quantity")
             .unwrap_err()
-            .message
+            .message()
             .contains("incarnation")
     );
     assert_eq!(e.state, before);
@@ -87,7 +87,7 @@ fn definition_only_source_is_never_guessed_from_a_matching_printed_id_or_an_unpr
     assert!(
         e.checked_cost_query_numeric(&query(), &context, "test.quantity")
             .unwrap_err()
-            .message
+            .message()
             .contains("casting source identity is required")
     );
     let creature = definition("known-disjoint", "Creature — Human");
@@ -159,7 +159,7 @@ fn checked_constant_and_count_arithmetic_never_fall_back_to_zero_or_saturate() {
     assert!(
         e.checked_cost_query_numeric(&invalid, &context, "test.quantity")
             .unwrap_err()
-            .message
+            .message()
             .contains("objectQuery.compare.right")
     );
 }

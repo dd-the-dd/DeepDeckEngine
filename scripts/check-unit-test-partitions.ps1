@@ -13,7 +13,7 @@ $ErrorActionPreference = "Stop"
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $expectedUnitTestCount = 2166
-$expectedDedicatedEngineTestFileCount = 348
+$expectedDedicatedEngineTestFileCount = 347
 
 function Get-RelativePath([string]$Root,[string]$Path){return [IO.Path]::GetFullPath($Path).Substring([IO.Path]::GetFullPath($Root).Length).TrimStart([char[]]@('\','/')).Replace('\','/')}
 function Test-IsDedicatedEngineTest([string]$RelativePath){return $RelativePath.StartsWith('crates/deepdeck-engine-runtime/src/engine/tests/') -or [IO.Path]::GetFileName($RelativePath) -match '(^tests|_tests)\.rs$'}
@@ -148,14 +148,21 @@ $coreTestModules = @(
     "src/remote_ai.rs",
     "src/session.rs",
     "crates/deepdeck-card-catalog/src/lib.rs",
-    "crates/deepdeck-engine-runtime/src/game_rules.rs",
-    "crates/deepdeck-oracle-engine-contracts/src/model.rs"
+    "crates/deepdeck-engine-state/src/game_rules.rs",
+    "crates/deepdeck-card-compiler/src/lib.rs"
+)
+
+# Dedicated unit-test files of crates outside the engine tree, each included
+# by its companion module.
+$dedicatedCrateTestFiles = @(
+    "crates/deepdeck-engine-state/src/state_tests.rs"
 )
 
 # The root package plus the crates that own the moved engine, Oracle,
 # catalog and card-model sources.
-$inlineTestRoots = @("src", "crates/deepdeck-card-catalog/src", "crates/deepdeck-engine-runtime/src",
-    "crates/deepdeck-oracle/src", "crates/deepdeck-oracle-engine-contracts/src")
+$inlineTestRoots = @("src", "crates/deepdeck-card-catalog/src", "crates/deepdeck-engine-state/src",
+    "crates/deepdeck-engine-runtime/src", "crates/deepdeck-card-compiler/src", "crates/deepdeck-oracle/src",
+    "crates/deepdeck-oracle-engine-contracts/src")
 $discoveredModules = $inlineTestRoots | ForEach-Object { Get-ChildItem (Join-Path $repoRoot $_) -Recurse -Filter "*.rs" } |
     Where-Object {
         [System.IO.File]::ReadAllText($_.FullName) -match '(?m)^\s*mod tests\s*\{'
@@ -174,6 +181,15 @@ $coreTestCount = 0
 foreach ($relativePath in $coreTestModules) {
     $content = [System.IO.File]::ReadAllText((Join-Path $repoRoot $relativePath))
     $coreTestCount += [regex]::Matches($content, '(?m)^\s*#\[test\]\s*$').Count
+}
+foreach ($relativePath in $dedicatedCrateTestFiles) {
+    $testFile = Join-Path $repoRoot $relativePath
+    $companion = Join-Path (Split-Path -Parent $testFile) "$([IO.Path]::GetFileNameWithoutExtension($testFile) -replace '_tests$', '').rs"
+    if (-not (Test-Path -LiteralPath $testFile) -or -not (Test-Path -LiteralPath $companion) -or
+        [System.IO.File]::ReadAllText($companion) -notmatch "#\[path = `"$([IO.Path]::GetFileName($testFile))`"\]") {
+        throw "Dedicated test file $relativePath is missing or not included by its companion module"
+    }
+    $coreTestCount += [regex]::Matches([System.IO.File]::ReadAllText($testFile), '(?m)^\s*#\[test\]\s*$').Count
 }
 
 $engineInventory=Get-EngineDedicatedTestInventory $repoRoot

@@ -177,7 +177,7 @@ fn postcost_primary_failure_restores_public_activation_costs_and_can_retry() {
     let error = e
         .apply_priority_action(&declared, &mut NoChoice)
         .unwrap_err();
-    assert!(error.message.contains("mana.execution.numeric-binding"));
+    assert!(error.message().contains("mana.execution.numeric-binding"));
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
     assert!(e.source_lki_contexts.frames.is_empty());
     // Change only the declared program's denominator to a valid post-cost

@@ -251,12 +251,12 @@ fn public_unknown_context_is_an_error_before_availability_or_activation_mutates(
     let failure = e
         .canonical_mana_ability_available(&activation(&["G"]))
         .unwrap_err();
-    assert!(failure.message.contains("StatefulPrefix"));
+    assert!(failure.message().contains("StatefulPrefix"));
     let mut choices = NoChoices { calls: 0 };
     let failure = e
         .activate_canonical_mana_ability(&activation(&["G"]), &mut choices)
         .unwrap_err();
-    assert!(failure.message.contains("StatefulPrefix"));
+    assert!(failure.message().contains("StatefulPrefix"));
     assert_eq!(choices.calls, 0);
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
 }
@@ -295,7 +295,7 @@ fn public_cast_unsupported_production_is_error_not_cannot_pay() {
     let failure = e
         .canonical_spell_cast_available(&cast_request())
         .unwrap_err();
-    assert!(failure.message.contains("StatefulPrefix"));
+    assert!(failure.message().contains("StatefulPrefix"));
     let mut choices = NoChoices { calls: 0 };
     assert!(
         e.cast_canonical_spell(&cast_request(), &mut choices)
@@ -324,7 +324,7 @@ fn stale_generated_mana_choice_is_revalidated_before_cost_or_history_changes() {
     let failure = e
         .apply_checked_priority_action(&action, &mut choices)
         .unwrap_err();
-    assert!(failure.message.contains("StatefulPrefix"));
+    assert!(failure.message().contains("StatefulPrefix"));
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
 }
 
@@ -358,11 +358,11 @@ fn substitution_candidate_errors_propagate_and_zero_improvise_does_not_query() {
             &mut |_, _, _, _, _| Ok::<_, EngineError>(Some(ManaPayment::default())),
         )
         .unwrap_err();
-    assert_eq!(convoke.message, "candidate projection unknown");
+    assert_eq!(convoke.message(), "candidate projection unknown");
     let improvise = e
         .try_plan_improvise_reduction(0, &["{1}".into()], &BTreeSet::new(), None, 1, &mut choice)
         .unwrap_err();
-    assert_eq!(improvise.message, "candidate projection unknown");
+    assert_eq!(improvise.message(), "candidate projection unknown");
     let zero = e
         .try_plan_improvise_reduction(0, &["{1}".into()], &BTreeSet::new(), None, 0, &mut choice)
         .unwrap()
@@ -392,7 +392,7 @@ fn stale_automatic_payment_is_refused_before_spell_movement_or_resource_cost() {
     let error = e
         .apply_checked_priority_action(&action, &mut choices)
         .unwrap_err();
-    assert!(error.message.contains("StatefulPrefix"));
+    assert!(error.message().contains("StatefulPrefix"));
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
     assert_eq!(choices.calls, 0);
 }
@@ -428,7 +428,7 @@ fn convoke_remaining_payment_error_is_not_filtered_out_of_search() {
             },
         )
         .unwrap_err();
-    assert_eq!(error.message, "convoke remaining payment unknown");
+    assert_eq!(error.message(), "convoke remaining payment unknown");
     assert_eq!(calls, 1);
 }
 

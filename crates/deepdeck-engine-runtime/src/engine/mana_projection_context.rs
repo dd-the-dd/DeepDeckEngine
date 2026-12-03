@@ -95,7 +95,7 @@ impl<'a> ManaProjectionContext<'a> {
                 ManaProjectionContextError::new(
                     "mana.projection.granted-static-context",
                     "",
-                    error.message,
+                    error.into_message(),
                 )
             })?;
         // Validate the admitted-grant world before the land graph can omit an
@@ -108,7 +108,7 @@ impl<'a> ManaProjectionContext<'a> {
                     ManaProjectionContextError::new(
                         "mana.projection.granted-characteristics",
                         "",
-                        error.message,
+                        error.into_message(),
                     )
                 })?;
         }
@@ -190,7 +190,7 @@ impl<'a> ManaProjectionContext<'a> {
 
     fn require_player(&self, id: &str) -> Result<usize, ManaProjectionContextError> {
         self.engine.player_index(id).map_err(|e| {
-            ManaProjectionContextError::new("mana.projection.controller", id, e.message)
+            ManaProjectionContextError::new("mana.projection.controller", id, e.into_message())
         })
     }
 
@@ -202,7 +202,7 @@ impl<'a> ManaProjectionContext<'a> {
                 ManaProjectionContextError::new(
                     "mana.projection.granted-program",
                     &source.instance_id,
-                    error.message,
+                    error.into_message(),
                 )
             })?;
         if !self.engine.mana_abilities_replaced_by_land_subtype(source)
@@ -395,7 +395,7 @@ impl<'a> ManaProjectionContext<'a> {
                 ManaProjectionContextError::new(
                     "mana.projection.granted-program",
                     &source.instance_id,
-                    error.message,
+                    error.into_message(),
                 )
             })?;
         let choices = self.engine.try_plan_admitted_mana_production(

@@ -156,7 +156,7 @@ fn failed_land_entry_restores_hand_quota_identity_clocks_events_and_rng_then_ret
         .unwrap_err();
     assert!(
         error
-            .message
+            .message()
             .contains("presence.query.unclosed-layer-order")
     );
     assert_eq!(serde_json::to_value(&e.state).unwrap(), state);

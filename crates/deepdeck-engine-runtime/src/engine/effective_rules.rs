@@ -3,7 +3,7 @@
 //! Two layers are distinguished, and every engine read of a definition's
 //! rules goes through exactly one of them:
 //!
-//! * the printed layer (`CardDefinition::printed_rules`) is the copiable rule
+//! * the printed layer (`PrintedRules::printed_rules`) is the copiable rule
 //!   text a definition carries before any continuous effect applies (CR 707.2).
 //!   Face switching, copies, tokens, declarations of a card's own spell
 //!   abilities, and cards that are not on the battlefield read this layer;
@@ -98,25 +98,37 @@ fn granted_static_rule_supported(rule: &Value) -> bool {
         })
 }
 
-impl CardDefinition {
+/// The printed layer of a definition. `CardDefinition` belongs to
+/// `deepdeck-engine-state`, so the engine's accessor is an extension trait.
+pub(in crate::engine) trait PrintedRules {
     /// Printed (copiable) rules of this definition, before continuous effects.
-    pub(super) fn printed_rules(&self) -> &[Value] {
-        &self.rules
-    }
+    fn printed_rules(&self) -> &[Value];
 
     /// Mutable printed layer. Only definition construction (faces, copies,
     /// splice, entering replacements recorded on the object) writes it.
-    pub(super) fn printed_rules_mut(&mut self) -> &mut Vec<Value> {
+    fn printed_rules_mut(&mut self) -> &mut Vec<Value>;
+
+    /// Replace the printed layer, as a face switch or declaration probe does.
+    fn set_printed_rules(&mut self, rules: Vec<Value>);
+
+    /// Move the printed layer out of an owned definition.
+    fn into_printed_rules(self) -> Vec<Value>;
+}
+
+impl PrintedRules for CardDefinition {
+    fn printed_rules(&self) -> &[Value] {
+        &self.rules
+    }
+
+    fn printed_rules_mut(&mut self) -> &mut Vec<Value> {
         &mut self.rules
     }
 
-    /// Replace the printed layer, as a face switch or declaration probe does.
-    pub(super) fn set_printed_rules(&mut self, rules: Vec<Value>) {
+    fn set_printed_rules(&mut self, rules: Vec<Value>) {
         self.rules = rules;
     }
 
-    /// Move the printed layer out of an owned definition.
-    pub(super) fn into_printed_rules(self) -> Vec<Value> {
+    fn into_printed_rules(self) -> Vec<Value> {
         self.rules
     }
 }

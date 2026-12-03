@@ -123,7 +123,7 @@ fn public_mana_refusal_observes_earlier_gain_then_restores_it_and_history() {
             &mut provider,
         )
         .unwrap_err();
-    assert!(error.message.contains("late mana choice refusal"));
+    assert!(error.message().contains("late mana choice refusal"));
     assert_eq!(provider.calls, 1);
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
     assert_eq!(e.branching_decision_sequence.get(), sequence);
@@ -176,7 +176,7 @@ fn public_mana_quantities_use_runtime_bindings_in_nested_choices() {
     let error = e
         .execute_canonical_rule(execution(program(value), BTreeMap::new()), &mut provider)
         .unwrap_err();
-    assert!(error.message.contains("mana.execution.numeric-binding"));
+    assert!(error.message().contains("mana.execution.numeric-binding"));
     assert_eq!(provider.calls, 0);
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
 }
@@ -240,7 +240,7 @@ fn immediate_mana_followup_failure_restores_cost_production_and_prior_effects() 
     let error = e
         .activate_canonical_mana_ability(&activation, &mut provider)
         .unwrap_err();
-    assert!(error.message.contains("mana.execution.numeric-binding"));
+    assert!(error.message().contains("mana.execution.numeric-binding"));
     assert_eq!(
         serde_json::to_value(&e.state).unwrap(),
         before,

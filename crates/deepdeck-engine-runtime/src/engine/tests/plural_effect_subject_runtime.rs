@@ -109,10 +109,10 @@ fn cast_and_resolve(engine: &mut GameEngine, card: &CardDefinition, wanted: &[&s
         .unwrap_or_else(|| panic!("no cast declaring exactly {wanted:?}"));
     engine
         .apply_priority_action(&cast, &mut EmeritusDecisionProvider)
-        .unwrap_or_else(|error| panic!("the spell is cast: {}", error.message));
+        .unwrap_or_else(|error| panic!("the spell is cast: {}", error.message()));
     engine
         .resolve_top_stack(&mut EmeritusDecisionProvider)
-        .unwrap_or_else(|error| panic!("the spell resolves: {}", error.message));
+        .unwrap_or_else(|error| panic!("the spell resolves: {}", error.message()));
 }
 
 fn damage_on(engine: &GameEngine, id: &str) -> i32 {
@@ -567,10 +567,10 @@ fn a_tap_cost_beside_the_source_tap_names_another_permanent() {
     let action = with_ally.first().expect("the activation with another Ally");
     engine
         .apply_priority_action(action, &mut EmeritusDecisionProvider)
-        .unwrap_or_else(|error| panic!("the activation is paid: {}", error.message));
+        .unwrap_or_else(|error| panic!("the activation is paid: {}", error.message()));
     engine
         .resolve_top_stack(&mut EmeritusDecisionProvider)
-        .unwrap_or_else(|error| panic!("the ability resolves: {}", error.message));
+        .unwrap_or_else(|error| panic!("the ability resolves: {}", error.message()));
     let (player, index) = engine.permanent_position("own-giant-a").expect("giant");
     assert_eq!(
         engine.state.players[player].battlefield[index]

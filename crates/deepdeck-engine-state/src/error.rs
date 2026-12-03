@@ -1,8 +1,8 @@
-use super::*;
+use std::fmt;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EngineError {
-    pub(in crate::engine) message: String,
+    message: String,
 }
 
 impl EngineError {
@@ -10,6 +10,16 @@ impl EngineError {
         Self {
             message: message.into(),
         }
+    }
+
+    /// The error's message, as `Display` renders it.
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    /// Move the message out of the error.
+    pub fn into_message(self) -> String {
+        self.message
     }
 }
 

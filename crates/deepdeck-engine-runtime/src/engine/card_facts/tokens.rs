@@ -1,7 +1,8 @@
 use super::super::*;
 
 pub(in crate::engine) fn named_token_rules(name: &str) -> Option<Vec<Value>> {
-    compile_named_token_definition(name)
+    definition_source::process_card_source()
+        .compile_named_token_definition(name)
         .ok()
         .flatten()
         .map(|definition| definition.into_printed_rules())
@@ -10,6 +11,7 @@ pub(in crate::engine) fn named_token_rules(name: &str) -> Option<Vec<Value>> {
 pub(in crate::engine) fn source_linked_token_definition(
     source: &CardDefinition,
     name: &str,
+    card_source: &dyn CardDefinitionSource,
 ) -> Option<CardDefinition> {
     source.printed_rules().iter().find_map(|rule| {
         let compiled = rule["relatedTokenDefinitions"]
@@ -32,7 +34,12 @@ pub(in crate::engine) fn source_linked_token_definition(
                         .and_then(Value::as_str)
                         .is_some_and(|token_name| token_name.eq_ignore_ascii_case(name))
                 })
-                .and_then(|token| compile_related_token_definition(token).ok().flatten())
+                .and_then(|token| {
+                    card_source
+                        .compile_related_token_definition(token)
+                        .ok()
+                        .flatten()
+                })
         })
     })
 }

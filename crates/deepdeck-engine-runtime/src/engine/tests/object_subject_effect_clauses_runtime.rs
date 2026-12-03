@@ -321,10 +321,10 @@ fn cast_and_resolve(engine: &mut GameEngine, card: &CardDefinition, wanted: &[&s
         .unwrap_or_else(|| panic!("no cast declaring exactly {wanted:?}"));
     engine
         .apply_priority_action(&cast, &mut EmeritusDecisionProvider)
-        .unwrap_or_else(|error| panic!("the spell is cast: {}", error.message));
+        .unwrap_or_else(|error| panic!("the spell is cast: {}", error.message()));
     engine
         .resolve_top_stack(&mut EmeritusDecisionProvider)
-        .unwrap_or_else(|error| panic!("the spell resolves: {}", error.message));
+        .unwrap_or_else(|error| panic!("the spell resolves: {}", error.message()));
 }
 
 fn damage_on(engine: &GameEngine, id: &str) -> i64 {

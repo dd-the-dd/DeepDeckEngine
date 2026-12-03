@@ -4,30 +4,15 @@ use super::*;
 
 impl GameEngine {
     pub(super) fn player_index(&self, player_id: &str) -> Result<usize, EngineError> {
-        self.state
-            .players
-            .iter()
-            .position(|player| player.id == player_id)
-            .ok_or_else(|| EngineError::new(format!("unknown player: {player_id}")))
+        self.state.player_index(player_id)
     }
 
     pub(super) fn live_player_count(&self) -> usize {
-        self.state
-            .players
-            .iter()
-            .filter(|player| !player.has_lost)
-            .count()
+        self.state.live_player_count()
     }
 
     pub(super) fn next_live_player_index(&self, player_index: usize) -> usize {
-        let player_count = self.state.players.len();
-        for offset in 1..=player_count {
-            let candidate = (player_index + offset) % player_count;
-            if !self.state.players[candidate].has_lost {
-                return candidate;
-            }
-        }
-        player_index
+        self.state.next_live_player_index(player_index)
     }
 
     pub(super) fn first_live_player_from(&self, player_index: usize) -> usize {

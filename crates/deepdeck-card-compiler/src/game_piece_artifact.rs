@@ -1,42 +1,14 @@
-use crate::engine::CardDefinition;
-use serde::{Deserialize, Serialize};
+//! Regeneration of the embedded built-in game-piece artifact
+//! (`deepdeck-engine-state/generated/builtin-game-pieces-runtime.json`).
+
+use deepdeck_card_catalog::{builtin_named_token_names, builtin_named_token_printing};
+use deepdeck_engine_runtime::engine::rule_is_executable;
+use deepdeck_engine_state::CardDefinition;
+use deepdeck_engine_state::game_piece_artifact::{GamePieceRuntimeArtifact, SCHEMA_VERSION};
+use deepdeck_oracle::oracle::compile_named_token_catalog_rules;
 use std::collections::BTreeMap;
 
-pub const SCHEMA_VERSION: &str = "deepdeck-game-piece-runtime/v1";
-
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GamePieceRuntimeArtifact {
-    pub schema_version: String,
-    pub compiler: String,
-    pub definitions: BTreeMap<String, CardDefinition>,
-}
-
-pub fn embedded_artifact() -> Result<GamePieceRuntimeArtifact, String> {
-    let artifact: GamePieceRuntimeArtifact = serde_json::from_str(include_str!(
-        "../generated/builtin-game-pieces-runtime.json"
-    ))
-    .map_err(|error| format!("invalid generated game-piece runtime artifact: {error}"))?;
-    if artifact.schema_version != SCHEMA_VERSION {
-        return Err(format!(
-            "unsupported game-piece runtime artifact {}; expected {SCHEMA_VERSION}",
-            artifact.schema_version
-        ));
-    }
-    if artifact.compiler != "named-token-native/v1" {
-        return Err(format!(
-            "unsupported game-piece compiler provenance {}; expected named-token-native/v1",
-            artifact.compiler
-        ));
-    }
-    Ok(artifact)
-}
-
-#[cfg(feature = "oracle-compilation")]
 pub fn generate_artifact() -> Result<GamePieceRuntimeArtifact, String> {
-    use crate::card_catalog::{builtin_named_token_names, builtin_named_token_printing};
-    use crate::oracle::compile_named_token_catalog_rules;
-
     let mut definitions = BTreeMap::new();
     for name in builtin_named_token_names() {
         let printing = builtin_named_token_printing(name)
@@ -55,7 +27,7 @@ pub fn generate_artifact() -> Result<GamePieceRuntimeArtifact, String> {
             })?;
         rules.extend(printing.color_indicator_rule());
         for rule in &rules {
-            if !crate::engine::rule_is_executable(rule) {
+            if !rule_is_executable(rule) {
                 return Err(format!(
                     "compiled rule for built-in named token {name} is not executable"
                 ));

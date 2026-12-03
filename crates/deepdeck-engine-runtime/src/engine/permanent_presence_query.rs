@@ -495,7 +495,7 @@ impl GameEngine {
                     ));
                 }
                 self.player_index(controller).map_err(|error| {
-                    PresenceQueryError::new("presence.query.player", error.message)
+                    PresenceQueryError::new("presence.query.player", error.into_message())
                 })?;
                 // Battlefield storage order is not a semantic ordering. A
                 // fully proved witness establishes existence even if a prior

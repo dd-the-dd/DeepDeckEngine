@@ -1,12 +1,25 @@
-use crate::card_catalog::{named_card_printing, named_token_printing};
-use crate::engine::{CardDefinition, rule_is_executable};
-use crate::oracle::{
+//! The Oracle card compiler: Oracle text to the engine's executable card
+//! definitions.
+//!
+//! It joins the parser (`deepdeck-oracle`) and the engine's executability
+//! checks, and provides `OracleCardSource`, the `CardDefinitionSource` that
+//! compiles named cards, tokens and dungeons from Oracle text. The first
+//! compilation in a process installs it as the process's card source unless
+//! the process already chose one (`install_oracle_card_source`).
+
+pub mod game_piece_artifact;
+
+use deepdeck_card_catalog::{named_card_printing, named_token_printing};
+use deepdeck_engine_runtime::engine::rule_is_executable;
+use deepdeck_engine_state::CardDefinition;
+use deepdeck_engine_state::card_source::{CardDefinitionSource, install_card_definition_source};
+use deepdeck_oracle::oracle::{
     CardPartRole, CardStructureKind, OracleCardParseRequest, OracleCardParseResult,
     ParsedOracleAbility, keyword_expansion_rules, parse_oracle_card, plan_card_structure,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,13 +53,51 @@ pub struct PlayableCardCompilation {
     pub parser_result: OracleCardParseResult,
 }
 
+/// The `CardDefinitionSource` that compiles definitions from Oracle text.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct OracleCardSource;
+
+impl CardDefinitionSource for OracleCardSource {
+    fn name(&self) -> &'static str {
+        "oracle-compiler"
+    }
+
+    fn compile_named_token_definition(&self, name: &str) -> Result<Option<CardDefinition>, String> {
+        compile_named_token_definition(name)
+    }
+
+    fn compile_named_card_definition(&self, name: &str) -> Result<Option<CardDefinition>, String> {
+        compile_named_card_definition(name)
+    }
+
+    fn compile_related_token_definition(
+        &self,
+        token: &Value,
+    ) -> Result<Option<CardDefinition>, String> {
+        compile_related_token_definition(token)
+    }
+
+    fn builtin_dungeon_definitions(&self) -> Result<&[CardDefinition], String> {
+        builtin_dungeon_definitions()
+    }
+}
+
+/// Install `OracleCardSource` as the process's card source, unless the
+/// process already installed one (which then stays).
+pub fn install_oracle_card_source() {
+    static INSTALLED: OnceLock<()> = OnceLock::new();
+    INSTALLED.get_or_init(|| {
+        let _ = install_card_definition_source(Arc::new(OracleCardSource));
+    });
+}
+
 /// Canonical outside-game pieces, compiled once with the ordinary Oracle path.
 /// No network, mutable card catalog or user deck edit is needed to venture.
 pub fn builtin_dungeon_definitions() -> Result<&'static [CardDefinition], String> {
     static DUNGEONS: OnceLock<Result<Vec<CardDefinition>, String>> = OnceLock::new();
     DUNGEONS
         .get_or_init(|| {
-            crate::card_catalog::builtin_dungeon_printings()?
+            deepdeck_card_catalog::builtin_dungeon_printings()?
                 .into_iter()
                 .map(|(name, printing)| {
                     let compiled = compile_playable_card(PlayableCardInput {
@@ -124,7 +175,7 @@ fn compile_token_oracle_definition(
     // compiler covers the complete text.
     if (compiled.unsupported_ability_count != 0 || compiled.unexecutable_rule_count != 0)
         && let Some(rules) = catalog_input.and_then(|(type_line, oracle)| {
-            crate::oracle::compile_named_token_catalog_rules(name, &type_line, &oracle)
+            deepdeck_oracle::oracle::compile_named_token_catalog_rules(name, &type_line, &oracle)
         })
         && rules.iter().all(rule_is_executable)
     {
@@ -314,6 +365,7 @@ pub fn playable_rules_for_face(
     parser_result: &OracleCardParseResult,
     selected_face_id: Option<&str>,
 ) -> Vec<Value> {
+    install_oracle_card_source();
     let Some(structure) = parser_result.card_structure.as_ref() else {
         return Vec::new();
     };
@@ -535,6 +587,7 @@ mod tests {
 }
 
 pub fn compile_playable_card(input: PlayableCardInput) -> Result<PlayableCardCompilation, String> {
+    install_oracle_card_source();
     // Fail before selecting a partial face or accepting an empty rule vector.
     let structure = plan_card_structure(&input.oracle)
         .map_err(|failure| format!("{}: {}", failure.code, failure.message))?;

@@ -1,5 +1,6 @@
 //! Canonical creature-type choices, independent of hidden or visible game state.
 use super::EngineError;
+use crate::engine::PrintedRules;
 use deepdeck_card_domain::{all_creature_subtypes, resolve_creature_choice};
 use serde_json::Value;
 use std::collections::BTreeSet;

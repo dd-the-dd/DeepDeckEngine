@@ -135,7 +135,11 @@ impl GameEngine {
     ) -> Result<(), EngineError> {
         // Load outside-game definitions only when needed. Ordinary games must
         // not parse/serialize four unused dungeons in every observation/frame.
-        for dungeon in crate::model::builtin_dungeon_definitions().map_err(EngineError::new)? {
+        let card_source = Arc::clone(&self.card_source);
+        for dungeon in card_source
+            .builtin_dungeon_definitions()
+            .map_err(EngineError::new)?
+        {
             if !self
                 .state
                 .game_pieces

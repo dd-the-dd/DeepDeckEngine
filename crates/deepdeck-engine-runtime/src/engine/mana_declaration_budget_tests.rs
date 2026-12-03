@@ -78,6 +78,6 @@ fn budget_error_is_not_a_partial_or_zero_budget() {
             Ok(e.mana_choices_for_permanent(source, spending, false, false))
         })
         .unwrap_err();
-    assert_eq!(failure.message, "unsupported second budget source");
+    assert_eq!(failure.message(), "unsupported second budget source");
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
 }

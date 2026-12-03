@@ -53,7 +53,7 @@ Optional JSON report separating cache maintenance, compilation/link and test exe
 Obsolete and ignored (see ContractPartition).
 
 .PARAMETER RuntimeStandalone
-Compile pure engine tests without the Oracle parser or the historical parser-backed aggregate.
+Obsolete and ignored: the engine runtime compiles in one configuration.
 
 .PARAMETER RustMinStack
 Value assigned to RUST_MIN_STACK for every Cargo process. Defaults to 33554432.
@@ -208,8 +208,7 @@ if (-not [string]::IsNullOrWhiteSpace($RuntimeTest)) {
     $runtimeFixtureRunner = $RuntimeTestTarget -eq 'deepdeck-runtime-fixture-runner'
     $runtimeTargetArguments = if ($runtimeFixtureRunner -or $RuntimeTestTarget -eq 'lib' -or [string]::IsNullOrWhiteSpace($RuntimeTestTarget)) { @('--lib') }
     else { Resolve-IntegrationTestTarget 'crates/deepdeck-engine-runtime' $RuntimeTestTarget }
-    $runtimeFeatures = if ($RuntimeStandalone) { @('--no-default-features') }
-    else { @('--no-default-features', '--features', 'oracle-compilation') }
+    $runtimeFeatures = @()
     $runtimePackage = if ($runtimeFixtureRunner) { 'deepdeck-runtime-fixture-runner' }
     else { 'deepdeck-engine-runtime' }
     $runtimeFeatureArguments = if ($runtimeFixtureRunner) { @() }

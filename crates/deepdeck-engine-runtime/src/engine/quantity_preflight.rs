@@ -4,6 +4,7 @@
 //! checkpoint instead of predicting a choice or resolving an effect.
 
 use super::{CardDefinition, CardInstance, EngineError, GameEngine, LegalAction, value_kind};
+use crate::engine::PrintedRules;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;

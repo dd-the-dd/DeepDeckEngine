@@ -2,10 +2,32 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-use super::game_engine::{
-    default_max_hand_size, default_opening_hand_size, default_starting_life,
-    is_default_starting_life, is_false,
-};
+/// A player's maximum hand size when no effect changes it (CR 402.2).
+pub const DEFAULT_MAX_HAND_SIZE: usize = 7;
+/// The opening hand size of a setup that does not state one (CR 103.5).
+pub const DEFAULT_OPENING_HAND_SIZE: usize = 7;
+
+fn default_opening_hand_size() -> usize {
+    DEFAULT_OPENING_HAND_SIZE
+}
+
+fn default_max_hand_size() -> usize {
+    DEFAULT_MAX_HAND_SIZE
+}
+
+/// CR 103.4: a two-player game's starting life total, for a state recorded
+/// before the player kept their own.
+fn default_starting_life() -> i32 {
+    20
+}
+
+fn is_default_starting_life(value: &i32) -> bool {
+    *value == default_starting_life()
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
+}
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]

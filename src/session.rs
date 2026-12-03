@@ -1155,6 +1155,7 @@ impl GameSessionManager {
         &self,
         request: CreateGameSessionRequest,
     ) -> Result<GameSessionView, GameSessionError> {
+        crate::install_card_compiler();
         let accepted_best_of = resolve_session_best_of(request.game_mode, request.best_of)?;
         let games_to_win = accepted_best_of / 2 + 1;
         if let Some(history) = &self.history {

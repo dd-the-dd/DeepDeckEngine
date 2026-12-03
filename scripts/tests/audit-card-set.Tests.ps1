@@ -153,11 +153,13 @@ Assert-True ($fixtureRunner -match 'cargo build --locked -p \$package --no-defau
     $fixtureRunner -match 'Test-BinaryCacheMetadata') `
     'Fixture proof runners must be stable cached binaries built without parser features.'
 $legacyHarnesses = Get-FunctionText 'Get-TestBinaries'
-Assert-True ($legacyHarnesses -match "@\('--features','oracle-compilation'\)" -and
+Assert-True ($legacyHarnesses -match 'cargo test --locked -p \$package --no-run' -and
+    $legacyHarnesses -notmatch 'oracle-compilation' -and
     $legacyHarnesses -notmatch 'ci-unit-tests') `
-    'Legacy runtime harnesses must retain Oracle compilation until their tests become fixtures.'
+    'Legacy runtime harnesses build the one engine configuration; their Oracle scenarios use the card compiler as a dev-dependency.'
 $fixtureInputs = Get-FunctionText 'Get-FixtureRunnerInputs'
 Assert-True ($fixtureInputs -match 'crates\\deepdeck-engine-runtime\\src' -and
+    $fixtureInputs -match 'crates\\deepdeck-engine-state\\src' -and
     $fixtureInputs -match 'deepdeck-contract-fixture-runner' -and
     $fixtureInputs -match 'deepdeck-runtime-fixture-runner') `
     'Fixture runner fingerprints must include engine-only production and runner sources.'

@@ -68,14 +68,24 @@ These rules apply to every agent working in this repository.
   scope of a connector without its enclosing frame.
 - Keep parser, parser/runtime contracts, and engine runtime as separate compilation boundaries.
 - Each source file lives in the crate that compiles it: the engine in
-  `crates/deepdeck-engine-runtime/src/engine/`, the parser in
+  `crates/deepdeck-engine-runtime/src/engine/`, the game state, card
+  definitions, decisions, `EngineError`, `DecisionProvider`, `game_rules` and
+  pure `impl GameState` queries in `crates/deepdeck-engine-state`, the parser in
   `crates/deepdeck-oracle/src/oracle/`, the card catalog in
   `crates/deepdeck-card-catalog`, the Oracle-compiling card model in
-  `crates/deepdeck-oracle-engine-contracts/src/model.rs`. The root crate only
-  re-exports them. Never add a `#[path]` that points outside its own crate;
+  `crates/deepdeck-card-compiler`. The root crate only re-exports them. Never
+  add a `#[path]` that points outside its own crate;
   `scripts/check-engine-structure.ps1` rejects it. Rebase a branch from before
   the move with `scripts/rebase-across-source-move.ps1`
   (map: `docs/architecture/source-move-rename-map.tsv`).
+- The engine compiles in one configuration (no Cargo features) and never
+  depends on the parser, the card compiler or the card catalog. Definitions the
+  game state does not carry (named tokens, conjured cards, related tokens,
+  dungeons) come from a `CardDefinitionSource`: the embedded artifact by
+  default, `OracleCardSource` once the card compiler is installed
+  (`mtg_engine::install_card_compiler`, or the first Oracle compilation).
+  `scripts/check-engine-structure.ps1` rejects runtime features and those
+  dependencies.
 - Prefer small domain modules with narrow interfaces. Do not add new responsibilities to `crates/deepdeck-engine-runtime/src/engine/mod.rs` when a domain module is appropriate.
 - Executable-IR validators (`*_supported`) live in `engine/support/<domain>.rs`;
   card facts, legacy filters, decision providers and simulation types live in

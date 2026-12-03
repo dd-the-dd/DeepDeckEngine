@@ -45,23 +45,35 @@ fn is_undercity(dungeon: &CardDefinition) -> bool {
     })
 }
 
-fn undercity_definition() -> Option<&'static CardDefinition> {
-    crate::model::builtin_dungeon_definitions()
+fn undercity_definition(source: &dyn CardDefinitionSource) -> Option<&CardDefinition> {
+    source
+        .builtin_dungeon_definitions()
         .ok()?
         .iter()
         .find(|dungeon| is_undercity(dungeon))
 }
 
-/// Every Undercity rule executes; computed once because the outside-game
-/// definition is immutable.
+/// Every Undercity rule of the process's card source executes; computed once
+/// per source because its outside-game definition is immutable.
 fn undercity_executable() -> bool {
-    static EXECUTABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *EXECUTABLE.get_or_init(|| {
-        undercity_definition().is_some_and(|dungeon| {
-            let rules = dungeon.printed_rules();
-            !rules.is_empty() && rules.iter().all(rule_supported)
-        })
-    })
+    static EXECUTABLE: std::sync::Mutex<BTreeMap<&'static str, bool>> =
+        std::sync::Mutex::new(BTreeMap::new());
+    let source = definition_source::process_card_source();
+    if let Some(executable) = EXECUTABLE
+        .lock()
+        .ok()
+        .and_then(|cache| cache.get(source.name()).copied())
+    {
+        return executable;
+    }
+    let executable = undercity_definition(source.as_ref()).is_some_and(|dungeon| {
+        let rules = dungeon.printed_rules();
+        !rules.is_empty() && rules.iter().all(rule_supported)
+    });
+    if let Ok(mut cache) = EXECUTABLE.lock() {
+        cache.insert(source.name(), executable);
+    }
+    executable
 }
 
 /// `takeInitiative` names one player; the venture it triggers must reach an
@@ -174,7 +186,7 @@ impl GameEngine {
         player_id: &str,
         rule: Value,
     ) -> Result<(), EngineError> {
-        let undercity = undercity_definition()
+        let undercity = undercity_definition(self.card_source.as_ref())
             .ok_or_else(|| EngineError::new("the outside-game Undercity is unavailable"))?
             .clone();
         if !self

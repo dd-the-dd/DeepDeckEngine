@@ -17,16 +17,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use self::quantity_replacement::QuantityOrigin;
 
 use crate::game_rules::GameRules;
-use crate::model::{
-    compile_named_card_definition, compile_named_token_definition, compile_related_token_definition,
-};
 
 const GAME_SCHEMA_VERSION: &str = "mtg-game/v1";
 const MAX_PRIORITY_ACTIONS: usize = 512;
@@ -35,7 +32,6 @@ const MAX_OPTIONAL_LOOP_ITERATIONS: i32 = 100;
 const MAX_TOKEN_CREATIONS_PER_EVENT: usize = 1_024;
 const MAX_DECLARATION_OPTIONS: usize = 4096;
 const MAX_REPLICATE_PAYMENTS: usize = 20;
-const DEFAULT_MAX_HAND_SIZE: usize = 7;
 const COMMANDER_DAMAGE_LIMIT: i32 = 21;
 
 mod ability_signals;
@@ -214,7 +210,6 @@ mod source_lki;
 #[cfg(test)]
 #[path = "spell_cast_event_tests.rs"]
 mod spell_cast_event_tests;
-mod state;
 mod state_condition_atoms;
 mod static_condition_capability;
 mod stored_choice_binding;
@@ -255,13 +250,14 @@ pub use activated_rule_execution::{CanonicalActivatedAbilityActivation, Canonica
 use activated_rule_execution::{
     activation_limit_flag, activation_limit_use_count, activation_limit_use_prefix,
 };
+pub use deepdeck_engine_state::state::*;
+pub use deepdeck_engine_state::{CardDefinitionSource, card_source};
 use invariants::LoopResourceSnapshot;
 use mana::*;
 pub use rule_execution::{
     CanonicalLandPlay, CanonicalManaAbilityActivation, CanonicalRuleExecution, CanonicalSpellCast,
 };
 use saga::{SagaChapterPolicy, saga_chapter_rule_is_final, saga_final_chapter};
-pub use state::*;
 use turns::count_turns_taken;
 
 mod actions;
@@ -269,8 +265,8 @@ mod card_facts;
 mod casting;
 mod combat;
 mod decisions;
+mod definition_source;
 mod effects;
-mod error;
 mod evaluation;
 mod filters;
 mod game_engine;
@@ -295,10 +291,10 @@ use combat::*;
 pub use decisions::{
     DecisionProvider, RandomAi, decision_number_bounds, validate_decision_card_instance_ids,
 };
-pub use error::EngineError;
+pub use deepdeck_engine_state::EngineError;
 use filters::*;
 pub use game_engine::GameEngine;
-#[cfg(all(test, feature = "oracle-compilation"))]
+#[cfg(test)]
 use mana_payment::phyrexian_life_payment;
 use mana_payment::{
     ManaActivation, ManaChoice, ManaPayment, mana_colors_spent_from_cast_decisions,
@@ -316,9 +312,10 @@ use stack::stack_object_is_spell;
 use support::*;
 pub use support::{effect_supported, rule_is_executable};
 
+use effective_rules::PrintedRules;
 use phase_ordinal::main_phase_ordinal_of_step;
 
-#[cfg(all(test, feature = "oracle-compilation"))]
+#[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
 

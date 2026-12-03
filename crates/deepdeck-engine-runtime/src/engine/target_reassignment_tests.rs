@@ -262,7 +262,7 @@ fn missing_authentication_nonbattlefield_cards_and_forward_dependencies_fail_exp
         engine
             .prepare_joint_target_assignments(&missing)
             .unwrap_err()
-            .message
+            .message()
             .contains("authenticated")
     );
     let mut card = original.clone();
@@ -276,7 +276,7 @@ fn missing_authentication_nonbattlefield_cards_and_forward_dependencies_fail_exp
         engine
             .prepare_joint_target_assignments(&card)
             .unwrap_err()
-            .message
+            .message()
             .contains("nonbattlefield")
     );
     let mut forward = original;
@@ -290,7 +290,7 @@ fn missing_authentication_nonbattlefield_cards_and_forward_dependencies_fail_exp
         engine
             .prepare_joint_target_assignments(&forward)
             .unwrap_err()
-            .message
+            .message()
             .contains("forward or cyclic")
     );
     let mut empty_source = missing.clone();
@@ -318,7 +318,7 @@ fn missing_authentication_nonbattlefield_cards_and_forward_dependencies_fail_exp
         engine
             .prepare_joint_target_assignments(&empty_source)
             .unwrap_err()
-            .message
+            .message()
             .contains("authenticated live source")
     );
 }
@@ -343,7 +343,7 @@ fn incomplete_joint_enumeration_is_an_error_never_a_truncated_option_list() {
         engine
             .prepare_joint_target_assignments(&original)
             .unwrap_err()
-            .message
+            .message()
             .contains("exploration limit")
     );
 }

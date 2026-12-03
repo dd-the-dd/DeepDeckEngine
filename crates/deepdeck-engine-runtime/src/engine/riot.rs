@@ -2,6 +2,7 @@ use super::{
     ActionKind, CardInstance, DecisionKind, DecisionProvider, EngineDecisionRequest, EngineError,
     GameEngine, LegalAction, Value, json, value_kind,
 };
+use crate::engine::PrintedRules;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
