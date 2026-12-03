@@ -507,6 +507,83 @@
         ],
         "abilityCount": 1
       }
+    },
+    {
+      "id": "defend-the-hearth-exact-combat-damage-shield-for-bare-plural-players",
+      "request": {
+        "cardName": "Defend the Hearth",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Prevent all combat damage that would be dealt to players this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"eachPlayer\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "unused-combination-damage-shield-for-your-opponents-this-turn",
+      "request": {
+        "cardName": "Population Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Prevent all damage that would be dealt to your opponents this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"opponentsOf\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-bare-opponents-without-possessor-is-no-player-population",
+      "request": {
+        "cardName": "Population Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Prevent all damage that would be dealt to opponents this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }

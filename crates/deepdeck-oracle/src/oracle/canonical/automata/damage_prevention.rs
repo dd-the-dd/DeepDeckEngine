@@ -236,14 +236,19 @@ fn recognize_party(
         )?;
         return Ok(DamagePartyNode::Targets(targets));
     }
-    // `each player`, `each opponent`: one shield per member (CR 615.1a).
+    // `each player`, `each opponent`, and the bare plurals `players` and
+    // `your opponents` (Defend the Hearth): the shared player population;
+    // one shield per member (CR 615.1a). The plural names the same players
+    // as `each player`; a shield read per member protects each of them.
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
     if role == PartyRole::Recipient
-        && cursor
-            .peek()
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("each"))
-        && cursor.peek_ahead(1).is_some_and(|raw| {
-            raw.eq_ignore_ascii_case("player") || raw.eq_ignore_ascii_case("opponent")
-        })
+        && ((word(0, "each") && (word(1, "player") || word(1, "opponent")))
+            || word(0, "players")
+            || (word(0, "your") && word(1, "opponents")))
     {
         cursor.enter("effect.prevent.party.players");
         return Ok(DamagePartyNode::Players(
