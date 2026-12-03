@@ -252,7 +252,7 @@
         "cardName": "Phelia, Exuberant Shepherd",
         "typeLine": "Legendary Creature — Dog",
         "manaCost": "{1}{W}",
-        "oracleText": "Whenever Phelia attacks, exile up to one other target nonland permanent. At the beginning of the next combat, return that card to the battlefield under its owner's control. If it entered under your control, put a +1/+1 counter on Phelia.",
+        "oracleText": "Whenever Phelia attacks, exile up to one other target nonland permanent. At the beginning of the next cleanup step, return that card to the battlefield under its owner's control. If it entered under your control, put a +1/+1 counter on Phelia.",
         "layout": "normal",
         "faces": []
       },
@@ -274,8 +274,8 @@
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
             "state": "delayed-step.timing.step",
-            "expected": "`upkeep` or `end step`",
-            "found": "combat",
+            "expected": "`upkeep`, `draw step`, `combat`, a main phase or `end step`",
+            "found": "cleanup",
             "tokenIndex": 19
           },
           {
@@ -284,7 +284,7 @@
             "automaton": "attack-delayed-return-counter",
             "state": "duration.next-step.step",
             "expectedContains": "end",
-            "found": "combat",
+            "found": "cleanup",
             "traceContainsState": "trigger.attack-delayed-return.delayed-timing"
           }
         ]

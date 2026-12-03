@@ -676,7 +676,9 @@ impl GameEngine {
             .iter()
             .filter(|modifier| {
                 value_kind(modifier) == Some("delayedStepTrigger")
-                    && modifier["step"].as_str() == Some(step)
+                    && modifier["step"].as_str().is_some_and(|waiting| {
+                        super::super::created_trigger_sites::delayed_step_wakes(waiting, step)
+                    })
                     && modifier["expiresAfterTurn"]
                         .as_u64()
                         .is_none_or(|turn| u64::from(self.state.turn_number) <= turn)

@@ -74,7 +74,7 @@ fn sibling_changes_source_selector_and_counter_without_new_routing() {
 
 #[test]
 fn malformed_delayed_step_remains_committed_with_structured_failure() {
-    let text = EXACT.replace("next end step", "next combat");
+    let text = EXACT.replace("next end step", "next cleanup step");
     let parsed = parse(
         "Phelia, Exuberant Shepherd",
         "Legendary Creature — Dog",
@@ -96,7 +96,7 @@ fn malformed_delayed_step_remains_committed_with_structured_failure() {
     // The shared delayed-timing child of the generic program owns the
     // preposed `At the beginning of the next ...` introducer.
     assert_eq!(primary.state.as_deref(), Some("delayed-step.timing.step"));
-    assert_eq!(primary.found.as_deref(), Some("combat"));
+    assert_eq!(primary.found.as_deref(), Some("cleanup"));
     let diagnostic = ability
         .diagnostics
         .iter()
@@ -110,5 +110,5 @@ fn malformed_delayed_step_remains_committed_with_structured_failure() {
         Some("attack-delayed-return-counter")
     );
     assert_eq!(diagnostic.state.as_deref(), Some("duration.next-step.step"));
-    assert_eq!(diagnostic.found.as_deref(), Some("combat"));
+    assert_eq!(diagnostic.found.as_deref(), Some("cleanup"));
 }

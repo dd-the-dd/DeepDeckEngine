@@ -30,7 +30,7 @@ fn generic_primary_and_specialized_candidate_are_both_exposed_with_distinct_role
             "unsupported-delayed-step-near-miss",
             "delayed-step.timing.step",
             "duration.next-step.step",
-            "combat",
+            "cleanup",
         ),
         (
             include_str!(

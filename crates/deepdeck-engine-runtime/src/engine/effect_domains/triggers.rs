@@ -97,10 +97,10 @@ fn supports_known_effect(effect: &Value) -> bool {
                 })
         }
         Some("installDelayedStepTrigger") => {
-            matches!(
-                effect["step"].as_str(),
-                Some("upkeep" | "endStep" | "endOfCombat")
-            ) && player_reference_supported(&effect["controller"])
+            effect["step"]
+                .as_str()
+                .is_some_and(super::super::created_trigger_sites::delayed_step_supported)
+                && player_reference_supported(&effect["controller"])
                 && effect.get("captureBindings").is_none_or(|captured| {
                     captured.as_array().is_some_and(|captured| {
                         !captured.is_empty()
@@ -121,7 +121,8 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect.get("nextTurn").is_none_or(Value::is_boolean)
                 // `this turn's next STEP`: the step of the current turn only.
                 && effect.get("thisTurnOnly").is_none_or(Value::is_boolean)
-                && (effect.get("nextTurn").is_none() || effect.get("turnOf").is_none())
+                // A step of the current turn only never waits for a later one.
+                && (effect.get("nextTurn").is_none() || effect.get("thisTurnOnly").is_none())
                 // References captured when the trigger is created (CR 603.7c).
                 && effect.get("captureReferences").is_none_or(
                     super::super::captured_binding::captured_references_supported,
