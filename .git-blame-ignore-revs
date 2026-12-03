@@ -1,0 +1,5 @@
+# Commits that only move or reformat code; skip them in blame:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Move engine, oracle, catalog and model sources into their crates (#92; pure renames)
+ab434d60a972344bfdda1a9df21dbf0a969c20f2
