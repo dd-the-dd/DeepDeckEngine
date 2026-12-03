@@ -20714,6 +20714,8 @@ mod object_relation_runtime;
 mod object_subject_effect_clauses_runtime;
 #[path = "tests/player_quantified_condition_runtime.rs"]
 mod player_quantified_condition_runtime;
+#[path = "tests/protection_quality_runtime.rs"]
+mod protection_quality_runtime;
 #[path = "tests/selector_qualifiers_relations_runtime.rs"]
 mod selector_qualifiers_relations_runtime;
 #[path = "tests/sequence_tails_durations_runtime.rs"]
@@ -20728,7 +20730,5 @@ mod spell_set_grant_runtime;
 mod stack_and_damage_cells_runtime;
 #[path = "tests/static_frame_runtime.rs"]
 mod static_frame_runtime;
-#[path = "tests/protection_quality_runtime.rs"]
-mod protection_quality_runtime;
 #[path = "tests/where_x_declaration_runtime.rs"]
 mod where_x_declaration_runtime;
