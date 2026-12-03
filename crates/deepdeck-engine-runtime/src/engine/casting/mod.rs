@@ -2,10 +2,13 @@
 
 mod ability_declarations;
 mod activated_costs;
+mod activation;
 mod card_declarations;
 mod costs;
 mod declarations;
 mod keyword_costs;
+mod payment;
+mod permissions;
 
 use super::*;
 
