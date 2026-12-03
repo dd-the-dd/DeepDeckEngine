@@ -419,6 +419,167 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-vedalken-plotter",
+      "request": {
+        "cardName": "Vedalken Plotter",
+        "typeLine": "Creature — Vedalken Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "When this creature enters, exchange control of target land you control and target land an opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exchangeControl"
+              },
+              {
+                "pointer": "/effects/0/objects/kind",
+                "equals": "union"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-trade-the-helm",
+      "request": {
+        "cardName": "Trade the Helm",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{U}",
+        "oracleText": "Exchange control of target artifact or creature you control and target artifact or creature an opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exchangeControl"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-avarice-totem",
+      "request": {
+        "cardName": "Avarice Totem",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "{5}: Exchange control of this artifact and target nonland permanent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exchangeControl"
+              },
+              {
+                "pointer": "/effects/0/objects/sets/0/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/effects/0/objects/sets/1/kind",
+                "equals": "chosenTargets"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-exchange-target-land-and-opponent-land",
+      "request": {
+        "cardName": "Exchange Land Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Exchange control of target land and target land an opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exchangeControl"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exchange-second-member-collection-is-refused",
+      "request": {
+        "cardName": "Exchange Collection Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{3}: Exchange control of this artifact and each creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.control-change.exchange-pair.second"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-legerdemain-shared-type-relation",
+      "request": {
+        "cardName": "Legerdemain",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Exchange control of target artifact or creature and another target permanent that shares one of those types with it. (This effect lasts indefinitely.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }

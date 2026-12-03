@@ -19,8 +19,15 @@ pub(in crate::oracle::canonical) enum ControlChange {
     Gain {
         duration: Option<EffectDurationNode>,
     },
-    /// Two permanents swap controllers simultaneously (CR 701.12a).
-    Exchange,
+    /// Two permanents swap controllers simultaneously (CR 701.12a). The
+    /// pair is either the declared targets of `objects` (one slot of exactly
+    /// two, or two slots of exactly one each) or `objects` and a `second`
+    /// operand of the same verb (`this creature and target creature`). If
+    /// either member is not there on resolution, nothing is exchanged
+    /// (CR 701.12b).
+    Exchange {
+        second: Option<PermanentOperandNode>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,6 +49,32 @@ pub(in crate::oracle::canonical) fn control_change_starts(cursor: &OracleTokenCu
     (is(verb, "gain") || (verb == 0 && is(0, "exchange")))
         && is(verb + 1, "control")
         && is(verb + 2, "of")
+}
+
+/// Whether the operand alone declares the exchanged pair: one target slot of
+/// exactly two permanents, or two target slots of exactly one each.
+fn exchange_pair_is_declared(objects: &PermanentOperandNode) -> bool {
+    const ONE: TargetCardinality = TargetCardinality {
+        minimum: 1,
+        maximum: 1,
+    };
+    const TWO: TargetCardinality = TargetCardinality {
+        minimum: 2,
+        maximum: 2,
+    };
+    let PermanentOperandNode::Targets(targets) = objects else {
+        return false;
+    };
+    match targets.slots.as_slice() {
+        [slot] => slot.cardinality == TWO,
+        [first, second] => {
+            first.cardinality == ONE
+                && second.cardinality == ONE
+                && first.count.is_none()
+                && second.count.is_none()
+        }
+        _ => false,
+    }
 }
 
 /// Reads one control-changing action. Punctuation and following actions stay
@@ -78,27 +111,50 @@ pub(in crate::oracle::canonical) fn recognize_control_change_effect(
     let objects =
         recognize_contextual_permanent_operand(cursor, name_links, name_failure, context)?;
     if exchange {
-        // CR 701.12a: exactly two permanents exchange controllers. One target
-        // slot of exactly two keeps that pair a single declared set.
+        // CR 701.12a: exactly two permanents exchange controllers. The pair
+        // is one declared target set, two single target slots, or a single
+        // non-target object coordinated with a second operand of the verb.
         cursor.enter("effect.control-change.exchange-pair");
-        cursor.require(
-            matches!(
-                &objects,
-                PermanentOperandNode::Targets(targets)
-                    if matches!(
+        let second = if exchange_pair_is_declared(&objects) {
+            None
+        } else {
+            cursor.require(
+                matches!(
+                    objects,
+                    PermanentOperandNode::Reference(_) | PermanentOperandNode::BoundReference(_)
+                ),
+                "a declared pair of targets, or one object coordinated with a second operand",
+            )?;
+            cursor.enter("effect.control-change.exchange-pair.connector");
+            cursor.consume("and")?;
+            cursor.enter("effect.control-change.exchange-pair.second");
+            let second =
+                recognize_contextual_permanent_operand(cursor, name_links, name_failure, context)?;
+            // The second member is one object: a single target slot (`up to
+            // one` leaves the pair incomplete, so nothing is exchanged) or
+            // a reference; a collection or a resolution choice is refused.
+            cursor.require(
+                match &second {
+                    PermanentOperandNode::Targets(targets) => matches!(
                         targets.slots.as_slice(),
-                        [slot] if slot.cardinality
-                            == TargetCardinality { minimum: 2, maximum: 2 }
-                    )
-            ),
-            "one target slot of exactly two permanents to exchange",
-        )?;
+                        [slot] if slot.cardinality.maximum == 1 && slot.count.is_none()
+                    ),
+                    PermanentOperandNode::Reference(_)
+                    | PermanentOperandNode::BoundReference(_) => true,
+                    PermanentOperandNode::Collection { .. } | PermanentOperandNode::Chosen(_) => {
+                        false
+                    }
+                },
+                "one object as the second member of the exchanged pair",
+            )?;
+            Some(second)
+        };
         cursor.require(
             context.preposed_duration.is_none(),
             "no duration for an exchange of control",
         )?;
         return Ok(ControlChangeEffectNode {
-            change: ControlChange::Exchange,
+            change: ControlChange::Exchange { second },
             objects,
         });
     }
