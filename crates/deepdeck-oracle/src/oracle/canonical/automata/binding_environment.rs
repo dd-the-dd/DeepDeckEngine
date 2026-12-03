@@ -1686,6 +1686,7 @@ impl BindingEnvironment {
             player: None,
             subject: None,
             distributive_subject: false,
+            subject_declaration: None,
             effect_index: context.current_effect_index,
             action_result: None,
             number: None,

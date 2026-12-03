@@ -13,6 +13,7 @@
 //! scheme of the triggering `set a scheme in motion` event; the trigger
 //! parent checks that its event binds one.
 
+use super::super::{MachineResult, OracleTokenCursor};
 use super::*;
 
 /// The command-zone keyword actions (`ControllerKeywordAction`).
