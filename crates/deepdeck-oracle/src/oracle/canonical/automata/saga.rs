@@ -1,5 +1,5 @@
 //! Saga chapters are a typed container (CR 715.2): the header owns the Roman
-//! numeral list and the dash; the body is the shared container body slot,
+//! numeral list, the dash and an optional rules-free label; the body is the shared container body slot,
 //! read exactly like a triggered ability's body (CR 715.2b). No chapter body
 //! is recognized here: a quoted grant (`This Saga gains "..."`), a library
 //! search or any other instruction is an ordinary effect program.
@@ -8,7 +8,7 @@ use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     EffectRecognitionContext, LocalObjectReference, TriggerBodyNode, recognize_container_body,
-    triggered_body_context, triggered_modal_body_context,
+    recognize_optional_ability_word_envelope, triggered_body_context, triggered_modal_body_context,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,6 +98,13 @@ pub(in crate::oracle::canonical) fn recognize_saga_chapter(
         .ok_or_else(|| cursor.fail("an em dash after the Saga chapter list"))?
         .to_string();
     cursor.consume(&dash)?;
+
+    // CR 207.2c, 714.2b: a chapter may carry an ability word or a flavor
+    // word after its dash (`I, II — Rising Flames — ...`). The tokenizer's
+    // label grammar typed it as a rules-free label (never an exact catalog
+    // mechanic); it is read and dropped here like any ability's label.
+    cursor.enter("saga.chapter.label");
+    recognize_optional_ability_word_envelope(cursor)?;
 
     cursor.enter("saga.chapter.body");
     let source = EffectRecognitionContext::for_source(LocalObjectReference::SourceSelf);

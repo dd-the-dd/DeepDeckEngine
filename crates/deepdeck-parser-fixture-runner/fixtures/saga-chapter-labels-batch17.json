@@ -1,0 +1,201 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "saga-chapter-labels-batch17",
+  "cases": [
+    {
+      "id": "summon-primal-odin-exact-named-chapters",
+      "request": {
+        "cardName": "Summon: Primal Odin",
+        "typeLine": "Enchantment Creature — Saga Knight",
+        "manaCost": "{2}{W}",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Gungnir — Destroy target creature an opponent controls.\nII — Zantetsuken — This creature gains \"Whenever this creature deals combat damage to a player, that player loses the game.\"\nIII — Hall of Sorrow — Draw two cards. Each player loses 2 life.",
+        "layout": "saga",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "unresolved"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "unresolved"
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "unresolved"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "summon-choco-mog-exact-label-with-exclamation-mark",
+      "request": {
+        "cardName": "Summon: Choco/Mog",
+        "typeLine": "Enchantment Creature — Saga Bird Moogle",
+        "manaCost": "{2}{W}",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II, III, IV — Stampede! — Other creatures you control get +1/+0 until end of turn.",
+        "layout": "saga",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "unresolved"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "summon-anima-exact-named-chapters-and-keyword",
+      "request": {
+        "cardName": "Summon: Anima",
+        "typeLine": "Enchantment Creature — Saga Horror",
+        "manaCost": "{2}{W}",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II, III — Pain — You draw a card and you lose 1 life.\nIV — Oblivion — Each opponent sacrifices a creature of their choice and loses 3 life.\nMenace",
+        "layout": "saga",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "unresolved"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "unresolved"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "probe-chapter-ability-word-label-sibling",
+      "request": {
+        "cardName": "Probe Saga",
+        "typeLine": "Enchantment — Saga",
+        "manaCost": "{2}{W}",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after I.)\nI — Domain — You gain 2 life.",
+        "layout": "saga",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "unresolved"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "probe-chapter-multiword-label-unused-combination",
+      "request": {
+        "cardName": "Probe Saga",
+        "typeLine": "Enchantment — Saga",
+        "manaCost": "{2}{W}",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after II.)\nI — Rising Flames — Draw a card.\nII — Each opponent loses 2 life.",
+        "layout": "saga",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "unresolved"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "unresolved"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-chapter-label-exactly-a-catalog-mechanic-stays-a-mechanic",
+      "request": {
+        "cardName": "Probe Saga",
+        "typeLine": "Enchantment — Saga",
+        "manaCost": "{2}{W}",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after I.)\nI — Kicker — Draw a card.",
+        "layout": "saga",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1
+          }
+        ]
+      }
+    }
+  ]
+}
