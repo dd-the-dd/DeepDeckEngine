@@ -610,10 +610,17 @@ pub(in crate::oracle::canonical) fn try_recognize_card_move_destination(
                 .ok_or_else(|| trial.fail("`ORDINAL from the top` before a library"))?;
             trial.consume("of")?;
             Some(position)
+        } else if relation == "on" && controller_position_choice_starts(&trial) {
+            // `on your choice of the top or bottom of LIBRARY`: the
+            // instruction's controller chooses the position (CR 608.2d).
+            trial.enter("collection.destination.position-choice");
+            trial.consume_phrase(&["your", "choice", "of", "the", "top", "or", "bottom", "of"])?;
+            Some(LibraryPosition::ControllerChoiceTopOrBottom)
         } else if surface
             && trial.peek().is_some_and(|raw| {
                 raw.eq_ignore_ascii_case("top") || raw.eq_ignore_ascii_case("bottom")
-            }) {
+            })
+        {
             let position = recognize_library_position_kind(&mut trial)?;
             if relation == "on"
                 && !trial
@@ -833,6 +840,19 @@ pub(in crate::oracle::canonical) fn try_recognize_preposed_card_move_destination
 #[cfg(test)]
 #[path = "card_move_destination_tests.rs"]
 mod tests;
+
+/// `your choice of` at the cursor after `on`: a controller-chosen library
+/// position. The rest of the phrase is committed by the caller.
+fn controller_position_choice_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    ["your", "choice", "of"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| {
+            cursor
+                .peek_ahead(offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+        })
+}
 
 /// `ORDINAL from the top of` at the cursor: a library position written before
 /// its library. Pure lookahead; `second from the top` without `of` names no

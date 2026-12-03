@@ -32,6 +32,28 @@ pub(in crate::oracle::canonical) struct QuotedAbilityNode {
 /// quote still has to agree with it.
 pub(in crate::oracle::canonical) const GRANTED_OBJECT_TYPE_LINE: &str = "Creature";
 
+thread_local! {
+    /// The name the effect gives the object whose quoted abilities are being
+    /// read (`create Galactus, a legendary ... token with "Whenever Galactus
+    /// attacks, ..."`): a name in an object's own ability names that object
+    /// (CR 201.5). One quote level only: the slot is empty while the quote
+    /// itself is compiled, so a nested quote's object never inherits it.
+    static QUOTED_ABILITY_HOLDER_NAME: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Reads `read` with `name` as the name of the object every quoted ability
+/// read directly inside it belongs to; restores the enclosing slot after.
+pub(in crate::oracle::canonical) fn with_quoted_ability_holder_name<T>(
+    name: Option<&str>,
+    read: impl FnOnce() -> T,
+) -> T {
+    let enclosing = QUOTED_ABILITY_HOLDER_NAME.with(|slot| slot.replace(name.map(str::to_string)));
+    let result = read();
+    QUOTED_ABILITY_HOLDER_NAME.with(|slot| *slot.borrow_mut() = enclosing);
+    result
+}
+
 /// The closing marks accepted for an opening quotation mark, or `None` when
 /// the token does not open a quoted ability.
 fn quote_closers(open: &str) -> Option<&'static [&'static str]> {
@@ -143,14 +165,19 @@ pub(in crate::oracle::canonical) fn recognize_quoted_ability(
     if !text.ends_with('.') && !closed_in_nested_quote {
         text.push('.');
     }
+    // The holder's given name answers this level only (see the slot).
+    let holder = QUOTED_ABILITY_HOLDER_NAME.with(|slot| slot.take());
     let result = crate::oracle::parse_oracle_card(crate::oracle::OracleCardParseRequest {
-        card_name: "Quoted Ability Holder".to_string(),
+        card_name: holder
+            .clone()
+            .unwrap_or_else(|| "Quoted Ability Holder".to_string()),
         type_line: granted_type_line.to_string(),
         mana_cost: None,
         oracle_text: Some(text),
         layout: Some("normal".to_string()),
         faces: Vec::new(),
     });
+    QUOTED_ABILITY_HOLDER_NAME.with(|slot| *slot.borrow_mut() = holder);
     let rule = match result.abilities.as_slice() {
         [ability] if ability.status == "canonical" && ability.rule.is_some() => {
             ability.rule.clone().expect("checked canonical rule")

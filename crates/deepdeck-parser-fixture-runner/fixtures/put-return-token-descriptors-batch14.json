@@ -1,0 +1,315 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "put-return-token-descriptors-batch14",
+  "cases": [
+    {
+      "id": "not-forgotten-exact-controller-chosen-library-position",
+      "request": {
+        "cardName": "Not Forgotten",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Put target card from a graveyard on your choice of the top or bottom of its owner's library. Create a 1/1 white Spirit creature token with flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerChoiceTopOrBottom"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-opponent-graveyard-creature-card-second-from-top",
+      "request": {
+        "cardName": "Put Return Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Put target creature card from an opponent's graveyard second from the top of its owner's library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "cardsAbove"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-controller-chosen-position-for-a-permanent",
+      "request": {
+        "cardName": "Put Return Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "Put target nonland permanent on your choice of the top or bottom of its owner's library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerChoiceTopOrBottom"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-ordinal-position-without-a-library",
+      "request": {
+        "cardName": "Put Return Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Put target card from a graveyard second from the top.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-position-choice-without-a-library",
+      "request": {
+        "cardName": "Put Return Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Put target card from a graveyard on your choice of the top or bottom.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "blink-exact-token-with-quoted-ability-in-keyword-list",
+      "request": {
+        "cardName": "Blink",
+        "typeLine": "Enchantment — Saga",
+        "manaCost": "{2}{U}{B}",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, III — Choose target creature. Its owner shuffles it into their library, then investigates. (They create a Clue token.)\nII, IV — Create a 2/2 black Alien Angel artifact creature token with first strike, vigilance, and \"Whenever an opponent casts a creature spell, this token isn't a creature until end of turn.\"",
+        "layout": "saga",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "minion-reflector-exact-copy-except-haste-and-quoted-trigger",
+      "request": {
+        "cardName": "Minion Reflector",
+        "typeLine": "Artifact",
+        "manaCost": "{5}",
+        "oracleText": "Whenever a nontoken creature you control enters, you may pay {2}. If you do, create a token that's a copy of that creature, except it has haste and \"At the beginning of the end step, sacrifice this permanent.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "aurora-shifter-exact-copy-except-this-ability-and-quoted",
+      "request": {
+        "cardName": "Aurora Shifter",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever this creature deals combat damage to a player, you get that many {E}.\nAt the beginning of combat on your turn, you may pay {E}{E}. When you do, this creature becomes a copy of another target creature you control, except it has this ability and \"Whenever this creature deals combat damage to a player, you get that many {E}.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "conquerors-pledge-exact-token-count-anaphor",
+      "request": {
+        "cardName": "Conqueror's Pledge",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}{W}{W}",
+        "oracleText": "Kicker {6} (You may pay an additional {6} as you cast this spell.)\nCreate six 1/1 white Kor Soldier creature tokens. If this spell was kicked, create twelve of those tokens instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "saproling-migration-exact-token-count-anaphor",
+      "request": {
+        "cardName": "Saproling Migration",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Kicker {4} (You may pay an additional {4} as you cast this spell.)\nCreate two 1/1 green Saproling creature tokens. If this spell was kicked, create four of those tokens instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "increasing-devotion-exact-token-count-anaphor",
+      "request": {
+        "cardName": "Increasing Devotion",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "Create five 1/1 white Human creature tokens. If this spell was cast from a graveyard, create ten of those tokens instead.\nFlashback {7}{W}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "rite-of-replication-exact-copy-token-count-anaphor",
+      "request": {
+        "cardName": "Rite of Replication",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Kicker {5} (You may pay an additional {5} as you cast this spell.)\nCreate a token that's a copy of target creature. If this spell was kicked, create five of those tokens instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-token-count-anaphor-them-with-entry-clause",
+      "request": {
+        "cardName": "Put Return Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Create a 2/2 black Zombie creature token. If you control a Zombie, create three of them tapped instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-token-count-anaphor-without-a-prior-creation",
+      "request": {
+        "cardName": "Put Return Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "You gain 3 life. Create twelve of those tokens.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "expectedContains": "earlier token creation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "witchs-mark-exact-wicked-role",
+      "request": {
+        "cardName": "Witch's Mark",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "You may discard a card. If you do, draw two cards.\nCreate a Wicked Role token attached to up to one target creature you control. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-cursed-role-attached-to-target",
+      "request": {
+        "cardName": "Put Return Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "Create a Cursed Role token attached to target creature. (Enchanted creature is 1/1.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-unknown-role-name",
+      "request": {
+        "cardName": "Put Return Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Create a Gloomy Role token attached to target creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {}
+        ]
+      }
+    }
+  ]
+}

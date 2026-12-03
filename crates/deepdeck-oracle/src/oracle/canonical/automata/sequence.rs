@@ -1136,6 +1136,12 @@ fn recognize_effect_sequence_attempt_scoped(
                             attempt.enter("effect.causative.verb");
                             attempt.consume("have")?;
                         }
+                        // `create N of those tokens`: more tokens of the kind
+                        // an earlier creation of this program described.
+                        if !causative && super::token_count_anaphor_starts(attempt) {
+                            attempt_frame.commit();
+                            return super::recognize_token_count_anaphor(attempt, &memory.effects);
+                        }
                         // `sacrifice A, B, and C`: one verb, independent
                         // headed objects, each its own sacrifice action. Any
                         // other `and a ...` clause stays with the other readers.
