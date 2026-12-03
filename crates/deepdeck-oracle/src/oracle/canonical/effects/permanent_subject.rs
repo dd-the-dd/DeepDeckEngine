@@ -3,7 +3,7 @@ use super::super::*;
 
 /// The runtime binding of the one object a resolution cost paid with: the
 /// optional-cost program records it when the cost is paid (`bindPaidObject`,
-/// `src/engine/resolution_cost_paid_object.rs`), with its last known
+/// `crates/deepdeck-engine-runtime/src/engine/resolution_cost_paid_object.rs`), with its last known
 /// information (CR 608.2h).
 pub(in crate::oracle::canonical) const RESOLUTION_COST_PAID_OBJECT: &str =
     "resolutionCostPaidObject";
