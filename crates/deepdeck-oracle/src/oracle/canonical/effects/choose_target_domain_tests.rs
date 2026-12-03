@@ -11,6 +11,7 @@ fn slot(selector: TargetSelector) -> TargetSlot {
         exclude_source: false,
         count: None,
         chooser: TargetChooser::Controller,
+        player_restriction: None,
     }
 }
 

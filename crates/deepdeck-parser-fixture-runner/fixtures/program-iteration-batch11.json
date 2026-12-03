@@ -454,28 +454,6 @@
       }
     },
     {
-      "id": "exact-clone-legion-queried-set-remains",
-      "request": {
-        "cardName": "Clone Legion",
-        "typeLine": "Sorcery",
-        "manaCost": "{7}{U}{U}",
-        "oracleText": "For each creature target player controls, create a token that's a copy of that creature.",
-        "layout": "normal",
-        "faces": []
-      },
-      "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "permanent.subject.nominal-anaphor.antecedent"
-          }
-        ]
-      }
-    },
-    {
       "id": "exact-oko-the-ringleader-queried-set-remains",
       "request": {
         "cardName": "Oko, the Ringleader",

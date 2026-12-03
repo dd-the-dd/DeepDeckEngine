@@ -502,8 +502,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 3,
         "abilities": [
           {
@@ -520,18 +520,9 @@
           },
           {
             "index": 2,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "activatedAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 2,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "effect.start",
-            "found": "For"
           }
         ]
       }
