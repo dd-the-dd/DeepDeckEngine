@@ -116,14 +116,7 @@ impl GameEngine {
     /// protected from the Aura; any other protecting effect still removes it.
     pub(super) fn protection_spares_aura(&self, host: &CardInstance, aura: &CardInstance) -> bool {
         let source = &aura.definition;
-        let protects = |qualities: &Value| {
-            qualities.as_array().is_some_and(|qualities| {
-                qualities
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .any(|quality| card_matches_protection_quality(source, quality))
-            })
-        };
+        let protects = |qualities: &Value| self.protection_qualities_cover(host, source, qualities);
         let mut spared = false;
         for (grantor, modifier) in self.battlefield_static_modifiers() {
             if !Self::static_selector_matches(&grantor, &modifier["objects"], host) {

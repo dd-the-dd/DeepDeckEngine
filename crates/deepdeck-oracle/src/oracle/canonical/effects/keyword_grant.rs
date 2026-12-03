@@ -214,6 +214,7 @@ pub(in crate::oracle::canonical) fn lower_keyword_grant_to_object(
             })
         })
         .collect::<Vec<_>>();
+    let mut color_chosen = false;
     for ability in abilities {
         if ability.rule["kind"] == KEYWORD_CHOICE_RULE {
             effects.extend(lower_keyword_choice_grant(
@@ -226,9 +227,21 @@ pub(in crate::oracle::canonical) fn lower_keyword_grant_to_object(
         if !quoted_ability_grantable(&ability.rule, object, &duration) {
             return None;
         }
+        let mut rule = ability.rule.clone();
+        if contains_resolution_color_choice(&rule) {
+            // `protection from the color of your choice` (CR 608.2d): the
+            // controller chooses one color as the grant resolves, before the
+            // object gains the rule, which reads it as the shared
+            // chosen-color predicate. One choice serves every granted rule.
+            if !color_chosen {
+                effects.insert(0, lower_color_choice());
+                color_chosen = true;
+            }
+            bind_resolution_color_choice(&mut rule);
+        }
         effects.push(json!({
             "kind":"grantAbility", "object":object,
-            "ability":ability.rule, "duration":duration,
+            "ability":rule, "duration":duration,
         }));
     }
     Some(effects)

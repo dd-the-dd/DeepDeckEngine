@@ -289,9 +289,7 @@ fn supports_known_effect(effect: &Value) -> bool {
         }
         Some("grantProtection") => {
             target_reference_supported(&effect["object"])
-                && effect["from"].as_array().is_some_and(|qualities| {
-                    !qualities.is_empty() && qualities.iter().all(Value::is_string)
-                })
+                && protection_qualities_supported(&effect["from"])
                 && (value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
                     || value_kind(&effect["duration"]) == Some("untilNextTurn")
                         && player_reference_supported(&effect["duration"]["player"]))

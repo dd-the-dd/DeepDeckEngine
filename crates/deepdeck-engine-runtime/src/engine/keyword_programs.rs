@@ -7,9 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     CardDefinition, CardInstance, CastingDeclaration, DecisionProvider, EngineError, GameEngine,
-    LegalAction, MAX_DECLARATION_OPTIONS, card_filter_supported, card_matches_protection_quality,
-    cost_supported, distinct_card_types, integer_value, kicker_ability_supported, mana_value,
-    matches_card_filter, player_reference_supported, value_kind,
+    LegalAction, MAX_DECLARATION_OPTIONS, card_color_symbols, card_filter_supported,
+    card_matches_any_protection_quality, cost_supported, distinct_card_types, integer_value,
+    kicker_ability_supported, mana_value, matches_card_filter, player_reference_supported,
+    protection_qualities_supported, value_kind,
 };
 
 /// The declared choice of a kicker cost that is not mana (CR 702.33a).
@@ -88,13 +89,10 @@ impl GameEngine {
     }
 }
 
-/// CR 702.11d: `hexproof from [quality]`, each quality one the protection
-/// evaluator reads (a color, a card type, `everything`).
+/// CR 702.11d: `hexproof from [quality]`, each quality one the shared
+/// protection-quality matcher reads.
 pub(super) fn hexproof_from_supported(value: &Value) -> bool {
-    value_kind(value) == Some("hexproofFrom")
-        && value["from"].as_array().is_some_and(|qualities| {
-            !qualities.is_empty() && qualities.iter().all(Value::is_string)
-        })
+    value_kind(value) == Some("hexproofFrom") && protection_qualities_supported(&value["from"])
 }
 
 /// Whether a printed `hexproof from` of `permanent` covers spells and
@@ -112,12 +110,9 @@ pub(super) fn printed_hexproof_from(permanent: &CardInstance, source: &CardDefin
         };
         abilities.into_iter().any(|ability| {
             hexproof_from_supported(ability)
-                && ability["from"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                    .any(|quality| card_matches_protection_quality(source, quality))
+                && card_matches_any_protection_quality(source, &ability["from"], || {
+                    card_color_symbols(&permanent.definition)
+                })
         })
     })
 }

@@ -123,6 +123,82 @@ pub(in crate::engine) fn card_matches_protection_quality(
     has_card_type(card, quality) || type_line_contains(&card.type_line, quality)
 }
 
+/// `each of its colors` (CR 702.16a, 105.2): the quality source shares a
+/// color with the protected object itself.
+pub(in crate::engine) const PROTECTED_OBJECT_COLORS: &str = "sharesColorWithProtected";
+
+/// The symbolic chosen values a quality may read before its choice is made:
+/// a value stored as the permanent enters is bound into its rules
+/// (`stored_choice_binding.rs`), a value chosen while a grant resolves is
+/// materialized before the grant runs (`materialize_resolution_choices`).
+const CHOSEN_QUALITY_READERS: [&str; 3] = ["chosenColor", "chosenCreatureType", "chosenCardType"];
+
+/// A quality predicate made only of characteristics a source carries, each
+/// of which the definition view evaluates (CR 702.16a).
+fn source_characteristic_supported(predicate: &Value) -> bool {
+    match value_kind(predicate) {
+        Some("and" | "or") => predicate["operands"].as_array().is_some_and(|operands| {
+            !operands.is_empty() && operands.iter().all(source_characteristic_supported)
+        }),
+        Some("not") => source_characteristic_supported(&predicate["operand"]),
+        Some(kind) if CHOSEN_QUALITY_READERS.contains(&kind) => predicate["decisionId"].is_string(),
+        Some(_) => object_predicate::definition_atom_supported(predicate),
+        None => false,
+    }
+}
+
+/// CR 702.16a, 702.11d: one quality of a protection or `hexproof from`:
+/// an established quality name, the protected object's colors, or a
+/// characteristic predicate of the source read by the shared object filter.
+pub(in crate::engine) fn protection_quality_supported(quality: &Value) -> bool {
+    match quality {
+        Value::String(quality) => !quality.trim().is_empty(),
+        _ if value_kind(quality) == Some(PROTECTED_OBJECT_COLORS) => true,
+        _ => source_characteristic_supported(quality),
+    }
+}
+
+/// A nonempty list of supported qualities.
+pub(in crate::engine) fn protection_qualities_supported(qualities: &Value) -> bool {
+    qualities.as_array().is_some_and(|qualities| {
+        !qualities.is_empty() && qualities.iter().all(protection_quality_supported)
+    })
+}
+
+/// The one matcher of a protection quality against the source of damage,
+/// of a block, of a target or of an attachment (CR 702.16b-e). A quality
+/// name keeps its established reading; a predicate is the shared object
+/// filter of the source; `each of its colors` reads the protected object's
+/// colors, computed only when that quality is present. A chosen value not
+/// yet bound protects from nothing: no quality has been chosen.
+pub(in crate::engine) fn card_matches_protection_quality_value(
+    source: &CardDefinition,
+    quality: &Value,
+    protected_colors: impl FnOnce() -> BTreeSet<String>,
+) -> bool {
+    match quality {
+        Value::String(quality) => card_matches_protection_quality(source, quality),
+        _ if value_kind(quality) == Some(PROTECTED_OBJECT_COLORS) => {
+            let source_colors = card_color_symbols(source);
+            !source_colors.is_empty() && !protected_colors().is_disjoint(&source_colors)
+        }
+        _ => source_characteristic_supported(quality) && matches_card_filter(source, quality),
+    }
+}
+
+/// Whether any quality of a `from` list covers `source`.
+pub(in crate::engine) fn card_matches_any_protection_quality(
+    source: &CardDefinition,
+    qualities: &Value,
+    protected_colors: impl Fn() -> BTreeSet<String>,
+) -> bool {
+    qualities.as_array().is_some_and(|qualities| {
+        qualities.iter().any(|quality| {
+            card_matches_protection_quality_value(source, quality, &protected_colors)
+        })
+    })
+}
+
 pub(in crate::engine) fn mana_value(card: &CardDefinition) -> i32 {
     parse_mana_symbols(
         keyword_programs::front_face_mana_cost(card).unwrap_or(card.mana_cost.as_str()),

@@ -61,6 +61,54 @@ fn protection_keyword_lines_lower_typed_qualities() {
             ]}),
         ),
         (
+            "Foothill Guide",
+            "Creature — Human Cleric",
+            "Protection from Goblins",
+            json!({"kind": "keywordAbility", "ability": {"kind": "protection",
+                "from": [{"kind": "subtypeContains", "value": "Goblin"}]}}),
+        ),
+        (
+            "Elite Inquisitor",
+            "Creature — Human Soldier",
+            "Protection from Vampires, from Werewolves, and from Zombies",
+            json!({"kind": "keywordAbility", "ability": {"kind": "protection", "from": [
+                {"kind": "subtypeContains", "value": "Vampire"},
+                {"kind": "subtypeContains", "value": "Werewolf"},
+                {"kind": "subtypeContains", "value": "Zombie"},
+            ]}}),
+        ),
+        (
+            "Enemy of the Guildpact",
+            "Creature — Spirit",
+            "Protection from multicolored",
+            json!({"kind": "keywordAbility", "ability": {"kind": "protection", "from": [
+                {"kind": "compare", "operator": ">=",
+                 "left": {"kind": "colorCountOf", "object": {"kind": "candidate"}},
+                 "right": {"kind": "integer", "value": 2}},
+            ]}}),
+        ),
+        (
+            "Harbinger of Spring",
+            "Creature — Spirit",
+            "Protection from non-Spirit creatures",
+            json!({"kind": "keywordAbility", "ability": {"kind": "protection", "from": [
+                {"kind": "and", "operands": [
+                    {"kind": "not", "operand": {"kind": "subtypeContains", "value": "Spirit"}},
+                    {"kind": "cardTypeContains", "value": "Creature"},
+                ]},
+            ]}}),
+        ),
+        (
+            // Unused combination: a lone color, a plural card type and a
+            // subtype quality in one keyword.
+            "Generic Paladin",
+            "Creature — Human Knight",
+            "Protection from red, from artifacts, and from Dragons",
+            json!({"kind": "keywordAbility", "ability": {"kind": "protection", "from": [
+                "red", "Artifact", {"kind": "subtypeContains", "value": "Dragon"},
+            ]}}),
+        ),
+        (
             "Generic Prism",
             "Creature — Spirit",
             "Protection from each color",
@@ -84,9 +132,24 @@ fn protection_keyword_lines_lower_typed_qualities() {
 #[test]
 fn unsupported_protection_qualities_and_reminders_fail_inside_the_atom() {
     let cases: &[(&str, &str)] = &[
-        // A subtype quality is not yet evaluated by the engine.
-        ("Protection from Vampires", "keyword.protection.quality"),
-        ("Protection from multicolored", "keyword.protection.quality"),
+        // A quality must be a characteristic its source carries: a counter,
+        // a numeric property or an object-domain noun is not one.
+        (
+            "Protection from mana value 3 or greater",
+            "keyword.protection.quality",
+        ),
+        (
+            "Protection from instant spells",
+            "keyword.protection.quality.source-characteristic",
+        ),
+        (
+            "Protection from permanents with corruption counters on them",
+            "keyword.protection.quality",
+        ),
+        (
+            "Protection from modified creatures",
+            "keyword.protection.quality.source-characteristic",
+        ),
         // A reminder naming another color than the printed quality.
         (
             "Protection from white (This creature can't be blocked, targeted, dealt damage, or enchanted by anything black.)",
