@@ -11,7 +11,9 @@ members = [
     "crates/deepdeck-card-domain",
     "crates/deepdeck-card-catalog",
     "crates/deepdeck-oracle",
+    "crates/deepdeck-engine-state",
     "crates/deepdeck-engine-runtime",
+    "crates/deepdeck-card-compiler",
     "crates/deepdeck-runtime-fixture-runner",
     "crates/deepdeck-contract-fixture-runner",
     "crates/deepdeck-parser-fixture-runner",
@@ -29,6 +31,7 @@ ureq = { version = "2", features = ["json"] }
 tungstenite = "0.27"
 rusqlite = { version = "0.40.2", default-features = false, features = ["bundled"] }
 deepdeck-card-catalog = { path = "crates/deepdeck-card-catalog" }
+deepdeck-card-compiler = { path = "crates/deepdeck-card-compiler" }
 deepdeck-oracle = { path = "crates/deepdeck-oracle" }
 deepdeck-engine-runtime = { path = "crates/deepdeck-engine-runtime" }
 

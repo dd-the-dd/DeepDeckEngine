@@ -339,7 +339,7 @@ fn card_authentication_errors_are_not_target_departure_or_resolution_repair() {
     assert!(
         e.resolve_top_stack(&mut FirstChoice)
             .unwrap_err()
-            .message
+            .message()
             .contains("target authentication context")
     );
     assert_eq!(
@@ -543,7 +543,7 @@ fn exhausted_identity_transition_rolls_back_before_destination_visibility() {
             )
         })
         .unwrap_err();
-    assert!(error.message.contains("incarnation sequence exhausted"));
+    assert!(error.message().contains("incarnation sequence exhausted"));
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
     assert_eq!(e.rng.next_u64(), before_rng.next_u64());
 }
@@ -585,7 +585,7 @@ fn prepared_graveyard_replacement_authenticates_value_after_vector_shift_and_rej
             e.put_owned_card_into_prepared_graveyard(0, moved, plan)
         })
         .unwrap_err();
-    assert!(error.message.contains("no longer available"));
+    assert!(error.message().contains("no longer available"));
     assert_eq!(
         serde_json::to_value(&e.state).unwrap(),
         before,

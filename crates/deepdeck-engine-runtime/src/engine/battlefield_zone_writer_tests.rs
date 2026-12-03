@@ -350,7 +350,7 @@ fn exhausted_entry_rolls_back_earlier_effect_and_extracted_carrier_without_incid
     let error = execute(&mut e, "executor", vec![json!({"kind":"gainLife","player":{"kind":"abilityController"},"amount":4}),json!({"kind":"returnCardsFromGraveyard","player":{"kind":"abilityController"},"controller":{"kind":"abilityController"},"where":{"kind":"cardTypeContains","value":"Creature"}})], BTreeMap::new()).unwrap_err();
     assert!(
         error
-            .message
+            .message()
             .contains("object incarnation sequence exhausted")
     );
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
@@ -375,7 +375,7 @@ fn exhausted_sacrifice_cost_restores_old_live_lki_observer_and_clock() {
             .unwrap_err();
         assert!(
             error
-                .message
+                .message()
                 .contains("object incarnation sequence exhausted")
         );
         assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
@@ -508,7 +508,7 @@ fn late_cost_failure_restores_trigger_sequence_as_well_as_public_state() {
         .expect("second allocation must fail");
     assert!(
         error
-            .message
+            .message()
             .contains("object incarnation sequence exhausted")
     );
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);

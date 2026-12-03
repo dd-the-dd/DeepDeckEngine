@@ -68,7 +68,7 @@ fn supported_runtime_ir_can_still_require_explicit_projection_caps() {
         assert!(
             failure
                 .into_engine_error()
-                .message
+                .message()
                 .contains("unsupported counterfactual mana projection")
         );
     }

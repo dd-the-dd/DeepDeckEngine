@@ -3,6 +3,7 @@
 //! Composite drains, optional payments, and multi-player aggregate operations
 //! remain in the root dispatcher until they can be decomposed independently.
 
+use crate::engine::PrintedRules;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 

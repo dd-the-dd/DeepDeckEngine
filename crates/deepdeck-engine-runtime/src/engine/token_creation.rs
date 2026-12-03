@@ -112,8 +112,17 @@ impl GameEngine {
             .then(|| token["name"].as_str())
             .flatten()
             .and_then(|name| {
-                source_linked_token_definition(&stack_object.card.definition, name)
-                    .or_else(|| compile_named_token_definition(name).ok().flatten())
+                source_linked_token_definition(
+                    &stack_object.card.definition,
+                    name,
+                    self.card_source.as_ref(),
+                )
+                .or_else(|| {
+                    self.card_source
+                        .compile_named_token_definition(name)
+                        .ok()
+                        .flatten()
+                })
             });
         let mut created_ids = Vec::new();
         let token_index = 0;

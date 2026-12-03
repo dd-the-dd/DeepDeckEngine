@@ -1,6 +1,7 @@
 //! Shared conservative preflight for fallible structured resolution programs.
 //! Domain predicates stay shallow; this module owns the sole recursive walk.
 //! This inspects IR, never Oracle text, and does not predict any decision.
+use crate::engine::PrintedRules;
 use serde_json::Value;
 
 pub(super) fn requires_checkpoint(program: &Value) -> bool {

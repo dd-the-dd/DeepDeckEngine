@@ -48,14 +48,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
-          # The runtime boundary must still build without Oracle compilation.
-          cargo check --locked -p deepdeck-engine-runtime --lib --no-default-features
-          if ($LASTEXITCODE -ne 0) {
-            exit $LASTEXITCODE
-          }
-          # One build of the runtime unit-test binary (default features include
-          # Oracle-compiled card scenarios), split into 4 runtime partitions
-          # that are proved to run every listed test exactly once.
+          # One build of the runtime unit-test binary (its Oracle-compiled card
+          # scenarios use the card compiler as a dev-dependency), split into 4
+          # runtime partitions that are proved to run every listed test exactly once.
           ./scripts/run-test-partitions.ps1 -Package deepdeck-engine-runtime -Target lib -Partitions 4
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
@@ -68,8 +63,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
-          # Card-domain and card-catalog libraries and the fixture runners' own self-tests.
-          cargo test --locked -p deepdeck-card-domain -p deepdeck-card-catalog -p deepdeck-parser-fixture-runner -p deepdeck-contract-fixture-runner -p deepdeck-runtime-fixture-runner
+          # Card-domain, card-catalog, engine-state and card-compiler libraries and
+          # the fixture runners' own self-tests.
+          cargo test --locked -p deepdeck-card-domain -p deepdeck-card-catalog -p deepdeck-engine-state -p deepdeck-card-compiler -p deepdeck-parser-fixture-runner -p deepdeck-contract-fixture-runner -p deepdeck-runtime-fixture-runner
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }

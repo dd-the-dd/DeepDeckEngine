@@ -9,11 +9,7 @@ impl GameEngine {
         player_index: usize,
         instance_id: &str,
     ) -> Result<usize, EngineError> {
-        self.state.players[player_index]
-            .hand
-            .iter()
-            .position(|card| card.instance_id == instance_id)
-            .ok_or_else(|| EngineError::new(format!("card is not in hand: {instance_id}")))
+        self.state.hand_position(player_index, instance_id)
     }
 
     pub(in crate::engine) fn take_action_source_card(

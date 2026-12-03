@@ -500,7 +500,7 @@ fn a_mana_cost_return_completes_with_the_real_provider_before_production() {
         .unwrap_err();
     assert!(
         automatic_error
-            .message
+            .message()
             .contains("unresolved provider decision")
     );
     assert_eq!(

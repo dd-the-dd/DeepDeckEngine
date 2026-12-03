@@ -128,7 +128,7 @@ fn shared_public_checkpoint_restores_rng_frames_and_prior_effects_on_payment_err
             &mut provider,
         )
         .unwrap_err();
-    assert!(error.message.contains("payment-provider-error"));
+    assert!(error.message().contains("payment-provider-error"));
     assert_eq!(provider.calls, 1);
     assert_eq!(
         serde_json::to_value(&engine.state).unwrap(),
@@ -162,7 +162,7 @@ fn reused_or_captured_result_id_refuses_before_a_payment_callback() {
         .unwrap_err();
     assert!(
         error
-            .message
+            .message()
             .contains("duplicate or captured cost result id")
     );
     assert_eq!(provider.calls, 0);
@@ -193,7 +193,7 @@ fn missing_required_result_rolls_back_prior_effects_without_a_provider_call() {
             &mut provider,
         )
         .unwrap_err();
-    assert!(error.message.contains("required cost result"));
+    assert!(error.message().contains("required cost result"));
     assert_eq!(provider.calls, 0);
     assert_eq!(
         serde_json::to_value(&engine.state).unwrap(),
@@ -299,7 +299,7 @@ fn copying_before_an_unsupported_retarget_restores_public_stack_and_private_sequ
     let error = engine.resolve_canonical_top_stack(&mut First).unwrap_err();
     assert!(
         error
-            .message
+            .message()
             .contains("unsupported resolution cost program")
     );
     assert_eq!(
@@ -445,7 +445,7 @@ fn activated_cost_choices_are_excluded_from_ward_target_capability_checks() {
         engine
             .validate_action_target_cost_programs(&action)
             .unwrap_err()
-            .message
+            .message()
             .contains("unsupported resolution cost program")
     );
 }

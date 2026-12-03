@@ -316,10 +316,10 @@ function Get-ComponentInputs([ValidateSet('parser','runtime','contract')]$Compon
         if(Test-Path -LiteralPath $path){$common+=$path}
     }
     if($Component-eq'parser'){return $common}
-    $runtime=$common+(@('crates\deepdeck-engine-runtime\Cargo.toml','crates\deepdeck-engine-runtime\src','crates\deepdeck-engine-runtime\generated')|ForEach-Object{Join-Path $repoRoot $_});$runtimeTests=Join-Path $repoRoot 'crates\deepdeck-engine-runtime\tests';if(Test-Path $runtimeTests -PathType Container){$runtime+=$runtimeTests};if($Component-eq'runtime'){return $runtime};$contract=$runtime+(@('crates\deepdeck-oracle-engine-contracts\Cargo.toml','crates\deepdeck-oracle-engine-contracts\src','crates\deepdeck-oracle-engine-contracts\tests','crates\deepdeck-oracle-engine-contracts\examples')|ForEach-Object{Join-Path $repoRoot $_});return $contract
+    $runtime=$common+(@('crates\deepdeck-engine-state\Cargo.toml','crates\deepdeck-engine-state\src','crates\deepdeck-engine-state\generated','crates\deepdeck-engine-runtime\Cargo.toml','crates\deepdeck-engine-runtime\src','crates\deepdeck-card-compiler\Cargo.toml','crates\deepdeck-card-compiler\src')|ForEach-Object{Join-Path $repoRoot $_});$runtimeTests=Join-Path $repoRoot 'crates\deepdeck-engine-runtime\tests';if(Test-Path $runtimeTests -PathType Container){$runtime+=$runtimeTests};if($Component-eq'runtime'){return $runtime};$contract=$runtime+(@('crates\deepdeck-oracle-engine-contracts\Cargo.toml','crates\deepdeck-oracle-engine-contracts\src','crates\deepdeck-oracle-engine-contracts\tests','crates\deepdeck-oracle-engine-contracts\examples')|ForEach-Object{Join-Path $repoRoot $_});return $contract
 }
 function Get-FixtureRunnerInputs([ValidateSet('contract','runtime')]$Kind){
-    $paths=@('Cargo.toml','Cargo.lock','crates\deepdeck-card-domain\Cargo.toml','crates\deepdeck-card-domain\src','data\oracle-vocabulary','rust-toolchain.toml','crates\deepdeck-card-catalog\Cargo.toml','crates\deepdeck-card-catalog\src','crates\deepdeck-engine-runtime\Cargo.toml','crates\deepdeck-engine-runtime\generated')|ForEach-Object{Join-Path $repoRoot $_}
+    $paths=@('Cargo.toml','Cargo.lock','crates\deepdeck-card-domain\Cargo.toml','crates\deepdeck-card-domain\src','data\oracle-vocabulary','rust-toolchain.toml','crates\deepdeck-card-catalog\Cargo.toml','crates\deepdeck-card-catalog\src','crates\deepdeck-engine-state\Cargo.toml','crates\deepdeck-engine-state\src','crates\deepdeck-engine-state\generated','crates\deepdeck-engine-runtime\Cargo.toml','crates\deepdeck-card-compiler\Cargo.toml','crates\deepdeck-card-compiler\src')|ForEach-Object{Join-Path $repoRoot $_}
     # Runtime crate sources (engine included) without dedicated test files.
     $engineRoot=Join-Path $repoRoot 'crates\deepdeck-engine-runtime\src'
     $paths+=@(Get-ChildItem -LiteralPath $engineRoot -File -Recurse|Where-Object{
@@ -517,7 +517,7 @@ function Get-ProofSpecDigest($Spec){
     return Get-Hash ($lines-join"`n")
 }
 function Get-ProofProductionFiles([ValidateSet('contract','runtime')]$Kind){
-    $paths=@('Cargo.toml','Cargo.lock','crates\deepdeck-card-domain\Cargo.toml','data\oracle-vocabulary','rust-toolchain.toml','crates\deepdeck-card-catalog\Cargo.toml','crates\deepdeck-card-catalog\src','crates\deepdeck-engine-runtime\Cargo.toml','crates\deepdeck-engine-runtime\generated')|ForEach-Object{Join-Path $repoRoot $_}
+    $paths=@('Cargo.toml','Cargo.lock','crates\deepdeck-card-domain\Cargo.toml','data\oracle-vocabulary','rust-toolchain.toml','crates\deepdeck-card-catalog\Cargo.toml','crates\deepdeck-card-catalog\src','crates\deepdeck-engine-state\Cargo.toml','crates\deepdeck-engine-state\src','crates\deepdeck-engine-state\generated','crates\deepdeck-engine-runtime\Cargo.toml','crates\deepdeck-card-compiler\Cargo.toml','crates\deepdeck-card-compiler\src')|ForEach-Object{Join-Path $repoRoot $_}
     # Runtime crate sources (engine included) without dedicated test files.
     $engineRoot=Join-Path $repoRoot 'crates\deepdeck-engine-runtime\src'
     $paths+=@(Get-ChildItem -LiteralPath $engineRoot -File -Recurse|Where-Object{
@@ -679,8 +679,7 @@ function Get-TestBinaries([ValidateSet('contract','runtime')]$Kind,[int]$Partiti
         try{
             $ErrorActionPreference='Continue'
             # Partitions are run-time filters of one binary; $Partition only keys the manifest proof cache.
-            $featureArguments=if($Kind-eq'runtime'){@('--features','oracle-compilation')}else{@()}
-            $lines=@(& cargo test --locked -p $package --no-default-features @featureArguments --no-run --message-format=json 2>&1)
+            $lines=@(& cargo test --locked -p $package --no-run --message-format=json 2>&1)
             $exit=$LASTEXITCODE
         }finally{$ErrorActionPreference=$priorErrorActionPreference}
         $executables=@()

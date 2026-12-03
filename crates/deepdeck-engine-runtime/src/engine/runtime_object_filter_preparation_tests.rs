@@ -76,9 +76,9 @@ fn empty_collection_and_boolean_short_circuit_cannot_hide_numeric_failure() {
         ]);
         let error = execute(&mut engine, rule, BTreeMap::new()).unwrap_err();
         assert!(
-            error.message.contains("objectQuery.compare.right"),
+            error.message().contains("objectQuery.compare.right"),
             "{}",
-            error.message
+            error.message()
         );
         assert_eq!(
             serde_json::to_value(&engine.state).unwrap(),

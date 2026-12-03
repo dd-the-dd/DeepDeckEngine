@@ -28,17 +28,7 @@ impl GameEngine {
         &self,
         instance_id: &str,
     ) -> Option<&CardInstance> {
-        self.state.players.iter().find_map(|player| {
-            player
-                .library
-                .iter()
-                .chain(&player.hand)
-                .chain(&player.graveyard)
-                .chain(&player.exile)
-                .chain(&player.sideboard)
-                .chain(&player.command_zone)
-                .find(|card| card.instance_id == instance_id)
-        })
+        self.state.card_outside_battlefield(instance_id)
     }
 
     pub(in crate::engine) fn card_zone_owner_id(

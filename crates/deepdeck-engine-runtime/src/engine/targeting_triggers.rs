@@ -5,6 +5,7 @@
 //! independently matches the targeting stack object against its source
 //! selector. It never interprets Oracle text.
 
+use crate::engine::PrintedRules;
 use serde_json::Value;
 use std::collections::BTreeMap;
 

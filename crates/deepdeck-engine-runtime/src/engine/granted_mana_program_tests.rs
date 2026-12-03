@@ -138,7 +138,7 @@ fn effective_membership_reuses_temporary_and_stable_continuous_subtypes() {
     assert!(
         e.admitted_mana_programs(&e.state.players[0].battlefield[1])
             .unwrap_err()
-            .message
+            .message()
             .contains("selector dependency")
     );
 }
@@ -261,9 +261,9 @@ fn earlier_cost_removing_grantor_rejects_later_origin_and_rolls_back() {
         .apply_checked_priority_action(&cast, &mut NoChoice)
         .unwrap_err();
     assert!(
-        error.message.contains("origin") || error.message.contains("no longer legal"),
+        error.message().contains("origin") || error.message().contains("no longer legal"),
         "{}",
-        error.message
+        error.message()
     );
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
 }
@@ -288,9 +288,9 @@ fn unsupported_end_step_payment_restores_schedule_and_public_state() {
     let before = serde_json::to_value(&e.state).unwrap();
     let error = e.process_end_step_sacrifices(&mut NoChoice).unwrap_err();
     assert!(
-        error.message.contains("selector/domain context"),
+        error.message().contains("selector/domain context"),
         "{}",
-        error.message
+        error.message()
     );
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
 }
@@ -339,9 +339,9 @@ fn checked_declaration_failure_after_optional_payment_restores_whole_program() {
         "failure must follow the selected cost payment"
     );
     assert!(
-        error.message.contains("selector/domain context"),
+        error.message().contains("selector/domain context"),
         "{}",
-        error.message
+        error.message()
     );
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
 }
@@ -361,10 +361,10 @@ fn unprojected_type_world_is_an_explicit_cap_before_empty_graph() {
     };
     assert!(
         error
-            .message
+            .message()
             .contains("counter-linked card-type transformation"),
         "{}",
-        error.message
+        error.message()
     );
 }
 
@@ -460,9 +460,9 @@ fn outer_rule_condition_cap_precedes_printed_boolean_filtering() {
         json!({"kind":"controlsPermanent","where":{"kind":"subtypeContains","value":"Ally"}});
     let error = e.admitted_mana_programs(&holder).unwrap_err();
     assert!(
-        error.message.contains("outer static-rule condition"),
+        error.message().contains("outer static-rule condition"),
         "{}",
-        error.message
+        error.message()
     );
     e.state.players[0].battlefield[0].definition.rules[0]["condition"] =
         json!({"kind":"compare","left":0,"operator":">","right":1});
@@ -482,7 +482,7 @@ fn outer_rule_condition_cap_precedes_printed_boolean_filtering() {
     assert!(
         e.admitted_mana_programs(&holder)
             .unwrap_err()
-            .message
+            .message()
             .contains("outer static-rule condition")
     );
 }
@@ -517,10 +517,10 @@ fn ordinary_granted_targeted_mana_producer_is_not_counterfactual_absence() {
     };
     assert!(
         error
-            .message
+            .message()
             .contains("counterfactual ordinary activated producer"),
         "{}",
-        error.message
+        error.message()
     );
     e.state.players[0].battlefield[0].definition.rules[0]["condition"] =
         json!({"kind":"compare","left":0,"operator":">","right":1});
@@ -538,10 +538,10 @@ fn ordinary_granted_targeted_mana_producer_is_not_counterfactual_absence() {
     };
     assert!(
         error
-            .message
+            .message()
             .contains("outer static-rule condition context"),
         "{}",
-        error.message
+        error.message()
     );
 }
 
@@ -639,9 +639,10 @@ fn ordered_payment_promotes_passive_preflight_and_restores_private_observers() {
                     .apply_checked_priority_action(&cast, &mut NoChoice)
                     .unwrap_err();
                 assert!(
-                    error.message.contains("origin") || error.message.contains("no longer legal"),
+                    error.message().contains("origin")
+                        || error.message().contains("no longer legal"),
                     "{}",
-                    error.message
+                    error.message()
                 );
                 assert_eq!(
                     serde_json::to_value(&e.state).unwrap(),

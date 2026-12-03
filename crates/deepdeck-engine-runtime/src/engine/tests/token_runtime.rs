@@ -67,7 +67,7 @@ fn parsed_eldrazi_token_keeps_and_executes_its_embedded_mana_ability() {
 #[test]
 fn clue_token_uses_its_parsed_catalog_ability_to_draw_a_card() {
     let mut engine = test_engine(2);
-    let clue_definition = compile_named_token_definition("Clue")
+    let clue_definition = crate::model::compile_named_token_definition("Clue")
         .expect("token catalog loads")
         .expect("Clue definition compiles");
     engine.state.players[0].battlefield = vec![

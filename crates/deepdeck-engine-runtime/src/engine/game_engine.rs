@@ -27,6 +27,9 @@ pub struct GameEngine {
     /// that were in graveyards before it began (CR 603.10a look-back). A card
     /// put there by the same event is not yet an observer of that event.
     pub(in crate::engine) graveyard_observer_frame: Option<BTreeSet<String>>,
+    /// Card definitions the game state does not carry (named tokens,
+    /// conjured cards, related tokens, outside-game dungeons).
+    pub(in crate::engine) card_source: Arc<dyn CardDefinitionSource>,
 }
 
 impl GameEngine {
@@ -199,7 +202,7 @@ impl GameEngine {
                 counters: BTreeMap::new(),
                 starting_deck_size,
                 land_plays_remaining: 0,
-                max_hand_size: default_max_hand_size(),
+                max_hand_size: DEFAULT_MAX_HAND_SIZE,
                 starting_life: player.starting_life,
             });
         }
@@ -256,6 +259,7 @@ impl GameEngine {
             event_batches: event_batch::EventBatchState::default(),
             departure_characteristics: BTreeMap::new(),
             graveyard_observer_frame: None,
+            card_source: definition_source::process_card_source().clone(),
         };
         engine.admit_initial_object_identities()?;
         Ok(engine)
@@ -265,13 +269,24 @@ impl GameEngine {
         &self.state
     }
 
+    /// Replace this engine's card definition source (by default the source
+    /// installed in the process, see `card_source`).
+    pub fn with_card_source(mut self, source: Arc<dyn CardDefinitionSource>) -> Self {
+        self.card_source = source;
+        self
+    }
+
+    pub fn card_source(&self) -> &Arc<dyn CardDefinitionSource> {
+        &self.card_source
+    }
+
     pub fn effective_power_toughness(
         state: &GameState,
     ) -> BTreeMap<String, EffectivePowerToughness> {
         let evaluator = Self {
             state: state.clone(),
             starting_player: state.active_player,
-            opening_hand_size: default_opening_hand_size(),
+            opening_hand_size: DEFAULT_OPENING_HAND_SIZE,
             rng: StdRng::seed_from_u64(0),
             stack_sequence: 0,
             copy_sequence: 0,
@@ -286,6 +301,7 @@ impl GameEngine {
             event_batches: event_batch::EventBatchState::default(),
             departure_characteristics: BTreeMap::new(),
             graveyard_observer_frame: None,
+            card_source: definition_source::process_card_source().clone(),
         };
 
         evaluator
@@ -318,26 +334,4 @@ impl GameEngine {
         }
         hasher.finish()
     }
-}
-
-pub(in crate::engine) fn default_opening_hand_size() -> usize {
-    7
-}
-
-pub(in crate::engine) fn default_max_hand_size() -> usize {
-    DEFAULT_MAX_HAND_SIZE
-}
-
-/// CR 103.4: a two-player game's starting life total, for a state recorded
-/// before the player kept their own.
-pub(in crate::engine) fn default_starting_life() -> i32 {
-    20
-}
-
-pub(in crate::engine) fn is_default_starting_life(value: &i32) -> bool {
-    *value == default_starting_life()
-}
-
-pub(in crate::engine) fn is_false(value: &bool) -> bool {
-    !value
 }

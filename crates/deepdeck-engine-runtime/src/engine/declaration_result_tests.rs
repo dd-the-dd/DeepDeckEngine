@@ -111,7 +111,7 @@ fn explicit_number_maximum_wins_and_missing_maximum_preserves_budget_error() {
         })
         .unwrap_err();
     assert_eq!(
-        failure.into_engine_error().message,
+        failure.into_engine_error().message(),
         "exact source-budget rejection"
     );
 }
@@ -159,7 +159,7 @@ fn implicit_activated_x_keeps_old_one_through_maximum_sequence() {
         )
         .unwrap_err();
     assert_eq!(
-        error.into_engine_error().message,
+        error.into_engine_error().message(),
         "activated budget unavailable"
     );
 }
@@ -241,7 +241,7 @@ fn generic_budget_failure_and_capture_failure_preserve_their_distinct_channels()
         e.try_declarations_for_card_with_budget(&card, "player-0", &mut |_, _| Ok::<_, &str>(0));
     match capture {
         Err(DeclarationDependencyFailure::Capture(error)) => {
-            assert!(error.message.contains("no admitted incarnation"));
+            assert!(error.message().contains("no admitted incarnation"));
         }
         _ => panic!("capture failure must retain its own error channel"),
     }

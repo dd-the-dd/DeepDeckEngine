@@ -1,5 +1,6 @@
 //! Keyword definitions compile to ordinary reusable runtime instructions.
 
+use crate::engine::PrintedRules;
 use serde_json::{Value, json};
 
 use std::collections::{BTreeMap, BTreeSet};

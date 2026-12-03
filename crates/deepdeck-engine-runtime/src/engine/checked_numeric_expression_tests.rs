@@ -180,7 +180,7 @@ fn isolated_random_numeric_error_restores_prior_life_history_rng_and_frames() {
         .unwrap_err();
     assert!(
         error
-            .message
+            .message()
             .contains("numeric expression for chooseCards.minimum")
     );
     assert_eq!(

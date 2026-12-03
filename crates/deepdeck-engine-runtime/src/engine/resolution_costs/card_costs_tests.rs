@@ -210,7 +210,7 @@ fn sacrifice_commitment_revalidates_control_before_mutation() {
     let error = engine
         .commit_card_cost_payment(&cost, &payment, &source, &mut provider)
         .unwrap_err();
-    assert!(error.message.contains("no longer payable"));
+    assert!(error.message().contains("no longer payable"));
     assert_eq!(serde_json::to_value(&engine.state).unwrap(), before);
     assert_eq!(provider.calls, 0);
 }

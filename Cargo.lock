@@ -103,6 +103,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "deepdeck-card-compiler"
+version = "0.1.0"
+dependencies = [
+ "deepdeck-card-catalog",
+ "deepdeck-engine-runtime",
+ "deepdeck-engine-state",
+ "deepdeck-oracle",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "deepdeck-card-domain"
 version = "0.1.0"
 dependencies = [
@@ -122,11 +134,20 @@ dependencies = [
 name = "deepdeck-engine-runtime"
 version = "0.1.0"
 dependencies = [
- "deepdeck-card-catalog",
+ "deepdeck-card-compiler",
  "deepdeck-card-domain",
+ "deepdeck-engine-state",
  "deepdeck-oracle",
  "rand 0.8.7",
  "regex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "deepdeck-engine-state"
+version = "0.1.0"
+dependencies = [
  "serde",
  "serde_json",
 ]
@@ -145,6 +166,7 @@ dependencies = [
 name = "deepdeck-oracle-engine-contracts"
 version = "0.1.0"
 dependencies = [
+ "deepdeck-card-compiler",
  "deepdeck-engine-runtime",
  "deepdeck-oracle",
  "serde",
@@ -443,6 +465,7 @@ name = "mtg-engine"
 version = "0.1.6"
 dependencies = [
  "deepdeck-card-catalog",
+ "deepdeck-card-compiler",
  "deepdeck-engine-runtime",
  "deepdeck-oracle",
  "dotenvy",

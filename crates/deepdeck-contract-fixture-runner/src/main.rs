@@ -1,4 +1,5 @@
 use deepdeck_oracle_engine_contracts::{
+    engine::card_source::{EmbeddedArtifactSource, install_card_definition_source},
     engine::rule_is_executable,
     model::{PlayableCardInput, compile_playable_card},
 };
@@ -10,6 +11,7 @@ use std::{
     io::{self, Write},
     path::{Path, PathBuf},
     process::ExitCode,
+    sync::Arc,
 };
 
 const FIXTURE_SCHEMA_VERSION: &str = "deepdeck-contract-fixture/v1";
@@ -148,6 +150,10 @@ fn main() -> ExitCode {
 }
 
 fn run() -> ExitCode {
+    // The contracts prove the parser-free runtime boundary: rule
+    // executability reads the embedded game-piece artifact, never the Oracle
+    // compiler, even though the fixtures compile their cards from Oracle text.
+    let _ = install_card_definition_source(Arc::new(EmbeddedArtifactSource));
     let inputs = env::args_os()
         .skip(1)
         .map(PathBuf::from)

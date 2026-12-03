@@ -87,6 +87,7 @@ function Get-RuntimeRunnerInputFiles {
     foreach ($relative in @(
         'Cargo.toml',
         'Cargo.lock',
+        'crates\deepdeck-engine-state\Cargo.toml',
         'crates\deepdeck-engine-runtime\Cargo.toml',
         'crates\deepdeck-card-domain\Cargo.toml',
         'crates\deepdeck-runtime-fixture-runner\Cargo.toml',
@@ -100,10 +101,11 @@ function Get-RuntimeRunnerInputFiles {
         $files.Add((Get-Item -LiteralPath $path))
     }
     foreach ($relativeRoot in @(
+        'crates\deepdeck-engine-state\src',
         'crates\deepdeck-engine-runtime\src',
         'crates\deepdeck-card-domain\src',
         'data\oracle-vocabulary',
-        'crates\deepdeck-engine-runtime\generated',
+        'crates\deepdeck-engine-state\generated',
         'crates\deepdeck-runtime-fixture-runner\src',
         'crates\deepdeck-card-catalog\src'
     )) {

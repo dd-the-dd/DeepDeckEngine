@@ -2393,6 +2393,7 @@ fn route_json_with_headers(
     body: &str,
     headers: &BTreeMap<String, String>,
 ) -> JsonResponse {
+    crate::install_card_compiler();
     if let Ok(expected) = std::env::var("MTG_ENGINE_API_KEY") {
         if !expected.is_empty()
             && headers.get("x-mtg-api-key").map(String::as_str) != Some(expected.as_str())

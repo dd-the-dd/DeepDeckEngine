@@ -116,7 +116,7 @@ fn cast(engine: &mut GameEngine, card: &CardDefinition, wanted: &[&str]) {
         .unwrap_or_else(|| panic!("no cast declaring exactly {wanted:?}"));
     engine
         .apply_priority_action(&cast, &mut EmeritusDecisionProvider)
-        .unwrap_or_else(|error| panic!("the spell is cast: {}", error.message));
+        .unwrap_or_else(|error| panic!("the spell is cast: {}", error.message()));
 }
 
 fn declared(action: &LegalAction) -> BTreeSet<String> {
@@ -133,7 +133,7 @@ fn declared(action: &LegalAction) -> BTreeSet<String> {
 fn resolve(engine: &mut GameEngine) {
     engine
         .resolve_top_stack(&mut EmeritusDecisionProvider)
-        .unwrap_or_else(|error| panic!("the spell resolves: {}", error.message));
+        .unwrap_or_else(|error| panic!("the spell resolves: {}", error.message()));
 }
 
 fn tokens_named(engine: &GameEngine, player: usize, name: &str) -> usize {
@@ -241,7 +241,7 @@ fn an_unbounded_repetition_past_the_resource_limit_is_refused() {
             4,
         )
         .expect_err("an endless repetition is refused, never silently stopped");
-    assert!(error.message.contains("refuses"), "{}", error.message);
+    assert!(error.message().contains("refuses"), "{}", error.message());
     // A repetition the drafter could not resolve is never executable.
     let unresolved = json!({"kind": "unresolvedRepeatedProcess", "process": "repeatedProcess"});
     assert!(!effect_supported(&unresolved));
@@ -347,7 +347,7 @@ fn a_per_player_target_admits_one_permanent_of_each_opponent() {
         .expect("one artifact of each opponent is a legal declaration");
     engine
         .apply_priority_action(&cast, &mut EmeritusDecisionProvider)
-        .unwrap_or_else(|error| panic!("the spell is cast: {}", error.message));
+        .unwrap_or_else(|error| panic!("the spell is cast: {}", error.message()));
     resolve(&mut engine);
     assert!(!on_battlefield(&engine, "first-relic-a"));
     assert!(!on_battlefield(&engine, "second-relic"));

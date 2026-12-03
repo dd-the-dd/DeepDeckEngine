@@ -159,7 +159,7 @@ l'expansion (`minimumClassLevel`, `roomDoorIndex`…) et un champ
 `keywordProvenance` `{keyword, parameters, rulesSection, templateVersion,
 part}`. Toute autre règle est rendue inchangée. Le moteur ne connaît pas
 `keywordExpansion` : une expansion non aplatie reste non exécutable (échec
-fermé). `playable_rules_for_face` (`crates/deepdeck-oracle-engine-contracts/src/model.rs`) est le seul point
+fermé). `playable_rules_for_face` (`crates/deepdeck-card-compiler/src/lib.rs`) est le seul point
 d'aplatissement.
 
 Chaque instance d'un mot-clé produit ses propres règles : « chaque instance

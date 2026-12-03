@@ -110,7 +110,7 @@ fn checked_production_failure_is_not_published_as_no_actions() {
     let error = e
         .try_checked_mana_activation_actions(0, &mut no_declaration)
         .unwrap_err();
-    assert!(error.message.contains("mana.execution.numeric-binding"));
+    assert!(error.message().contains("mana.execution.numeric-binding"));
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn checked_declaration_failure_reaches_generator_boundary_without_mutation() {
         })
         .unwrap_err();
     assert_eq!(calls, 1);
-    assert_eq!(error.message, "bounded declaration budget failure");
+    assert_eq!(error.message(), "bounded declaration budget failure");
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
 }
 
@@ -152,8 +152,8 @@ fn checked_payment_failure_reaches_generator_boundary_instead_of_omitting_action
     let error = e
         .try_checked_mana_activation_actions(0, &mut no_declaration)
         .unwrap_err();
-    assert!(error.message.contains("mana.execution.numeric-binding"));
-    assert!(error.message.contains("unbound"));
+    assert!(error.message().contains("mana.execution.numeric-binding"));
+    assert!(error.message().contains("unbound"));
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
 }
 
@@ -168,8 +168,8 @@ fn checked_generator_rejects_invalid_player_before_indexing_or_callbacks() {
             Err(EngineError::new("must not reach declaration callback"))
         })
         .unwrap_err();
-    assert!(error.message.contains("mana.discovery.player-index"));
-    assert!(error.message.contains(&usize::MAX.to_string()));
+    assert!(error.message().contains("mana.discovery.player-index"));
+    assert!(error.message().contains(&usize::MAX.to_string()));
     assert_eq!(calls, 0);
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
 }

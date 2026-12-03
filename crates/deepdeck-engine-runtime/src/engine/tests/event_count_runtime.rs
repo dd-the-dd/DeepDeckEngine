@@ -237,7 +237,7 @@ fn morbid_reads_a_creature_death_this_turn_from_oracle_text() {
             .expect("fixture objects are admitted");
         engine
             .resolve_top_stack(&mut EmeritusDecisionProvider)
-            .unwrap_or_else(|error| panic!("morbid resolves: {}", error.message));
+            .unwrap_or_else(|error| panic!("morbid resolves: {}", error.message()));
         assert_eq!(engine.state.players[0].life, life, "died={a_creature_died}");
     }
 }

@@ -1,14 +1,13 @@
 $ErrorActionPreference = 'Stop'
 
-# Fixture tests for the crate-local #[path], engine-root validator and
-# engine-root size/impl guards
-# of check-engine-structure.ps1.
+# Fixture tests for the crate-local #[path], runtime manifest, engine-root
+# validator and engine-root size/impl guards of check-engine-structure.ps1.
 $checkerPath = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\check-engine-structure.ps1'))
 $tokens = $null
 $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($checkerPath, [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors.Count) { throw "check-engine-structure.ps1 parse errors: $($parseErrors.Message -join '; ')" }
-foreach ($name in @('Get-RepoRelativePath', 'Get-OwningPackage', 'Get-CrossCrateModulePaths', 'Get-RootFreeValidators', 'Get-EngineRootViolations')) {
+foreach ($name in @('Get-RepoRelativePath', 'Get-OwningPackage', 'Get-CrossCrateModulePaths', 'Get-ManifestDependencyViolations', 'Get-RootFreeValidators', 'Get-EngineRootViolations')) {
     $function = $ast.Find({
         param($node)
         $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
@@ -48,6 +47,18 @@ try {
     }
     if ($violations[0].Location -ne 'crates/b/src/lib.rs:3') { throw "Wrong location: $($violations[0].Location)" }
 
+    $forbidden = @('deepdeck-oracle', 'deepdeck-card-compiler')
+    Write-Fixture 'runtime/Cargo.toml' "[package]`nname = `"runtime`"`n`n[dependencies]`nserde = `"1`"`n`n[dev-dependencies]`ndeepdeck-oracle = { path = `"../oracle`" }`n"
+    $manifestClean = @(Get-ManifestDependencyViolations $fixtureRoot (Join-Path $fixtureRoot 'runtime/Cargo.toml') $forbidden)
+    if ($manifestClean.Count -ne 0) { throw "A dev-dependency on the parser was rejected: $($manifestClean -join '; ')" }
+    Write-Fixture 'runtime/Cargo.toml' "[package]`nname = `"runtime`"`n`n[features]`ndefault = []`n`n[dependencies]`ndeepdeck-card-compiler = { path = `"../compiler`" }`n"
+    $manifestViolations = @(Get-ManifestDependencyViolations $fixtureRoot (Join-Path $fixtureRoot 'runtime/Cargo.toml') $forbidden)
+    if ($manifestViolations.Count -ne 2 -or
+        $manifestViolations[0] -notmatch '^runtime/Cargo\.toml:4: \[features\]' -or
+        $manifestViolations[1] -notmatch '^runtime/Cargo\.toml:8: the runtime depends on deepdeck-card-compiler') {
+        throw "Unexpected runtime manifest report: $($manifestViolations -join '; ')"
+    }
+
     Write-Fixture 'engine/mod.rs' "use support::*;`nfn helper() {}`nimpl GameEngine {`n    fn effect_supported(&self) -> bool { true }`n}`nfn cost_supported(cost: &Value) -> bool { true }`npub(in crate::engine) fn rule_supported(rule: &Value) -> bool { true }`n// fn comment_supported() {}`n"
     $validators = @(Get-RootFreeValidators $fixtureRoot (Join-Path $fixtureRoot 'engine/mod.rs'))
     if (($validators.Name -join '|') -cne 'cost_supported|rule_supported') {
@@ -68,4 +79,4 @@ try {
 finally {
     if (Test-Path -LiteralPath $fixtureRoot) { Remove-Item -LiteralPath $fixtureRoot -Recurse -Force }
 }
-Write-Host 'Engine structure #[path], validator and engine-root guard harness passed.'
+Write-Host 'Engine structure #[path], runtime manifest, validator and engine-root guard harness passed.'

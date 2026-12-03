@@ -1,3 +1,4 @@
+use crate::engine::PrintedRules;
 use std::collections::BTreeSet;
 
 use serde_json::{Value, json};

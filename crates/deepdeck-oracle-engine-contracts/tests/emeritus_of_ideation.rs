@@ -1,8 +1,8 @@
-use deepdeck_engine_runtime::{
+use deepdeck_oracle_engine_contracts::engine::rule_is_executable;
+use deepdeck_oracle_engine_contracts::{
     model::{PlayableCardInput, compile_playable_card},
     oracle::{OracleCardFace, OracleCardParseRequest, RecognizerProvenance, parse_oracle_card},
 };
-use deepdeck_oracle_engine_contracts::engine::rule_is_executable;
 
 const FRONT_ORACLE: &str = "Flying, ward {2}\nThis creature enters prepared.\nWhenever this creature attacks, you may exile eight cards from your graveyard. If you do, this creature becomes prepared.";
 const SPELL_ORACLE: &str = "Target player draws three cards.";

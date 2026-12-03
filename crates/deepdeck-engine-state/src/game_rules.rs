@@ -1,4 +1,4 @@
-use crate::engine::{CardDefinition, GameMode, GameSetup, PlayerDeck};
+use crate::{CardDefinition, GameMode, GameSetup, PlayerDeck};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};

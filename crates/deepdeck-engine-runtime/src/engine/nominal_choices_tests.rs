@@ -270,7 +270,7 @@ fn invalid_entry_options_and_initial_bindings_fail_before_provider_or_entry_muta
         let error = engine
             .apply_enter_replacements_with_decisions(&mut card, &mut provider, &initial)
             .unwrap_err();
-        assert!(error.message.starts_with("nominal."));
+        assert!(error.message().starts_with("nominal."));
         assert!(provider.menus.is_empty());
         assert_eq!(card, before_card);
         assert_eq!(serde_json::to_value(&engine.state).unwrap(), before_state);
@@ -296,7 +296,7 @@ fn invalid_entry_options_and_initial_bindings_fail_before_provider_or_entry_muta
             &mut provider,
         )
         .unwrap_err();
-    assert!(error.message.contains("unexecutable"));
+    assert!(error.message().contains("unexecutable"));
     assert!(provider.menus.is_empty());
     assert_eq!(serde_json::to_value(&engine.state).unwrap(), before);
 }
@@ -320,7 +320,7 @@ fn initial_creature_choice_alias_is_canonicalized_and_ambiguous_reuse_is_explici
         .push(entry_choice_rule(Some(json!(["Elf", "Time Lord"]))));
     let reused = BTreeMap::from([("tribe".into(), json!("Time Lord"))]);
     let error = super::prepare_entry_creature_type_bindings(&definition, &reused).unwrap_err();
-    assert!(error.message.contains("binding-scope"));
+    assert!(error.message().contains("binding-scope"));
     // No incoming value means the existing independent per-rule choices remain.
     assert!(super::prepare_entry_creature_type_bindings(&definition, &BTreeMap::new()).is_ok());
 }
@@ -366,7 +366,7 @@ fn one_entry_rule_rejects_duplicate_nominal_producers_before_callback_or_mutatio
             .unwrap_err();
         assert!(
             error
-                .message
+                .message()
                 .starts_with("nominal.entry-choice.binding-scope:")
         );
         assert!(provider.menus.is_empty());

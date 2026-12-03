@@ -118,10 +118,10 @@ fn missing_amount_is_an_error_through_checked_planner_and_real_payment_kernel() 
             None,
         )
         .unwrap_err();
-    assert!(failure.message.contains("mana.execution.numeric-binding"));
+    assert!(failure.message().contains("mana.execution.numeric-binding"));
     assert!(
         failure
-            .message
+            .message()
             .contains(&e.state.players[0].battlefield[0].instance_id)
     );
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
@@ -144,7 +144,7 @@ fn mana_for_other_recipients_is_not_accepted_as_controller_payment() {
             None,
         )
         .unwrap_err();
-    assert!(failure.message.contains("mana.discovery.recipient"));
+    assert!(failure.message().contains("mana.discovery.recipient"));
     e.state.players[0].battlefield[0]
         .flags
         .insert("phasedOut".into(), true);

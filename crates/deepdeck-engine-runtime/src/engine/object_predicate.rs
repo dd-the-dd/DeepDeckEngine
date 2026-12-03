@@ -8,6 +8,7 @@
 //! closed band are not its abilities (CR 711.2a, 722.2a), and an object off
 //! the battlefield reads every gate at rest.
 
+use crate::engine::PrintedRules;
 use serde_json::Value;
 
 use super::mana::{color_name_to_symbol, parse_mana_symbols};
