@@ -197,7 +197,7 @@ fn keyword_line_atoms_are_read_by_the_engine_procedures() {
         "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)",
     );
     let engine = engine_with([Vec::new(), Vec::new()]);
-    assert!(engine.card_has_convoke(&convoker, "player-0"));
+    assert!(engine.card_has_convoke(&convoker, "player-0", None));
 }
 
 /// `During your turn` gates the grant on the active player (CR 611.3a);

@@ -3,6 +3,54 @@
 
 use super::super::*;
 
+/// Where a spell being cast comes from (CR 601.2a): the zone its card was
+/// cast from and the owner of that card, as a keyword granted to the spells
+/// a player casts from a zone (`Spells you cast from exile have convoke`)
+/// reads it. `None` at a caller means the origin is unknown.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::engine) struct SpellCastOrigin<'a> {
+    pub zone: &'a str,
+    pub owner: &'a str,
+}
+
+/// The cast-origin fields a spell grant may carry, the same ones a casting
+/// cost reduction reads (`sourceZone`, `sourceZoneNot`, `sourceZoneOwner`).
+pub(in crate::engine) fn spell_grant_origin_supported(modifier: &Value) -> bool {
+    let zone = |field: &str| {
+        modifier
+            .get(field)
+            .is_none_or(|zone| matches!(zone.as_str(), Some("hand" | "graveyard" | "exile")))
+    };
+    zone("sourceZone")
+        && zone("sourceZoneNot")
+        && !(modifier.get("sourceZone").is_some() && modifier.get("sourceZoneNot").is_some())
+        && modifier
+            .get("sourceZoneOwner")
+            .is_none_or(|owner| owner.as_str() == Some("caster"))
+}
+
+/// Whether a spell grant's cast origin admits a spell `caster_id` casts
+/// from `origin` (CR 601.2a). A grant without an origin admits every spell;
+/// a grant with one never admits a spell whose origin is unknown.
+pub(in crate::engine) fn spell_grant_origin_admits(
+    modifier: &Value,
+    caster_id: &str,
+    origin: Option<SpellCastOrigin<'_>>,
+) -> bool {
+    let zone = modifier["sourceZone"].as_str();
+    let zone_not = modifier["sourceZoneNot"].as_str();
+    let caster_owned = modifier["sourceZoneOwner"].as_str() == Some("caster");
+    if zone.is_none() && zone_not.is_none() && !caster_owned {
+        return true;
+    }
+    let Some(origin) = origin else {
+        return false;
+    };
+    zone.is_none_or(|zone| zone == origin.zone)
+        && zone_not.is_none_or(|zone| zone != origin.zone)
+        && (!caster_owned || origin.owner == caster_id)
+}
+
 impl GameEngine {
     pub(in crate::engine) fn payment_for_mana_costs(
         &self,
@@ -160,6 +208,7 @@ impl GameEngine {
         &self,
         card: &CardDefinition,
         controller_id: &str,
+        origin: Option<SpellCastOrigin<'_>>,
     ) -> bool {
         card.printed_rules().iter().any(|rule| {
             value_kind(rule) == Some("keywordAbility")
@@ -175,6 +224,7 @@ impl GameEngine {
                         .and_then(Value::as_str)
                         == Some("controllerOf")
                     && matches_stack_filter(card, &modifier["spells"]["where"])
+                    && spell_grant_origin_admits(modifier, controller_id, origin)
                     && self.spell_grant_ordinal_open(
                         modifier,
                         controller_id,
@@ -187,6 +237,7 @@ impl GameEngine {
         &self,
         card: &CardDefinition,
         controller_id: &str,
+        origin: Option<SpellCastOrigin<'_>>,
     ) -> bool {
         card.printed_rules().iter().any(|rule| {
             value_kind(rule) == Some("keywordAbility")
@@ -202,6 +253,7 @@ impl GameEngine {
                         .and_then(Value::as_str)
                         == Some("controllerOf")
                     && matches_stack_filter(card, &modifier["spells"]["where"])
+                    && spell_grant_origin_admits(modifier, controller_id, origin)
                     && self.spell_grant_ordinal_open(
                         modifier,
                         controller_id,
@@ -214,6 +266,7 @@ impl GameEngine {
         &self,
         card: &CardDefinition,
         controller_id: &str,
+        origin: Option<SpellCastOrigin<'_>>,
     ) -> usize {
         let printed = card
             .printed_rules()
@@ -234,6 +287,7 @@ impl GameEngine {
                         .and_then(Value::as_str)
                         == Some("controllerOf")
                     && matches_stack_filter(card, &modifier["spells"]["where"])
+                    && spell_grant_origin_admits(modifier, controller_id, origin)
             })
             .count();
         printed + granted

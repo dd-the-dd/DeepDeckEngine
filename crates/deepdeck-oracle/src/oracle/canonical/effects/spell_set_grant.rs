@@ -92,12 +92,38 @@ pub(in crate::oracle::canonical) fn lower_spell_set_grant(
     cursor: &mut OracleTokenCursor<'_>,
     node: &SpellSetGrantNode,
 ) -> MachineResult<CanonicalRuleDraft> {
+    // CR 601.2a: the zone a spell is cast from is a record of the cast,
+    // carried by the grant itself (`sourceZone`), never as a characteristic
+    // filter, as the casting cost reduction records it.
+    cursor.enter("static.spell-grant.cast-origin");
+    let (spell_filter, origin) = cursor.require_value(
+        split_cast_origin(&node.spells.predicate),
+        "one cast origin in the granted spells' conjunction",
+    )?;
     cursor.enter("static.spell-grant.filter");
     cursor.require(
-        domain_filter_is_representable(&node.spells.predicate),
+        domain_filter_is_representable(&spell_filter),
         "a spell filter preserving Boolean domain identities",
     )?;
-    let filter = lower_spell_object_predicate(&node.spells.predicate).unwrap_or(Value::Null);
+    let filter = lower_spell_object_predicate(&spell_filter).unwrap_or(Value::Null);
+    if origin.is_some() {
+        // Only a grant the engine reads while the spell is being cast knows
+        // the zone it was cast from.
+        cursor.enter("static.spell-grant.cast-origin.keyword");
+        cursor.require(
+            node.scope != SpellSetScope::Controlled
+                && matches!(
+                    &node.predicate,
+                    SpellSetPredicate::Has(SpellGrantedKeyword::Conspire)
+                        | SpellSetPredicate::Has(SpellGrantedKeyword::Parameterless(
+                            GrantedKeyword::Convoke
+                                | GrantedKeyword::Improvise
+                                | GrantedKeyword::Cascade
+                        ))
+                ),
+            "a keyword whose cast-origin grant the engine reads while the spell is cast (convoke, improvise, conspire, cascade)",
+        )?;
+    }
     let keyword = match &node.predicate {
         // CR 101.2: no player casts a matching spell; a caster relation
         // would name the prohibited players, which this subject does not.
@@ -199,6 +225,23 @@ pub(in crate::oracle::canonical) fn lower_spell_set_grant(
         // `the first SPELL you cast each turn` (CR 601.2): the grant reads
         // the caster's spells cast earlier this turn.
         modifier["firstEachTurn"] = json!(true);
+    }
+    if let Some((origin, negated)) = origin {
+        cursor.enter("static.spell-grant.cast-origin.zone");
+        cursor.require(
+            origin.zone != CastOriginZone::Library,
+            "a cast zone the grant records (hand, graveyard, exile)",
+        )?;
+        modifier[if negated {
+            "sourceZoneNot"
+        } else {
+            "sourceZone"
+        }] = json!(origin.zone.ir_name());
+        // `your graveyard` (CR 400.3): the card is the caster's own.
+        if origin.caster_owned && origin.zone != CastOriginZone::Hand {
+            cursor.require(!negated, "a negated cast origin of the caster's own hand")?;
+            modifier["sourceZoneOwner"] = json!("caster");
+        }
     }
     Ok(static_spell_rule(cursor, modifier))
 }

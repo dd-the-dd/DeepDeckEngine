@@ -590,6 +590,255 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-party-thrasher-convoke-for-noncreature-spells-cast-from-exile",
+      "request": {
+        "cardName": "Party Thrasher",
+        "typeLine": "Creature — Lizard Wizard",
+        "manaCost": "{1}{R}",
+        "oracleText": "Noncreature spells you cast from exile have convoke. (Each creature you tap while casting a noncreature spell from exile pays for {1} or one mana of that creature's color.)\nAt the beginning of your first main phase, you may discard a card. If you do, exile the top two cards of your library, then choose one of them. You may play that card this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantConvoke"
+              },
+              {
+                "pointer": "/modifiers/0/sourceZone",
+                "equals": "exile"
+              },
+              {
+                "pointer": "/modifiers/0/sourceZoneOwner",
+                "absent": true
+              },
+              {
+                "pointer": "/modifiers/0/spells/where",
+                "notContains": "castFromZone"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-hoarding-broodlord-convoke-for-spells-cast-from-exile",
+      "request": {
+        "cardName": "Hoarding Broodlord",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{5}{B}{B}{B}",
+        "oracleText": "Convoke\nFlying\nWhen this creature enters, search your library for a card, exile it face down, then shuffle. For as long as that card remains exiled, you may play it.\nSpells you cast from exile have convoke.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"sourceZone\":\"exile\""
+          },
+          {
+            "pointer": "",
+            "notContains": "castFromZone"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rassilon-conspire-for-each-noncreature-spell-cast-from-exile",
+      "request": {
+        "cardName": "Rassilon, the War President",
+        "typeLine": "Legendary Creature — Time Lord Noble",
+        "manaCost": "{3}{U}{B}",
+        "oracleText": "At the beginning of your upkeep, you lose 2 life and exile the top card of your library. You may play that card for as long as it remains exiled.\nEach noncreature spell you cast from exile has conspire. (As you cast that spell, you may tap two untapped creatures you control that share a color with it. When you do, copy it and you may choose new targets for the copy.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "grantConspire"
+          },
+          {
+            "pointer": "",
+            "contains": "\"sourceZone\":\"exile\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-wildsear-cascade-for-enchantment-spells-cast-from-your-hand",
+      "request": {
+        "cardName": "Wildsear, Scouring Maw",
+        "typeLine": "Legendary Creature — Elemental Wolf",
+        "manaCost": "{3}{R}{G}",
+        "oracleText": "Trample\nEnchantment spells you cast from your hand have cascade. (Whenever you cast an enchantment spell from your hand, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "grantCascadeToSpells"
+          },
+          {
+            "pointer": "",
+            "contains": "\"sourceZone\":\"hand\""
+          },
+          {
+            "pointer": "",
+            "notContains": "sourceZoneOwner"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-quandrix-cascade-for-instant-and-sorcery-spells-cast-from-your-hand",
+      "request": {
+        "cardName": "Quandrix, the Proof",
+        "typeLine": "Legendary Creature — Elder Dragon",
+        "manaCost": "{4}{G}{U}",
+        "oracleText": "Flying, trample\nCascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.)\nInstant and sorcery spells you cast from your hand have cascade.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "grantCascadeToSpells"
+          },
+          {
+            "pointer": "",
+            "contains": "\"sourceZone\":\"hand\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-improvise-for-artifact-spells-cast-from-your-graveyard",
+      "request": {
+        "cardName": "Graveyard Improviser Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Artifact spells you cast from your graveyard have improvise.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantImprovise"
+              },
+              {
+                "pointer": "/modifiers/0/sourceZone",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/modifiers/0/sourceZoneOwner",
+                "equals": "caster"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-convoke-for-spells-cast-from-anywhere-other-than-your-hand",
+      "request": {
+        "cardName": "Elsewhere Convoker Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Creature spells you cast from anywhere other than your hand have convoke.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantConvoke"
+              },
+              {
+                "pointer": "/modifiers/0/sourceZoneNot",
+                "equals": "hand"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-split-second-from-exile-has-no-cast-origin-grant",
+      "request": {
+        "cardName": "Exiled Split Second Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "Spells you cast from exile have split second.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-from-your-library-is-not-a-recorded-grant-zone",
+      "request": {
+        "cardName": "Library Convoker Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Spells you cast from your library have convoke.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }

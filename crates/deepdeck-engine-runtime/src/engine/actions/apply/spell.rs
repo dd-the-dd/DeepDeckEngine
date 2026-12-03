@@ -67,6 +67,13 @@ impl GameEngine {
             .get("castSourceZone")
             .and_then(Value::as_str)
             .unwrap_or("hand");
+        // CR 601.2a: the cast origin a cascade grant reads once the card has
+        // left its zone.
+        let cast_source_owner = action
+            .card_instance_id
+            .as_deref()
+            .and_then(|instance_id| self.card_outside_battlefield(instance_id))
+            .map(|card| card.owner.clone());
         if self.spell_cast_from_zone_prohibited(
             &action.player_id,
             cast_source_zone,
@@ -395,6 +402,14 @@ impl GameEngine {
                     && integer_value(&modifier["minimumManaValue"])
                         .is_some_and(|minimum| spell_mana_value >= minimum)
                     && matches_stack_filter(&spell_definition, &modifier["where"])
+                    && spell_grant_origin_admits(
+                        modifier,
+                        &action.player_id,
+                        cast_source_owner.as_deref().map(|owner| SpellCastOrigin {
+                            zone: cast_source_zone,
+                            owner,
+                        }),
+                    )
                     && self.spell_grant_ordinal_open(
                         modifier,
                         &action.player_id,

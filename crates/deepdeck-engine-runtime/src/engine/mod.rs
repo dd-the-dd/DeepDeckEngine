@@ -286,7 +286,9 @@ mod turn;
 mod zones;
 
 use card_facts::*;
-use casting::CastingDeclaration;
+use casting::{
+    CastingDeclaration, SpellCastOrigin, spell_grant_origin_admits, spell_grant_origin_supported,
+};
 use combat::*;
 pub use decisions::{
     DecisionProvider, RandomAi, decision_number_bounds, validate_decision_card_instance_ids,

@@ -149,6 +149,7 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
             player_reference_supported(&modifier["player"])
                 && integer_value(&modifier["minimumManaValue"]).is_some_and(|minimum| minimum >= 0)
                 && stack_filter_supported(&modifier["where"])
+                && spell_grant_origin_supported(modifier)
         }
         Some("grantProtectionChosenCardType") => {
             static_object_selector_supported(&modifier["objects"])
@@ -448,11 +449,13 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
             value_kind(&modifier["spells"]) == Some("spells")
                 && player_reference_supported(&modifier["spells"]["controller"])
                 && stack_filter_supported(&modifier["spells"]["where"])
+                && spell_grant_origin_supported(modifier)
         }
         Some("grantConvoke" | "grantImprovise") => {
             value_kind(&modifier["spells"]) == Some("spells")
                 && player_reference_supported(&modifier["spells"]["controller"])
                 && stack_filter_supported(&modifier["spells"]["where"])
+                && spell_grant_origin_supported(modifier)
         }
         Some("grantFlashCasting") => {
             player_reference_supported(&modifier["player"])
