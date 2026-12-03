@@ -91,6 +91,7 @@ mod library_search_partition;
 mod linked_exile_return;
 mod loyalty_ability;
 
+mod land_mana_replacement;
 mod mana_lowering;
 mod mana_program_support;
 mod mobilize;
@@ -246,6 +247,7 @@ pub(super) use linked_exile_return::*;
 pub(super) use loyalty_ability::*;
 
 pub(super) use color_set_query::*;
+pub(super) use land_mana_replacement::*;
 pub(super) use mana_lowering::*;
 pub(super) use mana_program_support::*;
 pub(super) use mobilize::*;

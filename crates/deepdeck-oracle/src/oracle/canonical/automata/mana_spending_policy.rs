@@ -472,6 +472,22 @@ impl ManaTypeNode {
             Self::Colorless => "C",
         }
     }
+
+    /// The type a single-type mana symbol (`{B}`, `{C}`) produces.
+    pub(in crate::oracle::canonical) fn from_symbol(raw: &str) -> Option<Self> {
+        use crate::oracle::characteristic_vocabulary::CardColor;
+        let letter = raw.strip_prefix('{')?.strip_suffix('}')?;
+        [
+            Self::Color(CardColor::White),
+            Self::Color(CardColor::Blue),
+            Self::Color(CardColor::Black),
+            Self::Color(CardColor::Red),
+            Self::Color(CardColor::Green),
+            Self::Colorless,
+        ]
+        .into_iter()
+        .find(|mana_type| letter.eq_ignore_ascii_case(mana_type.ir_symbol()))
+    }
 }
 
 /// The mana a spending allowance lets its player spend (CR 609.4b).
@@ -522,7 +538,9 @@ fn mana_type_word_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
 }
 
 /// `TYPE mana`.
-fn recognize_typed_mana(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<ManaTypeNode> {
+pub(in crate::oracle::canonical) fn recognize_typed_mana(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ManaTypeNode> {
     cursor.enter("mana.spending.type");
     let raw = cursor
         .peek()

@@ -87,6 +87,9 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
     if let Some(supported) = static_damage_prevention::modifier_supported(modifier) {
         return supported;
     }
+    if let Some(supported) = land_mana_replacement::modifier_supported(modifier) {
+        return supported;
+    }
     if let Some(supported) = evasion_exception::modifier_supported(modifier) {
         return supported;
     }

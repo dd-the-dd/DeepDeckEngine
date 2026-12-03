@@ -42,7 +42,7 @@ const MERGED_RULE_GRANT_KINDS: [&str; 2] = ["grantTriggeredAbility", "grantKeywo
 /// loss (layer 6 is computed from the printed layer, never from itself), and
 /// type, subtype, control or mana-production changes, whose ordered
 /// projections read the printed static layer only (`static_modifier_site.rs`).
-const GRANTED_STATIC_EXCLUDED_MODIFIERS: [&str; 21] = [
+const GRANTED_STATIC_EXCLUDED_MODIFIERS: [&str; 22] = [
     "grantTriggeredAbility",
     "grantKeywordAbility",
     "grantStaticAbility",
@@ -63,6 +63,7 @@ const GRANTED_STATIC_EXCLUDED_MODIFIERS: [&str; 21] = [
     "addAllBasicLandTypes",
     "multiplyManaProduction",
     "dampingSphereMana",
+    "replaceLandManaType",
     "controlAttachedPermanent",
 ];
 
