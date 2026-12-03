@@ -399,7 +399,7 @@ pub(in crate::oracle::canonical) fn recognize_controlled_permanents_proposition(
 /// `cast a QUERY spell this turn` / `cast N or more spells this turn`. A
 /// filtered count has no evaluator yet; a filtered presence and an unfiltered
 /// count are distinct supported propositions.
-fn recognize_spells_cast_proposition(
+pub(in crate::oracle::canonical) fn recognize_spells_cast_proposition(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<PlayerStateProposition> {
     cursor.enter("condition.player.cast.amount");
@@ -428,6 +428,64 @@ fn recognize_spells_cast_proposition(
         measure: PlayerStateMeasure::SpellsCastThisTurn(predicate),
         threshold,
     })
+}
+
+/// The width of a simple-past cast verb of a player subject at `offset`
+/// (`cast`, `didn't cast`, `did not cast`) and whether it is negated.
+/// Lexical lookahead only.
+pub(in crate::oracle::canonical) fn past_cast_verb_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<(usize, bool)> {
+    let didnt = cursor
+        .peek_ahead(offset)
+        .is_some_and(|raw| raw.replace('\u{2019}', "'").eq_ignore_ascii_case("didn't"));
+    if word_is(cursor, offset, "cast") {
+        Some((1, false))
+    } else if didnt && word_is(cursor, offset + 1, "cast") {
+        Some((2, true))
+    } else if word_is(cursor, offset, "did")
+        && word_is(cursor, offset + 1, "not")
+        && word_is(cursor, offset + 2, "cast")
+    {
+        Some((3, true))
+    } else {
+        None
+    }
+}
+
+/// `that player cast a spell this turn`, `that player didn't cast a
+/// creature spell this turn` (CR 601.2i): the simple past of the cast
+/// history the possessive form (`has cast`) reads; the negation is the
+/// complementary threshold of the same count.
+pub(in crate::oracle::canonical) fn recognize_past_cast_proposition(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<PlayerStateProposition> {
+    cursor.enter("condition.player.past-cast");
+    let (width, negated) = past_cast_verb_at(cursor, 0)
+        .ok_or_else(|| cursor.fail("`cast`, `didn't cast` or `did not cast`"))?;
+    for _ in 0..width {
+        consume_current(cursor)?;
+    }
+    let mut proposition = recognize_spells_cast_proposition(cursor)?;
+    if negated {
+        cursor.enter("condition.player.past-cast.negation");
+        proposition.threshold = match proposition.threshold {
+            CountThreshold {
+                operator: ThresholdOperator::AtLeast,
+                value,
+            } if value >= 1 => CountThreshold {
+                operator: ThresholdOperator::AtMost,
+                value: value - 1,
+            },
+            _ => {
+                return Err(
+                    cursor.fail("a lower-bounded spell count whose negation is one bounded count")
+                );
+            }
+        };
+    }
+    Ok(proposition)
 }
 
 /// Reads a fixed count threshold. `allow_article` admits `a`/`an` as at

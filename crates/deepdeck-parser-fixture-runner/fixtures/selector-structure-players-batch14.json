@@ -997,6 +997,101 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-impatience-that-player-didnt-cast-a-spell-this-turn",
+      "request": {
+        "cardName": "Impatience",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "At the beginning of each player's end step, if that player didn't cast a spell this turn, this enchantment deals 2 damage to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "countEventsThisTurn"
+          },
+          {
+            "pointer": "",
+            "contains": "\"event\":\"spellCast\""
+          },
+          {
+            "pointer": "",
+            "contains": "triggeringPlayer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-predatory-advantage-that-player-didnt-cast-a-creature-spell",
+      "request": {
+        "cardName": "Predatory Advantage",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{R}{G}",
+        "oracleText": "At the beginning of each opponent's end step, if that player didn't cast a creature spell this turn, create a 2/2 green Lizard creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "countEventsThisTurn"
+          },
+          {
+            "pointer": "",
+            "contains": "Creature"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-that-player-cast-two-or-more-spells-this-turn",
+      "request": {
+        "cardName": "Busy Caster Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "At the beginning of each player's end step, if that player cast two or more spells this turn, this enchantment deals 1 damage to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "countEventsThisTurn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-player-didnt-cast-exactly-one-spell-has-no-bounded-negation",
+      "request": {
+        "cardName": "Exact Negation Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "At the beginning of each player's end step, if that player didn't cast exactly one spell this turn, this enchantment deals 1 damage to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }
