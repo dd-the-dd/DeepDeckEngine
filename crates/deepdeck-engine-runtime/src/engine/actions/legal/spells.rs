@@ -374,7 +374,10 @@ impl GameEngine {
                             })
                             .unwrap_or(0),
                     )
-                    .saturating_add(top_library_life_cost);
+                    .saturating_add(top_library_life_cost)
+                    .saturating_add(casting_permission_modes::static_casting_life_cost(
+                        &declaration.decisions,
+                    ));
                 if player.life < life_cost {
                     continue;
                 }

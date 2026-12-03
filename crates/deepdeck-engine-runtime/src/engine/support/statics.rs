@@ -184,6 +184,10 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         Some("playCardsFromTopLibrary") => {
             player_reference_supported(&modifier["player"])
                 && card_filter_supported(&modifier["where"])
+                && modifier.get("asThoughFlash").is_none_or(Value::is_boolean)
+                && modifier
+                    .get("additionalCost")
+                    .is_none_or(casting_permission_modes::permission_additional_cost_supported)
         }
         Some("preventCreatureDamageToSelf") => value_kind(&modifier["object"]) == Some("self"),
         Some("preventMinusOneCounters") => {
@@ -402,9 +406,11 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                     .is_none_or(Value::is_boolean)
                 && modifier.get("linkedToSource").is_none_or(Value::is_boolean)
                 && modifier.get("onceEachTurn").is_none_or(Value::is_boolean)
-                && modifier
-                    .get("additionalCost")
-                    .is_none_or(resolution_optional_card_cost_supported)
+                && modifier.get("additionalCost").is_none_or(|cost| {
+                    resolution_optional_card_cost_supported(cost)
+                        || (modifier["sourceZone"].as_str() != Some("hand")
+                            && casting_permission_modes::permission_additional_cost_supported(cost))
+                })
         }
 
         Some("combatNonmanaActionsProhibited") => true,

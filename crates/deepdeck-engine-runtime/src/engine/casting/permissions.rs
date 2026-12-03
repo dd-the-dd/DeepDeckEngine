@@ -521,6 +521,17 @@ impl GameEngine {
                         }
                         && matches_card_filter(card, &modifier["where"])
                 })
+            // CR 702.8a: a library-top permission whose casts have flash.
+            || (source_zone == "library"
+                && self
+                    .battlefield_static_modifiers()
+                    .iter()
+                    .any(|(source, modifier)| {
+                        source.controller == player_id
+                            && value_kind(modifier) == Some("playCardsFromTopLibrary")
+                            && modifier["asThoughFlash"].as_bool() == Some(true)
+                            && matches_card_filter(card, &modifier["where"])
+                    }))
     }
 
     pub(in crate::engine) fn mana_production_factor(&self, player_id: &str) -> usize {
