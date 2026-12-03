@@ -266,7 +266,10 @@ impl GameEngine {
                                 &stack_object.card.definition,
                             )))
             }
-            TargetRef::Card { .. } | TargetRef::StackObject { .. } => self.target_exists(target),
+            TargetRef::Card { instance_id } => {
+                self.target_exists(target) && !self.card_targeting_prohibited(instance_id)
+            }
+            TargetRef::StackObject { .. } => self.target_exists(target),
         }
     }
 
@@ -461,6 +464,10 @@ impl GameEngine {
                                     &stored_decisions,
                                 )
                             })
+                            .filter(|card| {
+                                !respect_targeting_restrictions
+                                    || !self.card_targeting_prohibited(&card.instance_id)
+                            })
                             .map(|card| TargetRef::Card {
                                 instance_id: card.instance_id.clone(),
                             })
@@ -491,6 +498,10 @@ impl GameEngine {
                                 &candidates["where"],
                                 &stored_decisions,
                             )
+                        })
+                        .filter(|card| {
+                            !respect_targeting_restrictions
+                                || !self.card_targeting_prohibited(&card.instance_id)
                         })
                         .filter(|card| {
                             !candidates["sameNameAsControlledLegendary"]

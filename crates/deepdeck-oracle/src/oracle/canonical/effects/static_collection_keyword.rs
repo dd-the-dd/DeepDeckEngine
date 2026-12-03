@@ -17,6 +17,19 @@ pub(in crate::oracle::canonical) fn try_parse_promoted_static_collection_keyword
     if !type_line_has_permanent_card_type(input.face_type_line) {
         return StaticCollectionKeywordParseAttempt::NotClaimed;
     }
+    let mut population_cursor = OracleTokenCursor::new("static-card-population", input.tokens);
+    match try_recognize_static_card_population(&mut population_cursor) {
+        StaticCardPopulationRecognition::Parsed(node) => {
+            return match lower_static_card_population(&mut population_cursor, &node) {
+                Ok(draft) => StaticCollectionKeywordParseAttempt::Parsed(draft),
+                Err(failure) => StaticCollectionKeywordParseAttempt::Failed(failure),
+            };
+        }
+        StaticCardPopulationRecognition::Failed(failure) => {
+            return StaticCollectionKeywordParseAttempt::Failed(failure);
+        }
+        StaticCardPopulationRecognition::NotClaimed => {}
+    }
     let mut cursor = OracleTokenCursor::new("static-collection-keyword", input.tokens);
     let grant = match try_recognize_static_collection_keyword_grant(&mut cursor) {
         StaticCollectionKeywordRecognition::Parsed(grant) => grant,
@@ -120,6 +133,218 @@ pub(in crate::oracle::canonical) fn try_parse_promoted_static_collection_keyword
             "Keep object alternatives separate from independent granted keywords",
             "Lower each keyword to one battlefield-active grantKeyword modifier",
             &trace,
+        ],
+    ))
+}
+
+/// `{"kind":"manaCostOf","card":{"kind":"abilitySource"}}`: within an
+/// ability a card has, its own mana cost (CR 202.1). The engine reads it on
+/// the card that has the ability, when it has it.
+fn mana_cost_of_card() -> Value {
+    json!({"kind":"manaCostOf", "card":{"kind":"abilitySource"}})
+}
+
+/// The cards of a population as the engine's card query: the zones of the
+/// holder population (`cardsInZone`, one per zone, their union for
+/// several), or the controller's cards outside the battlefield.
+pub(in crate::oracle::canonical) fn lower_card_population(
+    cursor: &mut OracleTokenCursor<'_>,
+    cards: &CardPopulationNode,
+) -> MachineResult<Value> {
+    cursor.enter("lower.card-population");
+    let filter = lower_card_object_predicate(&cards.predicate);
+    let with_filter = |mut query: Value| {
+        if !filter.is_null() {
+            query["where"] = filter.clone();
+        }
+        query
+    };
+    match &cards.location {
+        CardPopulationLocationNode::OwnedOutsideBattlefield => Ok(with_filter(
+            json!({"kind":"cardsOutsideBattlefield", "owner":controller()}),
+        )),
+        CardPopulationLocationNode::Zones { holders, zones } => {
+            cursor.enter("lower.card-population.holder");
+            let holder = match holders {
+                ZoneHolderQueryNode::Player(LocalPlayerReference::Controller) => {
+                    ("player", controller())
+                }
+                ZoneHolderQueryNode::Players(players) => {
+                    ("players", lower_player_set_reference(*players))
+                }
+                ZoneHolderQueryNode::Player(_) | ZoneHolderQueryNode::Related(_) => {
+                    return Err(cursor.fail(
+                        "`your` zone or the zones of a player population, the holders a static ability reads",
+                    ));
+                }
+            };
+            cursor.enter("lower.card-population.zones");
+            cursor.require(
+                zones.iter().all(|zone| {
+                    matches!(
+                        zone,
+                        CardZoneName::Hand
+                            | CardZoneName::Graveyard
+                            | CardZoneName::Library
+                            | CardZoneName::Exile
+                    )
+                }),
+                "a hand, graveyard, library or exile population",
+            )?;
+            let mut sets = zones
+                .iter()
+                .map(|zone| {
+                    let mut zone_value = json!({"kind":zone.ir_name()});
+                    zone_value[holder.0] = holder.1.clone();
+                    with_filter(json!({"kind":"cardsInZone", "zone":zone_value}))
+                })
+                .collect::<Vec<_>>();
+            Ok(match sets.len() {
+                1 => sets.pop().expect("one zone"),
+                _ => json!({"kind":"union", "sets":sets}),
+            })
+        }
+    }
+}
+
+/// The ability kinds of keywords whose function the engine reads from the
+/// card itself in one zone (CR 113.6): cycling from a hand, flashback,
+/// escape and the discard-cast keywords from a graveyard, warp from a hand;
+/// flash wherever the card is cast from. An activated ability functions
+/// from its own activation zone.
+fn granted_rule_functions_in(rule: &Value, zones: Option<&[CardZoneName]>) -> bool {
+    let ability_zone = match rule["kind"].as_str() {
+        Some("keywordAbility") => match rule["ability"]["kind"].as_str() {
+            Some("flash") => return true,
+            Some("cycling" | "typecycling" | "basicLandcycling" | "warp") => CardZoneName::Hand,
+            Some("flashback" | "escape" | "graveyardCastWithDiscard" | "dredge") => {
+                CardZoneName::Graveyard
+            }
+            _ => return false,
+        },
+        Some("activatedAbility") => match rule["activationZone"].as_str() {
+            Some("hand") => CardZoneName::Hand,
+            Some("graveyard") => CardZoneName::Graveyard,
+            Some("exile") => CardZoneName::Exile,
+            _ => return false,
+        },
+        _ => return false,
+    };
+    zones.is_some_and(|zones| zones.iter().all(|zone| *zone == ability_zone))
+}
+
+/// The complete rules a granted keyword gives each card of the population.
+fn population_keyword_rules(
+    cursor: &mut OracleTokenCursor<'_>,
+    keyword: &PopulationKeywordNode,
+) -> MachineResult<Vec<Value>> {
+    cursor.enter("lower.card-population.keyword");
+    Ok(match keyword {
+        PopulationKeywordNode::Compiled { rules, .. } => rules.clone(),
+        PopulationKeywordNode::CardManaCost {
+            stated: false,
+            keyword,
+            ..
+        } => {
+            return Err(cursor.fail(&format!(
+                "a sentence stating the {} cost the population has",
+                keyword.word()
+            )));
+        }
+        // CR 702.34a: flashback [cost], the card's own mana cost.
+        PopulationKeywordNode::CardManaCost {
+            keyword: CardManaCostKeyword::Flashback,
+            ..
+        } => vec![json!({"kind":"keywordAbility", "source":self_ref(),
+            "ability":{"kind":"flashback",
+                "cost":{"kind":"payMana", "manaCost":mana_cost_of_card()}}})],
+        // CR 702.138a: escape — the card's mana cost and the exile of N
+        // other cards from the caster's graveyard.
+        PopulationKeywordNode::CardManaCost {
+            keyword: CardManaCostKeyword::Escape,
+            escape_exile,
+            ..
+        } => {
+            let count = cursor.require_value(
+                *escape_exile,
+                "the count of other cards escape exiles from the graveyard",
+            )?;
+            vec![json!({"kind":"keywordAbility", "source":self_ref(),
+            "ability":{"kind":"escape", "costs":[
+                {"kind":"payMana", "manaCost":mana_cost_of_card()},
+                {"kind":"exileGraveyardCards", "player":controller(), "where":Value::Null,
+                    "excludeSource":true,
+                    "quantity":{"kind":"exactly", "count":integer(count)},
+                    "decisionId":"escapeExileCards"},
+            ]}})]
+        }
+    })
+}
+
+/// One static ability of a card population: each granted rule becomes a
+/// `grantCardRule` the engine gives each card of the population while it is
+/// there (CR 113.6); `can't be the targets` becomes `cardsCantBeTargeted`
+/// (CR 115.4). `During your turn` is the rule's condition (CR 611.3a).
+fn lower_static_card_population(
+    cursor: &mut OracleTokenCursor<'_>,
+    node: &StaticCardPopulationNode,
+) -> MachineResult<CanonicalRuleDraft> {
+    let cards = lower_card_population(cursor, &node.cards)?;
+    let modifiers = match &node.predicate {
+        PopulationStaticPredicateNode::Untargetable => {
+            vec![json!({"kind":"cardsCantBeTargeted", "cards":cards})]
+        }
+        PopulationStaticPredicateNode::Keyword(keyword) => {
+            let rules = population_keyword_rules(cursor, keyword)?;
+            cursor.enter("lower.card-population.keyword.zone-of-function");
+            if let Some(rule) = rules
+                .iter()
+                .find(|rule| !granted_rule_functions_in(rule, node.cards.zones()))
+            {
+                return Err(cursor.engine_gap(
+                    crate::oracle::canonical::engine_gap::EngineGap::GrantedNonActivatedAbility,
+                    &format!(
+                        "a granted keyword whose ability the engine reads from the cards' zone (got {})",
+                        rule["ability"]["kind"]
+                            .as_str()
+                            .or_else(|| rule["kind"].as_str())
+                            .unwrap_or("an unknown rule")
+                    ),
+                ));
+            }
+            rules
+                .into_iter()
+                .map(|rule| json!({"kind":"grantCardRule", "cards":cards.clone(), "ability":rule}))
+                .collect()
+        }
+    };
+    let mut rule = json!({
+        "kind": "staticAbility",
+        "source": self_ref(),
+        "activeWhile": active_while_battlefield(),
+        "modifiers": modifiers,
+    });
+    if node.during_controller_turn {
+        // `during your turn` is the proposition `it's your turn` (CR 500.1).
+        rule["condition"] = lower_condition(&BooleanConditionNode::Atom(
+            ConditionAtom::TurnOwnership(ControllerTurnPropositionNode {
+                is_controller_turn: true,
+            }),
+        ));
+    }
+    let trace = cursor
+        .transitions()
+        .iter()
+        .map(|transition| transition.state)
+        .collect::<Vec<_>>()
+        .join(" -> ");
+    Ok(draft(
+        rule,
+        &[
+            "Recognize one card population through the shared object set and zone-holder children",
+            "Compile the population's keyword through the ordinary keyword pipeline, or state its cost by amendment",
+            "Lower each granted rule to one battlefield-active grantCardRule over the population",
+            trace.as_str(),
         ],
     ))
 }

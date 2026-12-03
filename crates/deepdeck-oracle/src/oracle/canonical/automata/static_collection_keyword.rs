@@ -1,7 +1,10 @@
 use super::super::{MachineFailure, OracleTokenCursor};
 use super::{
-    KeywordAtomNode, ObjectQueryNode, recognize_keyword_atom_reminder_annotation,
-    recognize_object_collection, recognize_standalone_keyword_list,
+    CardPopulationNode, KeywordAtomNode, ObjectCardType, ObjectPredicate, ObjectQueryNode,
+    PopulationKeywordNode, recognize_card_population, recognize_keyword_atom_reminder_annotation,
+    recognize_object_collection, recognize_population_keyword,
+    recognize_population_keyword_cost_amendment, recognize_population_keyword_reminder,
+    recognize_standalone_keyword_list,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -155,6 +158,220 @@ pub(in crate::oracle::canonical) fn try_recognize_static_collection_keyword_gran
                         exclude_source: frame.exclude_source,
                     },
                 );
+            }
+        };
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Static abilities of a card population outside the battlefield.
+
+/// What a static ability says about the cards of a population (CR 113.6:
+/// the abilities a card has in the zone it is in; CR 115.4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum PopulationStaticPredicateNode {
+    /// `has|have KEYWORD`: each card of the population has the keyword's
+    /// abilities while it is there.
+    Keyword(PopulationKeywordNode),
+    /// `can't be the targets of spells or abilities`.
+    Untargetable,
+}
+
+/// `[During your turn,] POPULATION has|have KEYWORD.` (with the cost
+/// amendment and the keyword's reminder) or `POPULATION can't be the targets
+/// of spells or abilities.`: one persistent statement about a card
+/// population. The population is the shared card population child; the
+/// keyword is the shared keyword pipeline's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct StaticCardPopulationNode {
+    /// `During your turn,` (CR 611.3a): the statement holds while the
+    /// ability's controller is the active player.
+    pub during_controller_turn: bool,
+    pub cards: CardPopulationNode,
+    pub predicate: PopulationStaticPredicateNode,
+}
+
+pub(in crate::oracle::canonical) enum StaticCardPopulationRecognition {
+    Parsed(StaticCardPopulationNode),
+    NotClaimed,
+    Failed(MachineFailure),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PopulationStaticState {
+    Condition,
+    Cards,
+    Predicate,
+    Keyword,
+    Untargetable,
+    Terminator,
+    Amendment,
+    Reminder,
+    Complete,
+}
+
+/// The type line the population's keyword is compiled for: the card type
+/// its query names when it names exactly one (`instant and sorcery cards`
+/// cast as spells, `land cards`), a creature otherwise.
+fn population_type_line(predicate: &ObjectPredicate) -> &'static str {
+    fn names(predicate: &ObjectPredicate, card_type: ObjectCardType) -> bool {
+        match predicate {
+            ObjectPredicate::CardType(named) => *named == card_type,
+            ObjectPredicate::Intersection(operands) | ObjectPredicate::Union(operands) => {
+                operands.iter().any(|operand| names(operand, card_type))
+            }
+            _ => false,
+        }
+    }
+    if names(predicate, ObjectCardType::Instant) || names(predicate, ObjectCardType::Sorcery) {
+        "Instant"
+    } else if names(predicate, ObjectCardType::Land) {
+        "Land"
+    } else if names(predicate, ObjectCardType::Enchantment)
+        && !names(predicate, ObjectCardType::Creature)
+    {
+        "Enchantment"
+    } else if names(predicate, ObjectCardType::Artifact)
+        && !names(predicate, ObjectCardType::Creature)
+    {
+        "Artifact"
+    } else {
+        "Creature"
+    }
+}
+
+/// Reads one static statement about a card population. Nothing is claimed
+/// until a population and its `has|have` or `can't` are read; after that
+/// every failure is this frame's.
+pub(in crate::oracle::canonical) fn try_recognize_static_card_population(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> StaticCardPopulationRecognition {
+    let checkpoint = cursor.checkpoint();
+    let mut state = PopulationStaticState::Condition;
+    let mut during_controller_turn = false;
+    let mut cards: Option<CardPopulationNode> = None;
+    let mut predicate: Option<PopulationStaticPredicateNode> = None;
+    macro_rules! committed {
+        ($result:expr) => {
+            match $result {
+                Ok(value) => value,
+                Err(failure) => return StaticCardPopulationRecognition::Failed(failure),
+            }
+        };
+    }
+    loop {
+        state = match state {
+            PopulationStaticState::Condition => {
+                cursor.enter("static.card-population.condition");
+                if cursor
+                    .peek()
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("during"))
+                {
+                    if cursor
+                        .consume_phrase(&["during", "your", "turn", ","])
+                        .is_err()
+                    {
+                        cursor.rollback(checkpoint);
+                        return StaticCardPopulationRecognition::NotClaimed;
+                    }
+                    during_controller_turn = true;
+                }
+                PopulationStaticState::Cards
+            }
+            PopulationStaticState::Cards => {
+                cursor.enter("static.card-population.cards");
+                match cursor.attempt(recognize_card_population) {
+                    Ok(population) => cards = Some(population),
+                    Err(_) => {
+                        cursor.rollback(checkpoint);
+                        return StaticCardPopulationRecognition::NotClaimed;
+                    }
+                }
+                PopulationStaticState::Predicate
+            }
+            PopulationStaticState::Predicate => {
+                cursor.enter("static.card-population.predicate");
+                let word = cursor.peek().map(|raw| raw.replace('\u{2019}', "'"));
+                match word.as_deref().map(str::to_ascii_lowercase).as_deref() {
+                    Some("has" | "have") => {
+                        let verb = cursor.peek().unwrap_or("has").to_owned();
+                        committed!(cursor.consume(&verb));
+                        PopulationStaticState::Keyword
+                    }
+                    Some("can't") => {
+                        cursor.advance_to(cursor.position() + 1).ok();
+                        PopulationStaticState::Untargetable
+                    }
+                    _ => {
+                        cursor.rollback(checkpoint);
+                        return StaticCardPopulationRecognition::NotClaimed;
+                    }
+                }
+            }
+            PopulationStaticState::Keyword => {
+                let type_line = population_type_line(
+                    &cards.as_ref().expect("the population was read").predicate,
+                );
+                predicate = Some(PopulationStaticPredicateNode::Keyword(committed!(
+                    recognize_population_keyword(cursor, type_line)
+                )));
+                PopulationStaticState::Terminator
+            }
+            PopulationStaticState::Untargetable => {
+                cursor.enter("static.card-population.untargetable");
+                committed!(cursor.consume_phrase(&[
+                    "be",
+                    "the",
+                    "targets",
+                    "of",
+                    "spells",
+                    "or",
+                    "abilities"
+                ]));
+                predicate = Some(PopulationStaticPredicateNode::Untargetable);
+                PopulationStaticState::Terminator
+            }
+            PopulationStaticState::Terminator => {
+                cursor.enter("static.card-population.terminator");
+                committed!(cursor.consume("."));
+                match &predicate {
+                    Some(PopulationStaticPredicateNode::Keyword(keyword))
+                        if keyword.awaits_cost_amendment() =>
+                    {
+                        PopulationStaticState::Amendment
+                    }
+                    Some(PopulationStaticPredicateNode::Keyword(_)) => {
+                        PopulationStaticState::Reminder
+                    }
+                    _ => PopulationStaticState::Complete,
+                }
+            }
+            PopulationStaticState::Amendment => {
+                let Some(PopulationStaticPredicateNode::Keyword(keyword)) = predicate.as_mut()
+                else {
+                    return StaticCardPopulationRecognition::Failed(
+                        cursor.fail("a granted cost keyword to amend"),
+                    );
+                };
+                committed!(recognize_population_keyword_cost_amendment(cursor, keyword));
+                cursor.enter("static.card-population.amendment.terminator");
+                committed!(cursor.consume("."));
+                PopulationStaticState::Reminder
+            }
+            PopulationStaticState::Reminder => {
+                if let Some(PopulationStaticPredicateNode::Keyword(keyword)) = predicate.as_ref() {
+                    committed!(recognize_population_keyword_reminder(cursor, keyword));
+                }
+                PopulationStaticState::Complete
+            }
+            PopulationStaticState::Complete => {
+                cursor.enter("static.card-population.complete");
+                committed!(cursor.finish());
+                return StaticCardPopulationRecognition::Parsed(StaticCardPopulationNode {
+                    during_controller_turn,
+                    cards: cards.expect("the population was read"),
+                    predicate: predicate.expect("the predicate was read"),
+                });
             }
         };
     }
