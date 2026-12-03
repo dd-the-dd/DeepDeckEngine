@@ -1,0 +1,430 @@
+//! Who makes a declared choice when it is not simply the ability's
+//! controller, and which modes a modal ability may still choose.
+//!
+//! * A target slot `of an opponent's choice`, `of their choice` or `chosen at
+//!   random` (CR 115.1, 601.2c, 603.3d) carries a typed `chooser` on its
+//!   `chooseTargets` declaration: a player other than the controller picks
+//!   the targets as the ability is put on the stack, or the game picks them
+//!   at random. The ability's controller still controls the ability and is
+//!   the player who targets (ward and other targeting rules read it).
+//! * A modal choice `at random` (`chooser: random`, CR 700.2) is made by the
+//!   game among the modes that can be chosen; the controller still makes the
+//!   picked mode's other declarations.
+//! * A modal choice `that hasn't been chosen [this turn]` (`history`) excludes
+//!   the modes this ability of the same object already chose: since the
+//!   object became that object (CR 400.7) or during this turn. Every choice
+//!   of such an ability is recorded as a `modesChosen` event of its source,
+//!   keyed by the ability's digest and the source's incarnation.
+//!
+//! The rule gate (`rule_choice_attributes_supported`) admits each attribute
+//! only on the rule kinds whose declaration path applies it: delegated and
+//! random targets and random modes on triggered abilities (whose targets are
+//! committed after the trigger is put on the stack), mode histories on
+//! triggered and activated abilities. Every other placement is refused, never
+//! ignored.
+use rand::Rng;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+use super::{
+    ActionKind, CardInstance, CastingDeclaration, DecisionKind, DecisionProvider,
+    EngineDecisionRequest, EngineError, GameEngine, LegalAction, StackObject, resolution_records,
+    value_kind,
+};
+
+/// The event recording the modes one modal ability of one object chose.
+const MODES_CHOSEN_EVENT: &str = "modesChosen";
+
+/// The decision binding the controller's pick of the choosing opponent.
+const CHOOSER_PLAYER_DECISION: &str = "targetChooserPlayerId";
+
+fn declaration_decisions(rule: &Value) -> &[Value] {
+    rule["declaration"]["decisions"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+}
+
+/// The `chooseModes` declaration of a rule, if it has one.
+fn modes_decision(rule: &Value) -> Option<&Value> {
+    declaration_decisions(rule)
+        .iter()
+        .find(|decision| value_kind(decision) == Some("chooseModes"))
+}
+
+/// A declaration choosing modes or targets with a chooser or a mode history.
+fn carries_choice_attribute(value: &Value) -> bool {
+    matches!(value_kind(value), Some("chooseModes" | "chooseTargets"))
+        && (value.get("chooser").is_some() || value.get("history").is_some())
+}
+
+/// Every declaration of `value`, at any depth, that carries an attribute.
+fn count_choice_attributes(value: &Value) -> usize {
+    match value {
+        Value::Array(items) => items.iter().map(count_choice_attributes).sum(),
+        Value::Object(map) => {
+            usize::from(carries_choice_attribute(value))
+                + map.values().map(count_choice_attributes).sum::<usize>()
+        }
+        _ => 0,
+    }
+}
+
+/// A chooser left inside a candidate set was never lowered onto its
+/// declaration: no runtime reads it there.
+fn has_unhoisted_chooser(value: &Value) -> bool {
+    match value {
+        Value::Array(items) => items.iter().any(has_unhoisted_chooser),
+        Value::Object(map) => {
+            map.get("candidates")
+                .is_some_and(|candidates| candidates.get("chooser").is_some())
+                || map.values().any(has_unhoisted_chooser)
+        }
+        _ => false,
+    }
+}
+
+fn history_scope_supported(history: &Value) -> bool {
+    matches!(
+        history["scope"].as_str(),
+        Some("sourceObject" | "sourceObjectThisTurn")
+    )
+}
+
+fn target_chooser_supported(chooser: &Value) -> bool {
+    matches!(
+        value_kind(chooser),
+        Some("random" | "anOpponent" | "triggeringPlayer")
+    )
+}
+
+/// Whether every choice attribute a rule declares is applied by the
+/// declaration path of its rule kind. A rule without such attributes is
+/// unaffected.
+pub(super) fn rule_choice_attributes_supported(rule: &Value) -> bool {
+    // An attribute anywhere but the rule's own declaration (a reflexive or
+    // delayed rule's declaration nested in an effect) has no applying path.
+    let declared = declaration_decisions(rule)
+        .iter()
+        .filter(|decision| carries_choice_attribute(decision))
+        .count();
+    if count_choice_attributes(rule) != declared || has_unhoisted_chooser(rule) {
+        return false;
+    }
+    let kind = value_kind(rule);
+    let triggered = kind == Some("triggeredAbility");
+    let activated = kind == Some("activatedAbility");
+    let decisions = declaration_decisions(rule);
+    let mut delegated_chooser: Option<&Value> = None;
+    let mut delegated = false;
+    for decision in decisions {
+        match value_kind(decision) {
+            Some("chooseModes") => {
+                if let Some(history) = decision.get("history")
+                    && !((triggered || activated) && history_scope_supported(history))
+                {
+                    return false;
+                }
+                if let Some(chooser) = decision.get("chooser")
+                    && !(triggered && value_kind(chooser) == Some("random"))
+                {
+                    return false;
+                }
+            }
+            Some("chooseTargets") => {
+                if let Some(chooser) = decision.get("chooser") {
+                    if !triggered || !target_chooser_supported(chooser) {
+                        return false;
+                    }
+                    // One chooser declares every delegated slot.
+                    if delegated_chooser.is_some_and(|earlier| earlier != chooser) {
+                        return false;
+                    }
+                    delegated_chooser = Some(chooser);
+                    delegated = true;
+                }
+            }
+            _ => {
+                if decision.get("chooser").is_some() || decision.get("history").is_some() {
+                    return false;
+                }
+            }
+        }
+    }
+    // A delegated declaration is the chooser's alone: every slot of the
+    // rule is that chooser's, and no other declaration shares the request.
+    !delegated
+        || decisions.iter().all(|decision| {
+            value_kind(decision) == Some("chooseTargets") && decision.get("chooser").is_some()
+        })
+}
+
+/// An instructed mode-count upgrade (`choose both instead`) raises the
+/// minimum of a `chooseModes` declaration under the same condition as its
+/// maximum: a conditional value whose two branches are positive literals.
+pub(super) fn conditional_mode_minimum_supported(minimum: &Value) -> bool {
+    value_kind(minimum) == Some("conditionalValue")
+        && [&minimum["ifTrue"], &minimum["ifFalse"]]
+            .iter()
+            .all(|branch| {
+                value_kind(branch) == Some("integer")
+                    && branch["value"].as_i64().is_some_and(|value| value >= 1)
+            })
+}
+
+impl GameEngine {
+    /// The modes recorded for `rule` of the incarnation of `source`, during
+    /// this turn only when `this_turn`.
+    fn chosen_mode_history(
+        &self,
+        rule: &Value,
+        source: &CardInstance,
+        this_turn: bool,
+    ) -> Vec<Value> {
+        let digest = resolution_records::ability_digest(rule);
+        let incarnation = Self::incarnation_binding(source);
+        self.state
+            .events
+            .iter()
+            .filter(|event| {
+                event.kind == MODES_CHOSEN_EVENT
+                    && event.card_instance_id.as_deref() == Some(source.instance_id.as_str())
+                    && event.detail["abilityDigest"] == digest
+                    && event.detail["incarnation"] == incarnation
+                    && (!this_turn || event.turn_number == self.state.turn_number)
+            })
+            .flat_map(|event| {
+                event.detail["modes"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+            })
+            .collect()
+    }
+
+    /// The declarations whose chosen modes were not already chosen by this
+    /// ability of this object (`that hasn't been chosen [this turn]`). A rule
+    /// without a mode history keeps every declaration; one whose source is
+    /// not found keeps none (no history can be verified).
+    pub(super) fn retain_unchosen_mode_declarations(
+        &self,
+        rule: &Value,
+        source: Option<&CardInstance>,
+        declarations: Vec<CastingDeclaration>,
+    ) -> Vec<CastingDeclaration> {
+        let Some(decision) = modes_decision(rule) else {
+            return declarations;
+        };
+        let Some(scope) = decision["history"]["scope"].as_str() else {
+            return declarations;
+        };
+        let Some(source) = source else {
+            return Vec::new();
+        };
+        let id = decision["id"].as_str().unwrap_or("chosenModes");
+        let chosen = self.chosen_mode_history(rule, source, scope == "sourceObjectThisTurn");
+        declarations
+            .into_iter()
+            .filter(|declaration| {
+                declaration
+                    .decisions
+                    .get(id)
+                    .and_then(Value::as_array)
+                    .is_some_and(|modes| modes.iter().all(|mode| !chosen.contains(mode)))
+            })
+            .collect()
+    }
+
+    /// The same filter for an activated ability, whose source is read by its
+    /// instance id (CR 602.2b: a mode no longer available cannot be chosen,
+    /// so an ability with none left cannot be activated).
+    pub(super) fn retain_unchosen_activated_modes(
+        &self,
+        rule: &Value,
+        source_instance_id: &str,
+        declarations: Vec<CastingDeclaration>,
+    ) -> Vec<CastingDeclaration> {
+        if modes_decision(rule).is_none_or(|decision| decision.get("history").is_none()) {
+            return declarations;
+        }
+        let source = self
+            .permanent_position(source_instance_id)
+            .map(|(player_index, card_index)| {
+                &self.state.players[player_index].battlefield[card_index]
+            })
+            .or_else(|| self.card_outside_battlefield(source_instance_id));
+        self.retain_unchosen_mode_declarations(rule, source, declarations)
+    }
+
+    /// Records the modes a declaration chose for a rule with a mode
+    /// history, as an event of its source's current incarnation.
+    pub(super) fn record_mode_choice(
+        &mut self,
+        rule: &Value,
+        source: &CardInstance,
+        controller: &str,
+        decisions: &BTreeMap<String, Value>,
+    ) {
+        let Some(decision) = modes_decision(rule) else {
+            return;
+        };
+        if decision.get("history").is_none() {
+            return;
+        }
+        let id = decision["id"].as_str().unwrap_or("chosenModes");
+        let Some(modes) = decisions.get(id).filter(|modes| modes.is_array()) else {
+            return;
+        };
+        let detail = json!({
+            "abilityDigest": resolution_records::ability_digest(rule),
+            "incarnation": Self::incarnation_binding(source),
+            "modes": modes.clone(),
+        });
+        self.record_event(
+            MODES_CHOSEN_EVENT,
+            Some(controller.to_string()),
+            Some(source.instance_id.clone()),
+            detail,
+        );
+    }
+
+    /// Applies the choice attributes of a triggered ability's declaration
+    /// before its targets are committed (CR 603.3d): the mode history, a
+    /// random mode pick, then a delegated or random target choice. Returns
+    /// the player who picks among the remaining declarations when it is not
+    /// the controller. An empty result removes the ability (no legal
+    /// choice, CR 603.3c-d).
+    pub(super) fn settle_trigger_choosers<P: DecisionProvider>(
+        &mut self,
+        provider: &mut P,
+        rule: &Value,
+        stack_object: &StackObject,
+        declarations: Vec<CastingDeclaration>,
+    ) -> Result<(Option<String>, Vec<CastingDeclaration>), EngineError> {
+        let mut declarations =
+            self.retain_unchosen_mode_declarations(rule, Some(&stack_object.card), declarations);
+        if let Some(decision) = modes_decision(rule)
+            && value_kind(&decision["chooser"]) == Some("random")
+        {
+            let id = decision["id"].as_str().unwrap_or("chosenModes");
+            let mut selections: Vec<Value> = Vec::new();
+            for declaration in &declarations {
+                if let Some(selection) = declaration.decisions.get(id)
+                    && !selections.contains(selection)
+                {
+                    selections.push(selection.clone());
+                }
+            }
+            if !selections.is_empty() {
+                let picked = selections[self.rng.gen_range(0..selections.len())].clone();
+                declarations.retain(|declaration| declaration.decisions.get(id) == Some(&picked));
+            }
+        }
+        let Some(chooser) = declaration_decisions(rule)
+            .iter()
+            .find_map(|decision| {
+                decision
+                    .get("chooser")
+                    .filter(|_| value_kind(decision) == Some("chooseTargets"))
+            })
+            .cloned()
+        else {
+            return Ok((None, declarations));
+        };
+        if declarations.is_empty() {
+            return Ok((None, declarations));
+        }
+        match value_kind(&chooser) {
+            // CR 115.1: the game picks the targets among every legal
+            // declaration, each equally likely.
+            Some("random") => {
+                let picked = self.rng.gen_range(0..declarations.len());
+                Ok((None, vec![declarations.swap_remove(picked)]))
+            }
+            // `that player`, `of their choice`: the player the triggering
+            // event recorded.
+            Some("triggeringPlayer") => {
+                let player = stack_object
+                    .decisions
+                    .get("triggeringPlayerId")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| {
+                        EngineError::new(
+                            "a delegated target choice names the triggering player, which the trigger did not record",
+                        )
+                    })?;
+                Ok((Some(player.to_string()), declarations))
+            }
+            // `of an opponent's choice`: the controller picks one of its
+            // opponents, who then picks the targets.
+            Some("anOpponent") => {
+                let opponents = self
+                    .state
+                    .players
+                    .iter()
+                    .filter(|player| !player.has_lost && player.id != stack_object.controller)
+                    .map(|player| player.id.clone())
+                    .collect::<Vec<_>>();
+                let chooser = match opponents.as_slice() {
+                    [] => return Ok((None, Vec::new())),
+                    [only] => only.clone(),
+                    _ => self.choose_target_chooser(provider, stack_object, opponents)?,
+                };
+                Ok((Some(chooser), declarations))
+            }
+            _ => Err(EngineError::new(format!(
+                "unsupported target chooser {chooser}"
+            ))),
+        }
+    }
+
+    /// The controller's pick of the opponent who chooses the targets.
+    fn choose_target_chooser<P: DecisionProvider>(
+        &self,
+        provider: &mut P,
+        stack_object: &StackObject,
+        opponents: Vec<String>,
+    ) -> Result<String, EngineError> {
+        let options = opponents
+            .iter()
+            .map(|opponent| LegalAction {
+                id: format!("targetChooser:{}:{opponent}", stack_object.id),
+                kind: ActionKind::ChooseResolution,
+                player_id: stack_object.controller.clone(),
+                label: format!("{opponent} chooses the targets"),
+                card_instance_id: Some(stack_object.card.instance_id.clone()),
+                payment_sources: Vec::new(),
+                decisions: BTreeMap::from([(
+                    CHOOSER_PLAYER_DECISION.to_string(),
+                    Value::from(opponent.clone()),
+                )]),
+                targets: BTreeMap::new(),
+                target_order: Vec::new(),
+                attacker_id: None,
+                blocker_id: None,
+            })
+            .collect::<Vec<_>>();
+        let choice = self.choose_action(
+            provider,
+            EngineDecisionRequest {
+                id: format!("targetChooser:{}", stack_object.id),
+                kind: DecisionKind::ResolutionChoice,
+                player_id: stack_object.controller.clone(),
+                source_card: Some(stack_object.card.clone()),
+                source_card_instance_id: Some(stack_object.card.instance_id.clone()),
+                choice: None,
+                options,
+            },
+        )?;
+        choice
+            .decisions
+            .get(CHOOSER_PLAYER_DECISION)
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .ok_or_else(|| EngineError::new("the choosing opponent was not picked"))
+    }
+}
+
+#[cfg(test)]
+#[path = "target_chooser_tests.rs"]
+mod tests;

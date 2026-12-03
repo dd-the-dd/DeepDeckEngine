@@ -13,9 +13,22 @@ fn supports_known_effect(effect: &Value) -> bool {
             let bound_cardinality_supported = numeric_expression_supported(&effect["count"])
                 || (numeric_expression_supported(&effect["minimum"])
                     && numeric_expression_supported(&effect["maximum"]));
-            let bound_choice_supported = object_expression_supported(&effect["from"])
+            // The ordinary bound choice prepares its `where` on the resolving
+            // ability, so a characteristic share is admitted there only.
+            // A battlefield collection with a relation (`a creature blocking
+            // it`) is prepared by the shared runtime collection the bound
+            // choice reads.
+            let bound_choice_supported = (object_expression_supported(&effect["from"])
+                || (card_selection::ordinary_bound_selection(effect)
+                    && object_relation_eval::related_collection_supported(&effect["from"])))
                 && bound_cardinality_supported
-                && effect.get("where").is_none_or(card_filter_supported);
+                && effect.get("where").is_none_or(|predicate| {
+                    card_filter_supported(predicate)
+                        || (card_selection::ordinary_bound_selection(effect)
+                            && super::super::prepared_card_atoms::card_filter_with_prepared_atoms_supported(
+                                predicate,
+                            ))
+                });
             let candidate_choice_supported =
                 card_choice_candidates_supported(&effect["candidates"])
                     && effect.get("sameLandType").is_none_or(Value::is_boolean)
@@ -58,7 +71,14 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect["candidates"]
                     .get("extremum")
                     .is_none_or(candidate_extremum_supported)
-                && card_filter_supported(&effect["candidates"]["where"])
+                // A relation leaf (`with the greatest mana value among`,
+                // `that shares a permanent type with it`) is prepared on the
+                // resolving ability before the candidates are read.
+                && (card_filter_supported(&effect["candidates"]["where"])
+                    || object_relation_eval::filter_supported_with_relations(
+                        &effect["candidates"]["where"],
+                        permanent_filter_supported,
+                    ))
                 && numeric_expression_supported(&effect["minimum"])
                 && numeric_expression_supported(&effect["maximum"])
                 && effect
@@ -583,6 +603,16 @@ impl GameEngine {
                 let candidate_controller_id = effect["candidates"]
                     .get("controller")
                     .and_then(|controller| self.resolve_player(controller, stack_object, bindings));
+                let related_filter =
+                    if object_relation_eval::filter_has_relation(&effect["candidates"]["where"]) {
+                        Some(self.prepare_relation_leaves(
+                            &effect["candidates"]["where"],
+                            stack_object,
+                            bindings,
+                        )?)
+                    } else {
+                        None
+                    };
                 let objects = self
                     .state
                     .players
@@ -598,7 +628,14 @@ impl GameEngine {
                                 .is_none_or(|owner_id| card.owner == *owner_id)
                             && !(effect["candidates"]["excludeSource"].as_bool() == Some(true)
                                 && card.instance_id == stack_object.card.instance_id)
-                            && matches_permanent_filter(card, &effect["candidates"]["where"])
+                            && match &related_filter {
+                                Some(filter) => {
+                                    self.permanent_matches_effective_filter(card, filter)
+                                }
+                                None => {
+                                    matches_permanent_filter(card, &effect["candidates"]["where"])
+                                }
+                            }
                     })
                     .map(|card| card.instance_id.clone())
                     .collect::<Vec<_>>();

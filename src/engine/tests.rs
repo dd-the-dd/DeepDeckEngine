@@ -34,6 +34,8 @@ mod antecedent_producers_runtime;
 
 #[path = "tests/antecedent_producers_batch11_runtime.rs"]
 mod antecedent_producers_batch11_runtime;
+#[path = "tests/card_collections_lowering_batch13_runtime.rs"]
+mod card_collections_lowering_batch13_runtime;
 #[path = "tests/card_zone_operands_runtime.rs"]
 mod card_zone_operands_runtime;
 
@@ -267,6 +269,9 @@ mod saga_chapter_program_runtime;
 #[path = "tests/aggregate_numeric_runtime.rs"]
 mod aggregate_numeric_runtime;
 
+#[path = "tests/quantified_condition_runtime.rs"]
+mod quantified_condition_runtime;
+
 #[path = "tests/numeric_aggregate_runtime.rs"]
 mod numeric_aggregate_runtime;
 
@@ -349,6 +354,8 @@ mod event_count_runtime;
 mod graveyard_departure_history_runtime;
 #[path = "tests/graveyard_source_return_runtime.rs"]
 mod graveyard_source_return_runtime;
+#[path = "tests/keyword_template_batch13_runtime.rs"]
+mod keyword_template_batch13_runtime;
 #[path = "tests/keyword_template_batch7_runtime.rs"]
 mod keyword_template_batch7_runtime;
 #[path = "tests/keyword_template_crew_runtime.rs"]
@@ -32825,6 +32832,8 @@ mod combat_restriction_family_runtime;
 mod damage_prevention_runtime;
 #[path = "tests/described_object_anchor_runtime.rs"]
 mod described_object_anchor_runtime;
+#[path = "tests/engine_gaps_lane_b13_runtime.rs"]
+mod engine_gaps_lane_b13_runtime;
 #[path = "tests/engine_gaps_lane_runtime.rs"]
 mod engine_gaps_lane_runtime;
 #[path = "tests/equal_amount_reflexive_runtime.rs"]
@@ -32849,6 +32858,10 @@ mod object_relation_runtime;
 mod object_subject_effect_clauses_runtime;
 #[path = "tests/player_quantified_condition_runtime.rs"]
 mod player_quantified_condition_runtime;
+#[path = "tests/sequence_tails_durations_runtime.rs"]
+mod sequence_tails_durations_runtime;
+#[path = "tests/shared_object_query_atoms_runtime.rs"]
+mod shared_object_query_atoms_runtime;
 #[path = "tests/source_combat_restriction_runtime.rs"]
 mod source_combat_restriction_runtime;
 #[path = "tests/spell_set_grant_runtime.rs"]

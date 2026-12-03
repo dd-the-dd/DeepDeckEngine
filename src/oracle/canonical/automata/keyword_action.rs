@@ -1063,6 +1063,7 @@ pub(in crate::oracle::canonical) fn recognize_support_action(
                 },
                 exclude_source: permanent_source_available(context),
                 count: None,
+                chooser: Default::default(),
             }],
         }),
         counter,

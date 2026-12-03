@@ -106,7 +106,9 @@ pub(in crate::oracle::canonical) fn lower_temporary_keyword_grant(
 /// rule of the affected object (CR 113.1). The engine appends it to the
 /// object's rules for the duration, so only a temporary grant of a
 /// triggered, activated, mana or keyword rule is
-/// representable; a static rule is accepted only on a single object. An
+/// representable; a static rule is accepted on a single object, and on each
+/// member of a collection for a temporary grant (each member's rule reads
+/// itself as `self`, CR 611.2c fixes the members on resolution). An
 /// indefinite grant (`This Saga gains "..."`, CR 611.2a) is recorded on one
 /// object and lost when it changes zones (CR 400.7).
 fn quoted_ability_grantable(rule: &Value, object: &Value, duration: &Value) -> bool {
@@ -128,7 +130,7 @@ fn quoted_ability_grantable(rule: &Value, object: &Value, duration: &Value) -> b
                 | "keywordAbility"
                 | "keywordAbilityGroup",
             ) => true,
-            Some("staticAbility") => single,
+            Some("staticAbility") => single || temporary,
             _ => false,
         }
 }

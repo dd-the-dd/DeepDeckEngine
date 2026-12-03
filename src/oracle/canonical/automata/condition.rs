@@ -860,7 +860,9 @@ impl ControlledPermanentCountConditionNode {
 }
 
 /// Width of the existential introducer `there is|are` / `there's`.
-fn existential_introducer_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+pub(in crate::oracle::canonical) fn existential_introducer_width(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<usize> {
     let word = |offset: usize, expected: &str| {
         cursor
             .peek_ahead(offset)
@@ -987,8 +989,52 @@ pub(in crate::oracle::canonical) fn recognize_collection_total_atom(
     }))
 }
 
-/// Offset of the passive `is|are|was|were VERBed this way` after a counted
-/// noun phrase, before the clause ends.
+/// What a `VERBed this way` phrase restates (CR 608.2c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum RestatedResult {
+    /// The objects an earlier action of that verb affected, which its
+    /// runtime action records (`a land card was milled this way`).
+    Action(super::ActionResultVerb),
+    /// `dies|died this way` (CR 700.4): the deaths an earlier action caused.
+    /// No producing action records them: a destroy records the permanents
+    /// it destroyed, which an exile replacement keeps destroyed without a
+    /// death, so the phrase is refused rather than read as `destroyed`.
+    Death,
+}
+
+/// The one reader of the restated verb of `VERBed this way` at `offset`,
+/// shared by every condition form that restates an earlier action: the
+/// passive `is|are|was|were PARTICIPLE this way` (`a land card was milled
+/// this way`, `a creature was dealt damage this way`) and the intransitive
+/// `dies|die|died this way`. Returns what it restates and its width through
+/// `this way`. Lexical lookahead only; it proves no producer.
+pub(in crate::oracle::canonical) fn restated_result_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<(RestatedResult, usize)> {
+    let word = |at: usize, expected: &str| {
+        cursor
+            .peek_ahead(at)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    let this_way = |at: usize| word(at, "this") && word(at + 1, "way");
+    if ["is", "are", "was", "were"]
+        .iter()
+        .any(|copula| word(offset, copula))
+        && let Some((verb, width)) = super::action_result_participle_at(cursor, offset + 1)
+        && this_way(offset + 1 + width)
+    {
+        return Some((RestatedResult::Action(verb), 3 + width));
+    }
+    (["dies", "die", "died"]
+        .iter()
+        .any(|verb| word(offset, verb))
+        && this_way(offset + 1))
+    .then_some((RestatedResult::Death, 3))
+}
+
+/// Offset of the restated verb (`is|are|was|were VERBed this way`, `dies
+/// this way`) after a counted noun phrase, before the clause ends.
 fn action_result_copula_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
     (1..10)
         .take_while(|offset| {
@@ -996,28 +1042,23 @@ fn action_result_copula_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> 
                 .peek_ahead(offset - 1)
                 .is_some_and(|raw| !matches!(raw, "." | "," | ";" | ":"))
         })
-        .find(|offset| {
-            let word = |at: usize, expected: &str| {
-                cursor
-                    .peek_ahead(at)
-                    .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
-            };
-            ["is", "are", "was", "were"]
-                .iter()
-                .any(|copula| word(*offset, copula))
-                && super::action_result_participle_at(cursor, offset + 1).is_some_and(
-                    |(_, width)| {
-                        word(offset + 1 + width, "this") && word(offset + 2 + width, "way")
-                    },
-                )
-        })
+        .find(|offset| restated_result_at(cursor, *offset).is_some())
 }
+
+/// The committed refusal of a restated death (`RestatedResult::Death`).
+pub(in crate::oracle::canonical) const RESTATED_DEATH_UNRECORDED: &str = "a restated result an earlier action records; deaths caused by an action are not recorded (a destroy records destructions, which an exile replacement keeps without a death, CR 614.1, 700.4)";
 
 /// Lexical lookahead for `QUANTITY NOUN is|was VERBed this way`.
 pub(in crate::oracle::canonical) fn action_result_condition_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
-    action_result_copula_offset(cursor).is_some()
+    // A counted noun phrase, not a referenced object (`that creature dies
+    // this way` is the referenced object's own history).
+    !cursor.peek().is_some_and(|raw| {
+        ["that", "it", "its", "those", "they"]
+            .iter()
+            .any(|reference| raw.eq_ignore_ascii_case(reference))
+    }) && action_result_copula_offset(cursor).is_some()
 }
 
 /// `if a land card was milled this way`, `if no cards were discarded this
@@ -1040,15 +1081,19 @@ pub(in crate::oracle::canonical) fn recognize_action_result_condition_atom(
         "a nominal object phrase without a controller relation",
     )?;
     cursor.enter("condition.action-result.verb");
-    let raw = cursor.peek().unwrap_or_default().to_owned();
-    cursor.consume(&raw)?;
-    let (verb, width) = super::action_result_participle_at(cursor, 0)
-        .ok_or_else(|| cursor.fail("`destroyed`, `milled` or `discarded`"))?;
+    let (restated, width) = restated_result_at(cursor, 0)
+        .ok_or_else(|| cursor.fail("`is|was VERBed this way` or `dies this way`"))?;
+    let verb = match restated {
+        RestatedResult::Action(verb) => verb,
+        RestatedResult::Death => {
+            cursor.enter("condition.action-result.untracked.death");
+            return Err(cursor.fail(RESTATED_DEATH_UNRECORDED));
+        }
+    };
     for _ in 0..width {
         let raw = cursor.peek().unwrap_or_default().to_owned();
         cursor.consume(&raw)?;
     }
-    cursor.consume_phrase(&["this", "way"])?;
     let (operator, value) = threshold_comparison(threshold);
     Ok(ConditionAtom::Compare(ConditionComparison {
         subject: ConditionPlayerSubject::Controller,
@@ -1204,38 +1249,11 @@ pub(in crate::oracle::canonical) fn recognize_located_quantity_atom(
                 "one source exclusion for one object query",
             )?;
             query.exclude_source |= another;
-            cursor.require(
-                matches!(
-                    query.controller,
-                    None | Some(super::ObjectControllerScope::AbilityController)
-                        | Some(super::ObjectControllerScope::OpponentOfAbilityController)
-                ),
-                "permanents of every player, of the controller or of the opponents",
-            )?;
-            cursor.require(
-                query.denotes_battlefield_permanents(),
-                "a selector that establishes the permanent domain",
-            )?;
-            let predicate = match &tail {
-                LocatedQuantityTail::Status(status) => {
-                    ObjectPredicate::Intersection(vec![query.predicate, status.clone()])
-                }
-                _ => query.predicate,
+            let status = match &tail {
+                LocatedQuantityTail::Status(status) => Some(status.clone()),
+                _ => None,
             };
-            let (operator, value) = threshold_comparison(threshold);
-            ConditionAtom::Compare(ConditionComparison {
-                subject: ConditionPlayerSubject::Controller,
-                left: ConditionNumber::Expression(NumericExpression::PermanentCount(Box::new(
-                    super::PermanentCountNode {
-                        predicate,
-                        controller: query.controller,
-                        exclude_source: query.exclude_source,
-                        measure: super::PermanentCountMeasure::Objects,
-                    },
-                ))),
-                operator,
-                right: ConditionNumber::Integer(value),
-            })
+            battlefield_permanent_count_atom(cursor, query, status, threshold)?
         }
     };
     cursor.enter("condition.located-quantity.location");
@@ -1244,6 +1262,236 @@ pub(in crate::oracle::canonical) fn recognize_located_quantity_atom(
         cursor.consume(&raw)?;
     }
     Ok(atom)
+}
+
+/// `Compare(count(QUERY [STATUS] on the battlefield), op, N)`: the one
+/// permanent count of a located quantity, written `N OBJECTS are on the
+/// battlefield` or existentially `there are N OBJECTS on the battlefield`.
+/// The counted query reads permanents of every player unless it names the
+/// controller or the opponents.
+pub(in crate::oracle::canonical) fn battlefield_permanent_count_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+    query: super::ObjectQueryNode,
+    status: Option<ObjectPredicate>,
+    threshold: CountThreshold,
+) -> MachineResult<ConditionAtom> {
+    cursor.require(
+        matches!(
+            query.controller,
+            None | Some(super::ObjectControllerScope::AbilityController)
+                | Some(super::ObjectControllerScope::OpponentOfAbilityController)
+        ),
+        "permanents of every player, of the controller or of the opponents",
+    )?;
+    cursor.require(
+        query.denotes_battlefield_permanents(),
+        "a selector that establishes the permanent domain",
+    )?;
+    let predicate = match status {
+        Some(status) => ObjectPredicate::Intersection(vec![query.predicate, status]),
+        None => query.predicate,
+    };
+    let (operator, value) = threshold_comparison(threshold);
+    Ok(ConditionAtom::Compare(ConditionComparison {
+        subject: ConditionPlayerSubject::Controller,
+        left: ConditionNumber::Expression(NumericExpression::PermanentCount(Box::new(
+            super::PermanentCountNode {
+                predicate,
+                controller: query.controller,
+                exclude_source: query.exclude_source,
+                measure: super::PermanentCountMeasure::Objects,
+            },
+        ))),
+        operator,
+        right: ConditionNumber::Integer(value),
+    }))
+}
+
+/// The state a quantified object phrase is said to be in, after its head.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum QuantifiedStateVerb {
+    /// `is|are` before a relative verb phrase of the shared object query:
+    /// `is attacking you`, `are blocking it`, `are attached to it`.
+    Relative,
+    /// `has|have` before a possessed characteristic: `has flying`, `has a
+    /// -1/-1 counter on it`.
+    Possession,
+}
+
+/// The quantifiers that open a quantified state atom (`a`, `an`,
+/// `another`, `no`, `at least N`, `exactly N`, `one or more`, `N or
+/// more`). `each`/`all` state a universal, which no count reads here.
+fn quantifier_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor.peek().is_some_and(|raw| {
+        ["a", "an", "another", "no", "at", "exactly", "one"]
+            .iter()
+            .any(|word| raw.eq_ignore_ascii_case(word))
+            || raw.parse::<i64>().is_ok()
+            || super::super::parse_number_word(raw).is_some()
+    })
+}
+
+/// The state verb of a quantified object phrase at `offset`: a relative
+/// verb phrase the shared object query reads after its present copula, or
+/// a possession the shared possessed-characteristic reader reads.
+fn quantified_state_verb_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<QuantifiedStateVerb> {
+    let mut trial = cursor.clone();
+    trial.advance_to(cursor.position() + offset).ok()?;
+    let word = |expected: &str| {
+        trial
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if (word("is") || word("are")) && super::relative_predicate_starts(&trial) {
+        return Some(QuantifiedStateVerb::Relative);
+    }
+    if word("has") || word("have") {
+        let mut possessed = trial.clone();
+        possessed.advance_to(trial.position() + 1).ok()?;
+        return super::possessed_characteristic_starts(&possessed)
+            .then_some(QuantifiedStateVerb::Possession);
+    }
+    None
+}
+
+/// The offset and kind of the state verb of `QUANTITY OBJECTS VERB ...`
+/// before the end of the clause. Lexical lookahead only.
+fn quantified_state_offset(cursor: &OracleTokenCursor<'_>) -> Option<(usize, QuantifiedStateVerb)> {
+    if !quantifier_starts(cursor) {
+        return None;
+    }
+    (1..12)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(offset - 1)
+                .is_some_and(|raw| !matches!(raw, "." | "," | ";" | ":"))
+        })
+        .find_map(|offset| quantified_state_verb_at(cursor, offset).map(|verb| (offset, verb)))
+}
+
+/// Whether the relation of the state names the source's attached permanent
+/// as its anchor (`attached to enchanted creature`, `blocking equipped
+/// creature`) before the end of the clause. The shared anchor reader takes
+/// that phrase for a query of every enchanted creature, which would count
+/// against any such creature; the atom refuses it instead of reading it so.
+fn attached_permanent_anchor_follows(cursor: &OracleTokenCursor<'_>) -> bool {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    (0..12)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(*offset)
+                .is_some_and(|raw| !matches!(raw, "." | "," | ";" | ":"))
+        })
+        .any(|offset| {
+            ["to", "by", "blocking", "attacking"]
+                .iter()
+                .any(|relation| word(offset, relation))
+                && (word(offset + 1, "enchanted") || word(offset + 1, "equipped"))
+        })
+}
+
+/// Lexical lookahead for a quantified state atom: `QUANTITY OBJECTS is|are
+/// RELATIVE` or `QUANTITY OBJECTS has|have POSSESSION`.
+pub(in crate::oracle::canonical) fn quantified_state_atom_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    quantified_state_offset(cursor).is_some()
+}
+
+/// `a creature is attacking you`, `two or more creatures are blocking it`,
+/// `two or more Equipment are attached to it`, `at least one creature is
+/// blocking this creature`, `a creature has a -1/-1 counter on it`, `a
+/// creature you control has flying` (CR 109.4, 506.4, 509.1, 301.5): the
+/// one existential/quantified atom of the condition language,
+/// `Compare(count(QUERY and STATE), op, N)`. QUERY is the shared object
+/// query of battlefield permanents (every player's unless it names a
+/// controller); STATE is the shared relative verb phrase or possessed
+/// characteristic, so a combination of a known query and a known state
+/// needs no new production. A bound anchor inside STATE (`it`, `that
+/// creature`) resolves through the condition's binding scope
+/// (`with_condition_reference_scope`): the program's proven antecedents, or
+/// the object the parent's subject names; an anchor without one is a
+/// committed diagnostic, never the source by default.
+pub(in crate::oracle::canonical) fn recognize_quantified_state_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &ConditionContext<'_>,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.quantified-state.quantity");
+    let (offset, verb) = quantified_state_offset(cursor).ok_or_else(|| {
+        cursor.fail("a quantified object phrase followed by a relative or possessed state")
+    })?;
+    let state_verb = cursor.position() + offset;
+    let another = cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("another"));
+    let threshold = if another {
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+        CountThreshold::at_least(1)
+    } else {
+        super::recognize_count_threshold(cursor, true)?
+    };
+    cursor.enter("condition.quantified-state.objects");
+    let mut query = cursor.bounded(state_verb, |cursor| {
+        super::recognize_query_excluding_source(cursor, recognize_object_query)
+    })?;
+    cursor.require(
+        !(another && query.exclude_source),
+        "one source exclusion for one object query",
+    )?;
+    query.exclude_source |= another;
+    cursor.require(
+        matches!(
+            query.controller,
+            None | Some(super::ObjectControllerScope::AbilityController)
+                | Some(super::ObjectControllerScope::OpponentOfAbilityController)
+        ),
+        "permanents of every player, of the controller or of the opponents",
+    )?;
+    cursor.require(
+        query.denotes_battlefield_permanents(),
+        "a selector that establishes the permanent domain",
+    )?;
+    cursor.enter("condition.quantified-state.attached-anchor");
+    cursor.require(
+        !attached_permanent_anchor_follows(cursor),
+        "a relation anchor the shared query reads as one object; `enchanted|equipped creature` after a relation names the attached permanent, not a query",
+    )?;
+    cursor.enter("condition.quantified-state.state");
+    let state = super::with_condition_reference_scope(cursor, context, |cursor| match verb {
+        QuantifiedStateVerb::Relative => super::recognize_relative_predicate(cursor),
+        QuantifiedStateVerb::Possession => {
+            let raw = cursor.peek().unwrap_or_default().to_owned();
+            cursor.consume(&raw)?;
+            super::recognize_possessed_characteristic(cursor)
+        }
+    })?;
+    cursor.enter("condition.quantified-state.domain");
+    cursor.require(
+        state.supports_domain(ObjectKind::Permanent),
+        "a state a battlefield permanent can be in",
+    )?;
+    let (operator, value) = threshold_comparison(threshold);
+    Ok(ConditionAtom::Compare(ConditionComparison {
+        subject: ConditionPlayerSubject::Controller,
+        left: ConditionNumber::Expression(NumericExpression::PermanentCount(Box::new(
+            super::PermanentCountNode {
+                predicate: ObjectPredicate::Intersection(vec![query.predicate, state]),
+                controller: query.controller,
+                exclude_source: query.exclude_source,
+                measure: super::PermanentCountMeasure::Objects,
+            },
+        ))),
+        operator,
+        right: ConditionNumber::Integer(value),
+    }))
 }
 
 /// Reads `if ATOM,` for a family parent that composes exactly one family.

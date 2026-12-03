@@ -57,5 +57,8 @@ pub(in crate::oracle::canonical) fn lower_mana_result_riders(
     if policy.retained_until_end_of_turn {
         attributes["retainedUntilEndOfTurn"] = json!(true);
     }
+    if policy.retained_until_end_of_combat {
+        attributes["retainedUntilEndOfCombat"] = json!(true);
+    }
     attributes
 }

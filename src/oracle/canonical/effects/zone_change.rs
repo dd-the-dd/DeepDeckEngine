@@ -301,7 +301,7 @@ pub(in crate::oracle::canonical) fn lower_entry_attachment_recipient(
             let [slot] = targets.slots.as_slice() else {
                 return Err(cursor.fail("one attachment target slot"));
             };
-            let (_, candidates) = lower_target_selector_candidates(&slot.selector)
+            let (_, candidates) = lower_target_slot_candidates(slot)
                 .ok_or_else(|| cursor.fail("a permanent target selector for the attachment"))?;
             target_decisions.push(target_decision(id, candidates, 1, 1));
             Ok(chosen_target(id))

@@ -11,7 +11,11 @@ use std::collections::{BTreeMap, BTreeSet};
 fn player_scope_supported(player: &Value) -> bool {
     match value_kind(player) {
         Some("eachPlayer") => true,
-        Some("opponentsOf") => singular_player_reference_supported(&player["player"]),
+        // `players other than X` is the same complement as `opponents of X`
+        // in the shared population grammar (`resolve_players`).
+        Some("opponentsOf" | "playersExcept") => {
+            singular_player_reference_supported(&player["player"])
+        }
         _ => singular_player_reference_supported(player),
     }
 }
@@ -51,7 +55,7 @@ impl GameEngine {
         // here that cannot silently turn into an unscoped collection.
         match value_kind(scope) {
             Some("eachPlayer") => {}
-            Some("opponentsOf") => {
+            Some("opponentsOf" | "playersExcept") => {
                 let anchor = self
                     .resolve_player(&scope["player"], stack, bindings)
                     .ok_or_else(|| {

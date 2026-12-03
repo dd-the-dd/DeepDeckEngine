@@ -248,9 +248,14 @@ pub(in crate::oracle::canonical) fn recognize_environment_possessive_property(
     let property = super::recognize_selector_numeric_property(cursor)?;
     cursor.enter("numeric.possessive.antecedent");
     // The one possessive resolver: the clause subject, else the program's
-    // singular antecedent, else the event's grammatical subject.
-    let reference = super::resolve_possessive_antecedent(environment)
-        .map_err(|expected| cursor.fail(expected))?;
+    // singular antecedent, else the object the producing instruction of an
+    // outcome selected or moved (`If you do, you lose life equal to its
+    // mana value`), else the event's grammatical subject.
+    let reference = match super::prior_step_possessive_antecedent(environment) {
+        Some(reference) => reference,
+        None => super::resolve_possessive_antecedent(environment)
+            .map_err(|expected| cursor.fail(expected))?,
+    };
     // A declared target keeps the declared-slot property, validated against
     // its selector on lowering; a toughness read requires the creature
     // nominal its power and toughness are a creature's (CR 208.3).

@@ -118,11 +118,8 @@ pub(in crate::oracle::canonical) fn lower_single_target(
         .slots
         .first()
         .expect("the damage automaton requires exactly one target slot");
-    let (target_id, mut candidates) = lower_target_selector_candidates(&slot.selector)
+    let (target_id, candidates) = lower_target_slot_candidates(slot)
         .expect("the damage automaton rejects unsupported target selectors");
-    if slot.exclude_source {
-        crate::oracle::canonical::automata::mark_other_target_slot(&mut candidates);
-    }
     (
         target_id,
         candidates,

@@ -29,6 +29,9 @@ SINK_STATES = frozenset((
     'selector.predicate.start',
     'target-list.complete',
     'event.ordinal-card-drawn.action',
+    'event.player.verb',
+    'event.player-attack.verb',
+    'event.attack-declaration.verb',
     'reference.source.unresolved-name',
     'sequence.connector-or-end',
 ))

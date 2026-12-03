@@ -450,10 +450,11 @@ fn unrepresentable_neighbours_of_the_family_stay_explicitly_unsupported() {
             "Sorcery",
             "Until your next turn, creatures can't attack you.",
         ),
-        // A blocker-attacker pair restriction is static only.
+        // A temporary pair restriction whose query names the ability's
+        // controller has no granted-rule form.
         (
             "Sorcery",
-            "Target creature can't be blocked by Walls this turn.",
+            "Target creature can't be blocked by creatures you control this turn.",
         ),
         // A standing requirement needs `each combat`.
         ("Enchantment", "Creatures you control attack if able."),

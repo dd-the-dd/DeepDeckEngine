@@ -3,12 +3,35 @@
   "id": "batch5/integration-fixes",
   "cases": [
     {
-      "id": "exact-bison-whistle-branch-local-entered-permanent",
+      "id": "exact-bison-whistle-otherwise-after-two-conditionals-is-refused",
       "request": {
         "cardName": "Bison Whistle",
         "typeLine": "Artifact",
         "manaCost": "{1}{G}",
         "oracleText": "{1}, {T}: Look at the top card of your library. If it's a Bison card, you may put it onto the battlefield. If it's a creature card, you may reveal it and put it into your hand. Otherwise, you may put it into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "sequence.conditional.otherwise.after-conditional-run"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-bison-whistle-branch-local-entered-permanent",
+      "request": {
+        "cardName": "Synthetic Bison Whistle",
+        "typeLine": "Artifact",
+        "manaCost": "{1}{G}",
+        "oracleText": "{1}, {T}: Look at the top card of your library. If it's a Bison card, you may put it onto the battlefield. If it's a creature card, you may reveal it and put it into your hand.",
         "layout": "normal",
         "faces": []
       },

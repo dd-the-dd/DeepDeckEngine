@@ -501,9 +501,14 @@ impl GameEngine {
         };
         if !permanent_domain {
             object_predicate::try_map_predicate_leaves(&expression["where"], 0, &mut |leaf| {
-                // A card's zone history is bound per instance below.
+                // A card's zone history is bound per instance below. A
+                // characteristic share is prepared on its anchor for the
+                // resolving ability only (`prepared_card_atoms`).
+                let prepared_share = matches!(context, CollectionReadContext::Runtime(_))
+                    && prepared_card_atoms::prepared_card_atom_supported(leaf);
                 if !object_predicate::definition_atom_supported(leaf)
                     && !value_kind(leaf).is_some_and(object_event_history::is_card_history_kind)
+                    && !prepared_share
                 {
                     return Err(EngineError::new(
                         "unsupported query predicate for a definition-only card domain",

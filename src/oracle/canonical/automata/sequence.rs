@@ -397,11 +397,16 @@ impl SequenceMemory {
         // antecedent of a later sentence (`If it's a Bison card, you may put
         // it onto the battlefield. If it's a creature card, ...` still names
         // the looked-at card).
-        if self.permanent_subject_scope
-            == super::PermanentSubjectScope::Local(Some(super::PermanentEffectReference::Observed(
-                super::TypedObservedEventObject::MovedOntoBattlefield,
+        // The same holds for the tokens a branch created (`If it was a
+        // creature card, create a 2/2 Rogue token. If it was a land card,
+        // ...`).
+        if matches!(
+            self.permanent_subject_scope,
+            super::PermanentSubjectScope::Local(Some(super::PermanentEffectReference::Observed(
+                super::TypedObservedEventObject::MovedOntoBattlefield
+                    | super::TypedObservedEventObject::CreatedTokens,
             )))
-            && let Some(snapshot) = self.branch_snapshots.get(index)
+        ) && let Some(snapshot) = self.branch_snapshots.get(index)
         {
             self.permanent_subject_scope = snapshot.permanent_subject_scope;
         }
@@ -455,7 +460,37 @@ impl SequenceMemory {
     /// The card a pronoun may denote: the latest action introducing an object
     /// is a card-collection action. Lowering proves its singular result.
     fn card_focus_available(&self) -> bool {
-        for effect in self.effects.iter().rev() {
+        self.card_focus_available_before(self.effects.len())
+    }
+
+    /// [`Self::card_focus_available`] for the actions before `end` only.
+    fn card_focus_available_before(&self, end: usize) -> bool {
+        // An action of a closed conditional branch happened only on that
+        // path: it introduces no object for a later sentence (`If it's a
+        // creature card, create a token. If it's a land card, ...` still
+        // names the revealed card).
+        let open = match self.open_branch {
+            Some(ConditionalBranch::Then(open) | ConditionalBranch::Else(open)) => Some(open),
+            None => None,
+        };
+        let gated = |index: usize| {
+            self.conditionals
+                .iter()
+                .enumerate()
+                .any(|(position, conditional)| {
+                    Some(position) != open
+                        && index >= conditional.then_first
+                        && index < conditional.else_end.unwrap_or(conditional.then_end)
+                })
+        };
+        for (index, effect) in self.effects[..end.min(self.effects.len())]
+            .iter()
+            .enumerate()
+            .rev()
+        {
+            if gated(index) {
+                continue;
+            }
             match effect {
                 LocalEffectNode::CardAction(_) => return true,
                 // A search ending at its selection binds its found cards.
@@ -731,6 +766,12 @@ fn recognize_effect_sequence_attempt_scoped(
     let mut stopped_at_activation_restriction = false;
     let mut memory = SequenceMemory {
         permanent_subject_scope: context.permanent_subject_scope,
+        // The enclosing scope's player (`If you do, that player ...`).
+        last_player_target: context
+            .inherited_player_target
+            .map(|binding| PlayerTargetBinding {
+                effect_index: binding.0,
+            }),
         ..SequenceMemory::default()
     };
     memory.sentence_anaphors = Some(memory.anaphor_snapshot());
@@ -1073,14 +1114,24 @@ fn recognize_effect_sequence_attempt_scoped(
                     // ordinary subject-verb readers own the action with the
                     // bare verb form. Its failure stays transactional.
                     causative = super::causative_action_starts(cursor);
+                    // The finite reading of a performer's own instruction
+                    // after a causative names its player (`have that player
+                    // shuffle`): the performer reader reads the subject.
+                    let performer_action_context = action_context.clone();
                     if causative {
                         action_context.subject_verb_agreement =
                             super::SubjectVerbAgreement::BareInfinitive;
                     }
                     let mut read_action = |attempt: &mut OracleTokenCursor<'_>,
                                            inherited: Option<&super::PlayerEffectSubject>,
-                                           attempt_frame: &mut SequenceAttemptFrame|
+                                           attempt_frame: &mut SequenceAttemptFrame,
+                                           causative: bool|
                      -> MachineResult<LocalEffectNode> {
+                        let action_context = if causative {
+                            &action_context
+                        } else {
+                            &performer_action_context
+                        };
                         if causative {
                             attempt.enter("effect.causative.verb");
                             attempt.consume("have")?;
@@ -1447,6 +1498,13 @@ fn recognize_effect_sequence_attempt_scoped(
                                 let mut permission_context = action_context.clone();
                                 permission_context.unless_frames =
                                     super::UnlessFrameSupport::Unsupported;
+                                // The sentence is read as its own sequence:
+                                // `that player` names this sequence's player
+                                // (`You may have that player shuffle.`).
+                                permission_context.inherited_player_target =
+                                    memory.last_player_target.map(|binding| {
+                                        super::inherited_player_binding(binding.effect_index)
+                                    });
                                 attempt
                                     .attempt(|body| {
                                         super::recognize_optional_sequence(
@@ -1493,6 +1551,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                 attempt,
                                 memory.current_player_subject.as_ref(),
                                 attempt_frame,
+                                causative,
                             )
                         })
                     };
@@ -1512,8 +1571,8 @@ fn recognize_effect_sequence_attempt_scoped(
                                     attempt.enter("effect.subject.controller");
                                     attempt.consume("you")?;
                                     let verb = attempt.clone();
-                                    read_action(attempt, Some(&controller), attempt_frame).map_err(
-                                        |retry| {
+                                    read_action(attempt, Some(&controller), attempt_frame, false)
+                                        .map_err(|retry| {
                                             if retry.state == "effect.start"
                                                 && retry.expected == "a supported effect subject"
                                             {
@@ -1524,8 +1583,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                             } else {
                                                 retry
                                             }
-                                        },
-                                    )
+                                        })
                                 })
                                 .map_err(|retry| {
                                     // The original reader's failure stands
@@ -1571,7 +1629,7 @@ fn recognize_effect_sequence_attempt_scoped(
                     // as that player's own instruction.
                     let parsed = match parsed {
                         Err(failure)
-                            if !causative
+                            if (!causative || super::causative_performer_starts(cursor))
                                 && (!attempt_frame.is_committed()
                                     || matches!(
                                         failure.state,
@@ -1621,12 +1679,22 @@ fn recognize_effect_sequence_attempt_scoped(
                                 ),
                             };
                             let mut head = cursor.clone();
+                            // `have PLAYER VERB` (CR 608.2c): the causative
+                            // names the performer, whose verb is the bare
+                            // infinitive; it never continues another one.
+                            if causative {
+                                head.enter("effect.causative.performer");
+                                let _ = head.consume("have");
+                            }
+                            let after_have = head.clone();
                             // A subjectless verb continues the performer of
                             // the previous action of its sentence.
                             let continued = memory
                                 .current_performer
                                 .clone()
-                                .filter(|(_, _, sentence)| *sentence == memory.sentence_start)
+                                .filter(|(_, _, sentence)| {
+                                    !causative && *sentence == memory.sentence_start
+                                })
                                 .map(|(performer, agreement, _)| Ok((performer, agreement)));
                             // The performer slot may declare a target player
                             // or choose an opponent under this action's index.
@@ -1636,8 +1704,16 @@ fn recognize_effect_sequence_attempt_scoped(
                                 Some(super::PlayerBinding(effect_index)),
                             )
                             .or_else(|| {
-                                head = cursor.clone();
+                                head = after_have.clone();
                                 continued
+                            })
+                            .map(|performer| {
+                                performer.map(|(performer, agreement)| {
+                                    (
+                                        performer,
+                                        super::causative_performer_agreement(causative, agreement),
+                                    )
+                                })
                             });
                             match performer {
                                 None => Err(failure),
@@ -1740,6 +1816,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                                 &mut shifted,
                                                 Some(&controller),
                                                 attempt_frame,
+                                                false,
                                             );
                                             match read {
                                                 Ok(effect) => {
@@ -1846,6 +1923,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                                         &mut shifted,
                                                         Some(&controller),
                                                         &mut gapped_frame,
+                                                        causative,
                                                     )
                                                     .map(|effect| {
                                                         let end = shifted.position();
@@ -1876,6 +1954,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                                 &mut gapped,
                                                 memory.current_player_subject.as_ref(),
                                                 &mut gapped_frame,
+                                                causative,
                                             )
                                             .map(|effect| (effect, gapped.position())),
                                         };
@@ -1909,9 +1988,13 @@ fn recognize_effect_sequence_attempt_scoped(
                                         let mut gapped = at_slot.with_tokens(&tokens);
                                         gapped.enter("sequence.gapped-conjunct");
                                         let mut gapped_frame = SequenceAttemptFrame::default();
-                                        let read =
-                                            read_action(&mut gapped, None, &mut gapped_frame)
-                                                .map(|effect| (effect, gapped.position()));
+                                        let read = read_action(
+                                            &mut gapped,
+                                            None,
+                                            &mut gapped_frame,
+                                            causative,
+                                        )
+                                        .map(|effect| (effect, gapped.position()));
                                         // `... and the rest on the bottom`: the
                                         // conjunct's library is its antecedent's;
                                         // the same reading with that library
@@ -1936,6 +2019,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                                             &mut restated,
                                                             None,
                                                             &mut restated_frame,
+                                                            causative,
                                                         ) {
                                                             Ok(effect)
                                                                 if restated.position()
@@ -2025,6 +2109,24 @@ fn recognize_effect_sequence_attempt_scoped(
                                             "an `Otherwise` sentence directly after a conditional sentence",
                                         )
                                     })?;
+                                    // `If A, X. If B, Y. Otherwise, Z.`:
+                                    // after a run of whole-sentence
+                                    // conditionals, `Otherwise` means that
+                                    // no condition held, not only the last
+                                    // one. That joint else is not
+                                    // represented, so it is refused rather
+                                    // than attached to the last `If`.
+                                    cursor.enter(
+                                        "sequence.conditional.otherwise.after-conditional-run",
+                                    );
+                                    cursor.require(
+                                        index == 0
+                                            || memory.conditionals[index - 1].else_end.is_some()
+                                            || memory.conditionals[index - 1].then_end
+                                                != memory.conditionals[index].then_first,
+                                        "an `Otherwise` sentence after one conditional sentence, not after a run of adjacent conditional sentences",
+                                    )?;
+                                    cursor.enter("sequence.conditional.otherwise");
                                     cursor.consume("otherwise")?;
                                     cursor.consume(",")?;
                                     let snapshot = memory.branch_snapshots[index].clone();
@@ -2225,6 +2327,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                         &mut shifted,
                                         Some(&controller),
                                         attempt_frame,
+                                        causative,
                                     )?;
                                     let end = shifted.position();
                                     if let Some(ambiguous) = super::controller_reference_failure(
@@ -2343,10 +2446,14 @@ fn recognize_effect_sequence_attempt_scoped(
                         }) => own == duration,
                         _ => false,
                     };
-                    let own_duration = cursor
-                        .token_slice(effect_start, cursor.position())
-                        .iter()
-                        .any(|token| token.raw.eq_ignore_ascii_case("until"));
+                    // A granted quoted ability is a rule of its own (CR
+                    // 113.1): its `until end of turn` is not this effect's.
+                    let own_duration = unquoted_until_written(
+                        cursor
+                            .token_slice(effect_start, cursor.position())
+                            .iter()
+                            .map(|token| token.raw.as_str()),
+                    );
                     if !carries_duration || own_duration {
                         attempt_frame.commit();
                         cursor.enter("sequence.preposed-duration.scope");
@@ -2368,6 +2475,19 @@ fn recognize_effect_sequence_attempt_scoped(
                     && change.duration.is_none()
                 {
                     change.duration = Some(stats.duration.clone());
+                }
+                // `X gets -2/-0 and loses flying until end of turn`: the stat
+                // change deferred its duration at the chained predicate
+                // (`recognize_chainable_trailing_duration`) and receives the
+                // one the chain states; a chain ending without one leaves it
+                // indefinite (CR 611.2a).
+                if base_action_context.verb_chain_subject.is_some()
+                    && matches!(memory.connectors.last(), Some(EffectConnector::And))
+                    && let Some(chained) = verb_chain_trailing_duration(&effect)
+                    && let Some(LocalEffectNode::ModifyStats(stats)) = memory.effects.last_mut()
+                    && stats.duration == super::EffectDurationNode::Indefinite
+                {
+                    stats.duration = chained;
                 }
                 if matches!(
                     &effect,
@@ -2857,7 +2977,9 @@ fn recognize_effect_sequence_attempt_scoped(
                             name_failure,
                             effects: &condition_effects,
                             card_target: memory.card_target_antecedent(),
-                            card_focus: false,
+                            // The card result of an earlier action is still
+                            // the one the gated action moves (CR 400.7).
+                            card_focus: memory.card_focus_available_before(gated),
                             departed_targets: &departed,
                         };
                         // Targets are declared as the spell is cast (CR
@@ -4106,7 +4228,17 @@ fn recognize_destroy_frame(
             )
             .map(LocalEffectNode::ReferencedPermanentAction)
         }
-        super::OperandDeterminer::Other if super::attached_object_operand_follows_verb(cursor) => {
+        // `destroy this enchantment`: the source self-reference, read before
+        // the object query of a target collection.
+        super::OperandDeterminer::Other
+            if super::attached_object_operand_follows_verb(cursor)
+                || source_reference_starts_at(
+                    cursor.position() + 1,
+                    cursor.peek_ahead(1),
+                    inputs.name_links,
+                    inputs.name_failure,
+                ) =>
+        {
             super::recognize_destroy_reference_effect(
                 cursor,
                 inputs.name_links,
@@ -4258,13 +4390,27 @@ fn recognize_return_frame(
     // A resolution choice (`a land you control`) shares the selection
     // operand with `untap`; a target head stays with the targeted frame.
     let mut trial = cursor.clone();
-    if let Ok(fragment) = super::recognize_return_selected_permanents_effect(&mut trial) {
-        *cursor = trial;
-        cursor.require(
-            fragment.end_position == cursor.position(),
-            "the selected return child boundary",
-        )?;
-        return Ok(LocalEffectNode::SelectedPermanents(fragment.node));
+    match super::recognize_return_selected_permanents_effect(&mut trial) {
+        Ok(fragment) => {
+            *cursor = trial;
+            cursor.require(
+                fragment.end_position == cursor.position(),
+                "the selected return child boundary",
+            )?;
+            return Ok(LocalEffectNode::SelectedPermanents(fragment.node));
+        }
+        // A collection whose destination was read committed `except for`
+        // to its own exception list: that list's failure is the reason.
+        Err(failure)
+            if failure.state.starts_with("effect.mass-exception.")
+                || failure
+                    .trace
+                    .iter()
+                    .any(|step| step.state == "effect.mass-exception.introducer") =>
+        {
+            return Err(failure);
+        }
+        Err(_) => {}
     }
     recognize_zone_change_effect_with_policy(
         cursor,
@@ -4558,7 +4704,9 @@ fn object_player_mention(
 
 /// True when a card action declares the one player whose hand or library it
 /// reads (`target player's hand`, `target opponent's library`).
-fn card_action_declares_zone_owner(action: &super::CardActionNode) -> bool {
+pub(in crate::oracle::canonical) fn card_action_declares_zone_owner(
+    action: &super::CardActionNode,
+) -> bool {
     let operand = match action {
         super::CardActionNode::LookAt(operand)
         | super::CardActionNode::Reveal(operand)
@@ -4840,6 +4988,36 @@ fn selector_names_permanents(selector: &super::TargetSelector) -> bool {
         | super::TargetSelector::Player(_)
         | super::TargetSelector::StackItem(_) => false,
     }
+}
+
+/// Whether `until` occurs among the words of an effect outside its quoted
+/// abilities. A quotation opens at `"` or `\u{201C}` and closes at the next
+/// `"` or `\u{201D}`.
+fn unquoted_until_written<'a>(words: impl Iterator<Item = &'a str>) -> bool {
+    let mut quoted = false;
+    for word in words {
+        match word {
+            "\"" => quoted = !quoted,
+            "\u{201C}" => quoted = true,
+            "\u{201D}" => quoted = false,
+            _ if !quoted && word.eq_ignore_ascii_case("until") => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// The trailing duration a chained continuous predicate stated for its
+/// verb chain: a stat change, a keyword grant or a characteristic change of
+/// the same subject. `None` when the predicate stated none.
+fn verb_chain_trailing_duration(effect: &LocalEffectNode) -> Option<super::EffectDurationNode> {
+    let duration = match effect {
+        LocalEffectNode::ModifyStats(node) => Some(&node.duration),
+        LocalEffectNode::TemporaryKeywordGrant(node) => Some(&node.duration),
+        LocalEffectNode::BecomeTypes(node) => node.duration.as_ref(),
+        _ => None,
+    }?;
+    (*duration != super::EffectDurationNode::Indefinite).then(|| duration.clone())
 }
 
 /// The count a preposed `for each` names, resolved once its action is read.

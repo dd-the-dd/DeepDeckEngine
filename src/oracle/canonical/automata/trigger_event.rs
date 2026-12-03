@@ -98,6 +98,10 @@ pub(in crate::oracle::canonical) enum LocalTriggerEventNode {
         /// The noun the event wrote for the attached object (`enchanted
         /// land becomes tapped`): the nominal a later anaphor must follow.
         nominal: super::TargetNominal,
+        /// `attacks RECIPIENT` (CR 506.2, 508.1b): the attacked player or
+        /// permanent, read by the shared attacked-recipient reader; empty
+        /// for any recipient. Only an attack reads it.
+        attacked: Vec<super::AttackedRecipientNode>,
     },
     /// `equipped|enchanted creature blocks [QUERY]` or `becomes blocked by
     /// QUERY` (CR 509.1a, 509.1h): the block of the attached object, with
@@ -366,6 +370,7 @@ fn recognize_attached_object_predicate(
         action,
         alone: false,
         nominal,
+        attacked: Vec::new(),
     };
     cursor.enter("event.attached-object.action");
     // `is tapped for mana` (CR 106.11a): the passive of the `tap` lemma with
@@ -443,11 +448,21 @@ fn recognize_attached_object_predicate(
     }
     if attached_word_at(cursor, 0, "attacks") {
         cursor.consume("attacks")?;
+        let alone = super::consume_alone_modifier(cursor)?;
+        // `attacks the player with the most life`, `attacks a player`: the
+        // same attacked-recipient reader as every other attack subject.
+        let attacked = if !alone && super::attacked_recipient_starts(cursor) {
+            cursor.enter("event.attached-object.attacked");
+            super::recognize_attacked_recipients(cursor)?
+        } else {
+            Vec::new()
+        };
         return Ok(LocalTriggerEventNode::AttachedObjectEvent {
             role,
             action: AttachedObjectEventAction::Attack,
-            alone: super::consume_alone_modifier(cursor)?,
+            alone,
             nominal,
+            attacked,
         });
     }
     if attached_word_at(cursor, 0, "blocks") {
@@ -565,6 +580,30 @@ pub(in crate::oracle::canonical) fn recognize_combat_damage_to_player_event(
         subject: DamageDealer::Source(source),
         complement,
     })
+}
+
+/// `deals [KIND] damage [to RECIPIENT]` of a source subject written before
+/// an occurrence union's `or` (`this creature enters or deals combat damage
+/// to a player`, CR 603.2): the same damage event as the source subject's
+/// own atom. `None` when no damage clause starts (nothing consumed).
+pub(in crate::oracle::canonical) fn recognize_source_damage_predicate(
+    cursor: &mut OracleTokenCursor<'_>,
+    source: LocalObjectReference,
+) -> MachineResult<Option<LocalTriggerEventNode>> {
+    let Some(complement) = recognize_dealt_event_complement(cursor)? else {
+        return Ok(None);
+    };
+    cursor.enter("event.combat-damage.complete");
+    if complement.is_combat_damage_to_any_player() {
+        return Ok(Some(LocalTriggerEventNode::CombatDamageToPlayer {
+            source,
+            amount: EventNumericBinding::DamageAmount,
+        }));
+    }
+    Ok(Some(LocalTriggerEventNode::DamageDealt {
+        subject: DamageDealer::Source(source),
+        complement,
+    }))
 }
 
 /// `deals [KIND] damage [to RECIPIENT]` after a singular object subject:
@@ -1104,6 +1143,56 @@ pub(in crate::oracle::canonical) fn recognize_land_played_event(
             }
         };
     }
+}
+
+/// `you play a card [from exile]` (CR 305.1, 601.2a): to play a card is to
+/// play it as a land or to cast it as a spell, so the occurrence is the
+/// union of the controller's land play and spell cast, with the origin zone
+/// a slot of both. A card predicate the land-play record does not keep
+/// (`a legendary card`) fails at its own word.
+pub(in crate::oracle::canonical) fn recognize_card_played_event(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<super::GenericTriggerEventNode> {
+    cursor.enter("event.card-played.player");
+    cursor.consume("you")?;
+    cursor.enter("event.card-played.action");
+    cursor.consume("play")?;
+    cursor.consume("a")?;
+    cursor.enter("event.card-played.card");
+    cursor.consume("card")?;
+    let from_exile = cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("from"));
+    if from_exile {
+        cursor.enter("event.card-played.origin");
+        cursor.consume_phrase(&["from", "exile"])?;
+    }
+    cursor.enter("event.card-played.complete");
+    let land = super::GenericTriggerEventNode::Local(LocalTriggerEventNode::LandPlayed {
+        player: LocalPlayerReference::Controller,
+        exclude_source: false,
+        from_exile,
+    });
+    let spell = super::GenericTriggerEventNode::SpellCast(super::SpellCastEventNode {
+        caster: SpellCastEventCaster::Controller,
+        query: super::SpellCastQueryNode {
+            predicate: ObjectPredicate::ObjectKind(ObjectKind::Spell),
+            caster: None,
+        },
+        ordinal: None,
+        triggering_player: TriggeringPlayerBinding,
+        source_spell: false,
+        also_copy: false,
+        targets: None,
+        origin: from_exile.then_some(super::SpellOriginNode {
+            zone: "exile",
+            excluded: false,
+            own_zone: false,
+        }),
+        turn: None,
+        record: Vec::new(),
+    });
+    Ok(super::GenericTriggerEventNode::Compound(vec![land, spell]))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

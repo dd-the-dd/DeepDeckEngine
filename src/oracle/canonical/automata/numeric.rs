@@ -476,6 +476,14 @@ pub(in crate::oracle::canonical) enum NumericQuantity {
     /// (`for each storage counter removed this way`, CR 601.2h via 602.2b):
     /// the activation's `costChosenAmount` declaration (`quantity_slot.rs`).
     CostChosenAmount,
+    /// How many times the ability's own source was kicked (CR 702.33e), or
+    /// whether its one kicker cost `cost` was paid (0 or 1, CR 702.33f):
+    /// the spell's cast record, kept by the permanent it became
+    /// (`cast_payment_record.rs`).
+    KickCount { cost: Option<String> },
+    /// How many times the source's repeatable additional cost was paid
+    /// (squad, CR 702.157a), kept by the permanent it became.
+    AdditionalCostPaymentCount,
     /// One function of one property over the objects of a set (`the
     /// greatest power among creatures target opponent controls`, `the number
     /// of creature types among cards in your graveyard`, `for each of its
@@ -770,6 +778,8 @@ impl NumericQuantity {
             | Self::ControllerMeasure(_)
             | Self::HighestCommanderTax
             | Self::CostChosenAmount
+            | Self::KickCount { .. }
+            | Self::AdditionalCostPaymentCount
             | Self::Counters {
                 holder: CounterHolder::Source,
                 ..
@@ -801,6 +811,8 @@ impl NumericQuantity {
             | Self::ControllerMeasure(_)
             | Self::HighestCommanderTax
             | Self::CostChosenAmount
+            | Self::KickCount { .. }
+            | Self::AdditionalCostPaymentCount
             | Self::Counters { .. } => false,
         }
     }
@@ -833,6 +845,8 @@ impl NumericQuantity {
             | Self::PlayersAtExtremum { .. }
             | Self::ControllerMeasure(_)
             | Self::HighestCommanderTax
+            | Self::KickCount { .. }
+            | Self::AdditionalCostPaymentCount
             | Self::CostChosenAmount => false,
         }
     }

@@ -96,7 +96,7 @@ impl GameEngine {
             value_kind(modifier) == Some("temporaryKeywordLoss")
                 && modifier["cardInstanceId"].as_str() == Some(permanent.instance_id.as_str())
                 && modifier["keyword"].as_str() == Some(keyword)
-                && modifier["expiresAfterTurn"].as_u64() == Some(u64::from(self.state.turn_number))
+                && self.created_rule_active(modifier)
         }) || marker_removes_keyword(&permanent.definition, keyword)
     }
 }
@@ -170,10 +170,11 @@ fn supports_known_effect(effect: &Value) -> bool {
                             })
                         })
                 })
-                && matches!(
+                && (matches!(
                     value_kind(&effect["duration"]),
                     Some("untilEndOfCurrentTurn" | "permanent")
-                )
+                ) || (value_kind(&effect["duration"]) == Some("untilNextTurn")
+                    && super::super::effect_created_rules::lifetime_supported(&effect["duration"])))
         }
 
         Some("installLoseAllAbilities") => {
@@ -226,7 +227,9 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && (triggered_rule_supported(&effect["ability"])
                     || activated_rule_supported(&effect["ability"])
                     || mana_rule_supported(&effect["ability"])
-                    || keyword_rule_supported(&effect["ability"]));
+                    || keyword_rule_supported(&effect["ability"])
+                    || value_kind(&effect["ability"]) == Some("staticAbility")
+                        && rule_supported(&effect["ability"]));
             let temporary_single_supported = (matches!(
                 value_kind(&effect["object"]),
                 Some("self" | "abilitySource")
@@ -394,17 +397,29 @@ impl GameEngine {
                     )?
                 };
                 let lasts_indefinitely = value_kind(&effect["duration"]) == Some("permanent");
+                // The loss ends with the turn, or before its player's next
+                // turn begins (`until your next turn`, CR 611.2a).
+                let lifetime = if value_kind(&effect["duration"]) == Some("untilNextTurn") {
+                    self.created_rule_lifetime(&effect["duration"], stack_object, bindings)
+                } else {
+                    json!({ "expiresAfterTurn": self.state.turn_number })
+                };
                 for instance_id in targets {
                     for keyword in &keywords {
                         if lasts_indefinitely {
                             self.record_keyword_loss_marker(&instance_id, keyword);
                         } else {
-                            self.state.rule_modifiers.push(json!({
+                            let mut modifier = json!({
                                 "kind": "temporaryKeywordLoss",
                                 "cardInstanceId": instance_id,
                                 "keyword": keyword,
-                                "expiresAfterTurn": self.state.turn_number,
-                            }));
+                            });
+                            if let (Some(modifier), Some(lifetime)) =
+                                (modifier.as_object_mut(), lifetime.as_object())
+                            {
+                                modifier.extend(lifetime.clone());
+                            }
+                            self.state.rule_modifiers.push(modifier);
                         }
                     }
                     self.record_event(

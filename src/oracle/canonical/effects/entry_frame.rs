@@ -166,13 +166,16 @@ fn lower_entry_copy(
     Ok((decision, operation))
 }
 
-/// The entering state's own operations: `setEnteringState` for `tapped`
-/// and one `putEnteringCounters` per counter kind. A copy carries its own
-/// tapped state, so the caller passes `tapped` only without one.
+/// The entering state's own operations: `setEnteringState` for `tapped`,
+/// one `putEnteringCounters` per counter kind and `grantEnteringKeywords`
+/// for the keyword abilities it enters with (CR 614.1c). A copy carries its
+/// own tapped state, so the caller passes `tapped` only without one.
 fn lower_entering_state_operations(
     cursor: &mut OracleTokenCursor<'_>,
     tapped: bool,
     counters: &[EntryCounterNode],
+    keywords: &[GrantedKeyword],
+    abilities: &[QuotedAbilityNode],
 ) -> MachineResult<Vec<Value>> {
     let mut operations = Vec::new();
     if tapped {
@@ -192,6 +195,24 @@ fn lower_entering_state_operations(
             "kind": "putEnteringCounters",
             "counter": counter.counter.as_str(),
             "count": count,
+        }));
+    }
+    if !keywords.is_empty() {
+        operations.push(json!({
+            "kind": "grantEnteringKeywords",
+            "keywords": keywords
+                .iter()
+                .map(|keyword| keyword.canonical_name())
+                .collect::<Vec<_>>(),
+        }));
+    }
+    if !abilities.is_empty() {
+        operations.push(json!({
+            "kind": "grantEnteringAbilities",
+            "abilities": abilities
+                .iter()
+                .map(|ability| ability.rule.clone())
+                .collect::<Vec<_>>(),
         }));
     }
     Ok(operations)
@@ -271,8 +292,13 @@ fn lower_entry_optional_cost(
         node.state.copy.is_none(),
         "an outcome entering state without a copy (the copy choice is made before the cost)",
     )?;
-    let operations =
-        lower_entering_state_operations(cursor, node.state.tapped, &node.state.counters)?;
+    let operations = lower_entering_state_operations(
+        cursor,
+        node.state.tapped,
+        &node.state.counters,
+        &node.state.keywords,
+        &node.state.abilities,
+    )?;
     let decision = json!({
         "id": ENTRY_REVEAL_DECISION,
         "kind": "chooseRevealCard",
@@ -338,6 +364,8 @@ fn lower_entry_frame(
         cursor,
         node.tapped && node.copy.is_none(),
         &node.counters,
+        &node.keywords,
+        &node.abilities,
     )?);
     if let Some(optional_cost) = &node.optional_cost {
         let (decision, operation) = lower_entry_optional_cost(cursor, optional_cost)?;

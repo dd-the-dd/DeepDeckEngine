@@ -1,8 +1,10 @@
 //! Additional costs of a spell (CR 601.2b, 601.2f-h, 118.8).
 //!
 //! ```text
-//! AdditionalCost := Header ["you" "may"] Alternatives "." [Reminder]
+//! AdditionalCost := Header ["you" "may"] Alternatives [Repetition] "."
+//!                   [Reminder]
 //! Header         := "as an additional cost to cast this spell ,"
+//! Repetition     := "any" "number" "of" "times"   (optional mana branch only)
 //! Alternatives   := Branch
 //!                 | Branch "or" Branch ("or" Branch)*
 //!                 | Branch ("," Branch)+ "," "or" Branch
@@ -96,6 +98,10 @@ pub(in crate::oracle::canonical) struct AdditionalCostBranchNode {
 pub(in crate::oracle::canonical) struct AdditionalCostFrameNode {
     /// `you may`: the caster may decline the whole cost.
     pub optional: bool,
+    /// `any number of times` (squad, CR 702.157a): the one optional mana
+    /// branch may be paid repeatedly; the caster announces how many times
+    /// (CR 601.2b) and the spell keeps that count.
+    pub repeatable: bool,
     pub branches: Vec<AdditionalCostBranchNode>,
 }
 
@@ -160,9 +166,33 @@ pub(in crate::oracle::canonical) fn recognize_additional_cost_frame(
                     .all(|separator| *separator == Separator::Comma)),
         "alternatives joined by `or`, or a comma list closed by `, or`",
     )?;
+    let repeatable = word_at(cursor, 0, "any")
+        && word_at(cursor, 1, "number")
+        && word_at(cursor, 2, "of")
+        && word_at(cursor, 3, "times");
+    if repeatable {
+        // CR 601.2b, 702.157a: a cost paid any number of times is one
+        // optional cost whose payments the caster counts; the runtime
+        // repeats mana payments only.
+        cursor.enter("additional-cost.repetition");
+        cursor.consume_phrase(&["any", "number", "of", "times"])?;
+        cursor.require(
+            optional
+                && branches.len() == 1
+                && branches[0]
+                    .actions
+                    .iter()
+                    .all(|action| matches!(action, AdditionalCostActionNode::PayMana(_))),
+            "one optional mana additional cost paid any number of times",
+        )?;
+    }
     cursor.enter("additional-cost.terminator");
     cursor.consume(".")?;
-    let frame = AdditionalCostFrameNode { optional, branches };
+    let frame = AdditionalCostFrameNode {
+        optional,
+        repeatable,
+        branches,
+    };
     if word_at(cursor, 0, "(") {
         recognize_reminder(cursor, &frame)?;
     }

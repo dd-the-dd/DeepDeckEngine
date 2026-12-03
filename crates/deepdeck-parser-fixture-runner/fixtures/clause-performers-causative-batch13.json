@@ -1,0 +1,405 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "clause-performers-causative-batch13",
+  "cases": [
+    {
+      "id": "exact-cyber-conversion-contracted-copula-stats-types",
+      "request": {
+        "cardName": "Cyber Conversion",
+        "typeLine": "Instant",
+        "manaCost": "{U}{U}",
+        "oracleText": "Turn target creature face down. It's a 2/2 Cyberman artifact creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-the-master-copula-color-type-base-stats",
+      "request": {
+        "cardName": "The Master, Transcendent",
+        "typeLine": "Legendary Artifact Creature — Mutant",
+        "manaCost": "{1}{B}{G}{U}",
+        "oracleText": "When The Master enters, target player gets two rad counters.\n{T}: Put target creature card in a graveyard that was milled this turn onto the battlefield under your control. It's a green Mutant with base power and toughness 3/3. (It loses its other colors and creature types.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-excava-copula-with-keyword-retention",
+      "request": {
+        "cardName": "Excava, the Risen Past",
+        "typeLine": "Legendary Creature — Spirit Horse",
+        "manaCost": "{2}{R}{W}",
+        "oracleText": "Flying, haste\nWhenever Excava attacks, return up to one target artifact, creature, or non-Aura enchantment card with mana value 3 or less from your graveyard to the battlefield with a finality counter on it. It's a 1/1 Spirit creature with flying in addition to its other types. (If a creature with a finality counter on it would die, exile it instead.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-xu-ifit-copula-and-has-no-abilities",
+      "request": {
+        "cardName": "Xu-Ifit, Osteoharmonist",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "{T}: Return target creature card from your graveyard to the battlefield. It's a Skeleton in addition to its other types and has no abilities. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-chainer-coordinated-copulas-creature-type-retention",
+      "request": {
+        "cardName": "Chainer, Dementia Master",
+        "typeLine": "Legendary Creature — Human Minion",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "All Nightmares get +1/+1.\n{B}{B}{B}, Pay 3 life: Put target creature card from a graveyard onto the battlefield under your control. That creature is black and is a Nightmare in addition to its other creature types.\nWhen Chainer leaves the battlefield, exile all Nightmares.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-that-creature-is-a-spirit-other-creature-types",
+      "request": {
+        "cardName": "Spirit Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Return target creature card from your graveyard to the battlefield. That creature is a Spirit in addition to its other creature types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-its-a-3-3-golem-artifact-creature",
+      "request": {
+        "cardName": "Golem Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Return target artifact card from your graveyard to the battlefield. It's a 3/3 Golem artifact creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-copula-retained-colors-refused",
+      "request": {
+        "cardName": "Rise Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Put target creature card from a graveyard onto the battlefield under your control. That creature is a black Zombie in addition to its other colors and types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "messageContains": "additive color"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copula-supertype-alone",
+      "request": {
+        "cardName": "Legend Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Return target creature card from your graveyard to the battlefield. It's legendary.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-causative-target-opponent-shuffle",
+      "request": {
+        "cardName": "Shuffle Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "You may have target opponent shuffle their library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-portent-causative-bound-player-shuffle",
+      "request": {
+        "cardName": "Portent",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "Look at the top three cards of target player's library, then put them back in any order. You may have that player shuffle.\nDraw a card at the beginning of the next turn's upkeep.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-natural-selection-causative-bound-player-shuffle",
+      "request": {
+        "cardName": "Natural Selection",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "Look at the top three cards of target player's library, then put them back in any order. You may have that player shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-assault-suit-causative-event-player-gains-control",
+      "request": {
+        "cardName": "Assault Suit",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{4}",
+        "oracleText": "Equipped creature gets +2/+2, has haste, can't attack you or planeswalkers you control, and can't be sacrificed.\nAt the beginning of each opponent's upkeep, you may have that player gain control of equipped creature until end of turn. If you do, untap it.\nEquip {3}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-loxodon-lifechanter-causative-life-total",
+      "request": {
+        "cardName": "Loxodon Lifechanter",
+        "typeLine": "Creature — Elephant Cleric",
+        "manaCost": "{5}{W}",
+        "oracleText": "When this creature enters, you may have your life total become the total toughness of creatures you control.\n{5}{W}: This creature gets +X/+X until end of turn, where X is your life total.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-eternity-vessel-causative-life-total",
+      "request": {
+        "cardName": "Eternity Vessel",
+        "typeLine": "Artifact",
+        "manaCost": "{6}",
+        "oracleText": "This artifact enters with X charge counters on it, where X is your life total.\nLandfall — Whenever a land you control enters, you may have your life total become the number of charge counters on this artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-causative-performer-unknown-verb",
+      "request": {
+        "cardName": "Frob Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "You may have target opponent frobnicate their library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-nightsnare-outcome-body-and-complement-inherit-player",
+      "request": {
+        "cardName": "Nightsnare",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}",
+        "oracleText": "Target opponent reveals their hand. You may choose a nonland card from it. If you do, that player discards that card. If you don't, that player discards two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-oildeep-gearhulk-outcome-body-inherits-player",
+      "request": {
+        "cardName": "Oildeep Gearhulk",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{U}{U}{B}{B}",
+        "oracleText": "Lifelink, ward {1}\nWhen this creature enters, look at target player's hand. You may choose a card from it. If you do, that player discards that card, then draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-reckoner-shakedown-outcome-body-inherits-player",
+      "request": {
+        "cardName": "Reckoner Shakedown",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Target opponent reveals their hand. You may choose a nonland card from it. If you do, that player discards that card. If you don't, put two +1/+1 counters on a creature or Vehicle you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-salt-vampire-outcome-body-exiles",
+      "request": {
+        "cardName": "Salt Vampire",
+        "typeLine": "Creature — Vampire Shapeshifter",
+        "manaCost": "{1}{B}",
+        "oracleText": "Lifelink\nWhen this creature enters, look at target opponent's hand. You may choose a nonland card from it. If you do, that player exiles that card, then draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-self-inflicted-wound-mandatory-outcome-they",
+      "request": {
+        "cardName": "Self-Inflicted Wound",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target opponent sacrifices a green or white creature of their choice. If that player does, they lose 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-outcome-body-exile-that-card",
+      "request": {
+        "cardName": "Exile Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Target opponent reveals their hand. You may choose a creature card from it. If you do, that player exiles that card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-declined-outcome-they-lose-life",
+      "request": {
+        "cardName": "Decline Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Target opponent reveals their hand. You may choose a nonland card from it. If you don't, they lose 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-outcome-body-without-declared-player",
+      "request": {
+        "cardName": "No Player Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "You may draw a card. If you do, that player discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-singular-they-event-object-controller",
+      "request": {
+        "cardName": "They Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever a creature an opponent controls dies, they may pay 3 life. If they don't, you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    }
+  ]
+}

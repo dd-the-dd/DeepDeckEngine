@@ -148,10 +148,11 @@ fn genitive_player_noun(raw: &str) -> Option<&'static str> {
     }
 }
 
-/// The token length of a life-total possessor followed by `life total
-/// becomes` (`your`, `target player's`, `that opponent's`, `each player's`).
+/// The token length of a life-total possessor followed by `life total`
+/// and `verb` (`your`, `target player's`, `that opponent's`, `each
+/// player's`): `becomes`, or the bare `become` after a causative `have`.
 /// Lexical lookahead only; the possessor readers prove the reference.
-fn life_total_possessor_length(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+fn life_total_possessor_length(cursor: &OracleTokenCursor<'_>, verb: &str) -> Option<usize> {
     let length = if word_is(cursor, 0, "your") {
         1
     } else if ["target", "that", "each"]
@@ -168,7 +169,7 @@ fn life_total_possessor_length(cursor: &OracleTokenCursor<'_>) -> Option<usize> 
     };
     (word_is(cursor, length, "life")
         && word_is(cursor, length + 1, "total")
-        && word_is(cursor, length + 2, "becomes"))
+        && word_is(cursor, length + 2, verb))
     .then_some(length)
 }
 
@@ -263,19 +264,23 @@ fn try_recognize_life_total_clause(
     bindings: &LifeEffectBindings<'_>,
     context: &EffectRecognitionContext,
 ) -> MachineResult<Option<LocalEffectNode>> {
-    let Some(length) = life_total_possessor_length(cursor) else {
+    // `have your life total become N` (CR 119.5): the causative takes the
+    // bare infinitive; the possessor still names whose total changes.
+    let causative = context.subject_verb_agreement == SubjectVerbAgreement::BareInfinitive;
+    let (verb, agreement) = if causative {
+        ("become", VerbAgreement::Base)
+    } else {
+        ("becomes", VerbAgreement::ThirdPersonSingular)
+    };
+    let Some(length) = life_total_possessor_length(cursor, verb) else {
         return Ok(None);
     };
     cursor.enter("effect.life-total");
-    cursor.require(
-        context.subject_verb_agreement == SubjectVerbAgreement::Finite,
-        "a finite `life total becomes` clause (no causative `have`)",
-    )?;
     let possessor = recognize_life_total_possessor(cursor, length, bindings, context)?;
     cursor.consume_phrase(&["life", "total"])?;
     Ok(Some(match possessor {
         LifeTotalPossessor::Player(player) => {
-            let total = recognize_life_total_amount(cursor, "becomes")?;
+            let total = recognize_life_total_amount(cursor, verb)?;
             LocalEffectNode::PlayerAction(PlayerActionNode {
                 player,
                 action: SingularPlayerAction::SetLifeTotal(total),
@@ -286,7 +291,7 @@ fn try_recognize_life_total_clause(
             let verb = cursor.position();
             let tokens = super::person_shifted_tokens(
                 cursor,
-                VerbAgreement::ThirdPersonSingular,
+                agreement,
                 "a player population (`each player's life total`)",
             )?;
             let mut shifted = cursor.with_tokens(&tokens);

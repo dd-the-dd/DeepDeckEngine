@@ -4,7 +4,6 @@ use super::{
     PowerToughnessDeltaNode, QuotedAbilityNode, RecognizedEffectFragment, TargetListNode,
     recognize_effect_owned_granted_ability_list, recognize_granted_ability_list,
     recognize_signed_numeric_power_toughness_delta, recognize_target_list,
-    recognize_trailing_or_supplied_duration,
 };
 use crate::oracle::canonical::automata::{VerbForm, VerbLemma, is_verb_form};
 
@@ -134,7 +133,9 @@ pub(in crate::oracle::canonical) fn recognize_temporary_power_toughness_subject<
             }
             TemporaryPowerToughnessState::Duration => {
                 cursor.enter("effect.temporary-power-toughness.duration");
-                duration = Some(recognize_trailing_or_supplied_duration(
+                // `gets -2/-0 and loses flying until end of turn`: the chain's
+                // one trailing duration is given to this predicate later.
+                duration = Some(super::recognize_chainable_trailing_duration(
                     cursor,
                     preposed_duration,
                 )?);

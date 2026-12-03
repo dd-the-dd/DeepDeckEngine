@@ -250,6 +250,35 @@ impl GameEngine {
         }
     }
 
+    /// A trigger event's object filter whose comparisons read amounts
+    /// relative to the ability's source (`a spell with mana value equal to
+    /// the number of charge counters on this artifact`), bound for that
+    /// source as it is now, each time the event is matched (CR 603.2): the
+    /// source's own power, toughness and named counters (its last known
+    /// information once it left the battlefield), and amounts relative to
+    /// its controller. These are the amounts the target binder reads; a
+    /// value that cannot be read leaves the comparison unbound, which then
+    /// matches nothing.
+    pub(super) fn bind_source_relative_filter<'a>(
+        &self,
+        filter: &'a Value,
+        source: &CardInstance,
+    ) -> Cow<'a, Value> {
+        if value_kind(filter).is_none() {
+            return Cow::Borrowed(filter);
+        }
+        let mut candidates = serde_json::json!({ "where": filter.clone() });
+        if bind_candidates(&mut candidates, &mut |expression| {
+            self.source_operand_value(expression, source)
+        })
+        .is_none()
+        {
+            return Cow::Borrowed(filter);
+        }
+        self.bind_candidate_sets(&mut candidates, &source.controller);
+        Cow::Owned(candidates["where"].take())
+    }
+
     /// The candidate domain with every controller-relative comparison
     /// amount read for `controller_id`. Borrowed unchanged when the domain
     /// compares with no such amount.

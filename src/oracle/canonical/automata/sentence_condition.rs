@@ -440,6 +440,13 @@ fn read_condition_atom(
     cursor: &mut OracleTokenCursor<'_>,
     context: &ConditionContext<'_>,
 ) -> MachineResult<ConditionAtom> {
+    // Compare: the payment record of the ability's own source (`it was
+    // kicked twice`, `it was kicked with its {R} kicker`, `its squad cost
+    // was paid`, CR 702.33e-f, 702.157a); a plain `was kicked` stays a cast
+    // fact, and `its KEYWORD cost` of an alternative cost a cast choice.
+    if super::cast_payment_condition_starts(cursor) {
+        return super::recognize_cast_payment_condition(cursor);
+    }
     // Compare: the excess damage an earlier damage action of the program
     // dealt (`If excess damage was dealt this way`, CR 120.4a).
     if super::excess_damage_condition_starts(cursor) {
@@ -601,6 +608,12 @@ fn read_condition_atom(
     if super::located_quantity_atom_starts(cursor) {
         return super::recognize_located_quantity_atom(cursor);
     }
+    // Compare: an object quantity in a state of the shared query (`a
+    // creature is attacking you`, `two or more creatures are blocking it`,
+    // `a creature has a -1/-1 counter on it`).
+    if super::quantified_state_atom_starts(cursor) {
+        return super::recognize_quantified_state_atom(cursor, context);
+    }
     // ObjectSatisfies: `there are no KIND counters on OBJECT` (CR 122.1).
     if existential_counter_follows(cursor) {
         return recognize_existential_counter_atom(cursor, context)
@@ -614,6 +627,10 @@ fn read_condition_atom(
     if super::distinct_measure_atom_starts(cursor) {
         return super::recognize_distinct_measure_atom(cursor);
     }
+    // Compare: `there are N or more OBJECTS on the battlefield`.
+    if super::existential_battlefield_count_starts(cursor) {
+        return super::recognize_existential_battlefield_count_atom(cursor);
+    }
     // Compare: `there are N or more CARDS in your graveyard`.
     if word_is(cursor, 0, "there") || contraction_is(cursor, 0, "there", "s") {
         return super::recognize_graveyard_count_atom(cursor);
@@ -624,6 +641,10 @@ fn read_condition_atom(
     }
     if object_property_operand_starts(cursor) {
         return recognize_numeric_relation_atom(cursor);
+    }
+    // Compare: `the card's mana value is 1 or less` (a definite genitive).
+    if definite_genitive_property_starts(cursor) {
+        return recognize_definite_genitive_relation_atom(cursor, context);
     }
     // TurnOwnership of another player: `it's not their turn`.
     if player_turn_parts(cursor).is_some() {
@@ -1010,6 +1031,94 @@ fn recognize_numeric_relation_atom(
 ) -> MachineResult<ConditionAtom> {
     cursor.enter("condition.sentence.relation.left");
     let left = recognize_numeric_expression(cursor, None)?;
+    recognize_numeric_relation_tail(cursor, left)
+}
+
+/// Lexical lookahead for the definite genitive `the NOUN's power|toughness|
+/// mana value` (`the card's mana value`, `the creature's power`): a
+/// registered nominal in the possessive after `the`. The participle form
+/// `the exiled card's ...` is the bound-object property's.
+fn definite_genitive_property_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_is(cursor, 0, "the")
+        && cursor
+            .token_slice(cursor.position() + 1, cursor.position() + 2)
+            .first()
+            .is_some_and(|token| {
+                token.token_type == "possessiveTypeWord"
+                    && super::possessive_nominal(&token.raw).is_some()
+            })
+        && (word_is(cursor, 2, "power")
+            || word_is(cursor, 2, "toughness")
+            || (word_is(cursor, 2, "mana") && word_is(cursor, 3, "value")))
+}
+
+/// `the card's mana value is 1 or less`, `the creature's power is 4 or
+/// greater` (CR 608.2c, 608.2h): the definite description names the one
+/// antecedent of its nominal in the program's scope, exactly as `that
+/// NOUN's` does, through the shared condition-antecedent resolver; its
+/// property is the shared bound-object read and the comparison is the
+/// shared relation tail. Outside a program, or without an antecedent of
+/// that nominal, the description is a committed diagnostic.
+fn recognize_definite_genitive_relation_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &ConditionContext<'_>,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.sentence.definite-genitive.reference");
+    let program = cursor.require_value(
+        context.program,
+        "an effect program whose proven antecedent the definite description names",
+    )?;
+    let environment = condition_binding_environment(cursor, program.effects);
+    cursor.consume("the")?;
+    let possessive = cursor.consume_type("possessiveTypeWord")?;
+    let nominal = super::possessive_nominal(&possessive.raw)
+        .ok_or_else(|| cursor.fail("a registered card type or object domain nominal"))?;
+    cursor.enter("condition.sentence.definite-genitive.property");
+    let property = recognize_selector_numeric_property(cursor)?;
+    // `the card's mana value` after a card action (`Exile that card. If the
+    // card's mana value is 1 or less, ...`): the card the program's card
+    // scope names, exactly as `that card` does (CR 400.7, 608.2c).
+    if nominal == TargetNominal::Domain(ObjectKind::Card)
+        && (program.card_focus || program.card_target.is_some())
+    {
+        let object = resolve_card_anaphor(cursor, context)?;
+        cursor.enter("condition.sentence.object.copula");
+        cursor.require(
+            word_is(cursor, 0, "is") || word_is(cursor, 0, "was"),
+            "`is` or `was` after the possessed property",
+        )?;
+        consume_current(cursor)?;
+        cursor.enter("condition.sentence.object.comparison");
+        let predicate = recognize_numeric_property_comparison_tail(cursor, property)?;
+        return finish_referenced_object(cursor, context, object, predicate)
+            .map(ConditionAtom::ObjectSatisfies);
+    }
+    cursor.enter("condition.sentence.definite-genitive.antecedent");
+    let reference = resolve_condition_antecedent(&environment, &[nominal])
+        .map_err(|expected| cursor.fail(expected))?;
+    // An event's observed object is read only where the runtime records it.
+    if let PermanentEffectReference::Observed(observed) = reference {
+        cursor.require(
+            matches!(
+                observed,
+                TypedObservedEventObject::EventPermanent
+                    | TypedObservedEventObject::EnteringPermanent
+                    | TypedObservedEventObject::MovedOntoBattlefield
+                    | TypedObservedEventObject::CombatCounterpart
+            ),
+            "a preceding target or an event object with this nominal",
+        )?;
+    }
+    let left = bound_object_numeric_property(reference, property, nominal.as_predicate())
+        .map_err(|expected| cursor.fail(expected))?;
+    recognize_numeric_relation_tail(cursor, left)
+}
+
+/// `is|was COMPARISON` after a numeric left operand of a relation atom.
+fn recognize_numeric_relation_tail(
+    cursor: &mut OracleTokenCursor<'_>,
+    left: NumericExpression,
+) -> MachineResult<ConditionAtom> {
     cursor.enter("condition.sentence.relation.copula");
     cursor.require(
         word_is(cursor, 0, "is") || word_is(cursor, 0, "was"),
@@ -1601,7 +1710,10 @@ fn recognize_referenced_object_atom(
     cursor.enter("condition.sentence.object.subject");
     if word_is(cursor, 0, "its") {
         cursor.consume("its")?;
-        let object = resolve_object_anaphor(cursor, context)?;
+        let anaphor = resolve_typed_object_anaphor(cursor, context)?;
+        if word_is(cursor, 0, "controller") {
+            return recognize_object_controller_state_atom(cursor, context, anaphor.object);
+        }
         cursor.enter("condition.sentence.object.property");
         let property = recognize_selector_numeric_property(cursor)?;
         cursor.enter("condition.sentence.object.copula");
@@ -1612,19 +1724,26 @@ fn recognize_referenced_object_atom(
         consume_current(cursor)?;
         cursor.enter("condition.sentence.object.comparison");
         let predicate = recognize_numeric_property_comparison_tail(cursor, property)?;
+        let object = anaphor.typed_by(&predicate);
         return finish_referenced_object(cursor, context, object, predicate)
             .map(ConditionAtom::ObjectSatisfies);
     }
     if contraction_is(cursor, 0, "it", "s") {
         consume_current(cursor)?;
-        let object = resolve_object_anaphor(cursor, context)?;
+        let anaphor = resolve_typed_object_anaphor(cursor, context)?;
         let phrase = recognize_object_verb_phrase(cursor, true)?;
+        let object = phrase.typed_subject(anaphor);
         return finish_object_verb_phrase(cursor, context, object, phrase);
     }
-    let object = if word_is(cursor, 0, "it") {
+    if word_is(cursor, 0, "it") {
         cursor.consume("it")?;
-        resolve_object_anaphor(cursor, context)?
-    } else if word_is(cursor, 0, "that") && word_is(cursor, 1, "card") {
+        let anaphor = resolve_typed_object_anaphor(cursor, context)?;
+        refuse_untracked_object_history(cursor)?;
+        let phrase = recognize_object_verb_phrase(cursor, false)?;
+        let object = phrase.typed_subject(anaphor);
+        return finish_object_verb_phrase(cursor, context, object, phrase);
+    }
+    let object = if word_is(cursor, 0, "that") && word_is(cursor, 1, "card") {
         cursor.consume("that")?;
         cursor.consume("card")?;
         resolve_card_anaphor(cursor, context)?
@@ -1649,8 +1768,162 @@ fn recognize_referenced_object_atom(
             }
         }
     };
+    refuse_untracked_object_history(cursor)?;
     let phrase = recognize_object_verb_phrase(cursor, false)?;
     finish_object_verb_phrase(cursor, context, object, phrase)
+}
+
+/// A past fact of a referenced object that no runtime record keeps, at the
+/// cursor after the object: its failure state (named by the untracked fact)
+/// and diagnostic. The grammar recognizes the verb; the refusal is the
+/// engine's missing record, never a fallback to a tracked fact.
+fn untracked_object_history_at(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<(&'static str, &'static str)> {
+    // `if it exploited that creature` (CR 702.110b), `if it devoured a
+    // creature` (CR 702.82b), `if it enlisted a creature` (CR 702.154a):
+    // the keyword action's record links the creature it acted on; none is
+    // kept for a condition.
+    for (word, state) in [
+        ("exploited", "condition.object-history.untracked.exploited"),
+        ("devoured", "condition.object-history.untracked.devoured"),
+        ("enlisted", "condition.object-history.untracked.enlisted"),
+        (
+            "regenerated",
+            "condition.object-history.untracked.regenerated",
+        ),
+        (
+            "regenerates",
+            "condition.object-history.untracked.regenerated",
+        ),
+    ] {
+        if word_is(cursor, 0, word) {
+            return Some((
+                state,
+                "a recorded history of the object; the runtime keeps no record of the keyword action or regeneration it performed",
+            ));
+        }
+    }
+    // `If that creature dies this way` (CR 700.4): the restated deaths of
+    // an action, which no producing action records.
+    if let Some((super::RestatedResult::Death, _)) = super::restated_result_at(cursor, 0) {
+        return Some((
+            "condition.object-history.untracked.death",
+            super::RESTATED_DEATH_UNRECORDED,
+        ));
+    }
+    // `If it entered from your library` (CR 603.6a): the origin zone of the
+    // object's entry; `entered this turn` is the tracked relative fact.
+    if (word_is(cursor, 0, "entered") || word_is(cursor, 0, "enters")) && word_is(cursor, 1, "from")
+    {
+        return Some((
+            "condition.object-history.untracked.entry-origin",
+            "a recorded history of the object; the zone it entered the battlefield from is not recorded",
+        ));
+    }
+    // `unless it came under your control this turn` (CR 108.4).
+    if word_is(cursor, 0, "came") && word_is(cursor, 1, "under") {
+        return Some((
+            "condition.object-history.untracked.control-change",
+            "a recorded history of the object; the turn its controller gained control of it is not recorded",
+        ));
+    }
+    // `as long as it hasn't dealt damage yet` (CR 120.1): every damage the
+    // object ever dealt, beyond this turn's damage records.
+    let negated_perfect = contraction_is(cursor, 0, "hasn", "t")
+        || (word_is(cursor, 0, "has") && word_is(cursor, 1, "not"));
+    let verb = if word_is(cursor, 0, "has") && word_is(cursor, 1, "not") {
+        2
+    } else {
+        1
+    };
+    if negated_perfect
+        && word_is(cursor, verb, "dealt")
+        && (1..6).any(|offset| word_is(cursor, verb + offset, "yet"))
+    {
+        return Some((
+            "condition.object-history.untracked.damage-ever",
+            "a recorded history of the object; only this turn's damage records are kept, not every damage it ever dealt",
+        ));
+    }
+    None
+}
+
+/// Refuses a past fact of a referenced object the runtime does not record
+/// (`untracked_object_history_at`) with its named state.
+fn refuse_untracked_object_history(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+    if let Some((state, expected)) = untracked_object_history_at(cursor) {
+        cursor.enter(state);
+        return Err(cursor.fail(expected));
+    }
+    Ok(())
+}
+
+impl ObjectVerbPhrase {
+    /// The subject a pronoun's verb phrase types (`ObjectAnaphor::typed_by`).
+    fn typed_subject(&self, anaphor: ObjectAnaphor) -> ConditionObjectReference {
+        match self {
+            Self::Satisfies(predicate) => anaphor.typed_by(predicate),
+            Self::Zone { .. } | Self::Cast { .. } => anaphor.object,
+        }
+    }
+}
+
+/// `its controller has|controls ...` (CR 108.4): a player-state proposition
+/// of the shared player grammar whose subject is the controller of the one
+/// object the shared resolver named (`Destroy target creature. If its
+/// controller has more than four cards in hand`, `as long as its controller
+/// has seven or more cards in their graveyard`). An `other` exclusion in
+/// the proposition is relative to that object, which no controlled count
+/// represents: it is refused instead of excluding the source.
+fn recognize_object_controller_state_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &ConditionContext<'_>,
+    object: ConditionObjectReference,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.object-controller.object");
+    // An Aura's or Equipment's static ability whose subject the parent did
+    // not prove to be the attached permanent: `its` could name the source
+    // or that permanent, whose controllers differ (CR 301.5, 303.4).
+    cursor.require(
+        context.program.is_some()
+            || context.subject_object.is_some()
+            || context.source_attachment.is_none(),
+        "the object whose controller `its controller` names: the source or the permanent it is attached to, as the ability's subject proves",
+    )?;
+    let ConditionObjectReference::Permanent(reference) = object else {
+        return Err(cursor.fail("a permanent or bound object whose controller the condition reads"));
+    };
+    cursor.require(
+        !matches!(reference, PermanentEffectReference::TargetSet(_)),
+        "one object whose controller the condition reads",
+    )?;
+    cursor.consume("controller")?;
+    let subject = ConditionPlayerSubject::ObjectController(reference);
+    cursor.enter("condition.object-controller.other");
+    let other = (0..12)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(*offset)
+                .is_some_and(|raw| !matches!(raw, "." | "," | ";" | ":"))
+        })
+        .any(|offset| word_is(cursor, offset, "other") || word_is(cursor, offset, "another"));
+    cursor.require(
+        !other,
+        "a controlled count without an `other` exclusion relative to the named object",
+    )?;
+    cursor.enter("condition.object-controller.verb");
+    let proposition = if word_is(cursor, 0, "has") {
+        cursor.consume("has")?;
+        recognize_player_possession_proposition(cursor, subject)?
+    } else {
+        cursor.consume("controls")?;
+        recognize_controlled_permanents_proposition(cursor)?
+    };
+    Ok(player_state_atom(PlayerStateConditionNode {
+        subject,
+        proposition,
+    }))
 }
 
 /// What the verb phrase after a referenced object states.
@@ -2269,6 +2542,49 @@ fn condition_binding_environment(
     environment
 }
 
+/// Reads `read` with the binding environment a condition's bound-object
+/// references resolve in, the scope of the one shared resolver: at an
+/// effect-program position, the program's proven antecedents
+/// (`condition_binding_environment`); elsewhere, the installed environment
+/// whose clause subject is the object the parent's subject names (the
+/// source of a static ability, or the permanent it is attached to). A
+/// parent whose subject names no object leaves `it` without an antecedent,
+/// which its reader refuses with a committed diagnostic.
+pub(in crate::oracle::canonical) fn with_condition_reference_scope<T>(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &ConditionContext<'_>,
+    read: impl FnOnce(&mut OracleTokenCursor<'_>) -> T,
+) -> T {
+    let environment = match context.program {
+        Some(program) => condition_binding_environment(cursor, program.effects),
+        None => {
+            let mut environment = installed_binding_environment(cursor);
+            if environment.subject.is_none() {
+                environment.subject = condition_subject_object(context);
+            }
+            environment
+        }
+    };
+    let enclosing = cursor.replace_binding_environment(Some(std::sync::Arc::new(environment)));
+    let result = read(cursor);
+    cursor.replace_binding_environment(enclosing);
+    result
+}
+
+/// Outside a program, the permanent the parent's subject names: the
+/// attached permanent a static ability's subject is, else its source.
+fn condition_subject_object(context: &ConditionContext<'_>) -> Option<PermanentEffectReference> {
+    match context.subject_object {
+        Some(ConditionObjectReference::Permanent(reference)) => Some(reference),
+        Some(_) => None,
+        None => context
+            .source_subject
+            .then_some(PermanentEffectReference::Source(
+                LocalObjectReference::SourceSelf,
+            )),
+    }
+}
+
 /// The width of a possession verb at the cursor (`has`, `had`, `have`,
 /// `doesn't have`, `didn't have`, `does not have`, `did not have`) and
 /// whether its auxiliary negates it.
@@ -2359,7 +2675,7 @@ fn recognize_object_state_predicate(
 /// (`greater power than this creature`), a keyword ability without or with
 /// parameters (`flying`, `first strike`, `toxic`, `a cycling ability`), and
 /// a numeric property comparison (`mana value 2 or less`).
-fn recognize_possessed_characteristic(
+pub(in crate::oracle::canonical) fn recognize_possessed_characteristic(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ObjectPredicate> {
     // `has a +1/+1 counter on it`, `had no counters on it`, `has three or
@@ -2415,6 +2731,24 @@ fn recognize_possessed_characteristic(
     let property = recognize_selector_numeric_property(cursor)?;
     cursor.enter("condition.sentence.object.comparison");
     recognize_numeric_property_comparison_tail(cursor, property)
+}
+
+/// Lexical lookahead after a possession verb: a characteristic
+/// `recognize_possessed_characteristic` reads that is no player measure
+/// (counters, the chosen name, a comparative property, a keyword ability).
+/// A bare numeric property (`has 10 or less life`) is left to its reader.
+pub(in crate::oracle::canonical) fn possessed_characteristic_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    let article = usize::from(word_is(cursor, 0, "a") || word_is(cursor, 0, "an"));
+    super::counter_qualifier_starts(cursor, 0)
+        || (word_is(cursor, 0, "the") && word_is(cursor, 1, "chosen") && word_is(cursor, 2, "name"))
+        || comparative_operator_at(cursor, 0).is_some()
+        || cursor.peek().is_some_and(keyword_possession_word)
+        || cursor
+            .peek_ahead(article)
+            .and_then(KeywordAbilityName::from_oracle_word)
+            .is_some()
 }
 
 /// A word that begins a parameterless keyword (`flying`, `first strike`,
@@ -2655,16 +2989,57 @@ pub(in crate::oracle::canonical) fn resolve_object_anaphor(
     cursor: &mut OracleTokenCursor<'_>,
     context: &ConditionContext<'_>,
 ) -> MachineResult<ConditionObjectReference> {
+    resolve_typed_object_anaphor(cursor, context).map(|anaphor| anaphor.object)
+}
+
+/// A pronoun's antecedent, with the card the same position also proves when
+/// the permanent a card action put onto the battlefield is the default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ObjectAnaphor {
+    object: ConditionObjectReference,
+    /// The card antecedent (the card result or the declared card) of the
+    /// card action that put `object` onto the battlefield. The card and the
+    /// permanent it became are one antecedent typed by noun kind (CR 400.7):
+    /// a predicate only a card has (`it's a land card`) names the card.
+    card: Option<ConditionObjectReference>,
+}
+
+impl ObjectAnaphor {
+    const fn one(object: ConditionObjectReference) -> Self {
+        Self { object, card: None }
+    }
+
+    /// The reading the predicate types: the default antecedent when the
+    /// predicate is evaluable in its domain, else the card when only a card
+    /// answers it. Nothing else is guessed; a predicate neither answers
+    /// keeps the domain diagnostic of `finish_referenced_object`.
+    fn typed_by(self, predicate: &ObjectPredicate) -> ConditionObjectReference {
+        match self.card {
+            Some(card)
+                if !predicate.supports_domain(condition_object_domain(self.object))
+                    && predicate.supports_domain(condition_object_domain(card)) =>
+            {
+                card
+            }
+            _ => self.object,
+        }
+    }
+}
+
+fn resolve_typed_object_anaphor(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &ConditionContext<'_>,
+) -> MachineResult<ObjectAnaphor> {
     cursor.enter("condition.sentence.object.antecedent");
     let Some(program) = context.program else {
         if let Some(subject) = context.subject_object {
-            return Ok(subject);
+            return Ok(ObjectAnaphor::one(subject));
         }
         cursor.require(
             context.source_subject,
             "`it` that denotes the ability's own source",
         )?;
-        return Ok(ConditionObjectReference::SOURCE);
+        return Ok(ObjectAnaphor::one(ConditionObjectReference::SOURCE));
     };
     let mut candidates = Vec::new();
     if let Some(reference) = super::permanent_subject::proven_read_antecedent(program.effects) {
@@ -2680,16 +3055,35 @@ pub(in crate::oracle::canonical) fn resolve_object_anaphor(
     // action put onto the battlefield became the permanent that action
     // moved, so the singular card result and that permanent are one
     // antecedent, read as the permanent (`Return target creature card from
-    // your graveyard to the battlefield. If it's an Angel, ...`). The scope
-    // is the moved permanent only right after the move, whose card action is
-    // then the latest one the card focus reads.
+    // your graveyard to the battlefield. If it's an Angel, ...`) unless the
+    // predicate is one only the card has (`if it's a land card`). The scope
+    // is the moved permanent only right after the move, whose card action
+    // is then the latest one the card focus reads.
+    let mut card = None;
     if candidates.contains(&ConditionObjectReference::Permanent(
         PermanentEffectReference::Observed(TypedObservedEventObject::MovedOntoBattlefield),
     )) {
-        candidates.retain(|candidate| *candidate != ConditionObjectReference::CardFocus);
+        let cards = candidates
+            .iter()
+            .copied()
+            .filter(|candidate| {
+                matches!(
+                    candidate,
+                    ConditionObjectReference::CardFocus | ConditionObjectReference::CardTarget(_)
+                )
+            })
+            .collect::<Vec<_>>();
+        if let [one] = cards.as_slice() {
+            let one = *one;
+            card = Some(one);
+            candidates.retain(|candidate| *candidate != one);
+        }
     }
     match candidates.as_slice() {
-        [reference] => Ok(*reference),
+        [reference] => Ok(ObjectAnaphor {
+            object: *reference,
+            card,
+        }),
         // No permanent subject and no card result: the program's other
         // published antecedents, in the one binding environment (a declared
         // spell or `any target`, an action result, the cast record).
@@ -2697,6 +3091,7 @@ pub(in crate::oracle::canonical) fn resolve_object_anaphor(
             let environment = condition_binding_environment(cursor, program.effects);
             resolve_condition_pronoun(&environment)
                 .map(ConditionObjectReference::from_antecedent)
+                .map(ObjectAnaphor::one)
                 .map_err(|expected| cursor.fail(expected))
         }
         _ => Err(cursor.fail("exactly one proven antecedent for the pronoun, not several")),
@@ -2850,7 +3245,16 @@ fn finish_referenced_object(
         _ => object,
     };
     cursor.enter("condition.sentence.object.domain");
-    let domain = match object {
+    cursor.require(
+        predicate.supports_domain(condition_object_domain(object)),
+        "a characteristic evaluable in the referenced object's domain",
+    )?;
+    Ok(ReferencedObjectConditionNode { object, predicate })
+}
+
+/// The object domain a condition reads its object in.
+fn condition_object_domain(object: ConditionObjectReference) -> ObjectKind {
+    match object {
         // The card an earlier action moved off the battlefield or out of a
         // hidden zone is read as that card (CR 400.7).
         ConditionObjectReference::Permanent(PermanentEffectReference::ActionResult(result))
@@ -2866,12 +3270,7 @@ fn finish_referenced_object(
         }
         ConditionObjectReference::EventSpell => ObjectKind::Spell,
         ConditionObjectReference::CostPaid(object) => object.domain(),
-    };
-    cursor.require(
-        predicate.supports_domain(domain),
-        "a characteristic evaluable in the referenced object's domain",
-    )?;
-    Ok(ReferencedObjectConditionNode { object, predicate })
+    }
 }
 
 /// Whether a departed permanent's recorded last known information answers

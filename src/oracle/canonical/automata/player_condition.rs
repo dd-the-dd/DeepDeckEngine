@@ -95,6 +95,10 @@ pub(in crate::oracle::canonical) enum ConditionPlayerSubject {
     /// player of the combat the restriction is checked for (CR 506.2,
     /// 508.1c, 509.1b), bound by the runtime at each check.
     DefendingPlayer,
+    /// `its controller` (CR 108.4): the controller of one object a condition
+    /// resolved through the shared antecedent resolver, read live while it
+    /// is that object and as last known information after it left.
+    ObjectController(super::PermanentEffectReference),
 }
 
 impl ConditionPlayerSubject {

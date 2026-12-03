@@ -61,8 +61,13 @@ fn quantity_producers_are_typed_by_runtime_kind() {
         ActionResultQuantity::Amount.produced_by("loseLife"),
         Some(ActionResultField::Integer)
     );
-    // `that much` never counts objects; `that many` never reads life lost.
-    assert_eq!(ActionResultQuantity::Amount.produced_by("mill"), None);
+    // `that much` after an action that affects objects counts them
+    // (`Sacrifice any number of Mountains. Landslide deals that much
+    // damage`); `that many` never reads life lost.
+    assert_eq!(
+        ActionResultQuantity::Amount.produced_by("mill"),
+        Some(ActionResultField::Objects)
+    );
     assert_eq!(
         ActionResultQuantity::ObjectCount.produced_by("loseLife"),
         None

@@ -201,9 +201,16 @@ fn observed_permanent_actions_validate_only_inside_their_producer_scope() {
         !rule_supported(&missing_producer),
         "shape admission never invents an observed-object producer"
     );
-    let unsupported_action = json!({"kind":"grantAbility","object":observed,"duration":{"kind":"permanent"},"ability":{"kind":"triggeredAbility","source":{"kind":"self"},"event":{"kind":"enterBattlefield","object":{"kind":"self"}},"effects":[{"kind":"gainLife","player":{"kind":"controllerOf","object":{"kind":"self"}},"amount":{"kind":"integer","value":1}}]}});
+    // A lasting grant to the entering permanent resolves it through the
+    // incarnation-checked target resolution (CR 400.7); an observed object of
+    // any other event has no such path.
+    let granted = json!({"kind":"triggeredAbility","source":{"kind":"self"},"event":{"kind":"enterBattlefield","object":{"kind":"self"}},"effects":[{"kind":"gainLife","player":{"kind":"controllerOf","object":{"kind":"self"}},"amount":{"kind":"integer","value":1}}]});
+    let entering_grant = json!({"kind":"grantAbility","object":observed,"duration":{"kind":"permanent"},"ability":granted});
+    assert!(effect_supported(&entering_grant));
+    let departed = json!({"kind":"observedEventObject","event":"permanentDied"});
+    let unsupported_action = json!({"kind":"grantAbility","object":departed,"duration":{"kind":"permanent"},"ability":granted});
     assert!(
         !effect_supported(&unsupported_action),
-        "grantAbility has no authenticated observed-subject execution path"
+        "grantAbility has no authenticated execution path for a departed observed object"
     );
 }

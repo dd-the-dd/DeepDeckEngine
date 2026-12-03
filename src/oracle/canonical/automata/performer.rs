@@ -255,6 +255,27 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
                 .map(|()| (PerformerNode::Player(player), VerbAgreement::Base)),
         );
     }
+    // The singular `they` of one other player (CR 608.2c): the player the
+    // previous action named through its object, else the player `that
+    // player` names at this position (`Whenever a creature an opponent
+    // controls dies, they may pay 3 life`). Without such a player `they` is
+    // no performer here and other readers keep the clause.
+    if is(0, "they") && !is(1, "each") {
+        if let Some((relation, object)) = context.object_player_antecedent {
+            cursor.enter("clause.performer.object-player-they");
+            return Some(cursor.consume("they").map(|()| {
+                (
+                    PerformerNode::Player(PlayerEffectSubject::ObjectRelation { relation, object }),
+                    VerbAgreement::Base,
+                )
+            }));
+        }
+        let mut trial = cursor.clone();
+        if let Ok(performer) = recognize_singular_they(&mut trial, context) {
+            *cursor = trial;
+            return Some(Ok(performer));
+        }
+    }
     let single = |player: MachineResult<PlayerEffectSubject>| {
         player.map(|player| {
             (
@@ -362,6 +383,42 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
         return Some(single(subject));
     }
     None
+}
+
+/// `they` naming one player: exactly the player `that player` names at the
+/// same position, read by the shared player-subject reader over a view of
+/// the tokens where `they` is written `that player` (one more token, every
+/// earlier index and span unchanged). The cursor then advances past `they`
+/// only; the verb takes the base form.
+fn recognize_singular_they(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &PerformerContext,
+) -> MachineResult<(PerformerNode, VerbAgreement)> {
+    cursor.enter("clause.performer.singular-they");
+    let at = cursor.position();
+    let mut tokens = cursor.token_slice(0, usize::MAX).to_vec();
+    let Some(written) = tokens.get(at).cloned() else {
+        return Err(cursor.fail("`they`"));
+    };
+    let mut noun = written;
+    replace_word(&mut tokens[at], "that");
+    replace_word(&mut noun, "player");
+    tokens.insert(at + 1, noun);
+    let mut view = cursor.with_tokens(&tokens);
+    let player = view.bounded(at + 2, |subject| {
+        recognize_player_effect_subject(
+            subject,
+            PlayerBinding(usize::MAX),
+            context.player_antecedent,
+            context.event_player,
+        )
+    })?;
+    cursor.require(
+        view.position() == at + 2,
+        "`they` read as the one player `that player` names",
+    )?;
+    cursor.consume("they")?;
+    Ok((PerformerNode::Player(player), VerbAgreement::Base))
 }
 
 /// The width of a plural player anaphor at the cursor, from its lowercase

@@ -175,6 +175,9 @@ fn group_role(member: &Value) -> Option<GroupRole> {
             Some(GroupRole::Selection)
         }
         Some("bind") if member["id"].is_string() => Some(GroupRole::Neutral),
+        // The order of the cards a later member moves into a library (CR
+        // 401.4): always performed; the move reading it is measured.
+        Some("chooseOrder") if member["id"].is_string() => Some(GroupRole::Neutral),
         Some("shuffleZone" | "shuffleLibrariesHolding" | "recordLibrarySearch") => {
             Some(GroupRole::Neutral)
         }
@@ -213,8 +216,9 @@ pub(super) fn measured_group_supported(actions: &Value) -> bool {
             return false;
         }
         match group_role(member) {
-            Some(GroupRole::Measured) => measured = true,
-            Some(GroupRole::Selection | GroupRole::Neutral) => {}
+            // A selection is performed when it chose the requested objects.
+            Some(GroupRole::Measured | GroupRole::Selection) => measured = true,
+            Some(GroupRole::Neutral) => {}
             None => return false,
         }
     }
@@ -423,6 +427,7 @@ impl GameEngine {
             let performed = match member {
                 MemberMeasure::Neutral => true,
                 MemberMeasure::Selection(choice) => {
+                    measured = true;
                     let chosen = choice["id"]
                         .as_str()
                         .and_then(|id| decisions.get(id))

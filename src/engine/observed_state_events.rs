@@ -37,7 +37,10 @@ fn only_fields(value: &Value, fields: &[&str]) -> bool {
 fn observed_object_supported(object: &Value) -> bool {
     value_kind(object) == Some("permanents")
         && only_fields(object, &OBJECT_FIELDS)
-        && object.get("where").is_none_or(card_filter_supported)
+        // The observed permanent is read on the battlefield
+        // (`permanent_matches_effective_filter`): its counters and
+        // designations are state atoms of that reader.
+        && object.get("where").is_none_or(permanent_filter_supported)
         && object
             .get("controller")
             .is_none_or(player_action_events::event_player_reference_supported)
@@ -171,6 +174,26 @@ impl GameEngine {
         }
         for (source, rule) in triggers {
             self.put_triggered_ability_on_stack_with_decisions(&source, rule, decisions.clone());
+            if self.check_quantity_failure().is_err() {
+                return;
+            }
+        }
+        // Created triggers (CR 603.7) observing the same transition, read
+        // by the same matcher and bound to the same observed permanent.
+        let created = self.take_created_triggers(|engine, source, rule| {
+            triggered_event_variants(&rule["event"])
+                .iter()
+                .any(|event| engine.observed_state_matches(event, state, source, observed))
+        });
+        for (source, rule) in created {
+            self.publish_triggered_ability(
+                &source,
+                rule,
+                decisions.clone(),
+                None,
+                trigger_multiplicity::CapturedOccurrence::Live,
+                trigger_multiplicity::TriggerOrigin::Delayed,
+            );
             if self.check_quantity_failure().is_err() {
                 return;
             }

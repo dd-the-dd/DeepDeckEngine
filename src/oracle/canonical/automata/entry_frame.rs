@@ -5,9 +5,12 @@
 //!               [ "As" "it" "enters" "," CHOICE "." ]
 //!             | "As" SOURCE "enters" ["the" "battlefield"] "," BODY
 //! Permission := "you" "may" "have"                    (the bare verb `enter`)
-//! ENTERING-STATE := ["tapped"] ["with" COUNTERS "on" PRONOUN]
+//! ENTERING-STATE := ["tapped"] ["with" COUNTERS "on" PRONOUN [FOR-EACH]]
+//!                   [["and"] "with" GRANT ["and" GRANT]]
+//! GRANT := KEYWORD | QUOTED-ABILITY
 //!                   ["as" "a" "copy" "of" QUERY ["on" "the" "battlefield"]
 //!                    ["," "except" EXCEPTIONS]]
+//! FOR-EACH := the shared `for each COUNTABLE` multiplier of one counter kind
 //! BODY := CHOICE "."
 //!       | "you" "may" COST "." OUTCOME SOURCE "enters" ENTERING-STATE
 //!         [CONDITION] "."
@@ -42,6 +45,11 @@ use super::{
     recognize_boolean_condition_list_before_separator, recognize_copy_exceptions,
     recognize_counter_name, recognize_numeric_atom, recognize_object_query,
     recognize_sentence_condition_atom, recognize_source_reference,
+};
+use super::{
+    GRANTED_OBJECT_TYPE_LINE, GrantedKeyword, QuotedAbilityNode, for_each_count_starts,
+    parameterless_keyword_from_oracle_word, quoted_ability_starts, recognize_for_each_count,
+    recognize_parameterless_keyword, recognize_quoted_ability, scale_by_for_each_count,
 };
 
 /// Counters a permanent enters with (CR 614.1c).
@@ -97,6 +105,12 @@ pub(in crate::oracle::canonical) struct EntryChoiceNode {
 pub(in crate::oracle::canonical) struct EnteringStateNode {
     pub tapped: bool,
     pub counters: Vec<EntryCounterNode>,
+    /// `with haste`, `and with first strike` (CR 614.1c): keyword abilities
+    /// the permanent enters with and keeps while it is on the battlefield.
+    pub keywords: Vec<GrantedKeyword>,
+    /// `and with "ABILITY"` (CR 614.1c, 113.1): complete abilities the
+    /// permanent enters with, each compiled from its quote.
+    pub abilities: Vec<QuotedAbilityNode>,
     pub copy: Option<EntryCopyNode>,
     /// `if` / `unless` checked as the permanent enters.
     pub condition: Option<SourceEntryConditionNode>,
@@ -104,7 +118,11 @@ pub(in crate::oracle::canonical) struct EnteringStateNode {
 
 impl EnteringStateNode {
     fn modifies_entry(&self) -> bool {
-        self.tapped || !self.counters.is_empty() || self.copy.is_some()
+        self.tapped
+            || !self.counters.is_empty()
+            || !self.keywords.is_empty()
+            || !self.abilities.is_empty()
+            || self.copy.is_some()
     }
 }
 
@@ -125,6 +143,10 @@ pub(in crate::oracle::canonical) struct EntryFrameNode {
     pub optional: bool,
     pub tapped: bool,
     pub counters: Vec<EntryCounterNode>,
+    /// Keyword abilities the permanent enters with (CR 614.1c).
+    pub keywords: Vec<GrantedKeyword>,
+    /// Quoted abilities the permanent enters with (CR 614.1c, 113.1).
+    pub abilities: Vec<QuotedAbilityNode>,
     pub copy: Option<EntryCopyNode>,
     /// `if` / `unless` checked as the permanent enters.
     pub condition: Option<SourceEntryConditionNode>,
@@ -138,6 +160,8 @@ impl EntryFrameNode {
             optional: false,
             tapped: false,
             counters: Vec::new(),
+            keywords: Vec::new(),
+            abilities: Vec::new(),
             copy: None,
             condition: None,
             choice: None,
@@ -241,6 +265,61 @@ fn recognize_entry_counters(
         cursor.require_value(pronoun, "the entering source pronoun `it`, `him` or `her`")?;
     cursor.consume(&pronoun)?;
     Ok(counters)
+}
+
+/// Whether an ability the permanent enters with starts at `offset`: a
+/// keyword (`haste`, `first strike`) or a quoted ability.
+fn entry_keyword_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    cursor.peek_ahead(offset).is_some_and(|raw| {
+        parameterless_keyword_from_oracle_word(raw).is_some()
+            || ((raw.eq_ignore_ascii_case("first") || raw.eq_ignore_ascii_case("double"))
+                && word_at(cursor, offset + 1, "strike"))
+            || matches!(raw, "\"" | "\u{201C}")
+    })
+}
+
+/// `with GRANT ["and" GRANT]` (CR 614.1c): the keyword abilities (the shared
+/// parameterless keyword reader) and quoted abilities (the shared quoted
+/// ability compiler) the permanent enters with.
+fn recognize_entry_grants(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<(Vec<GrantedKeyword>, Vec<QuotedAbilityNode>)> {
+    cursor.enter("replacement.entry-frame.keywords");
+    cursor.consume("with")?;
+    let mut keywords = Vec::new();
+    let mut abilities = Vec::new();
+    loop {
+        if quoted_ability_starts(cursor) {
+            cursor.enter("replacement.entry-frame.quoted-ability");
+            abilities.push(recognize_quoted_ability(cursor, GRANTED_OBJECT_TYPE_LINE)?);
+        } else {
+            keywords.push(recognize_parameterless_keyword(cursor)?);
+        }
+        if !(word_at(cursor, 0, "and") && entry_keyword_at(cursor, 1)) {
+            break;
+        }
+        cursor.enter("replacement.entry-frame.keywords.connector");
+        cursor.consume("and")?;
+    }
+    Ok((keywords, abilities))
+}
+
+/// `... for each COUNTABLE` after the counters (`enters with a +1/+1 counter
+/// on it for each time it was kicked`): the shared `for each` multiplier of
+/// the one counter kind the permanent enters with.
+fn scale_entry_counters(
+    cursor: &mut OracleTokenCursor<'_>,
+    counters: &mut [EntryCounterNode],
+) -> MachineResult<()> {
+    cursor.enter("replacement.entry-frame.counters.for-each");
+    let [counter] = counters else {
+        return Err(cursor.fail("one counter kind a trailing `for each` multiplies"));
+    };
+    let count = recognize_for_each_count(cursor)?;
+    let scaled = scale_by_for_each_count(&counter.count, count);
+    counter.count =
+        cursor.require_value(scaled, "a literal counter quantity a `for each` scales")?;
+    Ok(())
 }
 
 /// The end of an object query read inside the frame: before `on the
@@ -443,8 +522,19 @@ fn recognize_entering_state(
         cursor.consume("tapped")?;
         state.tapped = true;
     }
-    if word_at(cursor, 0, "with") {
+    if word_at(cursor, 0, "with") && !entry_keyword_at(cursor, 1) {
         state.counters = recognize_entry_counters(cursor)?;
+        if for_each_count_starts(cursor) {
+            scale_entry_counters(cursor, &mut state.counters)?;
+        }
+    }
+    // `[and] with haste`: the keyword abilities it enters with (CR 614.1c).
+    let keyword_offset = usize::from(!state.counters.is_empty() && word_at(cursor, 0, "and"));
+    if word_at(cursor, keyword_offset, "with") && entry_keyword_at(cursor, keyword_offset + 1) {
+        if keyword_offset == 1 {
+            cursor.consume("and")?;
+        }
+        (state.keywords, state.abilities) = recognize_entry_grants(cursor)?;
     }
     if word_at(cursor, 0, "as") && word_at(cursor, 1, "a") && word_at(cursor, 2, "copy") {
         state.copy = Some(recognize_entry_copy(cursor)?);
@@ -462,7 +552,7 @@ fn recognize_entering_state(
     cursor.enter("replacement.entry-frame.state.complete");
     cursor.require(
         state.modifies_entry(),
-        "an entering state: `tapped`, counters or a copy (CR 614.1c)",
+        "an entering state: `tapped`, counters, keywords or a copy (CR 614.1c)",
     )?;
     Ok(state)
 }
@@ -517,6 +607,8 @@ fn recognize_entering_state_frame(
     )?;
     frame.tapped = state.tapped;
     frame.counters = state.counters;
+    frame.keywords = state.keywords;
+    frame.abilities = state.abilities;
     frame.copy = state.copy;
     frame.condition = leading_condition.or(state.condition);
     cursor.require(
@@ -524,7 +616,18 @@ fn recognize_entering_state_frame(
         "one applicability for an optional entry replacement",
     )?;
     cursor.enter("replacement.entry-frame.terminator");
-    cursor.consume(".")?;
+    // A sentence ending with a quoted ability closes inside its quotation
+    // marks (`... and with "Whenever ..., you gain that much life."`).
+    let position = cursor.position();
+    let closed_in_quote = position >= 2
+        && matches!(
+            cursor.token_slice(position - 2, position),
+            [period, close]
+                if period.raw == "." && matches!(close.raw.as_str(), "\"" | "\u{201D}")
+        );
+    if !(closed_in_quote && cursor.peek() != Some(".")) {
+        cursor.consume(".")?;
+    }
     if cursor.peek() == Some("(") {
         recognize_intrinsic_counter_reminder(cursor, &frame.counters)?;
     }

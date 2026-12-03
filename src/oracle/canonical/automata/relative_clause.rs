@@ -928,6 +928,22 @@ fn status_after_copula(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
     cursor
         .peek_ahead(offset)
         .is_some_and(|raw| super::lookup_status_predicate(&raw).is_some())
+        || starting_deck_origin_at(cursor, offset).is_some()
+}
+
+/// `from PLAYER's starting deck` at `offset`, with its player (read by the
+/// shared player possessive) and its width: the origin of the card, a
+/// relation the copula of a relative clause states.
+fn starting_deck_origin_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<(DeparturePlayer, usize)> {
+    if !word_at(cursor, offset, "from") {
+        return None;
+    }
+    let (player, width) = possessive_player_at(cursor, offset + 1)?;
+    (word_at(cursor, offset + 1 + width, "starting") && word_at(cursor, offset + 2 + width, "deck"))
+        .then_some((player, width + 3))
 }
 
 /// Reads one relative clause into the object predicate it states.
@@ -1111,6 +1127,18 @@ pub(in crate::oracle::canonical) fn recognize_relative_predicate(
             cursor.consume("not")?;
             negated = !negated;
         }
+        if let Some((player, width)) = starting_deck_origin_at(cursor, 0) {
+            // `that isn't from your starting deck`: one origin relation of
+            // the card, negated by the copula. It takes no coordination.
+            cursor.enter("selector.relative-clause.starting-deck");
+            consume_words(cursor, width)?;
+            let relation = ObjectPredicate::Relation(ObjectRelation::FromStartingDeck(player));
+            return Ok(if negated {
+                ObjectPredicate::Not(Box::new(relation))
+            } else {
+                relation
+            });
+        }
         let mut members = Vec::new();
         // One connector coordinates the statuses: `tapped or attacking` is a
         // union, `tapped and attacking` an intersection. A mixed list has no
@@ -1249,7 +1277,22 @@ pub(in crate::oracle::canonical) fn recognize_relative_predicate(
         )];
     }
     cursor.enter("selector.relative-clause.period");
-    cursor.consume_phrase(&["this", "turn"])?;
+    if word_at(cursor, 0, "this") && word_at(cursor, 1, "combat") {
+        // `attacked or blocked this combat` (CR 506.1): the same facts,
+        // since the current combat phase began. A fact without a combat
+        // record (`entered`, `was dealt damage`) has no such period.
+        cursor.enter("selector.relative-clause.period.this-combat");
+        members = cursor.require_value(
+            members
+                .into_iter()
+                .map(this_combat_fact)
+                .collect::<Option<Vec<_>>>(),
+            "`attacked` or `blocked` facts for the `this combat` period",
+        )?;
+        cursor.consume_phrase(&["this", "combat"])?;
+    } else {
+        cursor.consume_phrase(&["this", "turn"])?;
+    }
     // `didn't attack or enter` is `not attacked and not entered`.
     let all_negated = members
         .iter()
@@ -1259,6 +1302,22 @@ pub(in crate::oracle::canonical) fn recognize_relative_predicate(
         _ if all_negated => ObjectPredicate::Intersection(members),
         _ => ObjectPredicate::Union(members),
     })
+}
+
+/// The combat-period counterpart of a this-turn attack or block fact.
+fn this_combat_fact(member: ObjectPredicate) -> Option<ObjectPredicate> {
+    match member {
+        ObjectPredicate::Status(ObjectStatus::AttackedThisTurn) => {
+            Some(ObjectPredicate::Status(ObjectStatus::AttackedThisCombat))
+        }
+        ObjectPredicate::Status(ObjectStatus::BlockedThisTurn) => {
+            Some(ObjectPredicate::Status(ObjectStatus::BlockedThisCombat))
+        }
+        ObjectPredicate::Not(operand) => {
+            this_combat_fact(*operand).map(|fact| ObjectPredicate::Not(Box::new(fact)))
+        }
+        _ => None,
+    }
 }
 
 /// `your control` / `an opponent's control` at `offset`: the entering

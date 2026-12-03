@@ -143,6 +143,67 @@ pub(in crate::oracle::canonical) fn recognize_scoped_object_query(
     })
 }
 
+/// The introducer width of `there is|are` / `there's` and the offset of the
+/// `on the battlefield` tail closing the counted object phrase, before the
+/// end of the clause. Lexical lookahead only.
+fn existential_battlefield_count_shape(cursor: &OracleTokenCursor<'_>) -> Option<(usize, usize)> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    let introducer = super::existential_introducer_width(cursor)?;
+    (introducer + 1..introducer + 16)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(offset - 1)
+                .is_some_and(|raw| !matches!(raw, "." | "," | ";" | ":"))
+        })
+        .find(|offset| {
+            word(*offset, "on") && word(offset + 1, "the") && word(offset + 2, "battlefield")
+        })
+        .map(|on| (introducer, on))
+}
+
+/// Lexical lookahead for `there is|are QUANTITY OBJECTS on the battlefield`.
+pub(in crate::oracle::canonical) fn existential_battlefield_count_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    existential_battlefield_count_shape(cursor).is_some()
+}
+
+/// `there are thirteen or more creatures on the battlefield`, `there are no
+/// creatures on the battlefield`, `there is a Mountain on the battlefield`,
+/// `there are five or more other creatures on the battlefield`: the
+/// existential form of a located count (CR 110.1). The counted phrase is the
+/// shared object query over every player's permanents unless it names a
+/// controller; the quantity is the shared threshold and `other` excludes the
+/// source. The comparison is the same `Compare(count(QUERY), op, N)` as
+/// `N OBJECTS are on the battlefield`, never a card count of a zone.
+pub(in crate::oracle::canonical) fn recognize_existential_battlefield_count_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.existential-battlefield-count.introducer");
+    let (introducer, on) = existential_battlefield_count_shape(cursor)
+        .ok_or_else(|| cursor.fail("`there is|are` QUANTITY OBJECTS `on the battlefield`"))?;
+    let location = cursor.position() + on;
+    for _ in 0..introducer {
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+    }
+    cursor.enter("condition.existential-battlefield-count.quantity");
+    let threshold = recognize_count_threshold(cursor, true)?;
+    cursor.enter("condition.existential-battlefield-count.objects");
+    let query = cursor.bounded(location, |cursor| {
+        recognize_query_excluding_source(cursor, recognize_object_query)
+    })?;
+    cursor.enter("condition.existential-battlefield-count.domain");
+    let atom = super::battlefield_permanent_count_atom(cursor, query, None, threshold)?;
+    cursor.enter("condition.existential-battlefield-count.location");
+    cursor.consume_phrase(&["on", "the", "battlefield"])?;
+    Ok(atom)
+}
+
 /// Shared syntax is retained first; this consumer has not proved card P/T,
 /// colors, nominal subtype identity or source-dependent characteristic reads.
 fn card_count_predicate_supported(predicate: &ObjectPredicate) -> bool {
@@ -164,7 +225,8 @@ fn card_count_predicate_supported(predicate: &ObjectPredicate) -> bool {
             ObjectRelation::DealtDamageToPlayerThisTurn { .. }
             | ObjectRelation::Targets(_)
             | ObjectRelation::Related(_)
-            | ObjectRelation::CastFrom(_),
+            | ObjectRelation::CastFrom(_)
+            | ObjectRelation::FromStartingDeck(_),
         ) => false,
         // A printed numeric characteristic of a card compared with a
         // literal (`with mana value 4 or greater`): the count's card filter

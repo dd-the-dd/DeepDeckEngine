@@ -10,6 +10,7 @@ fn effect(selector: TargetSelector) -> ZoneChangeEffectNode {
                 cardinality: TargetCardinality::EXACTLY_ONE,
                 exclude_source: false,
                 count: None,
+                chooser: Default::default(),
             }],
         },
         regeneration: ZoneChangeRegenerationPolicy::Allowed,

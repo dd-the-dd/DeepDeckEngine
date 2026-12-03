@@ -82,6 +82,22 @@ fn cast_target_alternative_supported(target: &Value) -> bool {
     }
 }
 
+/// The spell predicate of a cast event: a card filter of the spell's
+/// definition, or the kicked status its cast record keeps (`a kicked spell`,
+/// CR 702.33d), composed with `and`, `or` and `not`. A top-level kicked
+/// status is the pattern's `kicked` record field instead; both read the one
+/// kick record (`cast_decisions_kicked`).
+pub(super) fn cast_spell_filter_supported(filter: &Value) -> bool {
+    match value_kind(filter) {
+        Some("and" | "or") => filter["operands"].as_array().is_some_and(|operands| {
+            !operands.is_empty() && operands.iter().all(cast_spell_filter_supported)
+        }),
+        Some("not") => cast_spell_filter_supported(&filter["operand"]),
+        Some("hasDesignation") => filter["designation"].as_str() == Some("kicked"),
+        _ => card_filter_supported(filter),
+    }
+}
+
 /// Modifiers of a `spellCast` pattern beyond its historical fields.
 pub(super) fn spell_cast_modifiers_supported(event: &Value) -> bool {
     event.get("fromOwnZone").is_none_or(Value::is_boolean)
@@ -100,6 +116,24 @@ pub(super) fn spell_cast_modifiers_supported(event: &Value) -> bool {
                         && alternatives.iter().all(cast_target_alternative_supported)
                 })
         })
+        && event.get("kicked").is_none_or(Value::is_boolean)
+        && event.get("preparedOnly").is_none_or(Value::is_boolean)
+        && event.get("fromStartingDeck").is_none_or(Value::is_boolean)
+        && event.get("castChoice").is_none_or(|choice| {
+            value_kind(choice) == Some("castChoice")
+                && matches!(
+                    choice["choice"].as_str(),
+                    Some("teamwork" | "alternativeCost")
+                )
+                && cast_choice_flag(choice).is_some()
+        })
+}
+
+/// Whether a cast record's decisions paid a kicker cost (CR 702.33d): the
+/// casting-cost kick record (the single `kicked` choice, a paid cost of a
+/// kicker list, or a positive multikicker count).
+pub(super) fn cast_decisions_kicked(decisions: &BTreeMap<String, Value>) -> bool {
+    super::casting_cost::KickRecord::of(decisions).count > 0
 }
 
 impl GameEngine {
@@ -187,6 +221,10 @@ impl GameEngine {
                     .any(|operand| self.cast_spell_matches(operand, record))
             }),
             Some("not") => !self.cast_spell_matches(&filter["operand"], record),
+            // CR 702.33d: the spell's own kick record.
+            Some("hasDesignation") if filter["designation"].as_str() == Some("kicked") => {
+                cast_decisions_kicked(record.decisions)
+            }
             Some("compare") if value_kind(&filter["left"]["object"]) == Some("candidate") => {
                 let (Some(left), Some(right)) = (
                     Self::spell_numeric_property(record, &filter["left"]),
@@ -261,12 +299,16 @@ impl GameEngine {
         let ordinal_matches = integer_value(&event["spellCastOrdinal"]).is_none_or(|ordinal| {
             self.cast_turn_ordinal(casting_player_id, &event["where"]) == ordinal.max(0) as usize
         });
+        // `from your starting deck`: a card the ability controller owns that
+        // was not created during the game (conjured). A card another player
+        // owns is from that player's deck, never from the controller's.
         let starting_deck_matches = event["fromStartingDeck"].as_bool().is_none_or(|expected| {
             let conjured = cast_decisions
                 .get("conjured")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
-            expected != conjured
+            let from_starting_deck = !conjured && record.owner == Some(source.controller.as_str());
+            expected == from_starting_deck
         });
         let prepared_matches = event["preparedOnly"].as_bool() != Some(true)
             || cast_decisions
@@ -330,7 +372,19 @@ impl GameEngine {
         let targets_match = event
             .get("targets")
             .is_none_or(|targets| self.cast_targets_match(targets, record, source));
+        // CR 702.33d: `a kicked spell`.
+        let kicked_matches =
+            event["kicked"].as_bool() != Some(true) || cast_decisions_kicked(cast_decisions);
+        // CR 601.2b-f: a casting choice the cast record keeps.
+        let cast_choice_matches = event.get("castChoice").is_none_or(|choice| {
+            cast_choice_flag(choice).is_some_and(|flag| {
+                self.cast_choice_flags(spell, cast_decisions)
+                    .contains(&flag)
+            })
+        });
         targets_match
+            && kicked_matches
+            && cast_choice_matches
             && own_zone_matches
             && from_zone_matches
             && turn_matches
@@ -344,7 +398,11 @@ impl GameEngine {
             && single_target_matches
             && mana_symbol_matches
             && caster_matches
-            && self.cast_spell_matches(&event["where"], record)
+            // A comparison amount relative to the source is read now.
+            && self.cast_spell_matches(
+                &self.bind_source_relative_filter(&event["where"], source),
+                record,
+            )
     }
 }
 

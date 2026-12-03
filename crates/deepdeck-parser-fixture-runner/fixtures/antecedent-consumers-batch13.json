@@ -1,0 +1,820 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "antecedent-consumers-batch13",
+  "cases": [
+    {
+      "id": "tail-swipe-exact-those-creatures-fight-each-other",
+      "request": {
+        "cardName": "Tail Swipe",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "Choose target creature you control and target creature you don't control. If you cast this spell during your main phase, the creature you control gets +1/+1 until end of turn. Then those creatures fight each other. (Each deals damage equal to its power to the other.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "fightPermanents"
+              },
+              {
+                "pointer": "/effects/1/first/id",
+                "equals": "targetPermanent1"
+              },
+              {
+                "pointer": "/effects/1/second/id",
+                "equals": "targetPermanent2"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "joust-exact-those-creatures-fight-each-other",
+      "request": {
+        "cardName": "Joust",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Choose target creature you control and target creature you don't control. The creature you control gets +2/+1 until end of turn if it's a Knight. Then those creatures fight each other. (Each deals damage equal to its power to the other.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "blizzard-brawl-exact-those-creatures-fight-each-other",
+      "request": {
+        "cardName": "Blizzard Brawl",
+        "typeLine": "Snow Sorcery",
+        "manaCost": "{G}",
+        "oracleText": "Choose target creature you control and target creature you don't control. If you control three or more snow permanents, the creature you control gets +1/+0 and gains indestructible until end of turn. Then those creatures fight each other. (Each deals damage equal to its power to the other.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "hog-monkey-rampage-exact-those-creatures-fight-each-other",
+      "request": {
+        "cardName": "Hog-Monkey Rampage",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R/G}",
+        "oracleText": "Choose target creature you control and target creature an opponent controls. Put a +1/+1 counter on the creature you control if it has power 4 or greater. Then those creatures fight each other. (Each deals damage equal to its power to the other.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-untap-then-reciprocal-fight",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Choose target creature you control and target creature an opponent controls. Untap the creature you control. Then those creatures fight each other.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "fightPermanents"
+              },
+              {
+                "pointer": "/effects/1/first/id",
+                "equals": "targetPermanent1"
+              },
+              {
+                "pointer": "/effects/1/second/id",
+                "equals": "targetPermanent2"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reciprocal-after-declared-plural-slot",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Gain control of up to two target creatures until end of turn. Then those creatures fight each other.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.reciprocal-pair.antecedent",
+            "expectedContains": "produced a set"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reciprocal-with-one-declared-object",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Tap target creature. Then those creatures fight each other.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.reciprocal-pair.antecedent",
+            "expectedContains": "exactly two singular objects"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mass-mutiny-exact-untap-those-creatures",
+      "request": {
+        "cardName": "Mass Mutiny",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "For each opponent, gain control of up to one target creature that player controls until end of turn. Untap those creatures. They gain haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "molten-primordial-exact-untap-those-creatures",
+      "request": {
+        "cardName": "Molten Primordial",
+        "typeLine": "Creature — Avatar",
+        "manaCost": "{5}{R}{R}",
+        "oracleText": "Haste\nWhen this creature enters, for each opponent, gain control of up to one target creature that player controls until end of turn. Untap those creatures. They gain haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "hapatra-exact-stun-counter-on-each-of-those-creatures",
+      "request": {
+        "cardName": "Hapatra, the Desert Frost",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{3}{U}",
+        "oracleText": "When Hapatra enters, for each opponent, tap up to one target creature that player controls. Put a stun counter on each of those creatures. (If a permanent with a stun counter would become untapped, remove one from it instead.)\n{2}{U}: Untap target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "juvenile-mist-dragon-exact-each-of-those-creatures-doesnt-untap",
+      "request": {
+        "cardName": "Juvenile Mist Dragon",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "Flying\nConfounding Clouds — When this creature enters, for each opponent, tap up to one target creature that player controls. Each of those creatures doesn't untap during its controller's next untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sontaran-general-exact-those-creatures-cant-block",
+      "request": {
+        "cardName": "Sontaran General",
+        "typeLine": "Creature — Alien Soldier",
+        "manaCost": "{4}{R}",
+        "oracleText": "Trample, haste\nBattalion — Whenever this creature and at least two other creatures attack, for each opponent, goad up to one target creature that player controls. Those creatures can't block this turn. (Until your next turn, they attack each combat if able and attack a player other than you if able.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-goad-per-opponent-then-untap-those-creatures",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "For each opponent, goad up to one target creature that player controls. Untap those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "thundermaw-hellkite-exact-tap-those-creatures",
+      "request": {
+        "cardName": "Thundermaw Hellkite",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Flying\nHaste (This creature can attack and {T} as soon as it comes under your control.)\nWhen this creature enters, it deals 1 damage to each creature with flying your opponents control. Tap those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-damage-each-opponent-creature-then-tap-those-creatures",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Probe Card deals 1 damage to each creature your opponents control. Tap those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "searing-barb-exact-if-its-a-creature-it-cant-block",
+      "request": {
+        "cardName": "Searing Barb",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Searing Barb deals 2 damage to any target. If it's a creature, it can't block this turn. Incubate 1. (Create an Incubator token with a +1/+1 counter on it and \"{2}: Transform this token.\" It transforms into a 0/0 Phyrexian artifact creature.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-any-target-creature-gets-minus-one",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Probe Card deals 2 damage to any target. If it's a creature, it gets -1/-1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-any-target-negated-type-test-proves-no-permanent",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Probe Card deals 2 damage to any target. If it isn't a creature, it can't block this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "reference.source-or-anaphor.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-return-chosen-graveyard-creature-it-gains-haste",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Return a creature card from your graveyard to the battlefield. It gains haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "baneful-omen-exact-if-you-do-that-cards-mana-value",
+      "request": {
+        "cardName": "Baneful Omen",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{B}{B}{B}",
+        "oracleText": "At the beginning of your end step, you may reveal the top card of your library. If you do, each opponent loses life equal to that card's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "fiery-encore-exact-discarded-card-mana-value",
+      "request": {
+        "cardName": "Fiery Encore",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{R}",
+        "oracleText": "Discard a card, then draw a card. When you discard a nonland card this way, Fiery Encore deals damage equal to that card's mana value to target creature or planeswalker.\nStorm (When you cast this spell, copy it for each spell cast before it this turn.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-mill-if-you-do-draw-equal-to-that-cards-mana-value",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "You may mill a card. If you do, draw cards equal to that card's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exile-top-if-you-do-gain-life-equal-to-its-mana-value",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "You may exile the top card of your library. If you do, you gain life equal to its mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-cards-mana-value-without-producer",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Each opponent loses life equal to that card's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.genitive.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-declined-producer-publishes-no-result",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "You may reveal the top card of your library. If you don't, each opponent loses life equal to that card's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.genitive.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-optional-sacrifice-outcome-reads-the-sacrificed-power",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "You may sacrifice a creature. If you do, draw cards equal to that creature's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalAction"
+              },
+              {
+                "pointer": "/effects/0/onPerformed/0/count/kind",
+                "equals": "powerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cross-face-antecedent-refused",
+      "request": {
+        "cardName": "Probe Reveal // Probe Read",
+        "typeLine": "Instant // Instant",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "split",
+        "faces": [
+          {
+            "id": "probe-split:face-0",
+            "name": "Probe Reveal",
+            "typeLine": "Instant",
+            "manaCost": "{U}",
+            "oracleText": "Reveal the top card of your library.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          },
+          {
+            "id": "probe-split:face-1",
+            "name": "Probe Read",
+            "typeLine": "Instant",
+            "manaCost": "{B}",
+            "oracleText": "Each opponent loses life equal to that card's mana value.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.genitive.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-spell-creature-is-not-carried-onto-the-permanent",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{1}{R}",
+        "oracleText": "Whenever you cast a creature spell, that creature enters with an additional +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expectedContains": "cast spell becomes"
+          }
+        ]
+      }
+    },
+    {
+      "id": "noyan-dar-exact-if-you-do-that-land-becomes",
+      "request": {
+        "cardName": "Noyan Dar, Roil Shaper",
+        "typeLine": "Legendary Creature — Merfolk Ally",
+        "manaCost": "{3}{W}{U}",
+        "oracleText": "Whenever you cast an instant or sorcery spell, you may put three +1/+1 counters on target land you control. If you do, that land becomes a 0/0 Elemental creature with haste that's still a land.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "cyclone-sire-exact-if-you-do-that-land-becomes",
+      "request": {
+        "cardName": "Cyclone Sire",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{4}{U}",
+        "oracleText": "Flying\nWhen this creature dies, you may put three +1/+1 counters on target land you control. If you do, that land becomes a 0/0 Elemental creature with haste that's still a land.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "wall-of-resurgence-exact-if-you-do-that-land-becomes",
+      "request": {
+        "cardName": "Wall of Resurgence",
+        "typeLine": "Creature — Wall",
+        "manaCost": "{2}{W}",
+        "oracleText": "Defender\nWhen this creature enters, you may put three +1/+1 counters on target land you control. If you do, that land becomes a 0/0 Elemental creature with haste that's still a land.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "magitek-scythe-exact-if-you-do-that-creature-gains",
+      "request": {
+        "cardName": "Magitek Scythe",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{4}",
+        "oracleText": "A Test of Your Reflexes! — When this Equipment enters, you may attach it to target creature you control. If you do, that creature gains first strike until end of turn and must be blocked this turn if able.\nEquipped creature gets +2/+1.\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-tap-target-if-you-do-that-creature-gets",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "You may tap target creature you control. If you do, that creature gets +2/+2 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-two-producer-targets-name-no-single-antecedent",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "You may tap target creature and target artifact. If you do, that creature gets +2/+2 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reflexive-body-chooses-its-own-targets",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "You may tap target creature you control. When you do, that creature gets +2/+2 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mirkwood-elk-pinned-card-target-power-after-zone-change",
+      "request": {
+        "cardName": "Mirkwood Elk",
+        "typeLine": "Creature — Elk",
+        "manaCost": "{5}{G}",
+        "oracleText": "Trample\nWhenever this creature enters or attacks, return target Elf card from your graveyard to your hand. You gain life equal to that card's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.genitive.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "calibrated-blast-pinned-reveal-until-revealed-card",
+      "request": {
+        "cardName": "Calibrated Blast",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "Reveal cards from the top of your library until you reveal a nonland card. Put the revealed cards on the bottom of your library in a random order. When you reveal a nonland card this way, Calibrated Blast deals damage equal to that card's mana value to any target.\nFlashback {3}{R}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.genitive.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "second-harvest-pinned-for-each-collection-member",
+      "request": {
+        "cardName": "Second Harvest",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "For each token you control, create a token that's a copy of that permanent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reverse-damage-pinned-prevented-amount",
+      "request": {
+        "cardName": "Reverse Damage",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}{W}",
+        "oracleText": "The next time a source of your choice would deal damage to you this turn, prevent that damage. You gain life equal to the damage prevented this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.expression.object-reference"
+          }
+        ]
+      }
+    },
+    {
+      "id": "final-punishment-pinned-player-damage-history",
+      "request": {
+        "cardName": "Final Punishment",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Target player loses life equal to the damage already dealt to that player this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.expression.object-reference"
+          }
+        ]
+      }
+    }
+  ]
+}

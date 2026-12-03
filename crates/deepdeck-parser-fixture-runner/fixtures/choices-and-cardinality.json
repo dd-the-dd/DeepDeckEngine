@@ -259,7 +259,7 @@
       }
     },
     {
-      "id": "near-miss-kargan-intimidator-mode-history",
+      "id": "exact-kargan-intimidator-mode-history",
       "request": {
         "cardName": "Kargan Intimidator",
         "typeLine": "Creature — Human Warrior",
@@ -269,18 +269,20 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 1,
-            "status": "unsupported"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "state": "modal.header.qualifier"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/history",
+                "equals": {
+                  "scope": "sourceObjectThisTurn"
+                }
+              }
+            ]
           }
         ]
       }
@@ -444,7 +446,7 @@
       }
     },
     {
-      "id": "near-miss-inscription-of-ruin-mandatory-upgrade",
+      "id": "exact-inscription-of-ruin-mandatory-upgrade",
       "request": {
         "cardName": "Inscription of Ruin",
         "typeLine": "Sorcery",
@@ -454,18 +456,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 1,
-            "status": "unsupported"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "state": "modal.header.upgrade.permission"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/maximum/kind",
+                "equals": "conditionalValue"
+              }
+            ]
           }
         ]
       }

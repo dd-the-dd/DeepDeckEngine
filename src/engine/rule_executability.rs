@@ -6,7 +6,9 @@
 use super::*;
 
 pub(super) fn rule_supported(rule: &Value) -> bool {
-    if !entry_observation::reference_scope_supported(rule) || !band_gate::band_gate_supported(rule)
+    if !entry_observation::reference_scope_supported(rule)
+        || !band_gate::band_gate_supported(rule)
+        || !target_chooser::rule_choice_attributes_supported(rule)
     {
         return false;
     }

@@ -61,7 +61,14 @@ fn supports_known_effect(effect: &Value) -> bool {
         }
         Some("sacrificePermanents") => {
             player_reference_supported(&effect["player"])
-                && card_filter_supported(&effect["where"])
+                // The candidates' filter is prepared on the resolving
+                // ability, so a relation leaf (`with the greatest power
+                // among creatures they control`) is admitted.
+                && (card_filter_supported(&effect["where"])
+                    || object_relation_eval::filter_supported_with_relations(
+                        &effect["where"],
+                        card_filter_supported,
+                    ))
                 && card_selection::selection_cardinality_supported(effect)
                 && effect.get("bind").is_none_or(Value::is_string)
                 && effect.get("bindPowerAs").is_none_or(Value::is_string)

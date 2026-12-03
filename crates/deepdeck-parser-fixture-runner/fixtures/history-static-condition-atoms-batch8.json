@@ -444,7 +444,7 @@
       }
     },
     {
-      "id": "known-gap-exact-hulk-smash-cast-using-teamwork",
+      "id": "exact-hulk-smash-cast-using-teamwork",
       "request": {
         "cardName": "HULK SMASH!",
         "typeLine": "Instant",
@@ -454,12 +454,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "modal.header.upgrade.permission"
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/minimum/condition/choice",
+                "equals": "teamwork"
+              }
+            ]
           }
         ]
       }

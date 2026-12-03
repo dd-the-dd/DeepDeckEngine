@@ -1,0 +1,1326 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "event-language-residuals-batch13",
+  "cases": [
+    {
+      "id": "known-gap-real-athreos-unless-target-opponent-pays",
+      "request": {
+        "cardName": "Athreos, God of Passage",
+        "typeLine": "Legendary Enchantment Creature — God",
+        "manaCost": "{1}{W}{B}",
+        "oracleText": "Indestructible\nAs long as your devotion to white and black is less than seven, Athreos isn't a creature.\nWhenever another creature you own dies, return it to your hand unless target opponent pays 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "condition.unless.atom-kind",
+            "found": "target"
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-edea-controlled-not-owned-dies",
+      "request": {
+        "cardName": "Edea, Possessed Sorceress",
+        "typeLine": "Legendary Creature — Human Warlock",
+        "manaCost": "{2}{U}{B}{R}",
+        "oracleText": "Ward {2}\nAt the beginning of combat on your turn, gain control of target creature an opponent controls until end of turn. Untap that creature. It gains haste until end of turn.\nWhenever a creature you control but don't own dies, return it to the battlefield under its owner's control and you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "permanentDied"
+              },
+              {
+                "pointer": "/event/ownership",
+                "equals": "notOwned"
+              },
+              {
+                "pointer": "/event/player",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-creature-you-dont-own-dies",
+      "request": {
+        "cardName": "Event Residual Probe",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}",
+        "oracleText": "Whenever a creature you don't own dies, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "permanentDied"
+              },
+              {
+                "pointer": "/event/ownership",
+                "equals": "notOwned"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-another-creature-you-own-enters",
+      "request": {
+        "cardName": "Event Residual Probe",
+        "typeLine": "Creature — Goat",
+        "manaCost": "{2}",
+        "oracleText": "Whenever another creature you own enters, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "permanentEntered"
+              },
+              {
+                "pointer": "/event/ownership",
+                "equals": "owned"
+              },
+              {
+                "pointer": "/event/excludeSource",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-coveted-jewel-unblocked-attackers-of-you",
+      "request": {
+        "cardName": "Coveted Jewel",
+        "typeLine": "Artifact",
+        "manaCost": "{6}",
+        "oracleText": "When this artifact enters, draw three cards.\n{T}: Add three mana of any one color.\nWhenever one or more creatures an opponent controls attack you and aren't blocked, that player draws three cards and gains control of this artifact. Untap it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "attackersAttackedPlayer"
+              },
+              {
+                "pointer": "/event/attacked",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              {
+                "pointer": "/event/attackers/controller",
+                "equals": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/event/unblocked",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-one-or-more-creatures-attack-you-and-arent-blocked",
+      "request": {
+        "cardName": "Event Residual Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever one or more creatures attack you and aren't blocked, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "attackersAttackedPlayer"
+              },
+              {
+                "pointer": "/event/attacked",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              {
+                "pointer": "/event/unblocked",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-seraphic-greatsword-superlative-attacked-player",
+      "request": {
+        "cardName": "Seraphic Greatsword",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{1}{W}",
+        "oracleText": "Equipped creature gets +2/+2.\nWhenever equipped creature attacks the player with the most life or tied for most life, create a 4/4 white Angel creature token with flying that's tapped and attacking that player.\nEquip {4}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "eventPattern"
+              },
+              {
+                "pointer": "/event/lemma",
+                "equals": "attack"
+              },
+              {
+                "pointer": "/event/subject/object/kind",
+                "equals": "attachedPermanent"
+              },
+              {
+                "pointer": "/event/attacked/anyOf/0/superlative/extremum",
+                "equals": "greatest"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-tied-for-another-measure",
+      "request": {
+        "cardName": "Event Residual Near Miss",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever equipped creature attacks the player with the most life or tied for most cards, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-merfolk-falconer-kicked-spell",
+      "request": {
+        "cardName": "Merfolk Falconer",
+        "typeLine": "Creature — Merfolk Wizard",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "Flying\nWhenever you cast a kicked spell, scry 2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/event/kicked",
+                "equals": true
+              },
+              {
+                "pointer": "/event/player",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-roost-of-drakes-kicked-spell",
+      "request": {
+        "cardName": "Roost of Drakes",
+        "typeLine": "Enchantment",
+        "manaCost": "{U}",
+        "oracleText": "Kicker {2}{U} (You may pay an additional {2}{U} as you cast this spell.)\nWhen this enchantment enters, if it was kicked, create a 2/2 blue Drake creature token with flying.\nWhenever you cast a kicked spell, create a 2/2 blue Drake creature token with flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/event/kicked",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-codie-prepared-spell",
+      "request": {
+        "cardName": "Codie, Ravenous Codex",
+        "typeLine": "Legendary Artifact Creature — Book Construct",
+        "manaCost": "{3}",
+        "oracleText": "Whenever you cast a prepared spell, copy it. You may choose new targets for the copy.\n{W}{U}{B}{R}{G}, {T}: Each creature you control becomes prepared. (Only creatures with prepare spells can become prepared.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/event/preparedOnly",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-opponent-kicked-creature-spell-during-your-turn",
+      "request": {
+        "cardName": "Event Residual Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever an opponent casts a kicked creature spell during your turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kicked",
+                "equals": true
+              },
+              {
+                "pointer": "/event/opponentOfSourceController",
+                "equals": true
+              },
+              {
+                "pointer": "/event/duringControllerTurn",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-spectacle-cast-choice",
+      "request": {
+        "cardName": "Event Residual Probe",
+        "typeLine": "Creature — Devil",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast a spell for its spectacle cost, put a +1/+1 counter on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/castChoice",
+                "equals": {
+                  "kind": "castChoice",
+                  "choice": "alternativeCost",
+                  "mode": "spectacle"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-not-from-starting-deck",
+      "request": {
+        "cardName": "Event Residual Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast a spell that isn't from your starting deck, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/fromStartingDeck",
+                "equals": false
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-creature-spell-from-starting-deck-shared-relation",
+      "request": {
+        "cardName": "Event Residual Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast a creature spell that is from your starting deck, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/fromStartingDeck",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-kicked-spell-not-from-starting-deck",
+      "request": {
+        "cardName": "Event Residual Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast a kicked spell that isn't from your starting deck, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kicked",
+                "equals": true
+              },
+              {
+                "pointer": "/event/fromStartingDeck",
+                "equals": false
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-opponent-starting-deck-is-refused",
+      "request": {
+        "cardName": "Event Residual Near Miss",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast a spell that isn't from an opponent's starting deck, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "event.spell-cast.starting-deck-player"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-starting-deck-origin-outside-the-cast-record",
+      "request": {
+        "cardName": "Event Residual Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Destroy target creature that isn't from your starting deck.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.card-origin.consumer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-warp-cost-not-a-recorded-cast-choice",
+      "request": {
+        "cardName": "Event Residual Near Miss",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast a spell for its warp cost, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-nazgul-ring-tempts-you",
+      "request": {
+        "cardName": "Nazgûl",
+        "typeLine": "Creature — Wraith Knight",
+        "manaCost": "{2}{B}",
+        "oracleText": "Deathtouch\nWhen this creature enters, the Ring tempts you.\nWhenever the Ring tempts you, put a +1/+1 counter on each Wraith you control.\nA deck can have up to nine cards named Nazgûl.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event",
+                "equals": {
+                  "kind": "ringTempted",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-glowing-one-player-mills-nonland-card",
+      "request": {
+        "cardName": "Glowing One",
+        "typeLine": "Creature — Zombie Mutant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Deathtouch\nWhenever this creature deals combat damage to a player, they get four rad counters.\nWhenever a player mills a nonland card, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "cardMilled"
+              },
+              {
+                "pointer": "/event/player",
+                "equals": {
+                  "kind": "eachPlayer"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-opponent-mills-one-or-more-cards",
+      "request": {
+        "cardName": "Event Residual Probe",
+        "typeLine": "Creature — Rat",
+        "manaCost": "{2}",
+        "oracleText": "Whenever an opponent mills one or more cards, put a +1/+1 counter on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event",
+                "equals": {
+                  "kind": "cardsMilled",
+                  "player": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-ring-tempts-an-opponent",
+      "request": {
+        "cardName": "Event Residual Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever the Ring tempts an opponent, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event",
+                "equals": {
+                  "kind": "ringTempted",
+                  "player": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-psychic-surgery-shuffle-is-an-engine-gap",
+      "request": {
+        "cardName": "Psychic Surgery",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever an opponent shuffles their library, you may look at the top two cards of that library. You may exile one of those cards. Then put the rest on top of that library in any order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-opponent-loses-the-game-is-an-engine-gap",
+      "request": {
+        "cardName": "Event Residual Near Miss",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever an opponent loses the game, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-saproling-infestation-kick-is-not-a-lexicon-lemma",
+      "request": {
+        "cardName": "Saproling Infestation",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{G}",
+        "oracleText": "Whenever a player kicks a spell, you create a 1/1 green Saproling creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "tokenIndex": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-raven-of-fell-omens-crime-reminder-after-limit",
+      "request": {
+        "cardName": "Raven of Fell Omens",
+        "typeLine": "Creature — Bird",
+        "manaCost": "{1}{B}",
+        "oracleText": "Flying\nWhenever you commit a crime, each opponent loses 1 life and you gain 1 life. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "crimeCommitted"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-hardbristle-bandit-crime-reminder-after-limit",
+      "request": {
+        "cardName": "Hardbristle Bandit",
+        "typeLine": "Creature — Plant Rogue",
+        "manaCost": "{1}{G}",
+        "oracleText": "{T}: Add one mana of any color.\nWhenever you commit a crime, untap this creature. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "crimeCommitted"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-misfortune-teller-otherwise-after-two-conditionals-is-refused",
+      "request": {
+        "cardName": "Misfortune Teller",
+        "typeLine": "Creature — Human Warlock",
+        "manaCost": "{3}{B}",
+        "oracleText": "Deathtouch\nWhenever this creature enters or deals combat damage to a player, exile target card from a graveyard. If it was a creature card, create a 2/2 black Rogue creature token. If it was a land card, create a Treasure token. Otherwise, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "sequence.conditional.otherwise.after-conditional-run"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-otherwise-after-two-conditionals-is-refused",
+      "request": {
+        "cardName": "Otherwise Chain Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Exile target card from a graveyard. If it was an artifact card, draw a card. If it was an enchantment card, you gain 2 life. Otherwise, each opponent loses 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "sequence.conditional.otherwise.after-conditional-run"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-otherwise-after-one-conditional-is-its-else",
+      "request": {
+        "cardName": "Otherwise Chain Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Exile target card from a graveyard. If it was an artifact card, draw a card. Otherwise, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "real-tomebound-lich-enters-or-deals-combat-damage",
+      "request": {
+        "cardName": "Tomebound Lich",
+        "typeLine": "Creature — Zombie Wizard",
+        "manaCost": "{1}{U}{B}",
+        "oracleText": "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nWhenever this creature enters or deals combat damage to a player, draw a card, then discard a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/events/1",
+                "equals": {
+                  "kind": "combatDamageToPlayer",
+                  "source": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-ulrich-enters-or-transforms-into-the-face",
+      "request": {
+        "cardName": "Ulrich of the Krallenhorde // Ulrich, Uncontested Alpha",
+        "typeLine": "Legendary Creature — Human Werewolf // Legendary Creature — Werewolf",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "321bbf60-14a3-49b7-9401-0f2bb0660908:face-0",
+            "name": "Ulrich of the Krallenhorde",
+            "typeLine": "Legendary Creature — Human Werewolf",
+            "manaCost": "{3}{R}{G}",
+            "oracleText": "Whenever this creature enters or transforms into Ulrich of the Krallenhorde, target creature gets +4/+4 until end of turn.\nAt the beginning of each upkeep, if no spells were cast last turn, transform Ulrich of the Krallenhorde.",
+            "power": "4",
+            "toughness": "4",
+            "loyalty": null
+          },
+          {
+            "id": "321bbf60-14a3-49b7-9401-0f2bb0660908:face-1",
+            "name": "Ulrich, Uncontested Alpha",
+            "typeLine": "Legendary Creature — Werewolf",
+            "manaCost": "",
+            "oracleText": "Whenever this creature transforms into Ulrich, Uncontested Alpha, you may have it fight target non-Werewolf creature you don't control.\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform Ulrich.",
+            "power": "6",
+            "toughness": "6",
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "oneOf"
+              },
+              {
+                "pointer": "/event/events/1",
+                "equals": {
+                  "kind": "permanentTransformed",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-deals-combat-damage-or-dies",
+      "request": {
+        "cardName": "Event Residual Probe",
+        "typeLine": "Creature — Rogue",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature deals combat damage to a player or dies, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "oneOf"
+              },
+              {
+                "pointer": "/event/events/0",
+                "equals": {
+                  "kind": "combatDamageToPlayer",
+                  "source": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-prosper-play-a-card-from-exile",
+      "request": {
+        "cardName": "Prosper, Tome-Bound",
+        "typeLine": "Legendary Creature — Tiefling Warlock",
+        "manaCost": "{2}{B}{R}",
+        "oracleText": "Deathtouch\nMystic Arcanum — At the beginning of your end step, exile the top card of your library. Until the end of your next turn, you may play that card.\nPact Boon — Whenever you play a card from exile, create a Treasure token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "oneOf"
+              },
+              {
+                "pointer": "/event/events/0",
+                "equals": {
+                  "kind": "landPlayedFromExile",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/event/events/1/kind",
+                "equals": "spellCast"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-recycle-play-a-card",
+      "request": {
+        "cardName": "Recycle",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{G}{G}",
+        "oracleText": "Skip your draw step.\nWhenever you play a card, draw a card.\nYour maximum hand size is two.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "oneOf"
+              },
+              {
+                "pointer": "/event/events/0",
+                "equals": {
+                  "kind": "landPlayed",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/event/events/1/kind",
+                "equals": "spellCast"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-null-profusion-play-a-card",
+      "request": {
+        "cardName": "Null Profusion",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{B}{B}",
+        "oracleText": "Skip your draw step.\nWhenever you play a card, draw a card.\nYour maximum hand size is two.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "oneOf"
+              },
+              {
+                "pointer": "/event/events/0",
+                "equals": {
+                  "kind": "landPlayed",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/event/events/1/kind",
+                "equals": "spellCast"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-play-a-card-with-a-card-predicate",
+      "request": {
+        "cardName": "Event Residual Near Miss",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you play a card with two or more card types, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-this-way-reflexive-without-a-typed-action-result",
+      "request": {
+        "cardName": "Event Residual Near Miss",
+        "typeLine": "Creature — Rogue",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, it connives. When it connives this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-screams-from-within-attached-death-functions-on-the-battlefield",
+      "request": {
+        "cardName": "Screams from Within",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{B}{B}",
+        "oracleText": "Enchant creature\nEnchanted creature gets -1/-1.\nWhen enchanted creature dies, return this card from your graveyard to the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "attachedPermanentDied"
+              },
+              {
+                "pointer": "/effects/0/from/kind",
+                "equals": "graveyard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-source-return-from-graveyard-functions-in-the-graveyard",
+      "request": {
+        "cardName": "Probe Phoenix",
+        "typeLine": "Creature — Phoenix",
+        "manaCost": "{2}{R}",
+        "oracleText": "Whenever a creature you control dies, return this card from your graveyard to the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "graveyard"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

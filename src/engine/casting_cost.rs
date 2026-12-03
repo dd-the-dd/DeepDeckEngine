@@ -29,8 +29,286 @@ pub(super) enum CastingFollowUp {
     /// "If its alternative cost was paid" checks read
     /// `castWithAlternativeCost:<mode>`.
     MarkAlternativeCost(String),
-    /// CR 702.33d: "if it was kicked".
-    MarkKicked,
+    /// CR 702.33d-e: the kick record of a kicked spell (how many times its
+    /// kicker costs were paid, and which ones), kept by the permanent it
+    /// becomes.
+    Kicked(KickRecord),
+    /// CR 702.157a: how many times the repeatable additional cost was paid
+    /// (`its squad cost was paid`), kept by the permanent it becomes.
+    AdditionalCostRepeated(usize),
+}
+
+/// The decision counting the payments of a repeatable kicker cost
+/// (multikicker, CR 702.33c).
+pub(super) const KICK_COUNT_DECISION: &str = "kickCount";
+/// The permanent flag of one paid kicker cost (`kickerPaid:{R}`), the same
+/// key as the cast decision that paid it.
+const KICKER_PAID_PREFIX: &str = "kickerPaid:";
+/// Threshold flags of the kick count: `kickCount:N` for every N up to the
+/// number of times the spell was kicked (CR 702.33e).
+const KICK_COUNT_FLAG_PREFIX: &str = "kickCount:";
+
+/// How many times a spell's kicker costs were paid, and which costs
+/// (CR 702.33d-e). A multikicker counts each repetition; a card with two
+/// kicker costs counts each paid one (`kicked twice`, CR 702.33f).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct KickRecord {
+    pub count: usize,
+    /// The keys of the paid kicker costs (`{R}`), in decision order.
+    pub costs: Vec<String>,
+}
+
+impl KickRecord {
+    /// The record a casting declaration states: `kickCount` repetitions of a
+    /// multikicker, else one payment for `kicked` plus one per paid cost of
+    /// a card with several kicker costs.
+    pub(super) fn of(decisions: &BTreeMap<String, Value>) -> Self {
+        let costs = decisions
+            .iter()
+            .filter(|(id, paid)| id.starts_with(KICKER_PAID_PREFIX) && paid.as_bool() == Some(true))
+            .map(|(id, _)| id[KICKER_PAID_PREFIX.len()..].to_string())
+            .collect::<Vec<_>>();
+        let count = match decisions.get(KICK_COUNT_DECISION).and_then(Value::as_u64) {
+            Some(times) => usize::try_from(times).unwrap_or(usize::MAX),
+            None => {
+                usize::from(decisions.get("kicked").and_then(Value::as_bool) == Some(true))
+                    + costs.len()
+            }
+        };
+        Self { count, costs }
+    }
+
+    /// The flags the permanent keeps: `kicked`, the kick-count thresholds
+    /// and each paid cost. An unkicked spell records nothing.
+    pub(super) fn flags(&self) -> Vec<String> {
+        if self.count == 0 {
+            return Vec::new();
+        }
+        std::iter::once("kicked".to_string())
+            .chain((1..=self.count).map(|times| format!("{KICK_COUNT_FLAG_PREFIX}{times}")))
+            .chain(
+                self.costs
+                    .iter()
+                    .map(|cost| format!("{KICKER_PAID_PREFIX}{cost}")),
+            )
+            .collect()
+    }
+
+    /// The kick count a permanent's flags record (zero for a permanent that
+    /// was not kicked or not cast).
+    pub(super) fn count_from_flags(flags: &BTreeMap<String, bool>) -> usize {
+        let mut count = 0_usize;
+        while flags
+            .get(&format!("{KICK_COUNT_FLAG_PREFIX}{}", count + 1))
+            .copied()
+            .unwrap_or(false)
+        {
+            count += 1;
+        }
+        // A kicked permanent without thresholds still reads once.
+        count.max(usize::from(flags.get("kicked").copied().unwrap_or(false)))
+    }
+}
+
+/// `kickCount {spell: self, cost?}` (`for each time it was kicked`, `the
+/// number of times this spell was kicked`, CR 702.33e); with `cost`, whether
+/// that one kicker cost was paid (`kicked with its {R} kicker`, 0 or 1).
+pub(super) fn kick_count_supported(expression: &Value) -> bool {
+    value_kind(&expression["spell"]) == Some("self")
+        && expression.get("cost").is_none_or(Value::is_string)
+}
+
+/// The kick count of the ability's own source: its cast decisions while it
+/// is the spell being resolved, else the record its permanent keeps.
+pub(super) fn kick_count(
+    expression: &Value,
+    source: Option<&CardInstance>,
+    cast_decisions: Option<&BTreeMap<String, Value>>,
+) -> i32 {
+    if let Some(cost) = expression["cost"].as_str() {
+        let empty = BTreeMap::new();
+        return i32::from(kicker_cost_paid(
+            cost,
+            source,
+            cast_decisions.unwrap_or(&empty),
+        ));
+    }
+    let recorded = source.map_or(0, |card| KickRecord::count_from_flags(&card.flags));
+    let count = match cast_decisions {
+        Some(decisions) => KickRecord::of(decisions).count.max(recorded),
+        None => recorded,
+    };
+    i32::try_from(count).unwrap_or(i32::MAX)
+}
+
+/// The decision counting the payments of a repeatable additional cost
+/// (`you may pay {2} any number of times`, squad, CR 702.157a).
+pub(super) const ADDITIONAL_COST_REPETITIONS_DECISION: &str = "additionalCostRepetitions";
+/// Threshold flags of that count on the permanent the spell became.
+const ADDITIONAL_COST_PAID_FLAG_PREFIX: &str = "additionalCostPaid:";
+
+fn additional_cost_repetitions(decisions: &BTreeMap<String, Value>) -> usize {
+    decisions
+        .get(ADDITIONAL_COST_REPETITIONS_DECISION)
+        .and_then(Value::as_u64)
+        .and_then(|times| usize::try_from(times).ok())
+        .unwrap_or(0)
+}
+
+fn additional_cost_repetitions_from_flags(flags: &BTreeMap<String, bool>) -> usize {
+    let mut count = 0_usize;
+    while flags
+        .get(&format!("{ADDITIONAL_COST_PAID_FLAG_PREFIX}{}", count + 1))
+        .copied()
+        .unwrap_or(false)
+    {
+        count += 1;
+    }
+    count
+}
+
+/// `additionalCostPaymentCount {spell: self}` (`for each time its squad
+/// cost was paid`, CR 702.157a).
+pub(super) fn additional_cost_payment_count_supported(expression: &Value) -> bool {
+    value_kind(&expression["spell"]) == Some("self")
+}
+
+/// The payments of the source's repeatable additional cost: its cast
+/// decisions while it is the spell being resolved, else its permanent's
+/// record.
+pub(super) fn additional_cost_payment_count(
+    source: Option<&CardInstance>,
+    cast_decisions: Option<&BTreeMap<String, Value>>,
+) -> i32 {
+    let recorded = source.map_or(0, |card| {
+        additional_cost_repetitions_from_flags(&card.flags)
+    });
+    let count = cast_decisions
+        .map_or(0, additional_cost_repetitions)
+        .max(recorded);
+    i32::try_from(count).unwrap_or(i32::MAX)
+}
+
+/// `repeat {times, costs}`: how many times a repeatable additional cost's
+/// payments are made for one declaration (CR 601.2f, 702.157a).
+pub(super) fn repeated_cost_times(cost: &Value, decisions: &BTreeMap<String, Value>) -> usize {
+    match value_kind(&cost["times"]) {
+        Some("decisionResult") => cost["times"]["decisionId"]
+            .as_str()
+            .and_then(|id| decisions.get(id))
+            .and_then(Value::as_u64)
+            .and_then(|times| usize::try_from(times).ok())
+            .unwrap_or(0),
+        _ => 0,
+    }
+}
+
+/// A repeated additional cost repeats mana payments only, counted by one
+/// declared number.
+pub(super) fn repeated_cost_supported(cost: &Value) -> bool {
+    value_kind(&cost["times"]) == Some("decisionResult")
+        && cost["times"]["decisionId"].as_str() == Some(ADDITIONAL_COST_REPETITIONS_DECISION)
+        && cost["costs"].as_array().is_some_and(|costs| {
+            !costs.is_empty()
+                && costs.iter().all(|cost| {
+                    value_kind(cost) == Some("payMana")
+                        && cost["manaCost"].as_str().is_some_and(|mana| {
+                            parse_fixed_mana_requirement_checked(mana).is_some()
+                        })
+                })
+        })
+}
+
+/// Whether one kicker cost was paid for the source (`kicked with its {R}
+/// kicker`, CR 702.33f): the spell's cast decision, or the flag its
+/// permanent keeps.
+pub(super) fn kicker_cost_paid(
+    cost: &str,
+    source: Option<&CardInstance>,
+    decisions: &BTreeMap<String, Value>,
+) -> bool {
+    let key = format!("{KICKER_PAID_PREFIX}{cost}");
+    decisions.get(&key).and_then(Value::as_bool) == Some(true)
+        || source.is_some_and(|card| card.flags.get(&key).copied().unwrap_or(false))
+}
+
+/// Whether the source was kicked (CR 702.33d): its cast decisions or the
+/// flag its permanent keeps.
+pub(super) fn was_kicked(
+    source: Option<&CardInstance>,
+    decisions: &BTreeMap<String, Value>,
+) -> bool {
+    KickRecord::of(decisions).count > 0
+        || source.is_some_and(|card| KickRecord::count_from_flags(&card.flags) > 0)
+}
+
+/// The mana a kicker ability adds to the total cost for one declaration
+/// (CR 702.33a-c, 601.2f): each paid cost of a card with several kicker
+/// costs, the one cost of a kicked spell, or a multikicker's cost once per
+/// declared repetition.
+pub(super) fn kicker_mana_costs(
+    ability: &Value,
+    decisions: &BTreeMap<String, Value>,
+) -> Vec<String> {
+    if ability["repeatable"].as_bool() == Some(true) {
+        let times = decisions
+            .get(KICK_COUNT_DECISION)
+            .and_then(Value::as_u64)
+            .and_then(|times| usize::try_from(times).ok())
+            .unwrap_or(0);
+        return ability["cost"]["manaCost"]
+            .as_str()
+            .map(|cost| std::iter::repeat_n(cost.to_string(), times).collect())
+            .unwrap_or_default();
+    }
+    let multiple = ability["costs"].is_array();
+    kicker_costs(ability)
+        .into_iter()
+        .filter(|cost| {
+            if multiple {
+                kicker_cost_decision_id(cost).is_some_and(|decision_id| {
+                    decisions.get(&decision_id).and_then(Value::as_bool) == Some(true)
+                })
+            } else {
+                decisions.get("kicked").and_then(Value::as_bool) == Some(true)
+            }
+        })
+        .filter_map(|cost| cost["manaCost"].as_str().map(ToOwned::to_owned))
+        .collect()
+}
+
+/// The declarations of a multikicker (CR 702.33c): each assignment is
+/// expanded with every number of repetitions the caster's mana budget can
+/// pay, zero included. `kicked` marks a declaration with at least one.
+pub(super) fn multikicker_declarations(
+    assignments: Vec<CastingDeclaration>,
+    ability: &Value,
+    budget: usize,
+) -> Vec<CastingDeclaration> {
+    let per_payment = ability["cost"]["manaCost"]
+        .as_str()
+        .map(mana_cost_mana_amount)
+        .and_then(|amount| usize::try_from(amount).ok())
+        .unwrap_or(0)
+        .max(1);
+    let maximum = (budget / per_payment).min(MAX_DECLARATION_OPTIONS.saturating_sub(1));
+    let mut expanded = Vec::new();
+    for assignment in assignments {
+        for times in 0..=maximum {
+            let mut declaration = assignment.clone();
+            declaration
+                .decisions
+                .insert(KICK_COUNT_DECISION.to_string(), Value::from(times));
+            declaration
+                .decisions
+                .insert("kicked".to_string(), Value::Bool(times > 0));
+            expanded.push(declaration);
+            if expanded.len() >= MAX_DECLARATION_OPTIONS {
+                return expanded;
+            }
+        }
+    }
+    expanded
 }
 
 /// The casting mode one declaration selected, as data:
@@ -91,8 +369,13 @@ impl CastingMode {
         {
             follow_ups.push(CastingFollowUp::MarkAlternativeCost(mode.to_string()));
         }
-        if chosen("kicked") {
-            follow_ups.push(CastingFollowUp::MarkKicked);
+        let kick = KickRecord::of(decisions);
+        if kick.count > 0 {
+            follow_ups.push(CastingFollowUp::Kicked(kick));
+        }
+        let repetitions = additional_cost_repetitions(decisions);
+        if repetitions > 0 {
+            follow_ups.push(CastingFollowUp::AdditionalCostRepeated(repetitions));
         }
         Self {
             from_zone: decisions
@@ -114,12 +397,17 @@ impl CastingMode {
 
     /// Flags the spell carries on the stack for later "if it was" checks.
     pub(super) fn follow_up_flags(&self) -> impl Iterator<Item = String> + '_ {
-        self.follow_ups.iter().map(|follow_up| match follow_up {
-            CastingFollowUp::MarkAlternativeCost(mode) => {
-                format!("castWithAlternativeCost:{mode}")
-            }
-            CastingFollowUp::MarkKicked => "kicked".to_string(),
-        })
+        self.follow_ups
+            .iter()
+            .flat_map(|follow_up| match follow_up {
+                CastingFollowUp::MarkAlternativeCost(mode) => {
+                    vec![format!("castWithAlternativeCost:{mode}")]
+                }
+                CastingFollowUp::Kicked(record) => record.flags(),
+                CastingFollowUp::AdditionalCostRepeated(times) => (1..=*times)
+                    .map(|paid| format!("{ADDITIONAL_COST_PAID_FLAG_PREFIX}{paid}"))
+                    .collect(),
+            })
     }
 }
 

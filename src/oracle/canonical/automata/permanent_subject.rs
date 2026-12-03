@@ -44,6 +44,32 @@ pub(in crate::oracle::canonical) fn moved_onto_battlefield_selector(
         {
             Some(selection.predicate.clone().map(TargetSelector::Object))
         }
+        // `put a creature card from your graveyard onto the battlefield`,
+        // `... from your hand or graveyard ...`: the one card the acting
+        // player chose from the queried zones enters (CR 608.2d, 400.7);
+        // the card lowering binds the moved permanent for every such entry.
+        LocalEffectNode::CardAction(CardActionNode::Move {
+            cards: CardOperandNode::ZoneCollection(zone),
+            destination,
+        }) if destination.zone == CardZoneName::Battlefield
+            && zone.quantity
+                == Some(CardSelectionQuantityNode::Exactly(NumericExpression::from(
+                    1,
+                ))) =>
+        {
+            Some(zone.predicate.clone().map(TargetSelector::Object))
+        }
+        // `return a creature card at random from your graveyard to the
+        // battlefield`: the one card a hidden or random choice fixed.
+        LocalEffectNode::CardAction(CardActionNode::Move {
+            cards: CardOperandNode::HiddenChoice(choice),
+            destination,
+        }) if destination.zone == CardZoneName::Battlefield
+            && choice.quantity
+                == CardSelectionQuantityNode::Exactly(NumericExpression::from(1)) =>
+        {
+            Some(Some(TargetSelector::Object(choice.predicate.clone())))
+        }
         // `return target creature card ...` and `return up to one target
         // artifact card ... to the battlefield`: at most one declared card
         // enters; an empty declaration binds nothing (CR 115.1, 400.7).
@@ -246,9 +272,24 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
         // Another player's action ends the local permanent subject, except
         // the one permanent that player chose on resolution (`target opponent
         // chooses a creature they control. Destroy that creature.`).
-        LocalEffectNode::Performed(_) => {
-            Local(super::resolution_choice_subject(effect, effect_index))
-        }
+        // A permanent the text itself names as the object of that player's
+        // action (`that player gains control of this artifact. Untap it.`)
+        // is no choice of the performer: it stays the singular subject.
+        LocalEffectNode::Performed(node) => Local(
+            super::resolution_choice_subject(effect, effect_index).or_else(|| {
+                match node.effect.as_ref() {
+                    LocalEffectNode::ControlChange(change) => match &change.objects {
+                        operand @ (PermanentOperandNode::Reference(_)
+                        | PermanentOperandNode::BoundReference(_)
+                        | PermanentOperandNode::Targets(_)) => {
+                            subject_after_operand(operand, effect_index)
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                }
+            }),
+        ),
         LocalEffectNode::PermanentKeywordAction(node) => {
             Local(subject_after_operand(&node.targets, effect_index))
         }
@@ -550,24 +591,44 @@ fn target_set_selector(
     target_slot_selector(effects.get(binding.effect_index)?, binding.slot_index).cloned()
 }
 
+/// True when `selector` restricts its permanents to the player a `For each
+/// PLAYER` frame iterates (`up to one target creature that player
+/// controls`, CR 601.2c): the slot is declared once per member, so after
+/// the frame it holds one permanent of each member and is a set, never one
+/// object (the frame lowering distributes it, `distribute_target_decision`).
+pub(in crate::oracle::canonical) fn selector_declared_per_member(
+    selector: &TargetSelector,
+) -> bool {
+    match selector {
+        TargetSelector::ControlledObject {
+            controller:
+                ObjectControllerScope::Player(RelatedPlayer::Bound(BoundPlayerReference::ActingPlayer)),
+            ..
+        } => true,
+        TargetSelector::Union(branches) => {
+            !branches.is_empty() && branches.iter().all(selector_declared_per_member)
+        }
+        _ => false,
+    }
+}
+
 /// The one plural permanent slot of a target list, as the object set a
-/// later `those NOUNs`, `they` or `each of them` names (CR 115.1, 608.2c).
+/// later `those NOUNs`, `they` or `each of them` names (CR 115.1, 608.2c):
+/// a slot of several targets, or a slot declared once per member of a
+/// player frame (`selector_declared_per_member`).
 fn plural_target_set(targets: &TargetListNode, effect_index: usize) -> Option<ObjectSetAntecedent> {
     let [slot] = targets.slots.as_slice() else {
         return None;
     };
-    (slot.cardinality.maximum > 1 && selector_guarantees_permanent(&slot.selector)).then(|| {
-        ObjectSetAntecedent {
-            denotes: ObjectSetDenotation::Bound(PermanentEffectReference::TargetSet(
-                TargetBinding {
-                    effect_index,
-                    slot_index: 0,
-                },
-            )),
-            selector: Some(slot.selector.clone()),
-            number: GrammaticalNumber::Plural,
-            tokens: false,
-        }
+    let several = slot.cardinality.maximum > 1 || selector_declared_per_member(&slot.selector);
+    (several && selector_guarantees_permanent(&slot.selector)).then(|| ObjectSetAntecedent {
+        denotes: ObjectSetDenotation::Bound(PermanentEffectReference::TargetSet(TargetBinding {
+            effect_index,
+            slot_index: 0,
+        })),
+        selector: Some(slot.selector.clone()),
+        number: GrammaticalNumber::Plural,
+        tokens: false,
     })
 }
 
@@ -650,6 +711,29 @@ pub(in crate::oracle::canonical) fn prior_object_set(
     };
     if let Some(targets) = declared {
         return plural_target_set(targets, effect_index);
+    }
+    // `it deals 1 damage to each creature with flying your opponents
+    // control. Tap those creatures.`: the damaged collection, read again by
+    // the same query. Damage changes no characteristic such a query tests,
+    // and no state-based action removes a damaged permanent before the
+    // resolution ends (CR 704.3), so the same objects answer it.
+    if let LocalEffectNode::DealDamage(DamageEffectNode {
+        source,
+        recipient: DamageRecipientNode::EachPermanent(collection),
+        ..
+    }) = effect
+        && !matches!(source, PermanentOperandNode::Targets(_))
+        && collection_survives(effect, &collection.objects.predicate)
+    {
+        return Some(ObjectSetAntecedent {
+            denotes: ObjectSetDenotation::Collection {
+                query: collection.objects.clone(),
+                exclude_source: collection.exclude_source,
+            },
+            selector: Some(TargetSelector::Object(collection.objects.predicate.clone())),
+            number: GrammaticalNumber::Plural,
+            tokens: false,
+        });
     }
     let operand = ordinary_permanent_operand(effect)?;
     if let PermanentOperandNode::Collection { objects, .. } = operand
@@ -1190,6 +1274,49 @@ pub(in crate::oracle::canonical) fn target_slot_selector(
     }
 }
 
+/// `those creatures fight each other` (CR 701.12a): a fight whose plural
+/// subject names exactly two objects and whose reciprocal object `each
+/// other` relates them, read as the first member fighting the second. The
+/// shared binding environment resolves the two members
+/// (`resolve_reciprocal_object_pair`). `None` when the cursor does not
+/// start such a clause; once the subject, the fight lemma and `each other`
+/// are written, an unresolved pair is the clause's committed diagnostic.
+pub(in crate::oracle::canonical) fn recognize_reciprocal_fight(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &EffectRecognitionContext,
+) -> Option<MachineResult<FightEffectNode>> {
+    let width = super::reciprocal_object_pair_head_width(cursor)?;
+    let reciprocal = cursor
+        .peek_ahead(width)
+        .is_some_and(|raw| is_verb_form(raw, VerbLemma::Fight, VerbForm::Base))
+        && cursor
+            .peek_ahead(width + 1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("each"))
+        && cursor
+            .peek_ahead(width + 2)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("other"));
+    if !reciprocal {
+        return None;
+    }
+    let environment = permanent_subject_environment(cursor, context);
+    let mut trial = cursor.clone();
+    let read = (|| -> MachineResult<FightEffectNode> {
+        let (first, second) = super::recognize_reciprocal_object_pair(&mut trial, &environment)?;
+        trial.enter("effect.fight.action");
+        super::consume_lemma(&mut trial, VerbLemma::Fight, VerbAgreement::Base)?;
+        trial.enter("effect.fight.reciprocal-object");
+        trial.consume_phrase(&["each", "other"])?;
+        Ok(FightEffectNode {
+            first: PermanentOperandNode::BoundReference(first),
+            second: PermanentOperandNode::BoundReference(second),
+        })
+    })();
+    if read.is_ok() {
+        *cursor = trial;
+    }
+    Some(read)
+}
+
 /// `that creature` / `that permanent`: a nominal anaphor resolved by the
 /// shared binding environment of this context.
 fn recognize_nominal_permanent_anaphor(
@@ -1434,8 +1561,11 @@ pub(in crate::oracle::canonical) fn recognize_contextual_permanent_operand(
     {
         // The shared lowering reads a slot's typed count (`X target`, `any
         // number of target`); see `lower_ordinary_permanent_subject`.
-        let targets =
-            super::recognize_target_list_with_counts(cursor, super::TargetCountSupport::Expressed)?;
+        let targets = super::recognize_target_list_with_choosers(
+            cursor,
+            super::TargetCountSupport::Expressed,
+            super::TargetChooserSupport::Delegated,
+        )?;
         cursor.require(
             targets
                 .slots

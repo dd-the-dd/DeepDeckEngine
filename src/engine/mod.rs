@@ -106,6 +106,7 @@ mod casting_permission_modes;
 mod characteristic_observation;
 mod chosen_object_costs;
 mod city_blessing;
+mod combat_history;
 mod combat_requirements;
 mod condition_durations;
 mod copy_program;
@@ -184,6 +185,7 @@ use granted_mana_program::ManaProgramOrigin;
 mod aura_entry;
 mod captured_binding;
 mod created_trigger_matchers;
+mod created_trigger_sites;
 mod effect_created_rules;
 mod effect_performer;
 mod event_history;
@@ -235,6 +237,7 @@ mod player_iteration;
 mod player_quantifier;
 mod player_query;
 mod player_static_modifiers;
+mod prepared_card_atoms;
 mod previous_turn_events;
 mod program_iteration;
 mod quantity_cost_payers;
@@ -272,6 +275,7 @@ mod target_incarnation;
 mod candidate_numeric_operands;
 mod echo_upkeep;
 mod entering_attacking;
+mod entering_keywords;
 #[cfg(test)]
 mod object_identity_casting_tests;
 #[cfg(test)]
@@ -281,6 +285,7 @@ mod object_identity_tests;
 mod object_lki;
 mod object_relation_lki;
 mod source_bound_operands;
+mod target_chooser;
 mod target_legality;
 mod target_numeric_runtime;
 mod target_reassignment;
@@ -2434,6 +2439,7 @@ fn card_filter_supported(filter: &Value) -> bool {
             | "blockedThisTurn"
             | "wasBlockedThisTurn",
         ) => true,
+        Some(kind) if combat_history::is_combat_history_kind(kind) => true,
         Some("or" | "and") => filter["operands"]
             .as_array()
             .is_some_and(|values| !values.is_empty() && values.iter().all(card_filter_supported)),
@@ -2903,6 +2909,10 @@ fn numeric_expression_supported(expression: &Value) -> bool {
         Some("triggeringSpellManaValue" | "triggeringSpellManaSpent") => true,
         Some("manaSpentToCastSource" | "colorsOfManaSpentToCastSource") => true,
         Some("manaSpentToCast") => mana_payment::mana_spent_to_cast_supported(expression),
+        Some("kickCount") => casting_cost::kick_count_supported(expression),
+        Some("additionalCostPaymentCount") => {
+            casting_cost::additional_cost_payment_count_supported(expression)
+        }
         Some("opponentExtremum") => opponent_extremum::opponent_extremum_supported(expression),
         Some("sourceCastXValue") => true,
         Some("countObjects") => object_expression_supported(&expression["objects"]),
@@ -2963,7 +2973,9 @@ fn object_expression_supported(expression: &Value) -> bool {
         }
         Some("filterObjects") => {
             object_expression_supported(&expression["objects"])
-                && card_filter_supported(&expression["where"])
+                && prepared_card_atoms::card_filter_with_prepared_atoms_supported(
+                    &expression["where"],
+                )
         }
         Some("cardsInZone") => {
             matches!(
@@ -2973,10 +2985,14 @@ fn object_expression_supported(expression: &Value) -> bool {
                 && expression.get("where").is_none_or(|predicate| {
                     // The card-zone domain evaluates definition data only
                     // (runtime_collections); a battlefield-state atom there
-                    // is refused here, not at resolution.
-                    card_filter_supported(predicate)
+                    // is refused here, not at resolution. A characteristic
+                    // share is prepared on its anchor, then read on each
+                    // card's definition (`prepared_card_atoms`).
+                    prepared_card_atoms::card_filter_with_prepared_atoms_supported(predicate)
                         && object_predicate::try_map_predicate_leaves(predicate, 0, &mut |leaf| {
-                            if card_selection::card_zone_query_atom_supported(leaf) {
+                            if card_selection::card_zone_query_atom_supported(leaf)
+                                || prepared_card_atoms::prepared_card_atom_supported(leaf)
+                            {
                                 Ok(leaf.clone())
                             } else {
                                 Err(EngineError::new("not a definition atom"))
@@ -3317,6 +3333,9 @@ fn target_reference_supported(reference: &Value) -> bool {
         || (value_kind(reference) == Some("attachedPermanent")
             && value_kind(&reference["attachment"]) == Some("self"))
         || damage_execution::attacked_recipient_reference_supported(reference)
+        // The entering permanent an entry trigger observed, resolved by
+        // `resolve_target` while it is that incarnation (CR 400.7).
+        || entry_observation::observed_object_reference_supported(reference)
 }
 
 fn move_operation_supported(operation: &Value) -> bool {
@@ -3522,7 +3541,9 @@ fn kicker_ability_supported(value: &Value) -> bool {
             || value["costs"]
                 .as_array()
                 .is_some_and(|costs| costs.len() >= 2 && costs.iter().all(cost_supported)))
-        && !value["repeatable"].as_bool().unwrap_or(false)
+        // CR 702.33c: a multikicker repeats one mana cost.
+        && (!value["repeatable"].as_bool().unwrap_or(false)
+            || (value_kind(&value["cost"]) == Some("payMana") && value["costs"].is_null()))
 }
 
 fn escalate_ability_supported(value: &Value) -> bool {
@@ -4294,6 +4315,12 @@ fn replacement_operation_supported(operation: &Value) -> bool {
         }
         Some("storeDecision") => operation["decisionId"].is_string(),
         Some("applyRiotChoice") => operation["decisionId"].is_string(),
+        Some("grantEnteringKeywords") => {
+            entering_keywords::grant_entering_keywords_supported(operation)
+        }
+        Some("grantEnteringAbilities") => {
+            entering_keywords::grant_entering_abilities_supported(operation)
+        }
         Some("discardChosenCardOrReplaceEntry") => {
             operation["decisionId"].is_string()
                 && operation["destination"].as_str() == Some("graveyard")
@@ -4575,6 +4602,7 @@ fn resolution_optional_card_cost_supported(cost: &Value) -> bool {
 
 fn additional_cost_supported(cost: &Value) -> bool {
     cost_supported(cost)
+        || (value_kind(cost) == Some("repeat") && casting_cost::repeated_cost_supported(cost))
 }
 
 fn activated_cost_supported(cost: &Value) -> bool {
@@ -4751,12 +4779,16 @@ fn declaration_shape_supported(rule: &Value) -> bool {
         decisions.iter().all(|decision| match value_kind(decision) {
             Some("chooseModes") => {
                 let minimum = integer_value(&decision["minimum"]);
+                // CR 700.2: `choose up to N` / `any number` allow zero modes;
+                // the declaration enumerates the empty selection too.
                 decision["id"].is_string()
                     && decision.get("allowRepeated").is_none_or(Value::is_boolean)
-                    && matches!(minimum, Some(value) if value >= 1)
+                    && (matches!(minimum, Some(value) if value >= 0)
+                        || target_chooser::conditional_mode_minimum_supported(&decision["minimum"]))
                     && numeric_expression_supported(&decision["maximum"])
-                    && integer_value(&decision["maximum"])
-                        .is_none_or(|maximum| minimum.is_some_and(|minimum| maximum >= minimum))
+                    && integer_value(&decision["maximum"]).is_none_or(|maximum| {
+                        maximum >= 1 && minimum.is_some_and(|minimum| maximum >= minimum)
+                    })
                     && decision["options"].as_array().is_some_and(|options| {
                         !options.is_empty() && options.iter().all(Value::is_string)
                     })
@@ -5153,7 +5185,7 @@ fn triggered_event_supported(event: &Value) -> bool {
         Some("spellCast") => {
             event["anyPlayer"].as_bool() == Some(true)
                 || (event["opponentOfSourceController"].as_bool() == Some(true)
-                    && card_filter_supported(&event["where"])
+                    && cast_events::cast_spell_filter_supported(&event["where"])
                     && event.get("spellCastOrdinal").is_none_or(|ordinal| {
                         integer_value(ordinal).is_some_and(|value| value > 0)
                     })
@@ -5161,7 +5193,7 @@ fn triggered_event_supported(event: &Value) -> bool {
                         .get("manaValueParityDecisionId")
                         .is_none_or(Value::is_string))
                 || (player_reference_supported(&event["player"])
-                    && card_filter_supported(&event["where"])
+                    && cast_events::cast_spell_filter_supported(&event["where"])
                     && event.get("fromZone").is_none_or(Value::is_string)
                     && event.get("fromZoneNot").is_none_or(Value::is_string)
                     && event.get("fromStartingDeck").is_none_or(Value::is_boolean)
@@ -5372,6 +5404,7 @@ fn filter_reads_object_history(filter: &Value) -> bool {
             | "dealtDamageToPlayerThisTurn"
             | "isBlocked",
         ) => true,
+        Some(kind) if combat_history::is_combat_history_kind(kind) => true,
         Some("and" | "or") => filter["operands"]
             .as_array()
             .is_some_and(|operands| operands.iter().any(filter_reads_object_history)),
@@ -8061,6 +8094,7 @@ impl GameEngine {
             );
         }
         self.enqueue_cards_entered_graveyard_triggers_from(player_id, &milled_cards, "library");
+        self.publish_cards_milled(player_id, &milled_cards);
         Ok(milled)
     }
 
@@ -9091,21 +9125,10 @@ impl GameEngine {
                         _ => true,
                     })
             }
-            Some("wasKicked") => {
-                decisions
-                    .get("kicked")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false)
-                    || decisions.iter().any(|(id, value)| {
-                        id.starts_with("kickerPaid:") && value.as_bool() == Some(true)
-                    })
-            }
-            Some("kickerCostWasPaid") => condition["cost"].as_str().is_some_and(|cost| {
-                decisions
-                    .get(&format!("kickerPaid:{cost}"))
-                    .and_then(Value::as_bool)
-                    == Some(true)
-            }),
+            Some("wasKicked") => casting_cost::was_kicked(source, decisions),
+            Some("kickerCostWasPaid") => condition["cost"]
+                .as_str()
+                .is_some_and(|cost| casting_cost::kicker_cost_paid(cost, source, decisions)),
             Some("wasCast") => source
                 .and_then(|card| card.flags.get("wasCast"))
                 .copied()
@@ -10076,6 +10099,14 @@ impl GameEngine {
                 .and_then(|value| i32::try_from(value).ok()),
             Some("manaSpentToCastSource") => Some(mana_spent_from_cast_decisions(decisions)),
             Some("manaSpentToCast") => self.mana_spent_to_cast(expression, source, decisions),
+            Some("kickCount") => Some(casting_cost::kick_count(
+                expression,
+                source,
+                Some(decisions),
+            )),
+            Some("additionalCostPaymentCount") => Some(
+                casting_cost::additional_cost_payment_count(source, Some(decisions)),
+            ),
             Some("colorsOfManaSpentToCastSource") => {
                 Some(mana_colors_spent_from_cast_decisions(decisions))
             }
@@ -11123,6 +11154,9 @@ impl GameEngine {
                 | "dealtDamageThisTurn"
                 | "wasDealtDamageThisTurn"),
             ) => self.permanent_history_this_turn(permanent, kind),
+            Some(kind) if combat_history::is_combat_history_kind(kind) => {
+                self.permanent_history_this_turn(permanent, kind)
+            }
             _ => matches_card_filter(
                 object_predicate::DefinitionView::for_permanent(permanent),
                 filter,
@@ -11152,6 +11186,9 @@ impl GameEngine {
                 | "dealtDamageThisTurn"
                 | "wasDealtDamageThisTurn"),
             ) => self.permanent_history_this_turn(card, kind),
+            Some(kind) if combat_history::is_combat_history_kind(kind) => {
+                self.permanent_history_this_turn(card, kind)
+            }
             Some(kind) if object_predicate_eval::combat_block_status_kind(kind) => {
                 self.combat_block_status_matches(card, kind) == Some(true)
             }
@@ -11161,6 +11198,9 @@ impl GameEngine {
 
     /// Whether this incarnation of `permanent` has the this-turn fact `kind`.
     fn permanent_history_this_turn(&self, permanent: &CardInstance, kind: &str) -> bool {
+        if let Some(combat) = self.permanent_history_this_combat(permanent, kind) {
+            return combat;
+        }
         let current = self.object_identity_value(&permanent.instance_id);
         let same_object = |detail: &Value| {
             detail
@@ -12805,6 +12845,16 @@ impl GameEngine {
                         collected,
                     );
                 }
+                Some("repeat") => {
+                    for _ in 0..casting_cost::repeated_cost_times(cost, decisions) {
+                        self.collect_conditional_mana_costs(
+                            &cost["costs"],
+                            controller_id,
+                            decisions,
+                            collected,
+                        );
+                    }
+                }
                 _ => {}
             }
         }
@@ -13117,22 +13167,7 @@ impl GameEngine {
             if value_kind(rule) == Some("keywordAbility")
                 && kicker_ability_supported(&rule["ability"])
             {
-                let multiple = rule["ability"]["costs"].is_array();
-                for cost in kicker_costs(&rule["ability"]) {
-                    let paid = if multiple {
-                        kicker_cost_decision_id(cost).is_some_and(|decision_id| {
-                            decisions.get(&decision_id).and_then(Value::as_bool) == Some(true)
-                        })
-                    } else {
-                        decisions
-                            .get("kicked")
-                            .and_then(Value::as_bool)
-                            .unwrap_or(false)
-                    };
-                    if paid && let Some(mana_cost) = cost["manaCost"].as_str() {
-                        costs.push(mana_cost.to_string());
-                    }
-                }
+                costs.extend(casting_cost::kicker_mana_costs(&rule["ability"], decisions));
             }
             if value_kind(rule) == Some("keywordAbility")
                 && escalate_ability_supported(&rule["ability"])
@@ -15130,7 +15165,12 @@ impl GameEngine {
                         })
                         .filter(|object| {
                             candidates.get("where").is_none_or(|filter| {
-                                self.spell_candidate_matches(object, filter, controller_id)
+                                self.spell_candidate_matches_with_decisions(
+                                    object,
+                                    filter,
+                                    controller_id,
+                                    stored_decisions,
+                                )
                             })
                         })
                         .map(|object| TargetRef::StackObject {
@@ -15845,7 +15885,11 @@ impl GameEngine {
                 kicker_ability_supported(&rule["ability"]).then_some(&rule["ability"])
             })
         {
-            if ability["costs"].is_array() {
+            if ability["repeatable"].as_bool() == Some(true) {
+                let budget =
+                    resolve_budget(controller_id, Some(card)).map_err(Failure::Dependency)?;
+                assignments = casting_cost::multikicker_declarations(assignments, ability, budget);
+            } else if ability["costs"].is_array() {
                 for cost in kicker_costs(ability) {
                     let Some(decision_id) = kicker_cost_decision_id(cost) else {
                         return Err(Failure::GrammarRejected);
@@ -16542,9 +16586,13 @@ impl GameEngine {
                         });
                         let maximum = match explicit_maximum {
                             Some(maximum) => maximum,
-                            None if id == "xValue" => resolve_budget(controller_id, Some(card))
-                                .map_err(Failure::Dependency)?
-                                as i32,
+                            None if id == "xValue"
+                                || id == casting_cost::ADDITIONAL_COST_REPETITIONS_DECISION =>
+                            {
+                                resolve_budget(controller_id, Some(card))
+                                    .map_err(Failure::Dependency)?
+                                    as i32
+                            }
                             None => (MAX_DECLARATION_OPTIONS - 1) as i32,
                         };
                         let mut next = Vec::new();
@@ -17183,6 +17231,8 @@ impl GameEngine {
                     &declaration.targets,
                 )
         });
+        let declarations =
+            self.retain_unchosen_activated_modes(rule, source_instance_id, declarations);
         Ok(declarations)
     }
 
@@ -23384,6 +23434,7 @@ impl GameEngine {
                 }
             }
         }
+        self.publish_created_mana_ability_triggers(mana_source, &decisions);
     }
 
     fn enqueue_card_discarded_triggers(&mut self, discarding_player_id: &str) {
@@ -24011,6 +24062,7 @@ impl GameEngine {
                 }
             }
         }
+        self.publish_created_departure_triggers(&departure_record, &decisions);
         self.queue_linked_exile_return(left);
         let linked_token_ids = self
             .state
@@ -27929,6 +27981,7 @@ impl GameEngine {
                     })?;
                 let pending_counter_cost_triggers = self.state.stack.split_off(cost_trigger_start);
                 self.state.stack.push(pending_activation);
+                self.record_mode_choice(&rule, &source, &action.player_id, &action.decisions);
                 self.record_random_discard_cost_object(&rule);
                 self.apply_activated_exile_source_costs(action, &rule)?;
                 self.apply_activated_exile_object_costs(action, &rule)?;
@@ -29000,6 +29053,12 @@ impl GameEngine {
                     if count > 0 {
                         *card.counters.entry(counter.to_string()).or_default() += count;
                     }
+                }
+                Some("grantEnteringKeywords") => {
+                    entering_keywords::grant_entering_keywords(card, operation);
+                }
+                Some("grantEnteringAbilities") => {
+                    entering_keywords::grant_entering_abilities(card, operation);
                 }
                 Some("applyRiotChoice") => {
                     let decision_id = operation["decisionId"].as_str().unwrap_or("riotChoice");
@@ -31975,6 +32034,17 @@ impl GameEngine {
                 .and_then(|value| i32::try_from(value).ok()),
             Some("manaSpentToCastSource") => Some(mana_spent_from_cast_decisions(decisions)),
             Some("manaSpentToCast") => self.runtime_mana_spent_to_cast(expression, stack_object),
+            Some("kickCount") => Some(casting_cost::kick_count(
+                expression,
+                Some(&stack_object.card),
+                stack_object_is_spell(stack_object).then_some(&stack_object.decisions),
+            )),
+            Some("additionalCostPaymentCount") => {
+                Some(casting_cost::additional_cost_payment_count(
+                    Some(&stack_object.card),
+                    stack_object_is_spell(stack_object).then_some(&stack_object.decisions),
+                ))
+            }
             Some("opponentExtremum") => {
                 self.opponent_extremum(expression, &stack_object.controller)
             }
@@ -32106,6 +32176,7 @@ impl GameEngine {
             value_kind(value),
             Some(
                 "boundObjects"
+                    | "singleBoundObject"
                     | "boundValue"
                     | "randomOutcomeValue"
                     | "countBoundObjects"
@@ -36247,7 +36318,7 @@ impl GameEngine {
                     permission["expiresAtEndStepOf"].as_str() != Some(active_player_id.as_str())
                 });
             }
-            self.empty_mana_pools_as_step_ends();
+            self.empty_mana_pools_as_step_ends(&step);
             self.state.step = step;
         }
     }

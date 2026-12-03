@@ -97,6 +97,9 @@ pub(super) struct ZoneChangePattern<'a> {
     during_combat: bool,
     /// Entered tapped or untapped (`enters tapped`).
     entry_tapped: Option<bool>,
+    /// `you own` (`Some(true)`) / `you don't own` (`Some(false)`, CR 108.3):
+    /// the moved object's owner relative to the observer's controller.
+    ownership: Option<bool>,
     pub group: ZoneChangeGroup,
 }
 
@@ -117,6 +120,7 @@ impl<'a> ZoneChangePattern<'a> {
             creature_type_decision: None,
             during_combat: false,
             entry_tapped: None,
+            ownership: None,
             group,
         }
     }
@@ -154,6 +158,19 @@ fn self_object(value: &Value) -> bool {
     matches!(value_kind(value), Some("self" | "abilitySource"))
 }
 
+/// `ownership`: `owned` / `notOwned` relative to the observer's controller
+/// (the convention of permanent collections). `None` for an unknown value.
+fn ownership_relation(event: &Value) -> Option<Option<bool>> {
+    match event.get("ownership") {
+        None | Some(Value::Null) => Some(None),
+        Some(value) => match value.as_str()? {
+            "owned" => Some(Some(true)),
+            "notOwned" => Some(Some(false)),
+            _ => None,
+        },
+    }
+}
+
 /// Whether every zone-change variant of `rule`'s event is about the source
 /// itself (`this card is put into ...`), not a generic subject pattern.
 pub(super) fn rule_subject_is_source(rule: &Value) -> bool {
@@ -181,6 +198,7 @@ fn died_pattern(event: &Value) -> Option<ZoneChangePattern<'_>> {
             "aggregation",
             "entryState",
             "duringCombat",
+            "ownership",
         ],
     ) || !event_batch::event_aggregation_supported(event)
     {
@@ -225,6 +243,11 @@ fn died_pattern(event: &Value) -> Option<ZoneChangePattern<'_>> {
         had_any_counters: optional_bool(event, "hadAnyCounters")?,
         damaged_by_source_this_turn: optional_bool(event, "damagedBySourceThisTurn")?,
         during_combat: optional_bool(event, "duringCombat")?,
+        // The source's own death has no ownership relation to evaluate.
+        ownership: match subject {
+            SubjectRelation::Source => ownership_relation(event)?.is_none().then_some(None)?,
+            _ => ownership_relation(event)?,
+        },
         ..ZoneChangePattern::new(subject, ZoneChangeGroup::Death)
     })
 }
@@ -407,6 +430,7 @@ fn entry_pattern(event: &Value) -> Option<ZoneChangePattern<'_>> {
         },
         during_combat: optional_bool(event, "duringCombat")?,
         entry_tapped: entry_tapped(event)?,
+        ownership: ownership_relation(event)?,
         ..ZoneChangePattern::new(
             SubjectRelation::Permanents {
                 controller,
@@ -571,6 +595,9 @@ impl GameEngine {
             || pattern
                 .reason
                 .is_some_and(|expected| record.reason != Some(expected))
+            || pattern
+                .ownership
+                .is_some_and(|owned| (object.owner == observer.controller) != owned)
         {
             return false;
         }

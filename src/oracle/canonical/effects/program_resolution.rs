@@ -416,7 +416,12 @@ fn resolve_sequence(
                         }
                         players.insert(binding.0);
                     }
-                    PlayerEffectSubject::Bound(binding) if !players.contains(&binding.0) => {
+                    // A player the enclosing scope declared (`If you do,
+                    // that player ...`) is bound before this sequence.
+                    PlayerEffectSubject::Bound(binding)
+                        if !players.contains(&binding.0)
+                            && !is_inherited_player_binding(binding.0) =>
+                    {
                         return Err(error(
                             "lower.player-action.subject",
                             "an earlier declared player subject target slot",
@@ -438,7 +443,9 @@ fn resolve_sequence(
                 if life.declares_target {
                     players.insert(life.player.effect_index);
                 }
-                if !players.contains(&life.player.effect_index) {
+                if !players.contains(&life.player.effect_index)
+                    && !is_inherited_player_binding(life.player.effect_index)
+                {
                     return Err(error(
                         "lower.target-player-life.binding",
                         "an earlier declared player target binding",
@@ -761,6 +768,10 @@ fn collect_action_result_readers(value: &Value, found: &mut Vec<usize>) {
                     .and_then(Value::as_str)
                     .and_then(|binding| binding.strip_prefix("actionResult:"))
                     .and_then(|index| index.parse::<usize>().ok())
+                // A producer result read across an outcome connector is
+                // bound by the outcome lowering, not by this sequence
+                // (`resolve_prior_step_result_readers`).
+                && index < PRIOR_STEP_RESULT_OFFSET
                 && !found.contains(&index)
             {
                 found.push(index);
@@ -898,6 +909,198 @@ pub(in crate::oracle::canonical) fn resolve_action_result_objects(
         }
     }
     effects.iter_mut().for_each(clear_action_result_markers);
+    Ok(())
+}
+
+/// The producer indexes of the cross-connector readers under `value`
+/// (`actionResult:{PRIOR_STEP_RESULT_OFFSET + i}`).
+fn collect_prior_step_readers(value: &Value, found: &mut Vec<usize>) {
+    match value {
+        Value::Object(map) => {
+            if map.get("kind").and_then(Value::as_str) == Some("singleBoundObject")
+                && let Some(index) = map
+                    .get("binding")
+                    .and_then(Value::as_str)
+                    .and_then(|binding| binding.strip_prefix("actionResult:"))
+                    .and_then(|index| index.parse::<usize>().ok())
+                && let Some(producer) = index.checked_sub(PRIOR_STEP_RESULT_OFFSET)
+                && !found.contains(&producer)
+            {
+                found.push(producer);
+            }
+            map.values()
+                .for_each(|child| collect_prior_step_readers(child, found));
+        }
+        Value::Array(items) => items
+            .iter()
+            .for_each(|child| collect_prior_step_readers(child, found)),
+        _ => {}
+    }
+}
+
+/// Installs `binding` as the `bind` of the marked recording action of
+/// `effect_index` unless it already has one, and reads the one it has.
+fn bind_marked_producer_as(
+    value: &mut Value,
+    effect_index: usize,
+    binding: &str,
+    found: &mut Option<String>,
+) {
+    match value {
+        Value::Object(map) => {
+            if map
+                .get(ACTION_RESULT_MARKER)
+                .and_then(Value::as_u64)
+                .is_some_and(|marked| marked == effect_index as u64)
+            {
+                let bound = match map.get("bind").and_then(Value::as_str) {
+                    Some(existing) => existing.to_owned(),
+                    None => {
+                        map.insert("bind".to_owned(), json!(binding));
+                        binding.to_owned()
+                    }
+                };
+                *found = Some(bound);
+            }
+            map.values_mut()
+                .for_each(|child| bind_marked_producer_as(child, effect_index, binding, found));
+        }
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|child| bind_marked_producer_as(child, effect_index, binding, found)),
+        _ => {}
+    }
+}
+
+/// Binds the readers an outcome body (`If you do, ...`, `When you do,
+/// ...`) wrote for the one object its producing instruction selected or
+/// moved (`with_prior_step_result`, CR 603.12, 608.2c) to the binding the
+/// lowered producer records. The producing action is planned over the
+/// whole lowered instruction: its one recording action, the stop card or
+/// the one bound card set it acts on (`producer_plan`); a second candidate
+/// is ambiguous and, like a producer without a plan, fails explicitly. A
+/// producer bound only for this reader takes the binding
+/// `outcomeProducerResult:N`, distinct from the body's own results. An
+/// instruction whose result no body reads is left unchanged.
+pub(in crate::oracle::canonical) fn resolve_prior_step_result_readers(
+    producer: &EffectSequenceNode,
+    producer_effects: &mut [Value],
+    body_effects: &mut [Value],
+) -> Result<(), &'static str> {
+    let mut readers = Vec::new();
+    body_effects
+        .iter()
+        .for_each(|effect| collect_prior_step_readers(effect, &mut readers));
+    for effect_index in readers {
+        let result = producer
+            .effects
+            .get(effect_index)
+            .and_then(|effect| action_result_object(effect, effect_index))
+            .ok_or("the producing instruction's one selected or moved object for the outcome")?;
+        let plan = if result.reference.permanent {
+            battlefield_producer_plan(producer_effects, effect_index)
+        } else {
+            producer_plan(producer_effects, effect_index)
+        }
+        .ok_or("a producing instruction whose lowering records the one object the outcome reads")?;
+        let single = |binding: &str| json!({ "kind": "singleBoundObject", "binding": binding });
+        let (numeric, object) = match plan {
+            ActionResultObjectPlan::Bound(binding) => {
+                (single(binding.as_str()), single(binding.as_str()))
+            }
+            ActionResultObjectPlan::Marked => {
+                let mut found = None;
+                let binding = format!("outcomeProducerResult:{effect_index}");
+                producer_effects.iter_mut().for_each(|effect| {
+                    bind_marked_producer_as(effect, effect_index, &binding, &mut found)
+                });
+                let binding = found.ok_or("the lowered instruction that recorded the object")?;
+                (single(binding.as_str()), single(binding.as_str()))
+            }
+            ActionResultObjectPlan::Decision(decision) => (
+                single(decision.as_str()),
+                json!({ "kind": "decisionResult", "decisionId": decision }),
+            ),
+        };
+        producer_effects
+            .iter_mut()
+            .for_each(clear_action_result_markers);
+        let pending = action_result_binding(effect_index + PRIOR_STEP_RESULT_OFFSET);
+        body_effects
+            .iter_mut()
+            .for_each(|effect| rewrite_action_result_reader(effect, &pending, &numeric, &object));
+    }
+    Ok(())
+}
+
+/// The lowered declaration id an outcome body reads for the one permanent
+/// target its producing instruction declared, until the outcome lowering
+/// names that declaration (`resolve_prior_step_target_readers`).
+pub(in crate::oracle::canonical) const PRIOR_STEP_TARGET_PLACEHOLDER: &str =
+    "pendingOutcomeProducerTarget";
+
+/// True when `value` holds a reference to the producer target placeholder.
+fn reads_prior_step_target(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => {
+            (matches!(
+                map.get("kind").and_then(Value::as_str),
+                Some("chosenTarget" | "chosenTargets")
+            ) && map.get("id").and_then(Value::as_str) == Some(PRIOR_STEP_TARGET_PLACEHOLDER))
+                || map.values().any(reads_prior_step_target)
+        }
+        Value::Array(items) => items.iter().any(reads_prior_step_target),
+        _ => false,
+    }
+}
+
+fn rename_prior_step_target(value: &mut Value, id: &str) {
+    match value {
+        Value::Object(map) => {
+            if matches!(
+                map.get("kind").and_then(Value::as_str),
+                Some("chosenTarget" | "chosenTargets")
+            ) && map.get("id").and_then(Value::as_str) == Some(PRIOR_STEP_TARGET_PLACEHOLDER)
+            {
+                map.insert("id".to_owned(), json!(id));
+            }
+            map.values_mut()
+                .for_each(|child| rename_prior_step_target(child, id));
+        }
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|child| rename_prior_step_target(child, id)),
+        _ => {}
+    }
+}
+
+/// Names, in an `If you do` body, the one permanent target its producing
+/// instruction declared (`with_prior_step_target`, CR 115.1, 601.2c): the
+/// one permanent target declaration of the lowered instruction. Targets are
+/// chosen for the whole ability, so the body reads the same declaration;
+/// an instruction without exactly one such declaration fails explicitly,
+/// and a body that reads none is left unchanged.
+pub(in crate::oracle::canonical) fn resolve_prior_step_target_readers(
+    producer_decisions: &[Value],
+    body_effects: &mut [Value],
+) -> Result<(), &'static str> {
+    if !body_effects.iter().any(reads_prior_step_target) {
+        return Ok(());
+    }
+    let declarations = producer_decisions
+        .iter()
+        .filter(|decision| {
+            decision.get("kind").and_then(Value::as_str) == Some("chooseTargets")
+                && decision["candidates"]["kind"].as_str() == Some("permanents")
+        })
+        .filter_map(|decision| decision.get("id").and_then(Value::as_str))
+        .collect::<Vec<_>>();
+    let [id] = declarations.as_slice() else {
+        return Err("exactly one permanent target the producing instruction declared");
+    };
+    body_effects
+        .iter_mut()
+        .for_each(|effect| rename_prior_step_target(effect, id));
     Ok(())
 }
 

@@ -1,0 +1,149 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "reciprocal-fight-those-creatures-fight-each-other-batch13",
+  "seed": 130301,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": [
+        {
+          "id": "targetPermanent1",
+          "kind": "chooseTargets",
+          "minimum": 1,
+          "maximum": 1,
+          "candidates": {
+            "kind": "permanents",
+            "controller": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            },
+            "where": {
+              "kind": "cardTypeContains",
+              "value": "Creature"
+            }
+          }
+        },
+        {
+          "id": "targetPermanent2",
+          "kind": "chooseTargets",
+          "minimum": 1,
+          "maximum": 1,
+          "candidates": {
+            "kind": "permanents",
+            "controller": {
+              "kind": "playersExcept",
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "kind": "self"
+                }
+              }
+            },
+            "where": {
+              "kind": "cardTypeContains",
+              "value": "Creature"
+            }
+          }
+        }
+      ]
+    },
+    "effects": [
+      {
+        "kind": "fightPermanents",
+        "first": {
+          "kind": "chosenTarget",
+          "id": "targetPermanent1"
+        },
+        "second": {
+          "kind": "chosenTarget",
+          "id": "targetPermanent2"
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Reciprocal caster",
+        "manaPool": [
+          "G"
+        ],
+        "hand": [
+          {
+            "id": "reciprocal-fight",
+            "name": "Reciprocal Fight",
+            "typeLine": "Instant",
+            "manaCost": "{G}"
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "own-fighter",
+            "name": "Own Fighter",
+            "typeLine": "Creature — Test",
+            "manaCost": "{2}{G}",
+            "power": "3",
+            "toughness": "3"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opposing controller",
+        "battlefield": [
+          {
+            "id": "opposing-fighter",
+            "name": "Opposing Fighter",
+            "typeLine": "Creature — Test",
+            "manaCost": "{1}{R}",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "reciprocal-fight"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "eventCount",
+      "eventKind": "damageDealt",
+      "equals": 2
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "graveyard",
+      "definitionId": "opposing-fighter",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "definitionId": "own-fighter",
+      "equals": true
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

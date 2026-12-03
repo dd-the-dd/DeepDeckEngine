@@ -1,0 +1,577 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "shared-object-query-atoms-batch13",
+  "cases": [
+    {
+      "id": "exact-skarrgan-pit-skulk-cant-block-it",
+      "request": {
+        "cardName": "Skarrgan Pit-Skulk",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{G}",
+        "oracleText": "Bloodthirst 1 (If an opponent was dealt damage this turn, this creature enters with a +1/+1 counter on it.)\nCreatures with power less than this creature's power can't block it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-silumgar-assassin-greater-power-cant-block-it",
+      "request": {
+        "cardName": "Silumgar Assassin",
+        "typeLine": "Creature — Human Assassin",
+        "manaCost": "{1}{B}",
+        "oracleText": "Creatures with power greater than this creature's power can't block it.\nMegamorph {2}{B} (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its megamorph cost and put a +1/+1 counter on it.)\nWhen this creature is turned face up, destroy target creature with power 3 or less an opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-toughness-less-than-source-power-cant-block-this-creature",
+      "request": {
+        "cardName": "Blocked Source Probe",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{2}{G}",
+        "oracleText": "Creatures with toughness less than this creature's power can't block this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-source-subject-cant-block-it",
+      "request": {
+        "cardName": "Self Block Probe",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{2}{G}",
+        "oracleText": "This creature can't block it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "found": "it"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ice-cage-destroy-this-aura",
+      "request": {
+        "cardName": "Ice Cage",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{U}",
+        "oracleText": "Enchant creature\nEnchanted creature can't attack or block, and its activated abilities can't be activated.\nWhen enchanted creature becomes the target of a spell or ability, destroy this Aura.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "known-gap-detention-vortex-only-opponents-may-activate",
+      "request": {
+        "cardName": "Detention Vortex",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{W}",
+        "oracleText": "Enchant nonland permanent\nEnchanted permanent can't attack or block, and its activated abilities can't be activated.\n{3}: Destroy this Aura. Only your opponents may activate this ability and only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "found": "Only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-lethal-vapors-destroy-this-enchantment",
+      "request": {
+        "cardName": "Lethal Vapors",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}{B}",
+        "oracleText": "Whenever a creature enters, destroy it.\n{0}: Destroy this enchantment. You skip your next turn. Any player may activate this ability.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-destroy-this-artifact-cannot-be-regenerated",
+      "request": {
+        "cardName": "Self Destroy Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{1}, {T}: Draw a card. Destroy this artifact. It can't be regenerated.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-selective-memory-nonland-cards",
+      "request": {
+        "cardName": "Selective Memory",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "Search your library for any number of nonland cards, exile them, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-drekavac-discard-noncreature-card",
+      "request": {
+        "cardName": "Drekavac",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{1}{B}",
+        "oracleText": "When this creature enters, sacrifice it unless you discard a noncreature card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-hypothesizzle-discard-nonland-card",
+      "request": {
+        "cardName": "Hypothesizzle",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}{R}",
+        "oracleText": "Draw two cards. Then you may discard a nonland card. When you do, Hypothesizzle deals 4 damage to target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-sazh-katzroy-subtype-or-basic-land-card",
+      "request": {
+        "cardName": "Sazh Katzroy",
+        "typeLine": "Legendary Creature — Human Pilot",
+        "manaCost": "{3}{G}",
+        "oracleText": "When Sazh Katzroy enters, you may search your library for a Bird or basic land card, reveal it, put it into your hand, then shuffle.\nWhenever Sazh Katzroy attacks, put a +1/+1 counter on target creature, then double the number of +1/+1 counters on that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-magda-artifact-or-dragon-card",
+      "request": {
+        "cardName": "Magda, Brazen Outlaw",
+        "typeLine": "Legendary Creature — Dwarf Berserker",
+        "manaCost": "{1}{R}",
+        "oracleText": "Other Dwarves you control get +1/+0.\nWhenever a Dwarf you control becomes tapped, create a Treasure token.\nSacrifice five Treasures: Search your library for an artifact or Dragon card, put that card onto the battlefield, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-brightglass-gearhulk-and-or-type-list",
+      "request": {
+        "cardName": "Brightglass Gearhulk",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{G}{G}{W}{W}",
+        "oracleText": "First strike, trample\nWhen this creature enters, you may search your library for up to two artifact, creature, and/or enchantment cards with mana value 1 or less, reveal them, put them into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-incoming-and-or-type-list",
+      "request": {
+        "cardName": "Incoming!",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{G}{G}{G}{G}",
+        "oracleText": "Each player searches their library for any number of artifact, creature, enchantment, and/or land cards, puts them onto the battlefield, then shuffles.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "unused-combination-nonland-card-mana-value-less-than-hand-size",
+      "request": {
+        "cardName": "Hand Search Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Search your library for a nonland card with mana value less than the number of cards in your hand, reveal it, put it into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-non-subtype-creature-card",
+      "request": {
+        "cardName": "Non Human Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Search your library for a non-Human creature card, reveal it, put it into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-adjective-list-without-head-is-not-a-union",
+      "request": {
+        "cardName": "Adjective List Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Search your library for a basic, Sphere, or Locus land card, reveal it, put it into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.search-card.card-noun"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-blasphemous-edict-thirteen-creatures-on-the-battlefield",
+      "request": {
+        "cardName": "Blasphemous Edict",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "You may pay {B} rather than pay this spell's mana cost if there are thirteen or more creatures on the battlefield.\nEach player sacrifices thirteen creatures of their choice.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-glacial-crasher-there-is-a-mountain",
+      "request": {
+        "cardName": "Glacial Crasher",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{4}{U}{U}",
+        "oracleText": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nThis creature can't attack unless there is a Mountain on the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-harbor-serpent-five-or-more-islands",
+      "request": {
+        "cardName": "Harbor Serpent",
+        "typeLine": "Creature — Serpent",
+        "manaCost": "{4}{U}{U}",
+        "oracleText": "Islandwalk (This creature can't be blocked as long as defending player controls an Island.)\nThis creature can't attack unless there are five or more Islands on the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-other-creatures-on-the-battlefield",
+      "request": {
+        "cardName": "Crowd Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "At the beginning of your upkeep, if there are three or more other creatures on the battlefield, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-shortcut-to-mushrooms-permanent-you-controlled-left",
+      "request": {
+        "cardName": "Shortcut to Mushrooms",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{G}",
+        "oracleText": "When this enchantment enters, the Ring tempts you.\nAt the beginning of your end step, if a permanent you controlled left the battlefield this turn, put a +1/+1 counter on target creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-obelisk-of-undoing-you-both-own-and-control",
+      "request": {
+        "cardName": "Obelisk of Undoing",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "{6}, {T}: Return target permanent you both own and control to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-both-relations-in-two-tenses",
+      "request": {
+        "cardName": "Tense Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "{6}, {T}: Return target permanent you both own and controlled to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.player-relation.both.tense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-past-control-of-present-objects",
+      "request": {
+        "cardName": "Past Control Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy target creature you controlled.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "found": "controlled"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-chalice-of-the-void-source-counters",
+      "request": {
+        "cardName": "Chalice of the Void",
+        "typeLine": "Artifact",
+        "manaCost": "{X}{X}",
+        "oracleText": "This artifact enters with X charge counters on it.\nWhenever a player casts a spell with mana value equal to the number of charge counters on this artifact, counter that spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-celestial-kirin-that-spells-mana-value",
+      "request": {
+        "cardName": "Celestial Kirin",
+        "typeLine": "Legendary Creature — Kirin Spirit",
+        "manaCost": "{2}{W}{W}",
+        "oracleText": "Flying\nWhenever you cast a Spirit or Arcane spell, destroy all permanents with that spell's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-unbound-that-spell-in-a-static-collection",
+      "request": {
+        "cardName": "Unbound Spell Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Creatures with mana value equal to that spell's mana value get +1/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-syndicate-infiltrator-five-mana-values-among-graveyard-cards",
+      "request": {
+        "cardName": "Syndicate Infiltrator",
+        "typeLine": "Creature — Vampire Wizard",
+        "manaCost": "{2}{U}{B}",
+        "oracleText": "Flying\nAs long as there are five or more mana values among cards in your graveyard, this creature gets +2/+2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-different-mana-values-among-permanents-you-control",
+      "request": {
+        "cardName": "Mana Value Probe",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "As long as there are three or more different mana values among nonland permanents you control, this creature gets +1/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-mana-value-singular-without-different",
+      "request": {
+        "cardName": "Mana Value Near Miss",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "As long as there are three or more mana value among cards in your graveyard, this creature gets +1/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-kjeldoran-home-guard-attacked-or-blocked-this-combat",
+      "request": {
+        "cardName": "Kjeldoran Home Guard",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{3}{W}",
+        "oracleText": "At end of combat, if this creature attacked or blocked this combat, put a -0/-1 counter on this creature and create a 0/1 white Deserter creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-entered-this-combat-has-no-combat-record",
+      "request": {
+        "cardName": "Combat Entry Probe",
+        "typeLine": "Creature — Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "At end of combat, if this creature entered this combat, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.relative-clause.period.this-combat"
+          }
+        ]
+      }
+    }
+  ]
+}

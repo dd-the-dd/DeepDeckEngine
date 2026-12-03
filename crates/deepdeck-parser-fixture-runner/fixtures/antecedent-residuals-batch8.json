@@ -94,7 +94,7 @@
       "id": "known-gap-exact-dread-slaver-returned-dying-creature-retyped",
       "request": {
         "cardName": "Dread Slaver",
-        "typeLine": "Creature \u2014 Zombie Horror",
+        "typeLine": "Creature — Zombie Horror",
         "manaCost": "{3}{B}{B}",
         "oracleText": "Whenever a creature dealt damage by this creature this turn dies, return it to the battlefield under your control. That creature is a black Zombie in addition to its other colors and types.",
         "layout": "normal",
@@ -106,7 +106,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "type-change.types"
+            "state": "lower.become-types.object"
           }
         ]
       }
@@ -203,7 +203,7 @@
       "id": "known-gap-exact-swift-warkite-step-inherits-moved-permanent",
       "request": {
         "cardName": "Swift Warkite",
-        "typeLine": "Creature \u2014 Dragon",
+        "typeLine": "Creature — Dragon",
         "manaCost": "{4}{B}{R}",
         "oracleText": "Flying\nWhen this creature enters, you may put a creature card with mana value 3 or less from your hand or graveyard onto the battlefield. That creature gains haste. Return it to your hand at the beginning of the next end step.",
         "layout": "normal",
@@ -215,28 +215,37 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "permanent.subject.nominal-anaphor.antecedent"
+            "state": "lower.delayed.object-references"
           }
         ]
       }
     },
     {
-      "id": "known-gap-exact-ilharg-step-inherits-moved-permanent-delayed-return",
+      "id": "exact-ilharg-step-inherits-moved-permanent-delayed-return",
       "request": {
         "cardName": "Ilharg, the Raze-Boar",
-        "typeLine": "Legendary Creature \u2014 Boar God",
+        "typeLine": "Legendary Creature — Boar God",
         "manaCost": "{3}{R}{R}",
         "oracleText": "Trample\nWhenever Ilharg attacks, you may put a creature card from your hand onto the battlefield tapped and attacking. Return that creature to your hand at the beginning of the next end step.\nWhen Ilharg dies or is put into exile from the battlefield, you may put it into its owner's library third from the top.",
         "layout": "normal",
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "permanent.subject.nominal-anaphor.antecedent"
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/2/effects/0/permanent",
+                "equals": {
+                  "binding": "movedOntoBattlefield",
+                  "kind": "singleBoundObject"
+                }
+              }
+            ]
           }
         ]
       }

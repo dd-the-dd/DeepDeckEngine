@@ -54,6 +54,67 @@ fn the_header_frame_reads_every_printed_mode_count() {
 }
 
 #[test]
+fn the_header_reads_a_random_pick_or_a_mode_history_apart_from_the_count() {
+    use super::{ModeChooserNode, ModeHistoryNode};
+    for (text, chooser, history) in [
+        (
+            "Choose one at random \u{2014} \u{2022}",
+            ModeChooserNode::Random,
+            None,
+        ),
+        (
+            "Choose one that hasn't been chosen \u{2014} \u{2022}",
+            ModeChooserNode::Controller,
+            Some(ModeHistoryNode::SourceObject),
+        ),
+        (
+            "Choose one that hasn't been chosen this turn \u{2014} \u{2022}",
+            ModeChooserNode::Controller,
+            Some(ModeHistoryNode::SourceObjectThisTurn),
+        ),
+        // A period directly before the first bullet closes the header.
+        (
+            "Choose one that hasn't been chosen this turn. \u{2022}",
+            ModeChooserNode::Controller,
+            Some(ModeHistoryNode::SourceObjectThisTurn),
+        ),
+        (
+            "Choose two that has not been chosen \u{2014} \u{2022}",
+            ModeChooserNode::Controller,
+            Some(ModeHistoryNode::SourceObject),
+        ),
+    ] {
+        let tokens = recognize_entities(text);
+        let mut cursor = OracleTokenCursor::new("test.modal-header", &tokens);
+        let header = recognize_modal_header(&mut cursor).expect(text);
+        assert_eq!(header.chooser, chooser, "{text}");
+        assert_eq!(header.history, history, "{text}");
+        assert_eq!(cursor.peek(), Some("\u{2022}"), "{text}");
+    }
+    // Near-misses: another window, a range picked at random, and a random
+    // pick of repeatable modes fail in their own states.
+    for (text, state) in [
+        (
+            "Choose one that wasn't chosen during your last combat \u{2014} \u{2022}",
+            "modal.header.qualifier.history",
+        ),
+        (
+            "Choose up to two at random \u{2014} \u{2022}",
+            "modal.header.qualifier.random",
+        ),
+        (
+            "Choose two at random. You may choose the same mode more than once. \u{2022}",
+            "modal.header.repeat-permission",
+        ),
+    ] {
+        let tokens = recognize_entities(text);
+        let mut cursor = OracleTokenCursor::new("test.modal-header", &tokens);
+        let failure = recognize_modal_header(&mut cursor).expect_err(text);
+        assert_eq!(failure.state, state, "{text}");
+    }
+}
+
+#[test]
 fn an_article_is_never_a_mode_count() {
     // parse_number_word maps `a` to one; the header refuses it.
     let tokens = recognize_entities("Choose a creature \u{2014} \u{2022} Draw a card.");

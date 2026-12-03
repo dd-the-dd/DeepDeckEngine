@@ -98,6 +98,11 @@ pub(in crate::oracle::canonical) struct BecomeCharacteristicsNode {
     /// `switch ... power and toughness` (CR 613.4d): the switch applies in
     /// layer 7d, after every other power/toughness effect.
     pub switches_power_toughness: bool,
+    /// `in addition to its other colors and types` (CR 105.3, 205.1b): the
+    /// stated colors are added to the object's colors instead of replacing
+    /// them. Only the effect frames read it; a lowering without an additive
+    /// color primitive refuses it instead of setting the colors.
+    pub colors_retained: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -385,6 +390,13 @@ enum BecomeTypesState {
 enum FrameMode {
     Change,
     Copula,
+    /// The copula of an effect sentence (`That creature is a black Zombie
+    /// ...`, `It's a 2/2 Cyberman artifact creature.`, `They're Zombies in
+    /// addition to their other types`): the complement states of a static
+    /// copula, plus what the effect owns there: copulas and `has` verbs
+    /// coordinated on the same subject (`is black and is a Nightmare`, `and
+    /// has no abilities`) and one duration (CR 611.2a).
+    EffectCopula,
 }
 
 /// The frame after a subject the parent recognized. `copy_object` reads the
@@ -436,6 +448,147 @@ pub(in crate::oracle::canonical) fn recognize_characteristic_copula_complement(
         FrameMode::Copula,
     )
     .map(|fragment| fragment.node)
+}
+
+/// Whether the complement of an effect copula starts at the cursor (after
+/// `is`, `are`, `it's` or `they're`): a color, a power/toughness and type
+/// list, or type nouns, as the `becomes` complement reads them. A copy (`is
+/// a copy of`) is no copula complement; a state (`is tapped`), a designation
+/// or `still` is another frame's.
+pub(in crate::oracle::canonical) fn effect_copula_complement_starts(
+    cursor: &OracleTokenCursor<'_>,
+    number: TypeChangeNumber,
+) -> bool {
+    let copy = (word_at(cursor, 0, "a") || word_at(cursor, 0, "an"))
+        && word_at(cursor, 1, "copy")
+        && word_at(cursor, 2, "of");
+    !copy && become_complement_starts(cursor, 0, number)
+}
+
+/// The complement of a copula in effect position, after a subject and a
+/// copula the parent read (`That creature is a black Zombie in addition to
+/// its other colors and types.`, `It's a 2/2 Cyberman artifact creature.`,
+/// `They're Zombies in addition to their other types.`, CR 205.1, 613.1):
+/// the same complement states as `becomes`, read as one characteristic
+/// change of `objects`. The copula coordinates further copulas and `has`
+/// verbs of the same subject (`is black and is a Nightmare ...`, `... and
+/// has no abilities`) and takes one duration; without a duration the change
+/// lasts indefinitely (CR 611.2a). The parent owns the subject, its number
+/// and the lowering.
+pub(in crate::oracle::canonical) fn recognize_effect_copula_complement<Subject: Clone>(
+    cursor: &mut OracleTokenCursor<'_>,
+    objects: Subject,
+    number: TypeChangeNumber,
+    preposed_duration: Option<&EffectDurationNode>,
+) -> MachineResult<BecomeTypesNode<Subject>> {
+    cursor.enter("effect.characteristic-copula");
+    cursor.require(
+        effect_copula_complement_starts(cursor, number),
+        "a color, a power/toughness or type nouns after the copula",
+    )?;
+    run_become_frame(
+        cursor,
+        BecomeTypesState::BecomeComplement,
+        Some(BecomeTypesNode::empty(objects)),
+        |cursor| Err(cursor.fail("a copula subject supplied by the effect parent")),
+        |cursor| Err(cursor.fail("a copy effect, which a copula does not state")),
+        preposed_duration,
+        copula_agreement(number),
+        number,
+        FrameMode::EffectCopula,
+    )
+    .map(|fragment| fragment.node)
+}
+
+/// The verb agreement of a copula subject: `is`/`has` after a singular
+/// subject, `are`/`have` after a plural one.
+fn copula_agreement(number: TypeChangeNumber) -> VerbAgreement {
+    match number {
+        TypeChangeNumber::Singular => VerbAgreement::ThirdPersonSingular,
+        TypeChangeNumber::Plural => VerbAgreement::Base,
+    }
+}
+
+/// The copula word a subject of this number takes.
+fn copula_word(number: TypeChangeNumber) -> &'static str {
+    match number {
+        TypeChangeNumber::Singular => "is",
+        TypeChangeNumber::Plural => "are",
+    }
+}
+
+/// `and is|are COMPLEMENT` after an effect copula: one more complement of
+/// the same subject (`That creature is black and is a Nightmare ...`).
+fn coordinated_copula_at(cursor: &OracleTokenCursor<'_>, number: TypeChangeNumber) -> bool {
+    word_at(cursor, 0, "and") && word_at(cursor, 1, copula_word(number)) && {
+        let mut complement = cursor.clone();
+        complement.advance_to(complement.position() + 2).is_ok()
+            && effect_copula_complement_starts(&complement, number)
+    }
+}
+
+/// `and has|have no abilities` after an effect copula (CR 613.1f): the
+/// subject loses every ability, written as a possession of none.
+fn coordinated_no_abilities_at(cursor: &OracleTokenCursor<'_>, agreement: VerbAgreement) -> bool {
+    word_at(cursor, 0, "and")
+        && verb_at(cursor, 1, VerbLemma::Have, agreement)
+        && word_at(cursor, 2, "no")
+        && word_at(cursor, 3, "abilities")
+}
+
+/// `in addition to its|their other [creature|land] types` or `in addition
+/// to its|their other colors and types` (CR 105.3, 205.1b), at the cursor
+/// after the type nouns. A subtype class restricts the retained types to
+/// that class, so every stated type must be a subtype of it. Retained
+/// colors are read only where `colors_admitted`: a frame whose lowering
+/// cannot add colors keeps refusing them at `colors`.
+fn recognize_type_retention_clause<Subject>(
+    cursor: &mut OracleTokenCursor<'_>,
+    change: &mut BecomeTypesNode<Subject>,
+    number: TypeChangeNumber,
+    colors_admitted: bool,
+) -> MachineResult<()> {
+    cursor.require(
+        !change.retention.retains_prior_types(),
+        "one type-retention clause",
+    )?;
+    cursor.consume_phrase(&["in", "addition", "to"])?;
+    cursor.consume(match number {
+        TypeChangeNumber::Singular => "its",
+        TypeChangeNumber::Plural => "their",
+    })?;
+    cursor.consume("other")?;
+    cursor.enter("effect.become-types.retention.class");
+    if colors_admitted && word_at(cursor, 0, "colors") {
+        cursor.consume_phrase(&["colors", "and"])?;
+        cursor.require(change.colors.is_some(), "stated colors the retention adds")?;
+        change.characteristics.colors_retained = true;
+    } else if word_at(cursor, 0, "creature") {
+        cursor.consume("creature")?;
+        cursor.require(
+            change.card_types.is_empty()
+                && !change.subtypes.is_empty()
+                && change
+                    .subtypes
+                    .iter()
+                    .all(|subtype| matches!(subtype, TypeChangeSubtype::Creature(_))),
+            "creature subtypes only, which `its other creature types` retains",
+        )?;
+    } else if word_at(cursor, 0, "land") {
+        cursor.consume("land")?;
+        cursor.require(
+            change.card_types.is_empty()
+                && !change.subtypes.is_empty()
+                && change
+                    .subtypes
+                    .iter()
+                    .all(|subtype| matches!(subtype, TypeChangeSubtype::BasicLand(_))),
+            "land subtypes only, which `its other land types` retains",
+        )?;
+    }
+    cursor.consume("types")?;
+    change.retention = TypeChangeRetention::InAdditionToOtherTypes;
+    Ok(())
 }
 
 /// Prenominal supertypes after the article (`a legendary 4/4 red Dragon`,
@@ -680,56 +833,79 @@ fn run_become_frame<'tokens, Subject: Clone>(
                 cursor.enter("effect.become-types.retention");
                 if word_at(cursor, 0, "in") {
                     let change = cursor.require_value(node.as_mut(), "a type-change subject")?;
-                    cursor.require(
-                        !change.retention.retains_prior_types(),
-                        "one type-retention clause",
+                    // A static copula's lowering sets colors only; only the
+                    // effect frames read retained colors (and refuse them
+                    // in their lowering until colors can be added).
+                    recognize_type_retention_clause(
+                        cursor,
+                        change,
+                        number,
+                        mode != FrameMode::Copula,
                     )?;
-                    cursor.consume_phrase(&["in", "addition", "to"])?;
-                    cursor.consume(match number {
-                        TypeChangeNumber::Singular => "its",
-                        TypeChangeNumber::Plural => "their",
-                    })?;
-                    cursor.consume_phrase(&["other", "types"])?;
-                    change.retention = TypeChangeRetention::InAdditionToOtherTypes;
                 }
                 match mode {
-                    FrameMode::Change => BecomeTypesState::Coordination,
+                    FrameMode::Change | FrameMode::EffectCopula => BecomeTypesState::Coordination,
                     FrameMode::Copula => BecomeTypesState::RetentionSentence,
                 }
             }
             BecomeTypesState::Coordination => {
                 cursor.enter("effect.become-types.coordination");
-                // `becomes blue and loses flying until end of turn`: verbs
-                // sharing the subject before one trailing duration belong
-                // to this change. A coordinated `lose`/`have`/`gain` this
-                // frame cannot read completely is left to the enclosing
-                // sequence; a claimed coordinated `become` commits.
-                match word_at(cursor, 0, "and")
-                    .then(|| coordinated_verb_at(cursor, agreement, number))
-                    .flatten()
+                // `That creature is black and is a Nightmare ...`: another
+                // complement of the same copula subject.
+                if mode == FrameMode::EffectCopula && coordinated_copula_at(cursor, number) {
+                    cursor.consume("and")?;
+                    cursor.consume(copula_word(number))?;
+                    article = false;
+                    BecomeTypesState::BecomeComplement
+                } else if mode == FrameMode::EffectCopula
+                    && coordinated_no_abilities_at(cursor, agreement)
                 {
-                    Some(CharacteristicVerb::Become) => {
-                        cursor.consume("and")?;
-                        let raw = cursor.peek().expect("a recognized verb").to_string();
-                        cursor.consume(&raw)?;
-                        article = false;
-                        BecomeTypesState::BecomeComplement
-                    }
-                    Some(verb) => {
-                        let mut extended = cursor
-                            .require_value(node.as_ref(), "a type-change subject")?
-                            .clone();
-                        let mut trial = cursor.clone();
-                        trial.consume("and")?;
-                        if recognize_coordinated_verb(&mut trial, &mut extended, verb).is_ok() {
-                            *cursor = trial;
-                            node = Some(extended);
-                            BecomeTypesState::Coordination
-                        } else {
-                            BecomeTypesState::Duration
+                    // `It's a Skeleton ... and has no abilities` (CR 613.1f).
+                    let change = cursor.require_value(node.as_mut(), "a type-change subject")?;
+                    cursor.enter("effect.become-types.no-abilities");
+                    cursor.require(
+                        !change.characteristics.loses_all_abilities,
+                        "one loss of all abilities",
+                    )?;
+                    cursor.consume("and")?;
+                    let raw = cursor.peek().expect("a recognized verb").to_string();
+                    cursor.consume(&raw)?;
+                    cursor.consume_phrase(&["no", "abilities"])?;
+                    change.characteristics.loses_all_abilities = true;
+                    BecomeTypesState::Coordination
+                } else {
+                    // `becomes blue and loses flying until end of turn`: verbs
+                    // sharing the subject before one trailing duration belong
+                    // to this change. A coordinated `lose`/`have`/`gain` this
+                    // frame cannot read completely is left to the enclosing
+                    // sequence; a claimed coordinated `become` commits.
+                    match word_at(cursor, 0, "and")
+                        .then(|| coordinated_verb_at(cursor, agreement, number))
+                        .flatten()
+                    {
+                        Some(CharacteristicVerb::Become) => {
+                            cursor.consume("and")?;
+                            let raw = cursor.peek().expect("a recognized verb").to_string();
+                            cursor.consume(&raw)?;
+                            article = false;
+                            BecomeTypesState::BecomeComplement
                         }
+                        Some(verb) => {
+                            let mut extended = cursor
+                                .require_value(node.as_ref(), "a type-change subject")?
+                                .clone();
+                            let mut trial = cursor.clone();
+                            trial.consume("and")?;
+                            if recognize_coordinated_verb(&mut trial, &mut extended, verb).is_ok() {
+                                *cursor = trial;
+                                node = Some(extended);
+                                BecomeTypesState::Coordination
+                            } else {
+                                BecomeTypesState::Duration
+                            }
+                        }
+                        None => BecomeTypesState::Duration,
                     }
-                    None => BecomeTypesState::Duration,
                 }
             }
             BecomeTypesState::Duration => {
@@ -1300,3 +1476,7 @@ mod tests;
 #[cfg(test)]
 #[path = "base_stats_of_tests.rs"]
 mod base_stats_of_tests;
+
+#[cfg(test)]
+#[path = "effect_copula_tests.rs"]
+mod effect_copula_tests;

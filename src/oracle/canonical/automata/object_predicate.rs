@@ -38,6 +38,11 @@ pub(in crate::oracle::canonical) enum ObjectStatus {
     /// `that was blocked this turn` (CR 509.1h): a blocker was declared for
     /// the attacking object this turn.
     WasBlockedThisTurn,
+    /// `attacked this combat` / `blocked this combat` (CR 506.1, 508.1a,
+    /// 509.1a): the object was declared as an attacker or a blocker since
+    /// the current combat phase began.
+    AttackedThisCombat,
+    BlockedThisCombat,
     WasDealtDamageThisTurn,
     DealtDamageThisTurn,
     /// `[cards in a zone] that were put there from the battlefield this
@@ -87,6 +92,8 @@ impl ObjectStatus {
             Self::AttackedThisTurn => ("attackedThisTurn", false),
             Self::BlockedThisTurn => ("blockedThisTurn", false),
             Self::WasBlockedThisTurn => ("wasBlockedThisTurn", false),
+            Self::AttackedThisCombat => ("attackedThisCombat", false),
+            Self::BlockedThisCombat => ("blockedThisCombat", false),
             Self::WasDealtDamageThisTurn => ("wasDealtDamageThisTurn", false),
             Self::DealtDamageThisTurn => ("dealtDamageThisTurn", false),
             Self::PutThereFromBattlefieldThisTurn => ("putThereFromBattlefieldThisTurn", false),
@@ -197,6 +204,12 @@ pub(in crate::oracle::canonical) enum ObjectRelation {
     /// was cast from. A fact of the spell's cast, never a characteristic;
     /// only a consumer that records the cast zone evaluates it.
     CastFrom(CastOrigin),
+    /// `that is[n't] from your starting deck`: the card began the game in
+    /// that player's starting deck. A conjured card (created during the
+    /// game) or a card another player owns is not from it. A fact of the
+    /// card's origin, never a characteristic; only a consumer that records
+    /// the card's origin (the cast record) evaluates it.
+    FromStartingDeck(super::DeparturePlayer),
 }
 
 /// A zone a spell can be cast from (CR 601.2a), as a cast origin names it.
@@ -250,6 +263,8 @@ impl ObjectRelation {
             Self::Targets(_) => domain == ObjectKind::Spell,
             // The cast record of a spell (CR 601.2a).
             Self::CastFrom(_) => domain == ObjectKind::Spell,
+            // Recorded on the cast of a spell; no other consumer reads it.
+            Self::FromStartingDeck(_) => domain == ObjectKind::Spell,
             Self::Related(related) => related.supports_domain(domain),
         }
     }
@@ -263,6 +278,7 @@ impl ObjectRelation {
                 | Self::Targets(_)
                 | Self::Related(_)
                 | Self::CastFrom(_)
+                | Self::FromStartingDeck(_)
         )
     }
 }
@@ -716,6 +732,11 @@ impl ObjectPredicate {
             | Self::NumericComparison { .. } => true,
             Self::ObjectKind(actual) => *actual == domain,
             Self::Status(status) => status.supports_domain(domain),
+            // CR 702.33d: a spell is kicked as it is cast; the permanent it
+            // becomes keeps that status. Other designations are permanents'.
+            Self::Designation(PermanentDesignation::Kicked) => {
+                matches!(domain, ObjectKind::Permanent | ObjectKind::Spell)
+            }
             Self::Designation(_) | Self::OwnedByAbilityController { .. } | Self::HasCounter(_) => {
                 domain == ObjectKind::Permanent
             }

@@ -94,12 +94,15 @@ impl RelationVerb {
 
     /// The verb in its agreement with the subject: base form after `you`
     /// and plural subjects, third person singular after `an opponent` and
-    /// a bound player.
-    fn from_word(raw: &str, third_person: bool) -> Option<Self> {
+    /// a bound player; and whether it is the past tense (`controlled`,
+    /// `owned`, any person). `cast` keeps its present reading.
+    fn from_word(raw: &str, third_person: bool) -> Option<(Self, bool)> {
         match (raw.to_ascii_lowercase().as_str(), third_person) {
-            ("control", false) | ("controls", true) => Some(Self::Control),
-            ("cast", false) | ("casts", true) => Some(Self::Cast),
-            ("own", false) | ("owns", true) => Some(Self::Own),
+            ("control", false) | ("controls", true) => Some((Self::Control, false)),
+            ("cast", false) | ("casts", true) => Some((Self::Cast, false)),
+            ("own", false) | ("owns", true) => Some((Self::Own, false)),
+            ("controlled", _) => Some((Self::Control, true)),
+            ("owned", _) => Some((Self::Own, true)),
             _ => None,
         }
     }
@@ -158,6 +161,9 @@ struct RelationSite {
     raw: String,
     negated: bool,
     third_person: bool,
+    /// The relation verb is in the past tense (`a permanent you controlled`):
+    /// the player related to the object when an event recorded it, not now.
+    past: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -198,6 +204,11 @@ pub(in crate::oracle::canonical) struct QueryRelations {
     /// spells were cast from. Only a parent that records the cast zone takes
     /// it (`take_cast_origin`); every projection refuses one left in place.
     cast_origin: Option<ReadCastOrigin>,
+    /// `that isn't from your starting deck`: the origin of the card, a fact
+    /// only a parent that records it (the cast record) evaluates. Only such
+    /// a parent takes it (`take_card_origin`); every projection refuses one
+    /// left in place.
+    card_origin: Option<ReadCastOrigin>,
 }
 
 /// The cast origin a cast relation states, composed as the shared spell
@@ -228,6 +239,7 @@ impl QueryRelations {
             && self.source_exclusion.is_none()
             && self.exclusion.is_none()
             && self.cast_origin.is_none()
+            && self.card_origin.is_none()
     }
 
     /// The departure history the phrase states, if any.
@@ -246,6 +258,21 @@ impl QueryRelations {
     /// Whether the phrase relates its objects to a controlling player.
     pub(in crate::oracle::canonical) fn has_controller(&self) -> bool {
         self.controller.is_some()
+    }
+
+    /// The first relation stated in the past tense, with its verb.
+    fn past_relation(&self) -> Option<(&ReadRelation, RelationVerb)> {
+        [
+            (self.controller.as_ref(), RelationVerb::Control),
+            (self.owner.as_ref(), RelationVerb::Own),
+            (self.caster.as_ref(), RelationVerb::Cast),
+        ]
+        .into_iter()
+        .find_map(|(relation, verb)| {
+            relation
+                .filter(|relation| relation.site.past)
+                .map(|relation| (relation, verb))
+        })
     }
 }
 
@@ -347,6 +374,10 @@ pub(in crate::oracle::canonical) struct ObjectQueryContext {
     /// on the stack: a `that targets ...` relative clause relates such an
     /// object to its own targets (CR 115.1).
     stack_targets: bool,
+    /// The query is matched for the ability's source each time its consumer
+    /// checks it (a trigger event's object filter, CR 603.2): comparisons
+    /// may read the amounts the engine binds for that source.
+    source_bound: bool,
 }
 
 impl ObjectQueryContext {
@@ -355,6 +386,19 @@ impl ObjectQueryContext {
         quota: QueryQuota::ExistingQuery,
         source_available: None,
         stack_targets: false,
+        source_bound: false,
+    };
+
+    /// The objects of a trigger event, matched for the ability's source each
+    /// time the event is checked (CR 603.2): a comparison may read the
+    /// source's own counters, power or toughness, or an amount relative to
+    /// its controller (`a spell with mana value equal to the number of charge
+    /// counters on this artifact`), which the engine binds before matching.
+    pub(in crate::oracle::canonical) const SOURCE_BOUND_EVENT: Self = Self {
+        quota: QueryQuota::ExistingQuery,
+        source_available: None,
+        stack_targets: false,
+        source_bound: true,
     };
 
     /// The candidates of a declared target slot (CR 115.1): an ordinary
@@ -363,6 +407,7 @@ impl ObjectQueryContext {
         quota: QueryQuota::ExistingQuery,
         source_available: None,
         stack_targets: true,
+        source_bound: false,
     };
 
     /// A resolution-owned query. Source proof is distinct from implicit
@@ -372,6 +417,7 @@ impl ObjectQueryContext {
             quota: QueryQuota::ExistingQuery,
             source_available: Some(source_available),
             stack_targets: false,
+            source_bound: false,
         }
     }
 
@@ -387,6 +433,7 @@ impl ObjectQueryContext {
             },
             source_available: None,
             stack_targets: false,
+            source_bound: false,
         }
     }
 }
@@ -438,6 +485,13 @@ impl RecognizedObjectQuery {
         self.relations.cast_origin.take().map(|read| read.predicate)
     }
 
+    /// Takes over the card origin a relative clause stated (`a spell that
+    /// isn't from your starting deck`), as its predicate. A parent that
+    /// records where the card came from calls this before projecting.
+    pub(in crate::oracle::canonical) fn take_card_origin(&mut self) -> Option<SelectorPredicate> {
+        self.relations.card_origin.take().map(|read| read.predicate)
+    }
+
     /// The projections' shared refusals: a departure history, a postnominal
     /// exclusion or a cast origin the projection cannot carry.
     fn refuse_unprojected(&self, cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
@@ -458,6 +512,17 @@ impl RecognizedObjectQuery {
                 site.raw.clone(),
             ));
         }
+        if let Some(origin) = &self.relations.card_origin {
+            let site = &origin.site;
+            cursor.enter("selector.card-origin.consumer");
+            return Err(cursor.fail_with_span(
+                "a parent that records where its cards came from (the cast record)",
+                site.token_index,
+                site.span_start,
+                site.span_end,
+                site.raw.clone(),
+            ));
+        }
         Ok(())
     }
 
@@ -471,7 +536,9 @@ impl RecognizedObjectQuery {
     ) -> Option<RecognizedObjectQuery> {
         let (last, preceding) = branches.split_last()?;
         if preceding.iter().any(|branch| {
-            branch.relations.source_exclusion.is_some() || branch.relations.exclusion.is_some()
+            branch.relations.source_exclusion.is_some()
+                || branch.relations.exclusion.is_some()
+                || branch.relations.card_origin.is_some()
         }) {
             return None;
         }
@@ -506,6 +573,7 @@ impl RecognizedObjectQuery {
         cursor: &mut OracleTokenCursor<'_>,
     ) -> MachineResult<SelectorPredicate> {
         self.refuse_unprojected(cursor)?;
+        self.refuse_past_relation(cursor)?;
         if let Some(caster) = &self.relations.caster {
             return Err(refuse_relation(cursor, caster, RelationVerb::Control));
         }
@@ -528,6 +596,17 @@ impl RecognizedObjectQuery {
         }
     }
 
+    /// A relation in the past tense (`a permanent you controlled`) names the
+    /// player an event recorded, which a projection of present objects
+    /// cannot represent: it fails at its verb, as a reader expecting the
+    /// present verb would (CR 603.10a keeps the recorded controller).
+    fn refuse_past_relation(&self, cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+        match self.relations.past_relation() {
+            Some((relation, verb)) => Err(refuse_relation(cursor, relation, verb)),
+            None => Ok(()),
+        }
+    }
+
     /// A query whose player relation is control (CR 108.4). An ownership
     /// relative to the ability controller is the `ownedBy` characteristic
     /// of the same objects; the player who cast a spell is not a controller.
@@ -546,6 +625,23 @@ impl RecognizedObjectQuery {
         })
     }
 
+    /// The objects an event record describes (`a permanent you controlled
+    /// left the battlefield this turn`): the control relation is the one the
+    /// record keeps, the player who controlled the object as the event
+    /// happened (CR 603.10a), whether stated in the present or the past
+    /// tense. Only an event-history consumer, which reads that recorded
+    /// controller, takes this projection; ownership in the past tense keeps
+    /// no record here and fails at its verb.
+    pub(in crate::oracle::canonical) fn into_recorded_object_query(
+        mut self,
+        cursor: &mut OracleTokenCursor<'_>,
+    ) -> MachineResult<super::ObjectQueryNode> {
+        if let Some(controller) = self.relations.controller.as_mut() {
+            controller.site.past = false;
+        }
+        self.into_object_query(cursor)
+    }
+
     /// A spell collection whose player relation is the player who cast the
     /// spell, not the spell's current controller on the stack.
     pub(in crate::oracle::canonical) fn into_spell_cast_query(
@@ -553,6 +649,7 @@ impl RecognizedObjectQuery {
         cursor: &mut OracleTokenCursor<'_>,
     ) -> MachineResult<super::SpellCastQueryNode> {
         self.refuse_unprojected(cursor)?;
+        self.refuse_past_relation(cursor)?;
         if let Some(relation) = self
             .relations
             .controller
@@ -577,6 +674,7 @@ impl RecognizedObjectQuery {
         cursor: &mut OracleTokenCursor<'_>,
     ) -> MachineResult<RelatedObjectQueryNode> {
         self.refuse_unprojected(cursor)?;
+        self.refuse_past_relation(cursor)?;
         if let Some(caster) = &self.relations.caster {
             return Err(refuse_relation(cursor, caster, RelationVerb::Control));
         }
@@ -671,6 +769,16 @@ pub(in crate::oracle::canonical) fn recognize_object_query(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<super::ObjectQueryNode> {
     recognize_object_noun_query(cursor, ObjectQueryContext::ORDINARY)?.into_object_query(cursor)
+}
+
+/// The ordinary object query of an event record, whose control relation may
+/// be stated in the past tense (see
+/// [`RecognizedObjectQuery::into_recorded_object_query`]).
+pub(in crate::oracle::canonical) fn recognize_recorded_object_query(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<super::ObjectQueryNode> {
+    recognize_object_noun_query(cursor, ObjectQueryContext::ORDINARY)?
+        .into_recorded_object_query(cursor)
 }
 
 /// The postnominal list of an object query continued after an item its
@@ -1082,6 +1190,27 @@ fn recognize_object_query_frame_from(
                         scope: PostnominalQualifierScope::LastCoordinatedHead,
                     });
                     ObjectQueryState::ReadPostnominalQualifier
+                } else if both_relations_start(cursor) {
+                    // `you both own and control` (CR 108.3, 108.4): two
+                    // relations of one subject, stated in one tense.
+                    cursor.enter("selector.player-relation.both");
+                    cursor.consume_phrase(&["you", "both"])?;
+                    let subject = Some(QuerySubjectScope::AbilityController);
+                    let (first_verb, first) = recognize_player_relation(cursor, subject)?;
+                    cursor.enter("selector.player-relation.both.connector");
+                    cursor.consume("and")?;
+                    let (second_verb, second) = recognize_player_relation(cursor, subject)?;
+                    cursor.enter("selector.player-relation.both.tense");
+                    cursor.require(
+                        first_verb != second_verb
+                            && first.site.past == second.site.past
+                            && !first.site.negated
+                            && !second.site.negated,
+                        "two different positive relations of one subject in one tense",
+                    )?;
+                    retain_player_relation(cursor, &mut frame, first_verb, first)?;
+                    retain_player_relation(cursor, &mut frame, second_verb, second)?;
+                    ObjectQueryState::ReadPostnominalQualifier
                 } else if player_relation_subject_starts(cursor) {
                     // `you control`, `an opponent owns`, `you cast`, `you
                     // don't own`, `defending player controls`: the verb
@@ -1257,6 +1386,7 @@ fn recognize_object_query_frame_from(
                                     quota: QueryQuota::ExistingQuery,
                                     source_available: query_source_available,
                                     stack_targets: context.stack_targets,
+                                    source_bound: context.source_bound,
                                 },
                                 true,
                             )?
@@ -1331,11 +1461,23 @@ fn recognize_object_query_frame_from(
                 } else if super::relative_clause_starts_in(cursor, context.stack_targets) {
                     // `that was dealt damage this turn`, `that has a counter
                     // on it`, `that aren't enchanted`: the relative slot.
+                    let site = relation_site_at(cursor, 0)?;
                     let predicate = super::recognize_relative_clause(cursor)?;
-                    frame.postnominal_qualifiers.push(PostnominalQualifier {
-                        predicate,
-                        scope: PostnominalQualifierScope::WholeQuery,
-                    });
+                    if card_origin_predicate(&predicate) {
+                        // `that isn't from your starting deck`: kept apart
+                        // for the one parent that records it.
+                        cursor.enter("selector.card-origin");
+                        cursor.require(
+                            frame.relations.card_origin.is_none(),
+                            "one card-origin clause",
+                        )?;
+                        frame.relations.card_origin = Some(ReadCastOrigin { predicate, site });
+                    } else {
+                        frame.postnominal_qualifiers.push(PostnominalQualifier {
+                            predicate,
+                            scope: PostnominalQualifierScope::WholeQuery,
+                        });
+                    }
                     ObjectQueryState::ReadPostnominalQualifier
                 } else if cursor.peek().is_some_and(|token| {
                     token.eq_ignore_ascii_case("that's") || token.eq_ignore_ascii_case("that’s")
@@ -1378,6 +1520,7 @@ fn recognize_object_query_frame_from(
                             quota: QueryQuota::ExistingQuery,
                             source_available: query_source_available,
                             stack_targets: context.stack_targets,
+                            source_bound: context.source_bound,
                         },
                         true,
                     )?
@@ -1538,6 +1681,22 @@ fn retain_player_relation(
         frame.owner_qualifier_index = Some(frame.postnominal_qualifiers.len());
     }
     Ok(())
+}
+
+/// `you both VERB and VERB`: two relations of the ability controller.
+/// Pure lookahead.
+fn both_relations_start(cursor: &OracleTokenCursor<'_>) -> bool {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    word(0, "you")
+        && word(1, "both")
+        && cursor
+            .peek_ahead(2)
+            .is_some_and(|raw| RelationVerb::from_word(raw, false).is_some())
+        && word(3, "and")
 }
 
 fn is_negation_word(raw: &str) -> bool {
@@ -2412,7 +2571,7 @@ fn recognize_player_relation(
                     .peek_token()
                     .cloned()
                     .ok_or_else(|| cursor.fail("a control, cast or own relation verb"))?;
-                let read = RelationVerb::from_word(&token.raw, third_person)
+                let (read, past) = RelationVerb::from_word(&token.raw, third_person)
                     .ok_or_else(|| cursor.fail(RelationVerb::Control.surface(third_person)))?;
                 cursor.consume(&token.raw)?;
                 site = Some(RelationSite {
@@ -2422,6 +2581,7 @@ fn recognize_player_relation(
                     raw: token.raw,
                     negated,
                     third_person,
+                    past,
                 });
                 verb = Some(read);
                 PlayerRelationState::Complete
@@ -2484,6 +2644,16 @@ fn bound_player_relation_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     word(head, "controls") || word(head, "owns") || word(head, "casts")
 }
 
+/// A card-origin relation (`from your starting deck`) or its negation, as
+/// the relative slot reads it.
+fn card_origin_predicate(predicate: &SelectorPredicate) -> bool {
+    match predicate {
+        SelectorPredicate::Relation(super::ObjectRelation::FromStartingDeck(_)) => true,
+        SelectorPredicate::Not(operand) => card_origin_predicate(operand),
+        _ => false,
+    }
+}
+
 /// A token of a clause the query read, `offset` tokens ahead, as the site a
 /// consumer that cannot represent the clause reports.
 fn relation_site_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> MachineResult<RelationSite> {
@@ -2499,6 +2669,7 @@ fn relation_site_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> MachineRes
         raw: token.raw.clone(),
         negated: false,
         third_person: false,
+        past: false,
     })
 }
 
@@ -2673,6 +2844,7 @@ fn recognize_except_for_list(
                 quota: QueryQuota::ExistingQuery,
                 source_available: context.source_available,
                 stack_targets: false,
+                source_bound: context.source_bound,
             },
             false,
         )?;
@@ -2800,6 +2972,10 @@ pub(in crate::oracle::canonical) enum ComparisonRhsAdmission {
     /// own counters and characteristics; a candidate property other than
     /// mana value has no checked evaluator in these consumers.
     Resolution { source_available: bool },
+    /// The objects of an event matched for the ability's source (CR
+    /// 603.2): the amounts the declared-target binder reads, bound by the
+    /// engine for that source each time the event is checked.
+    SourceBound,
     /// Cards chosen at resolution from a zone (a library search, CR 701.23):
     /// the operand is prepared with the resolving ability, and the compared
     /// property is a printed characteristic of a card outside the
@@ -2812,6 +2988,7 @@ impl ObjectQueryContext {
         match self.source_available {
             Some(source_available) => ComparisonRhsAdmission::Resolution { source_available },
             None if self.stack_targets => ComparisonRhsAdmission::DeclaredTarget,
+            None if self.source_bound => ComparisonRhsAdmission::SourceBound,
             None => ComparisonRhsAdmission::Literal,
         }
     }
@@ -2934,7 +3111,7 @@ impl ComparisonRhsAdmission {
             // by the target binder from the source, or its last known
             // information, each time the candidates are enumerated (CR
             // 601.2c, 608.2b, 608.2h), as its power and toughness are.
-            Self::DeclaredTarget => {
+            Self::DeclaredTarget | Self::SourceBound => {
                 literal
                     || controller_relative_amount(expression)
                     || matches!(
@@ -2958,8 +3135,27 @@ impl ComparisonRhsAdmission {
     fn admits_property(self, property: SelectorNumericProperty) -> bool {
         match self {
             Self::Resolution { .. } => property == SelectorNumericProperty::ManaValue,
-            Self::Literal | Self::DeclaredTarget | Self::CardResolution => true,
+            Self::Literal | Self::DeclaredTarget | Self::SourceBound | Self::CardResolution => true,
         }
+    }
+}
+
+/// Whether every numeric comparison of `predicate` compares with an amount
+/// a source-bound event consumer evaluates: a literal, or an amount the
+/// engine binds for the ability's source each time the event is matched
+/// (`ComparisonRhsAdmission::SourceBound`).
+pub(in crate::oracle::canonical) fn source_bound_numeric_comparisons(
+    predicate: &SelectorPredicate,
+) -> bool {
+    match predicate {
+        SelectorPredicate::NumericComparison { right, .. } => {
+            ComparisonRhsAdmission::SourceBound.admits(right)
+        }
+        SelectorPredicate::Not(child) => source_bound_numeric_comparisons(child),
+        SelectorPredicate::Intersection(children) | SelectorPredicate::Union(children) => {
+            children.iter().all(source_bound_numeric_comparisons)
+        }
+        _ => true,
     }
 }
 
@@ -3550,6 +3746,10 @@ mod qualifier_scope_tests;
 mod search_card_selector_tests;
 
 #[cfg(test)]
+#[path = "selector_shared_atoms_batch13_tests.rs"]
+mod shared_atoms_batch13_tests;
+
+#[cfg(test)]
 #[path = "selector_state_qualifier_tests.rs"]
 mod state_qualifier_tests;
 
@@ -3583,7 +3783,6 @@ fn coordinated_object_selector_phrase_starts(cursor: &OracleTokenCursor<'_>) -> 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SearchCardSelectorState {
     Predicate,
-    Subtype,
     CardNoun,
     QualifierOrComplete,
     BasicLandTypeQualifier,
@@ -3626,6 +3825,20 @@ fn consume_optional_selector_article(cursor: &mut OracleTokenCursor<'_>) -> Mach
 fn recognize_search_card_adjective(cursor: &mut OracleTokenCursor<'_>) -> Option<ObjectPredicate> {
     fn adjective(predicate: &ObjectPredicate) -> bool {
         match predicate {
+            // `nonland`, `noncreature`, `nonbasic`, `non-Human`,
+            // `nonpermanent`: a negated type, supertype or subtype prefix
+            // of the card noun, read by the shared atom machine.
+            ObjectPredicate::Not(operand)
+                if matches!(
+                    operand.as_ref(),
+                    ObjectPredicate::CardType(_)
+                        | ObjectPredicate::Supertype(_)
+                        | ObjectPredicate::Subtype(_)
+                        | ObjectPredicate::PermanentCard
+                ) =>
+            {
+                true
+            }
             ObjectPredicate::Not(operand) => adjective(operand),
             ObjectPredicate::Color(_)
             | ObjectPredicate::ColorQuantity(_)
@@ -3682,32 +3895,46 @@ fn recognize_search_subtype_union(
     let mut branches = vec![recognize_search_subtype(cursor)?];
     loop {
         cursor.enter("selector.search-card.union");
-        if cursor
-            .peek()
-            .is_some_and(|raw| raw.eq_ignore_ascii_case(","))
-        {
-            cursor.consume(",")?;
-            if cursor
-                .peek()
-                .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))
-            {
-                cursor.consume("or")?;
-            }
-        } else if cursor
-            .peek()
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))
-        {
-            cursor.consume("or")?;
-        } else {
+        // `Dragon or Lesson`, `Sphere, or Locus`, `Dragon and/or Lesson`:
+        // the connector joins another subtype. A member of another kind
+        // (`Bird or basic land card`) leaves the connector to the caller's
+        // prenominal alternative; a connector before no member at all
+        // (`a Plains or card`) is this reader's missing subtype.
+        let mut trial = cursor.clone();
+        if !consume_prenominal_connector(&mut trial)? {
             break;
         }
-        consume_optional_selector_article(cursor)?;
+        consume_optional_selector_article(&mut trial)?;
+        if !search_subtype_starts(trial.peek()) && prenominal_member_starts(&trial) {
+            break;
+        }
+        *cursor = trial;
         branches.push(recognize_search_subtype(cursor)?);
     }
     Ok(match branches.len() {
         1 => branches.pop().expect("one subtype branch"),
         _ => ObjectPredicate::Union(branches),
     })
+}
+
+/// A list connector between prenominal members of one card phrase: `,`,
+/// `or`, `and/or`, `, or`, `, and/or`. Returns whether one was consumed.
+fn consume_prenominal_connector(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<bool> {
+    let comma = cursor.peek() == Some(",");
+    if comma {
+        cursor.consume(",")?;
+    }
+    let connector = cursor
+        .peek()
+        .filter(|raw| raw.eq_ignore_ascii_case("or") || raw.eq_ignore_ascii_case("and/or"))
+        .map(str::to_string);
+    match connector {
+        Some(connector) => {
+            cursor.consume(&connector)?;
+            Ok(true)
+        }
+        None => Ok(comma),
+    }
 }
 
 /// Recognizes Boolean `or` composition between card types while leaving
@@ -3729,27 +3956,13 @@ fn recognize_search_card_type_union(
         branches.push(ObjectPredicate::CardType(card_type));
 
         cursor.enter("selector.search-card.card-type-connector-or-complete");
-        let mut connected = false;
-        if cursor.peek().is_some_and(|raw| raw == ",") {
-            cursor.consume(",")?;
-            if cursor
-                .peek()
-                .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))
-            {
-                cursor.consume("or")?;
-            }
-            connected = true;
-        } else if cursor
-            .peek()
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("or") || raw.eq_ignore_ascii_case("and/or"))
-        {
-            let connector = cursor.peek().expect("checked connector").to_string();
-            cursor.consume(&connector)?;
-            connected = true;
-        } else if cursor
+        let mut trial = cursor.clone();
+        let connected = if consume_prenominal_connector(&mut trial)? {
+            true
+        } else if trial
             .peek()
             .is_some_and(|raw| raw.eq_ignore_ascii_case("and"))
-            && cursor
+            && trial
                 .peek_ahead(1)
                 .is_some_and(|raw| lookup_card_type(raw, AcceptedForms::SingularOnly).is_some())
         {
@@ -3757,17 +3970,130 @@ fn recognize_search_card_type_union(
             // card noun that follows name cards of either type. A headed
             // member (`a creature card and a land card`) ends at its noun
             // before any `and`, so it never reaches this connector.
-            cursor.consume("and")?;
-            connected = true;
-        }
+            trial.consume("and")?;
+            true
+        } else {
+            false
+        };
         if !connected {
             break;
         }
-        consume_optional_selector_article(cursor)?;
+        consume_optional_selector_article(&mut trial)?;
+        // The connector joins another card type. A member of another kind
+        // (`creature or basic land card`, `artifact or Dragon card`) is a
+        // prenominal alternative of the caller, which keeps the connector;
+        // a connector before no member at all is this reader's missing type.
+        if trial
+            .peek()
+            .and_then(|raw| lookup_card_type(raw, AcceptedForms::SingularOnly))
+            .is_none()
+            && prenominal_member_starts(&trial)
+        {
+            break;
+        }
+        *cursor = trial;
     }
     Ok(match branches.len() {
         1 => branches.pop().expect("one card-type branch"),
         _ => ObjectPredicate::Union(branches),
+    })
+}
+
+/// Reads one prenominal member of a card phrase into `predicates`: the
+/// `basic` or `snow` supertype, a characteristic adjective or negated type
+/// (`green`, `nonland`, `non-Human`), a card-type union, or a subtype union
+/// with the card type it modifies (`Assembly-Worker creature`, CR 205.3).
+/// Returns whether a member was read; the card noun stays with the caller.
+fn read_search_prenominal_member(
+    cursor: &mut OracleTokenCursor<'_>,
+    predicates: &mut Vec<ObjectPredicate>,
+) -> MachineResult<bool> {
+    let supertype = cursor
+        .peek()
+        .and_then(|raw| lookup_supertype(raw, AcceptedForms::SingularOnly));
+    if let Some(supertype @ (CardSupertype::Basic | CardSupertype::Snow)) = supertype {
+        // `a basic land card`, `a snow land card` (CR 205.4a).
+        cursor.consume(supertype.oracle_singular())?;
+        predicates.push(ObjectPredicate::Supertype(supertype));
+        return Ok(true);
+    }
+    if let Some(adjective) = recognize_search_card_adjective(cursor) {
+        predicates.push(adjective);
+        return Ok(true);
+    }
+    if cursor
+        .peek()
+        .and_then(|raw| lookup_card_type(raw, AcceptedForms::SingularOnly))
+        .is_some()
+    {
+        predicates.push(recognize_search_card_type_union(cursor)?);
+        return Ok(true);
+    }
+    if search_subtype_starts(cursor.peek()) {
+        predicates.push(recognize_search_subtype_union(cursor)?);
+        // `an Assembly-Worker creature card`: the subtype modifies the card
+        // type noun that follows it (CR 205.3).
+        if cursor
+            .peek()
+            .and_then(|raw| lookup_card_type(raw, AcceptedForms::SingularOnly))
+            .is_some()
+        {
+            cursor.enter("selector.search-card.subtype-card-type");
+            predicates.push(recognize_search_card_type_union(cursor)?);
+        }
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+/// Whether a prenominal member of a card phrase starts at the cursor.
+/// Lookahead only.
+fn prenominal_member_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let mut trial = cursor.clone();
+    read_search_prenominal_member(&mut trial, &mut Vec::new()).unwrap_or(false)
+}
+
+/// Whether a group of prenominal members names a card by a type or subtype
+/// head (`creature`, `basic land`, `Dragon`), not by adjectives alone.
+fn prenominal_group_has_head(predicates: &[ObjectPredicate]) -> bool {
+    fn head(predicate: &ObjectPredicate) -> bool {
+        match predicate {
+            ObjectPredicate::CardType(_) | ObjectPredicate::Subtype(_) => true,
+            ObjectPredicate::Union(branches) => !branches.is_empty() && branches.iter().all(head),
+            ObjectPredicate::Intersection(members) => members.iter().any(head),
+            _ => false,
+        }
+    }
+    predicates.iter().any(head)
+}
+
+/// `creature or basic land card`, `artifact or Dragon card`, `Bird or basic
+/// land card`, `Faerie or instant card`: another headed prenominal group
+/// sharing the one card noun (CR 205.2-205.4). Both groups must name a type
+/// or subtype head; an adjective list (`basic, Sphere, or Locus land card`)
+/// distributes over the noun instead and is not this union. The connector
+/// is read transactionally: an article (`or a Gate card`) or any other word
+/// leaves it to the parent's separately headed alternatives.
+fn read_search_prenominal_alternative(
+    cursor: &mut OracleTokenCursor<'_>,
+    left: &[ObjectPredicate],
+) -> Option<ObjectPredicate> {
+    if !prenominal_group_has_head(left) {
+        return None;
+    }
+    let mut trial = cursor.clone();
+    if !consume_prenominal_connector(&mut trial).ok()? {
+        return None;
+    }
+    let mut group = Vec::new();
+    while read_search_prenominal_member(&mut trial, &mut group).ok()? {}
+    if !prenominal_group_has_head(&group) {
+        return None;
+    }
+    *cursor = trial;
+    Some(match group.len() {
+        1 => group.pop().expect("one prenominal member"),
+        _ => ObjectPredicate::Intersection(group),
     })
 }
 
@@ -3805,54 +4131,24 @@ fn recognize_search_card_selector_with(
                     SearchCardSelectorState::CardNoun
                 } else if predicates.is_empty() && permanent_card_category_starts(cursor) {
                     SearchCardSelectorState::CardNoun
-                } else if cursor
-                    .peek()
-                    .and_then(|raw| lookup_supertype(raw, AcceptedForms::SingularOnly))
-                    == Some(CardSupertype::Basic)
+                } else if read_search_prenominal_member(cursor, &mut predicates)? {
+                    SearchCardSelectorState::Predicate
+                } else if let Some(alternative) =
+                    read_search_prenominal_alternative(cursor, &predicates)
                 {
-                    cursor.consume(CardSupertype::Basic.oracle_singular())?;
-                    predicates.push(ObjectPredicate::Supertype(CardSupertype::Basic));
+                    // The groups before and after the connector are the
+                    // two members of one union sharing the card noun.
+                    let left = match predicates.len() {
+                        1 => predicates.pop().expect("one prenominal member"),
+                        _ => ObjectPredicate::Intersection(std::mem::take(&mut predicates)),
+                    };
+                    predicates.push(ObjectPredicate::Union(vec![left, alternative]));
                     SearchCardSelectorState::Predicate
-                } else if cursor
-                    .peek()
-                    .and_then(|raw| lookup_supertype(raw, AcceptedForms::SingularOnly))
-                    == Some(CardSupertype::Snow)
-                {
-                    // `a snow land card` (CR 205.4a): the snow supertype.
-                    cursor.consume(CardSupertype::Snow.oracle_singular())?;
-                    predicates.push(ObjectPredicate::Supertype(CardSupertype::Snow));
-                    SearchCardSelectorState::Predicate
-                } else if let Some(adjective) = recognize_search_card_adjective(cursor) {
-                    predicates.push(adjective);
-                    SearchCardSelectorState::Predicate
-                } else if let Some(card_type) = cursor
-                    .peek()
-                    .and_then(|raw| lookup_card_type(raw, AcceptedForms::SingularOnly))
-                {
-                    let _ = card_type;
-                    predicates.push(recognize_search_card_type_union(cursor)?);
-                    SearchCardSelectorState::Predicate
-                } else if search_subtype_starts(cursor.peek()) {
-                    SearchCardSelectorState::Subtype
                 } else if !predicates.is_empty() {
                     SearchCardSelectorState::CardNoun
                 } else {
                     return Err(cursor.fail("a supported card supertype, card type, or subtype"));
                 }
-            }
-            SearchCardSelectorState::Subtype => {
-                predicates.push(recognize_search_subtype_union(cursor)?);
-                // `an Assembly-Worker creature card`: the subtype modifies
-                // the card type noun that follows it (CR 205.3).
-                if cursor
-                    .peek()
-                    .and_then(|raw| lookup_card_type(raw, AcceptedForms::SingularOnly))
-                    .is_some()
-                {
-                    cursor.enter("selector.search-card.subtype-card-type");
-                    predicates.push(recognize_search_card_type_union(cursor)?);
-                }
-                SearchCardSelectorState::CardNoun
             }
             SearchCardSelectorState::CardNoun => {
                 cursor.enter("selector.search-card.card-noun");

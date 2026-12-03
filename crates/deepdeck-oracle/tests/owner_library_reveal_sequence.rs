@@ -129,13 +129,37 @@ fn target_and_revealed_card_criteria_are_independent_generic_slots() {
 
 #[test]
 fn controller_wording_is_not_approximated_as_owner_wording() {
+    // The controller performs the sentence (CR 608.2c, 109.5): the permanent
+    // goes to its owner's library (CR 400.3), and `their library` of the
+    // reveal is read in the performer's person, never approximated as the
+    // owner's library the owner-bound sequence binds.
     let parsed = parse_spell(
         "Test Controller Reveal",
         "The controller of target permanent shuffles it into their library, then reveals the top card of their library. If it's a permanent card, they put it onto the battlefield.",
     );
-
-    assert_eq!(parsed.status, "unsupported");
-    assert!(parsed.abilities[0].rule.is_none());
+    assert_eq!(parsed.status, "canonical", "{parsed:#?}");
+    let rule = parsed.abilities[0]
+        .rule
+        .as_ref()
+        .expect("controller reading");
+    let rendered = rule.to_string();
+    assert!(!rendered.contains("targetOwner"), "{rule:#}");
+    let controller_of_target = json!({ "kind": "controllerOf", "object": { "kind": "chosenTarget", "id": "targetPermanent" } });
+    let effects = rule["effects"].as_array().expect("effects");
+    let reveal = effects
+        .iter()
+        .find(|effect| effect["kind"] == "revealCards")
+        .expect("one reveal");
+    assert_eq!(reveal["performer"], controller_of_target);
+    let top = effects
+        .iter()
+        .find(|effect| effect["kind"] == "bind" && effect["value"]["kind"] == "libraryTopCards")
+        .expect("the top card is bound before it is revealed");
+    assert_eq!(top["performer"], controller_of_target);
+    assert_eq!(
+        top["value"]["zone"]["player"],
+        json!({ "kind": "controllerOf", "object": { "kind": "self" } })
+    );
 }
 
 #[test]

@@ -139,12 +139,17 @@ pub(in crate::oracle::canonical) fn recognize_trigger_program_tail(
     // effect's typed reminder grammar, the same reader the activated
     // ability uses. A parenthetical no effect explains stays unread and
     // fails at completion.
-    if once_each_turn
-        && cursor.peek() == Some("(")
-        && let Some(reminder) =
-            super::recognize_program_mechanic_reminder(cursor, value.inner_sequence())
-    {
-        reminder?;
+    if once_each_turn && cursor.peek() == Some("(") {
+        match super::recognize_program_mechanic_reminder(cursor, value.inner_sequence()) {
+            Some(reminder) => {
+                reminder?;
+            }
+            // CR 207.2: a reminder no effect of the body types (the event's
+            // mechanic, `(Targeting opponents ... is a crime.)`) has no
+            // rules meaning; as after any complete sentence of the shared
+            // sequence, one balanced parenthetical is skipped.
+            None => skip_unclaimed_reminder(cursor)?,
+        }
     }
     cursor.enter("trigger.program.complete");
     cursor.finish()?;
@@ -157,6 +162,54 @@ pub(in crate::oracle::canonical) fn recognize_trigger_program_tail(
         },
         once_each_turn,
     })
+}
+
+/// One balanced parenthetical (nested parentheses included) after the
+/// trigger limit sentence: reminder text, which has no rules meaning (CR
+/// 207.2). An unclosed parenthetical fails explicitly.
+fn skip_unclaimed_reminder(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+    cursor.enter("trigger.program.reminder-text");
+    // Only a reminder defining a term the ability already used (`... is a
+    // crime.)` after `Whenever you commit a crime`) is read as reminder
+    // text; any other parenthetical (`(Then each opponent loses 2 life.)`)
+    // may carry instructions and stays unread.
+    let start = cursor.position();
+    let close = (0..)
+        .map_while(|offset| cursor.peek_ahead(offset).map(|raw| (offset, raw)))
+        .find(|(_, raw)| *raw == ")")
+        .map(|(offset, _)| offset);
+    let defines_used_term = close.is_some_and(|close| {
+        close >= 5
+            && cursor.peek_ahead(close - 1) == Some(".")
+            && cursor
+                .peek_ahead(close - 4)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("is"))
+            && cursor
+                .peek_ahead(close - 3)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("a") || raw.eq_ignore_ascii_case("an"))
+            && cursor.peek_ahead(close - 2).is_some_and(|term| {
+                cursor
+                    .token_slice(0, start)
+                    .iter()
+                    .any(|token| token.raw.eq_ignore_ascii_case(term))
+            })
+    });
+    cursor.require(
+        defines_used_term,
+        "reminder text defining a term the ability used (`... is a crime.`)",
+    )?;
+    cursor.consume("(")?;
+    let mut depth = 1usize;
+    while depth > 0 {
+        match cursor.peek() {
+            None => return Err(cursor.fail("a closing parenthesis for the reminder text")),
+            Some("(") => depth += 1,
+            Some(")") => depth -= 1,
+            Some(_) => {}
+        }
+        cursor.advance_to(cursor.position() + 1)?;
+    }
+    Ok(())
 }
 
 /// The context every triggered ability's program body is read with: the
@@ -722,6 +775,8 @@ pub(in crate::oracle::canonical) fn event_frame(
         inherited_moved_selector: None,
         replacing_instead_at: None,
         cost_chosen_amount: None,
+        prior_step_result: None,
+        prior_step_target: None,
         // A cast record binds its spell; a copy has no cast record.
         event_spell: matches!(
             event,

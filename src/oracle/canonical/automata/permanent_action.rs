@@ -90,6 +90,20 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
     if let Some(attempt) = try_recognize_antecedent_characteristic(cursor, context) {
         return attempt;
     }
+    // `those creatures fight each other`: a reciprocal over two objects.
+    if let Some(read) = super::permanent_subject::recognize_reciprocal_fight(cursor, context) {
+        return match read {
+            Ok(node) => PermanentActionAttempt::Parsed(LocalEffectNode::Fight(node)),
+            Err(failure) => PermanentActionAttempt::FailedCommitted(failure),
+        };
+    }
+    // `They're 2/2 Cyberman artifact creatures.`: the same copula over the
+    // object set the preceding action declared or produced.
+    if let Some(attempt) =
+        try_recognize_plural_antecedent_copula(cursor, name_links, name_failure, context)
+    {
+        return attempt;
+    }
     // `each QUERY` is a distributive, grammatically singular subject
     // (`each land you control becomes a creature`); `all QUERY` is plural.
     let distributive_subject = cursor
@@ -219,28 +233,36 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
             Err(failure) => PermanentActionAttempt::FailedCommitted(failure),
         };
     }
-    // `That land is a Swamp.`: the copula of a reference subject states its
-    // types with the same type-change characteristics as `becomes`.
+    // `That land is a Swamp.`, `That creature is a black Zombie ...`, `Those
+    // creatures are Zombies ...`: the copula of a reference subject states
+    // its characteristics with the same complement as `becomes`.
+    let (_, copula_number) = characteristic_subject_agreement(&subject, false, false);
     if action_offset == 0
         && matches!(
             subject,
             PermanentOperandNode::BoundReference(_) | PermanentOperandNode::Reference(_)
         )
-        && action.eq_ignore_ascii_case("is")
+        && action.eq_ignore_ascii_case(match copula_number {
+            super::TypeChangeNumber::Singular => "is",
+            super::TypeChangeNumber::Plural => "are",
+        })
     {
         let mut after_copula = subject_end.clone();
-        if after_copula.consume("is").is_ok()
-            && super::type_change_characteristics_start(
-                &after_copula,
-                super::TypeChangeNumber::Singular,
-            )
+        if after_copula.advance_to(after_copula.position() + 1).is_ok()
+            && copula_complement_starts(&after_copula, copula_number)
         {
             if let Some(failure) = subject_context_failure(cursor, &subject, &subject_end, context)
             {
                 return PermanentActionAttempt::FailedCommitted(failure);
             }
             let mut trial = subject_end.clone();
-            return match recognize_reference_copula(&mut trial, subject, false, context) {
+            return match recognize_reference_copula(
+                &mut trial,
+                subject,
+                copula_number,
+                false,
+                context,
+            ) {
                 Ok(node) => {
                     *cursor = trial;
                     PermanentActionAttempt::Parsed(LocalEffectNode::BecomeTypes(node))
@@ -273,14 +295,14 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
                 &mut trial,
                 context.preposed_duration.as_ref(),
             ) {
-                Ok((keywords, duration)) => {
+                Ok(grant) => {
                     *cursor = trial;
                     PermanentActionAttempt::Parsed(LocalEffectNode::TemporaryKeywordGrant(
                         TemporaryKeywordGrantNode {
                             objects: subject,
-                            keywords,
-                            abilities: Vec::new(),
-                            duration,
+                            keywords: grant.keywords,
+                            abilities: grant.abilities,
+                            duration: grant.duration,
                         },
                     ))
                 }
@@ -596,12 +618,12 @@ fn recognize_verb_chain_action(
         .map(|fragment| LocalEffectNode::ModifyStats(fragment.node))
     } else if super::combat_clause_starts(cursor) {
         super::recognize_temporary_combat_clause(&mut trial, context.preposed_duration.as_ref())
-            .map(|(keywords, duration)| {
+            .map(|grant| {
                 LocalEffectNode::TemporaryKeywordGrant(TemporaryKeywordGrantNode {
                     objects: subject.clone(),
-                    keywords,
-                    abilities: Vec::new(),
-                    duration,
+                    keywords: grant.keywords,
+                    abilities: grant.abilities,
+                    duration: grant.duration,
                 })
             })
     } else if super::become_types::possessed_base_power_toughness_starts(cursor) {
@@ -725,6 +747,7 @@ fn recognize_possessed_permanent(
                 },
                 exclude_source: false,
                 count: None,
+                chooser: Default::default(),
             }],
         }),
         _ => PermanentOperandNode::Collection {
@@ -777,10 +800,7 @@ fn try_recognize_antecedent_characteristic(
         && {
             let mut after = cursor.clone();
             after.consume("it's").is_ok()
-                && super::type_change_characteristics_start(
-                    &after,
-                    super::TypeChangeNumber::Singular,
-                )
+                && copula_complement_starts(&after, super::TypeChangeNumber::Singular)
         };
     if !possessed && !contracted {
         return None;
@@ -805,7 +825,13 @@ fn try_recognize_antecedent_characteristic(
         .map(|fragment| fragment.node)
     } else {
         match trial.consume("it's") {
-            Ok(()) => recognize_reference_copula(&mut trial, subject, true, context),
+            Ok(()) => recognize_reference_copula(
+                &mut trial,
+                subject,
+                super::TypeChangeNumber::Singular,
+                true,
+                context,
+            ),
             Err(failure) => Err(failure),
         }
     };
@@ -818,18 +844,51 @@ fn try_recognize_antecedent_characteristic(
     })
 }
 
-/// `SUBJECT is TYPES [DURATION]` / `it's TYPES`: the type-change
-/// characteristics of a copula, as one characteristic change of the subject
-/// (CR 205.1). Supertypes and `every basic land type` have no resolved
-/// characteristic primitive and fail explicitly.
+/// Whether a copula complement starts at the cursor (after `is`, `are`,
+/// `it's` or `they're`): the effect copula's complement (colors, a
+/// power/toughness and types, type nouns) or a type change the shared
+/// type-change child reads (a supertype, `every basic land type`), which
+/// keeps its own explicit diagnostics.
+fn copula_complement_starts(
+    cursor: &OracleTokenCursor<'_>,
+    number: super::TypeChangeNumber,
+) -> bool {
+    super::become_types::effect_copula_complement_starts(cursor, number)
+        || super::type_change_characteristics_start(cursor, number)
+}
+
+/// `SUBJECT is|are COMPLEMENT [DURATION]` / `it's|they're COMPLEMENT`: one
+/// characteristic change of the subject (CR 205.1, 613.1), read by the
+/// effect copula of the shared characteristic-change frame (colors, a
+/// power/toughness, types, `with` characteristics, retention, coordinated
+/// copulas and `has no abilities`). A supertype or `every basic land type`
+/// has no resolved characteristic primitive: the type-change child reads
+/// it and the copula fails explicitly.
 fn recognize_reference_copula(
     cursor: &mut OracleTokenCursor<'_>,
     subject: PermanentOperandNode,
+    number: super::TypeChangeNumber,
     contracted: bool,
     context: &EffectRecognitionContext,
 ) -> Result<BecomeTypesNode<PermanentOperandNode>, MachineFailure> {
-    let types =
-        super::recognize_copula_type_change(cursor, super::TypeChangeNumber::Singular, contracted)?;
+    let mut complement = cursor.clone();
+    if !contracted {
+        complement.enter("permanent-action.copula.verb");
+        complement.consume(match number {
+            super::TypeChangeNumber::Singular => "is",
+            super::TypeChangeNumber::Plural => "are",
+        })?;
+    }
+    if super::become_types::effect_copula_complement_starts(&complement, number) {
+        *cursor = complement;
+        return super::become_types::recognize_effect_copula_complement(
+            cursor,
+            subject,
+            number,
+            context.preposed_duration.as_ref(),
+        );
+    }
+    let types = super::recognize_copula_type_change(cursor, number, contracted)?;
     cursor.enter("permanent-action.copula.characteristics");
     cursor.require(
         types.supertypes.is_empty() && !types.all_basic_land_types,
@@ -853,6 +912,82 @@ fn recognize_reference_copula(
         None
     };
     Ok(node)
+}
+
+/// The contracted plural copula `they're` (either apostrophe) at the cursor.
+fn plural_contracted_copula_at(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.replace('\u{2019}', "'").eq_ignore_ascii_case("they're"))
+}
+
+/// `They're COMPLEMENT.` (`They're 2/2 Cyberman artifact creatures.`,
+/// `They're Zombies in addition to their other types.`): the copula of the
+/// plural pronoun, whose antecedent is the object set the preceding action
+/// declared or produced. The pronoun is read by the shared permanent operand
+/// over a view of the same tokens whose contraction is `they` (same length,
+/// indices and spans); without an object-set antecedent its own diagnostic
+/// stands. `None` makes no claim (no contraction, or no copula complement).
+fn try_recognize_plural_antecedent_copula(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+    context: &EffectRecognitionContext,
+) -> Option<PermanentActionAttempt> {
+    if !plural_contracted_copula_at(cursor) {
+        return None;
+    }
+    let mut after = cursor.clone();
+    if after.advance_to(after.position() + 1).is_err()
+        || !copula_complement_starts(&after, super::TypeChangeNumber::Plural)
+    {
+        return None;
+    }
+    cursor.enter("permanent-action.plural-antecedent-copula");
+    let pronoun = cursor.position();
+    let mut tokens = cursor.token_slice(0, usize::MAX).to_vec();
+    if let Some(class) = crate::oracle::syntax::recognize_entities("they")
+        .into_iter()
+        .next()
+    {
+        tokens[pronoun].category = class.category;
+        tokens[pronoun].token_type = class.token_type;
+    }
+    tokens[pronoun].raw = "they".to_string();
+    let mut view = cursor.with_tokens(&tokens);
+    let subject = match recognize_contextual_permanent_operand(
+        &mut view,
+        name_links,
+        name_failure,
+        context,
+    ) {
+        Ok(subject) => subject,
+        Err(failure) => return Some(PermanentActionAttempt::FailedCommitted(failure)),
+    };
+    if view.position() != pronoun + 1 {
+        return Some(PermanentActionAttempt::FailedCommitted(
+            view.fail("the pronoun `they` alone as the copula's subject"),
+        ));
+    }
+    let mut trial = cursor.clone();
+    if let Err(failure) = trial.advance_to(pronoun + 1) {
+        return Some(PermanentActionAttempt::FailedCommitted(failure));
+    }
+    Some(
+        match recognize_reference_copula(
+            &mut trial,
+            subject,
+            super::TypeChangeNumber::Plural,
+            true,
+            context,
+        ) {
+            Ok(node) => {
+                *cursor = trial;
+                PermanentActionAttempt::Parsed(LocalEffectNode::BecomeTypes(node))
+            }
+            Err(failure) => PermanentActionAttempt::FailedCommitted(failure),
+        },
+    )
 }
 
 #[cfg(test)]

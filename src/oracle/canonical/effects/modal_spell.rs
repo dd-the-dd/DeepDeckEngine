@@ -31,6 +31,14 @@ pub(in crate::oracle::canonical) fn parse_promoted_effect_sequence_modal(
             input.name_resolution_failure,
         )?
     };
+    // A spell's modes are chosen as it is cast (CR 601.2b) through the
+    // casting declaration: neither a random pick nor a per-object mode
+    // history has a casting-time runtime.
+    cursor.enter("modal.lower.spell-mode-choice");
+    cursor.require(
+        modal.chooser == ModeChooserNode::Controller && modal.history.is_none(),
+        "a spell's modes chosen by its caster without a mode history",
+    )?;
     let lowered = lower_effect_sequence_modal(&mut cursor, &modal)?;
     let mut declaration = json!({
         "kind": "castingDeclaration",
@@ -171,6 +179,19 @@ fn lower_mode_maximum(
     let Some(upgrade) = &modal.upgrade else {
         return Ok(base);
     };
+    Ok(json!({
+        "kind": "conditionalValue",
+        "condition": lower_mode_count_condition(cursor, upgrade)?,
+        "ifTrue": integer(i64::from(upgrade.maximum)),
+        "ifFalse": base,
+    }))
+}
+
+/// The upgrade's condition, lowered by the shared condition lowering.
+fn lower_mode_count_condition(
+    cursor: &mut OracleTokenCursor<'_>,
+    upgrade: &ModeCountUpgradeNode,
+) -> MachineResult<Value> {
     let condition = lower_condition(&upgrade.condition);
     if condition["kind"].as_str() == Some("unsupportedCondition") {
         cursor.enter("modal.lower.mode-count-condition");
@@ -178,12 +199,44 @@ fn lower_mode_maximum(
             "a mode-count condition the shared condition lowering represents without bindings",
         ));
     }
-    Ok(json!({
-        "kind": "conditionalValue",
-        "condition": condition,
-        "ifTrue": integer(i64::from(upgrade.maximum)),
-        "ifFalse": base,
-    }))
+    Ok(condition)
+}
+
+/// The minimum of the `chooseModes` declaration: the header's literal, or,
+/// with an instructed upgrade (`choose both instead`), the same conditional
+/// value as the maximum (CR 700.2): the condition raises both bounds.
+fn lower_mode_minimum(
+    cursor: &mut OracleTokenCursor<'_>,
+    modal: &EffectSequenceModalNode,
+) -> MachineResult<Value> {
+    let base = integer(i64::from(modal.cardinality.minimum));
+    match &modal.upgrade {
+        Some(upgrade) if upgrade.minimum != modal.cardinality.minimum => Ok(json!({
+            "kind": "conditionalValue",
+            "condition": lower_mode_count_condition(cursor, upgrade)?,
+            "ifTrue": integer(i64::from(upgrade.minimum)),
+            "ifFalse": base,
+        })),
+        _ => Ok(json!(modal.cardinality.minimum)),
+    }
+}
+
+/// The mode-choice attributes of a `chooseModes` declaration: who picks
+/// (`chooser`: the game at random, CR 700.2) and which modes this ability of
+/// its source object already chose (`history`, read by the engine from its
+/// record of earlier choices of the same ability of the same object).
+fn apply_mode_choice_attributes(decision: &mut Value, modal: &EffectSequenceModalNode) {
+    if modal.chooser == ModeChooserNode::Random {
+        decision["chooser"] = json!({ "kind": "random" });
+    }
+    if let Some(history) = modal.history {
+        decision["history"] = json!({
+            "scope": match history {
+                ModeHistoryNode::SourceObject => "sourceObject",
+                ModeHistoryNode::SourceObjectThisTurn => "sourceObjectThisTurn",
+            },
+        });
+    }
 }
 
 /// `the chosen modes contain this mode at least N times` (CR 700.2d).
@@ -237,14 +290,16 @@ pub(in crate::oracle::canonical) fn lower_effect_sequence_modal(
         }
     }
 
-    let mut decisions = vec![json!({
+    let mut modes_decision = json!({
         "id": "chosenModes",
         "kind": "chooseModes",
-        "minimum": modal.cardinality.minimum,
+        "minimum": lower_mode_minimum(cursor, modal)?,
         "maximum": lower_mode_maximum(cursor, modal)?,
         "options": mode_ids,
         "allowRepeated": modal.cardinality.allow_repeated,
-    })];
+    });
+    apply_mode_choice_attributes(&mut modes_decision, modal);
+    let mut decisions = vec![modes_decision];
     let mut effects = Vec::with_capacity(occurrences.len());
     for LoweredModeOccurrence { selected, lowered } in occurrences {
         decisions.extend(lowered.decisions);
