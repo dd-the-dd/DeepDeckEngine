@@ -87,7 +87,6 @@ fn can_attack(engine: &GameEngine, attacker: &str) -> bool {
         })
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn creatures_with_less_power_than_the_source_cannot_block_it() {
     // Skarrgan Pit-Skulk: the source self-reference is the blocked attacker;
@@ -111,7 +110,6 @@ fn creatures_with_less_power_than_the_source_cannot_block_it() {
     assert!(may_block(&engine, "skulk", "equal"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn destroying_this_enchantment_destroys_only_its_source() {
     // Ice Cage / Lethal Vapors: `destroy this enchantment` names the source,
@@ -152,7 +150,6 @@ fn destroying_this_enchantment_destroys_only_its_source() {
     assert!(engine.permanent_position("bystander").is_some());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_existential_battlefield_count_gates_the_attack_as_permanents_change() {
     // Glacial Crasher: `can't attack unless there is a Mountain on the
@@ -179,7 +176,6 @@ fn an_existential_battlefield_count_gates_the_attack_as_permanents_change() {
     assert!(can_attack(&engine, "crasher"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_source_bound_event_amount_reads_the_sources_counters_now() {
     // Chalice of the Void: the spell's mana value is compared with the
@@ -200,7 +196,6 @@ fn a_source_bound_event_amount_reads_the_sources_counters_now() {
     assert_eq!(integer_value(&bound["right"]), Some(0));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn this_combat_reads_only_the_declarations_of_the_latest_combat_phase() {
     // Clockwork Beast: `attacked or blocked this combat` (CR 506.1).

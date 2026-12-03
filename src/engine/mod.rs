@@ -1,7 +1,4 @@
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "generic_trigger_combat_tests.rs"]
 mod generic_trigger_combat_tests;
 
@@ -200,10 +197,7 @@ mod mana_production;
 mod mana_projection_context;
 mod mana_projection_contract;
 mod mana_projection_fixed_point;
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 mod mana_public_path_tests;
 mod mana_retention;
 mod mana_spend_prohibition;
@@ -267,10 +261,7 @@ mod sacrifice;
 mod saga;
 mod source_damage_observation;
 mod source_lki;
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "spell_cast_event_tests.rs"]
 mod spell_cast_event_tests;
 mod state;
@@ -285,20 +276,11 @@ mod candidate_numeric_operands;
 mod echo_upkeep;
 mod entering_attacking;
 mod entering_keywords;
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 mod object_identity_casting_tests;
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 mod object_identity_initialization_tests;
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 mod object_identity_tests;
 mod object_lki;
 mod object_relation_lki;
@@ -39234,45 +39216,22 @@ pub fn simulate_traced_random_game(
     })
 }
 
-#[cfg(all(
-    test,
-    feature = "oracle-compilation",
-    any(
-        not(feature = "ci-test-partition"),
-        feature = "ci-unit-tests-1",
-        feature = "ci-unit-tests-2",
-        feature = "ci-unit-tests-3",
-        feature = "ci-unit-tests-4"
-    )
-))]
-#[cfg_attr(feature = "ci-test-partition", allow(dead_code, unused_imports))]
+#[cfg(all(test, feature = "oracle-compilation"))]
 #[path = "tests.rs"]
 mod tests;
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "mana_tests.rs"]
 mod mana_tests;
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "optional_program_runtime_tests.rs"]
 mod optional_program_runtime_tests;
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "static_source_combat_restriction_tests.rs"]
 mod static_source_combat_restriction_tests;
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "source_tapped_observer_tests.rs"]
 mod source_tapped_observer_tests;

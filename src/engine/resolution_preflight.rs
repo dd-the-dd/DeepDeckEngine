@@ -66,9 +66,6 @@ pub(super) fn stack_requires_checkpoint(stack: &[super::StackObject]) -> bool {
     })
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "resolution_zone_preflight_tests.rs"]
 mod zone_tests;

@@ -504,9 +504,6 @@ impl GameEngine {
     }
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 #[path = "characteristic_layers_tests.rs"]
 mod tests;

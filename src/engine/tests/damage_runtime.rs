@@ -1,6 +1,5 @@
 use super::*;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn combat_supports_multiple_blockers_and_current_damage_assignment() {
     let mut engine = test_engine(2);
@@ -53,7 +52,6 @@ fn combat_supports_multiple_blockers_and_current_damage_assignment() {
     assert_eq!(serialized["combat"]["blockers"], json!([]));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn trample_assigns_lethal_damage_in_order_then_hits_the_defending_player() {
     let mut engine = test_engine(2);
@@ -113,7 +111,6 @@ fn trample_assigns_lethal_damage_in_order_then_hits_the_defending_player() {
     assert_eq!(engine.state.players[1].graveyard.len(), 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn blocked_trampler_hits_its_defender_after_all_blockers_are_gone() {
     let mut engine = test_engine(2);
@@ -145,7 +142,6 @@ fn blocked_trampler_hits_its_defender_after_all_blockers_are_gone() {
 }
 
 /// Feature: Unblocked combat damage is assigned to the chosen permanent defender.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn combat_damage_hits_the_selected_permanent_instead_of_its_controller() {
     let mut engine = test_engine(2);
@@ -194,7 +190,6 @@ fn combat_damage_hits_the_selected_permanent_instead_of_its_controller() {
 }
 
 /// Feature: A permanent declaration includes an opponent land and returns that exact object.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn menace_requires_two_legal_blockers_before_blocking_can_finish() {
     let mut engine = test_engine(2);
@@ -273,7 +268,6 @@ fn menace_requires_two_legal_blockers_before_blocking_can_finish() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn first_and_double_strike_use_distinct_combat_damage_steps() {
     let mut first_strike_engine = test_engine(2);

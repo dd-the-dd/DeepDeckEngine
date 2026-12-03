@@ -135,9 +135,6 @@ pub(super) fn random_discard_event_detail(correlation: &CorrelatedRandomDiscard)
     })
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 #[path = "random_discard_tests.rs"]
 mod tests;

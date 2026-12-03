@@ -1221,16 +1221,10 @@ impl GameEngine {
     }
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 #[path = "choices_tests.rs"]
 mod tests;
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 #[path = "choices_set_constraint_tests.rs"]
 mod set_constraint_tests;

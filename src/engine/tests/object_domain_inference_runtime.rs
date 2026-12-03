@@ -47,7 +47,6 @@ fn power_toughness(engine: &GameEngine, id: &str) -> (i32, i32) {
     )
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn bare_subtype_collections_select_controlled_permanents_with_that_subtype() {
     let lord = compiled(
@@ -94,7 +93,6 @@ fn bare_subtype_collections_select_controlled_permanents_with_that_subtype() {
     assert!(!haste("their-goblin"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_subtype_target_accepts_only_permanents_with_that_subtype() {
     let spell = compiled("Wall Breaker Probe", "Instant", "Destroy target Wall.");
@@ -181,7 +179,6 @@ fn equipment(id: &str, controller: &str) -> CardInstance {
     )
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn source_counts_exclude_only_the_source_and_scale_damage() {
     // `for each other Elf you control`: the source is the modified object.
@@ -221,7 +218,6 @@ fn source_counts_exclude_only_the_source_and_scale_damage() {
     assert_eq!(engine.state.players[1].life, opponent - 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn bare_subtype_sweeps_reach_exactly_the_permanents_with_that_subtype() {
     let goblins = || {
@@ -264,7 +260,6 @@ fn bare_subtype_sweeps_reach_exactly_the_permanents_with_that_subtype() {
     assert_eq!(power_toughness(&engine, "their-vampire"), (2, 2));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_token_count_condition_reads_is_token_and_its_controller() {
     // `you control three or more tokens`: only the controller's tokens count.
@@ -298,7 +293,6 @@ fn a_token_count_condition_reads_is_token_and_its_controller() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn negative_modifier_lists_are_conjunctions_at_runtime() {
     // Unlikely Alliance's `nonattacking, nonblocking creature`: an attacking

@@ -108,7 +108,6 @@ fn life(engine: &GameEngine) -> i32 {
 
 const PRIEST: &str = "At the beginning of your upkeep, you may reveal a Dinosaur card from your hand. If you do, you gain 2 life.";
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_reveal_group_is_performed_only_when_a_card_was_revealed() {
     // Priest of the Wakening Sun: choosing to reveal without a Dinosaur in
@@ -129,7 +128,6 @@ fn a_reveal_group_is_performed_only_when_a_card_was_revealed() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_clamped_choice_asks_for_its_written_count() {
     // `exile two cards from your graveyard. If you can't` (CR 609.3): a
@@ -174,7 +172,6 @@ fn a_clamped_choice_asks_for_its_written_count() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_bound_amount_is_measured_after_the_group_binds_it() {
     // `draw X cards, where X is ...`: the draw reads the X its own group
@@ -200,7 +197,6 @@ fn a_bound_amount_is_measured_after_the_group_binds_it() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_disjunction_is_performed_by_the_chosen_option() {
     // `you may sacrifice an artifact or discard a card. If you do`: the
@@ -233,7 +229,6 @@ fn a_disjunction_is_performed_by_the_chosen_option() {
 
 const TEO: &str = "Whenever one or more creatures you control with flying attack, draw a card, then discard a card. When you discard a nonland card this way, put a +1/+1 counter on target creature you control.";
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_this_way_reflexive_ability_triggers_only_on_a_matching_result() {
     // CR 603.12: the reflexive ability exists only when the discarded card
@@ -265,7 +260,6 @@ fn a_this_way_reflexive_ability_triggers_only_on_a_matching_result() {
 
 const BONEHOARD: &str = "Flying, first strike\nAt the beginning of your upkeep, exile the top two cards of your library. You may play them this turn. If you exiled a land card this way, create a 3/1 red Dinosaur creature token. If you exiled a nonland card this way, create a Treasure token.";
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn exiled_this_way_restates_the_cards_moved_to_exile() {
     // Bonehoard Dracosaur: a Dinosaur only when a land was exiled, a

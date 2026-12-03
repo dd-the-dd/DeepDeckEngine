@@ -369,16 +369,10 @@ impl GameEngine {
     }
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "runtime_object_filter_preparation_tests.rs"]
 mod preparation_tests;
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "runtime_object_filter_static_role_tests.rs"]
 mod static_role_tests;

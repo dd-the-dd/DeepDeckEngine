@@ -106,7 +106,6 @@ fn triggers_put_on_stack(engine: &GameEngine) -> usize {
         .count()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_trigger_condition_list_triggers_once_per_occurrence() {
     // Two members that one occurrence satisfies at once: the ability still
@@ -148,7 +147,6 @@ fn a_trigger_condition_list_triggers_once_per_occurrence() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_battalion_declaration_counts_the_source_and_its_companions() {
     let rule = draw_rule(json!({
@@ -187,7 +185,6 @@ fn a_battalion_declaration_counts_the_source_and_its_companions() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_member_event_condition_is_checked_by_its_matcher() {
     // `Whenever you attack with two or more creatures while you control an
@@ -252,7 +249,6 @@ fn a_member_event_condition_is_checked_by_its_matcher() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_rule_event_condition_is_checked_when_the_event_occurs() {
     let mut rule = draw_rule(json!({"kind": "permanentUntapped", "object": {"kind": "self"}}));
@@ -280,7 +276,6 @@ fn a_rule_event_condition_is_checked_when_the_event_occurs() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_stun_counter_replacing_the_untap_is_no_became_untapped_event() {
     let rule = draw_rule(json!({"kind": "permanentUntapped", "object": {"kind": "self"}}));
@@ -303,7 +298,6 @@ fn a_stun_counter_replacing_the_untap_is_no_became_untapped_event() {
     assert_eq!(triggers_put_on_stack(&engine), 0);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_land_tapped_for_mana_triggers_observers_of_any_player() {
     // Manabarbs: `Whenever a player taps a land for mana`.
@@ -340,7 +334,6 @@ fn a_land_tapped_for_mana_triggers_observers_of_any_player() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn the_attacked_recipient_distinguishes_players_and_planeswalkers() {
     // `Whenever a creature attacks you or a planeswalker you control`.
@@ -398,7 +391,6 @@ fn the_attacked_recipient_distinguishes_players_and_planeswalkers() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn another_permanent_turned_face_up_binds_the_triggering_permanent() {
     let rule = draw_rule(json!({

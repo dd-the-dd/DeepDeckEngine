@@ -116,7 +116,6 @@ fn storage_land(engine: &mut GameEngine, counters: i32) -> (Value, String) {
     (rule, id)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_storage_land_declares_each_payable_number_and_pays_exactly_it() {
     let mut engine = engine();
@@ -165,7 +164,6 @@ fn a_storage_land_declares_each_payable_number_and_pays_exactly_it() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn removing_zero_counters_is_a_legal_payment() {
     let mut engine = engine();
@@ -253,7 +251,6 @@ fn remaining(engine: &GameEngine, type_line: &str) -> usize {
         .count()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn any_number_sacrifices_the_chosen_artifacts_and_counts_them() {
     const TEXT: &str =
@@ -270,7 +267,6 @@ fn any_number_sacrifices_the_chosen_artifacts_and_counts_them() {
     assert!(engine.state.players[0].hand.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn up_to_n_bounds_the_selection_and_that_many_restates_it() {
     let (engine, provider) = resolve_with_selection(
@@ -282,7 +278,6 @@ fn up_to_n_bounds_the_selection_and_that_many_restates_it() {
     assert_eq!(engine.state.players[0].hand.len(), 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_permanent_chosen_at_random_is_picked_by_the_game_and_the_rest_destroyed() {
     let rule = rules(

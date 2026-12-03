@@ -60,7 +60,6 @@ const EVERFLOWING_CHALICE: &str = "Multikicker {2} (You may pay an additional {2
 /// CR 702.33c, 702.33e: a multikicker is declared any number of times the
 /// caster can pay, each repetition adds the cost to the total, and the
 /// permanent enters with one charge counter per repetition.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_chalice_kicked_three_times_pays_three_kicker_costs_and_enters_with_three_counters() {
     let chalice = compiled(
@@ -113,7 +112,6 @@ fn a_chalice_kicked_three_times_pays_three_kicker_costs_and_enters_with_three_co
 
 /// CR 702.33f: each paid kicker cost is recorded by its printed cost, and
 /// `kicked with its {R} kicker` reads only that one.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_battlemage_triggers_only_the_abilities_of_its_paid_kicker_costs() {
     let battlemage = compiled(
@@ -167,7 +165,6 @@ fn a_battlemage_triggers_only_the_abilities_of_its_paid_kicker_costs() {
 
 /// CR 702.157a: squad paid twice puts its cost into the total twice and
 /// the entry trigger creates two token copies; unpaid, nothing triggers.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn squad_paid_twice_creates_two_token_copies() {
     let guard = compiled(
@@ -227,7 +224,6 @@ fn squad_paid_twice_creates_two_token_copies() {
 
 /// CR 614.1c: a kicked Kavu Titan enters with its counters and trample;
 /// unkicked it enters with neither.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_kicked_creature_enters_with_its_counters_and_its_keyword() {
     let titan = compiled(
@@ -263,7 +259,6 @@ fn a_kicked_creature_enters_with_its_counters_and_its_keyword() {
 
 /// CR 702.189a: firebending mana survives the step ends inside the combat
 /// phase and empties when combat ends; ordinary mana empties at once.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn firebending_mana_lasts_until_the_combat_phase_ends() {
     let azula = compiled(
@@ -300,7 +295,6 @@ fn firebending_mana_lasts_until_the_combat_phase_ends() {
 
 /// CR 702.23a: rampage counts the blockers beyond the first with the shared
 /// arithmetic and greatest-of quantity (never below zero).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn rampage_scales_its_bonus_by_the_blockers_beyond_the_first() {
     let giant = compiled(
@@ -317,7 +311,6 @@ fn rampage_scales_its_bonus_by_the_blockers_beyond_the_first() {
 
 /// CR 702.33d: `Whenever you cast a kicked spell` reads the cast spell's own
 /// kick record; the filter is admitted only for cast events.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_cast_trigger_reads_the_kick_record_of_the_cast_spell() {
     use super::super::cast_events::{CastEventRecord, cast_spell_filter_supported};
@@ -357,7 +350,6 @@ fn a_cast_trigger_reads_the_kick_record_of_the_cast_spell() {
 /// CR 702.33f, 614.1c: each kicker cost of a Volver decides its own entry;
 /// the {W} kicker adds a counter and a quoted ability, the {1}{G} kicker two
 /// counters and trample.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn each_paid_kicker_cost_of_a_volver_adds_its_own_entering_state() {
     let volver = compiled(

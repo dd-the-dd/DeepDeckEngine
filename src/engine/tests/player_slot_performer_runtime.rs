@@ -75,7 +75,6 @@ fn declared_player_target(rule: &Value, player_id: &str) -> BTreeMap<String, Tar
     )])
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_declared_performer_owns_its_may_decision() {
     // CR 608.2d: `target opponent may ...` asks the target, never the
@@ -104,7 +103,6 @@ fn a_declared_performer_owns_its_may_decision() {
     assert_eq!(engine.state.players[0].hand.len(), controller_hand_before);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_declared_performer_runs_the_ordinary_instruction_as_its_own() {
     // Unscrupulous Agent: the target exiles a card from its own hand.
@@ -132,7 +130,6 @@ fn a_declared_performer_runs_the_ordinary_instruction_as_its_own() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_opponent_performer_is_chosen_once_by_the_controller() {
     // CR 608.2d: the controller chooses the opponent on resolution; the
@@ -160,7 +157,6 @@ fn an_opponent_performer_is_chosen_once_by_the_controller() {
     assert_ne!(drawn[0], 0, "an opponent drew");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_search_reads_every_listed_zone_of_its_player() {
     // CR 701.23a: `your library and graveyard` is one choice over both
@@ -198,7 +194,6 @@ fn a_search_reads_every_listed_zone_of_its_player() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_declared_holders_library_is_searched_and_its_player_shuffles() {
     // Bitter Ordeal's search: the controller searches the target's library;

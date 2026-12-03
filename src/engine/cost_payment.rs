@@ -944,9 +944,6 @@ impl GameEngine {
     }
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 #[path = "cost_payment_tests.rs"]
 mod tests;

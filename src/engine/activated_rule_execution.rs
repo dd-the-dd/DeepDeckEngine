@@ -460,23 +460,14 @@ impl GameEngine {
     }
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 #[path = "activated_rule_execution_tests.rs"]
 mod tests;
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 #[path = "activation_restriction_runtime_tests.rs"]
 mod restriction_tests;
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "canonical_stack_definition_tests.rs"]
 mod stack_definition_tests;

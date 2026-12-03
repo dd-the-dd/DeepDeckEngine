@@ -101,7 +101,6 @@ fn has_keyword(engine: &GameEngine, instance_id: &str, keyword: &str) -> bool {
     engine.permanent_has_keyword(&permanent, keyword)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_stat_change_lasts_while_its_source_remains_tapped() {
     // Flowstone Armor (CR 611.2b): the change ends when the artifact
@@ -141,7 +140,6 @@ fn a_stat_change_lasts_while_its_source_remains_tapped() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_watched_effect_never_starts_when_its_state_does_not_hold() {
     // CR 611.2b: the source untapped before resolution, so the change
@@ -171,7 +169,6 @@ fn a_watched_effect_never_starts_when_its_state_does_not_hold() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_keyword_grant_lasts_while_its_source_is_controlled() {
     // Unused combination of supported concepts: an activated keyword

@@ -64,7 +64,6 @@ fn damage(engine: &mut GameEngine, id: &str, amount: i32, combat: bool) {
         .expect("damage resolves");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_damaged_source_triggers_once_with_the_dealt_amount() {
     let mut engine = test_engine(2);
@@ -86,7 +85,6 @@ fn a_damaged_source_triggers_once_with_the_dealt_amount() {
     assert_eq!(counters(&engine, "grower"), 3);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn controlled_observers_filter_by_controller_and_by_damage_kind() {
     let mut engine = test_engine(2);
@@ -113,7 +111,6 @@ fn controlled_observers_filter_by_controller_and_by_damage_kind() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_opponent_observer_ignores_combat_damage_and_its_own_controller() {
     let mut engine = test_engine(2);

@@ -138,7 +138,6 @@ fn power_of(engine: &GameEngine, id: &str) -> i32 {
     engine.current_power(card)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn an_inline_type_choice_pumps_only_the_chosen_type() {
     // Tribal Forcemage's effect, as a spell: the controller chooses on
@@ -157,7 +156,6 @@ fn an_inline_type_choice_pumps_only_the_chosen_type() {
     assert_eq!(power_of(&engine, "goblin"), 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn an_inline_type_choice_feeds_a_one_shot_collection() {
     // Extinction: the destruction reads the type chosen first.
@@ -183,7 +181,6 @@ fn an_inline_type_choice_feeds_a_one_shot_collection() {
     assert!(!survivors.contains(&"goblin".to_string()), "{survivors:?}");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn an_entry_sentence_makes_the_copied_token_enter_tapped_and_attacking() {
     // Thousand-Faced Shadow's shape without its intervening condition: the
@@ -340,7 +337,6 @@ fn damage_on(engine: &GameEngine, id: &str) -> i64 {
         .map_or(-1, |card| i64::from(card.damage_marked))
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn each_declared_member_deals_damage_equal_to_its_own_power() {
     // Allies at Last: each of the two declared creatures deals damage equal

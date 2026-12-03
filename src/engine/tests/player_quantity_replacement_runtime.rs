@@ -60,7 +60,6 @@ fn engine_with(rule: Value) -> GameEngine {
     engine
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn an_opponents_mill_is_doubled_and_the_controllers_is_not() {
     // Bruvac the Grandiloquent, with its mill reminder.
@@ -81,7 +80,6 @@ fn an_opponents_mill_is_doubled_and_the_controllers_is_not() {
     assert_eq!(milled.len(), 2, "the controller is not an opponent");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_postposed_offset_adds_to_the_milled_quantity() {
     // The Water Crystal: `that many cards plus four`.

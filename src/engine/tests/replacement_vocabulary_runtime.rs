@@ -83,7 +83,6 @@ fn died(engine: &GameEngine, id: &str) -> bool {
         .any(|event| event.kind == "permanentDied" && event.card_instance_id.as_deref() == Some(id))
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn an_opponents_dying_creature_is_exiled_and_does_not_die() {
     let mut engine = test_engine(2);
@@ -102,7 +101,6 @@ fn an_opponents_dying_creature_is_exiled_and_does_not_die() {
     assert!(died(&engine, "mine"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn regeneration_prevents_the_destruction_an_exile_instead_would_follow() {
     let mut engine = test_engine(2);
@@ -125,7 +123,6 @@ fn regeneration_prevents_the_destruction_an_exile_instead_would_follow() {
     assert!(!died(&engine, "regenerating"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_source_replacement_moves_the_source_to_its_owners_library() {
     for (position, expected) in [("top", true), ("bottom", false)] {
@@ -157,7 +154,6 @@ fn a_source_replacement_moves_the_source_to_its_owners_library() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn the_reflexive_ability_triggers_when_the_replacement_applies() {
     let mut engine = test_engine(2);
@@ -208,7 +204,6 @@ fn spell_stack(effects: Value) -> StackObject {
 
 /// `If a creature dealt damage this way would die this turn, exile it
 /// instead.` follows only the permanents the resolving spell damaged.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn damaged_this_way_exiles_only_the_creatures_the_spell_damaged() {
     let mut engine = test_engine(2);
@@ -321,7 +316,6 @@ fn token_program(quantity: Value) -> Value {
 /// if one or more tokens would be created under your control, twice that
 /// many ...`) plus an additive one: the affected player orders them and the
 /// result follows that order (CR 616.1).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn created_and_static_token_replacements_apply_in_the_affected_players_order() {
     let double = json!({
@@ -383,7 +377,6 @@ fn created_and_static_token_replacements_apply_in_the_affected_players_order() {
 /// `{3}{R}, {T}: If a source you control would deal damage to an opponent
 /// this turn, it deals double that damage to that player instead.`: the
 /// created program reads its controller's relations and lasts this turn.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_created_damage_doubler_applies_to_its_controllers_sources_this_turn() {
     use super::super::damage_replacement::DamageEventView;
@@ -517,7 +510,6 @@ fn colossus(owner: &str) -> CardInstance {
 /// and a shuffle into its owner's library): its controller chooses which
 /// applies (CR 616.1), and without a chooser the engine refuses instead of
 /// picking one.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn the_controller_of_a_dying_permanent_orders_different_graveyard_replacements() {
     for preferred in ["colossus", "peace"] {
@@ -565,7 +557,6 @@ fn the_controller_of_a_dying_permanent_orders_different_graveyard_replacements()
 
 /// A milled card under its own shuffle replacement and an opponent's exile
 /// replacement: its owner chooses (CR 616.1) instead of the first proposal.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn the_owner_of_a_milled_card_orders_different_graveyard_replacements() {
     for preferred in ["colossus", "leyline"] {
@@ -615,7 +606,6 @@ fn the_owner_of_a_milled_card_orders_different_graveyard_replacements() {
 /// `If a card would be put into your graveyard from anywhere this turn,
 /// exile that card instead.` follows cards only: a dying token is no card
 /// (CR 108.2), so it still dies and its dies trigger fires.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_created_card_replacement_from_anywhere_lets_tokens_die() {
     let parsed = parse_oracle_card(OracleCardParseRequest {

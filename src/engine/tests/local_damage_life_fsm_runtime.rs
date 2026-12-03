@@ -28,7 +28,6 @@ fn lightning_helix_rule() -> Value {
     rule
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn parsed_damage_executes_before_the_independent_life_gain() {
     let rule = lightning_helix_rule();

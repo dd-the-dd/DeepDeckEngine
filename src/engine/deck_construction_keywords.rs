@@ -29,9 +29,6 @@ pub(super) fn deck_construction_keyword_supported(ability: &Value) -> bool {
         }
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 #[path = "deck_construction_keywords_tests.rs"]
 mod tests;

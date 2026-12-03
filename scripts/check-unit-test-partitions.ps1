@@ -1,25 +1,40 @@
 $ErrorActionPreference = "Stop"
 
+# Static half of the test-partition guarantee. CI no longer compiles the unit
+# tests once per `ci-unit-tests-N` Cargo feature: each library test binary is
+# built once and `scripts/run-test-partitions.ps1` splits it at run time,
+# proving from `--list` that every compiled test runs exactly once. This script
+# proves that every test source is compiled into some binary:
+#   * no legacy partition feature/cfg remains (it would silently drop tests);
+#   * every dedicated engine test file is reachable from src/engine/mod.rs;
+#   * every integration-test file is registered in exactly one harness of a
+#     package that sets `autotests = false`;
+#   * the unit-test total matches the reviewed count (update it with the tests).
+
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$partitionCounts = [ordered]@{
-    "ci-unit-tests-1" = 0
-    "ci-unit-tests-2" = 0
-    "ci-unit-tests-3" = 0
-    "ci-unit-tests-4" = 0
-}
-$expectedPartitionCounts = [ordered]@{
-    "ci-unit-tests-1" = 366
-    "ci-unit-tests-2" = 255
-    "ci-unit-tests-3" = 1259
-    "ci-unit-tests-4" = 407
-}
+$expectedUnitTestCount = 2287
 $expectedDedicatedEngineTestFileCount = 349
 
 function Get-RelativePath([string]$Root,[string]$Path){return [IO.Path]::GetFullPath($Path).Substring([IO.Path]::GetFullPath($Root).Length).TrimStart([char[]]@('\','/')).Replace('\','/')}
 function Test-IsDedicatedEngineTest([string]$RelativePath){return $RelativePath.StartsWith('src/engine/tests/') -or [IO.Path]::GetFileName($RelativePath) -match '(^tests|_tests)\.rs$'}
 function Get-AttributeContext([string[]]$Lines,[int]$LineIndex){$attributes=@();$cursor=$LineIndex-1;$limit=[Math]::Max(0,$LineIndex-30);while($cursor-ge$limit){$trimmed=$Lines[$cursor].Trim();if($trimmed.StartsWith('#[')){$attributes=@($Lines[$cursor])+$attributes;$cursor--;continue};if($trimmed.EndsWith(']')){$block=@();while($cursor-ge$limit-and-not$Lines[$cursor].Trim().StartsWith('#[')){$block=@($Lines[$cursor])+$block;$cursor--};if($cursor-lt$limit){break};$block=@($Lines[$cursor])+$block;$attributes=$block+$attributes;$cursor--;continue};break};return($attributes-join"`n")}
-function Get-PartitionFeatures([string]$Attributes){return @([regex]::Matches($Attributes,'feature\s*=\s*"(ci-unit-tests-[1-4])"')|ForEach-Object{$_.Groups[1].Value}|Sort-Object -Unique)}
-function Add-FeatureSet([hashtable]$Sets,[string]$Path,[string[]]$Features){$before=@($Sets[$Path]);$after=@($before+$Features|Sort-Object -Unique);$Sets[$Path]=$after;return ($after.Count -ne $before.Count)}
+
+function Get-LegacyPartitionReferences([string]$Root){
+    $pattern=[regex]'ci-unit-tests-\d|ci-test-partition'
+    $files=@()
+    foreach($directory in @('src','crates','tests')){
+        $path=Join-Path $Root $directory
+        if(Test-Path -LiteralPath $path){$files+=@(Get-ChildItem -LiteralPath $path -Recurse -File|Where-Object{$_.Extension-in@('.rs','.toml')})}
+    }
+    $rootManifest=Join-Path $Root 'Cargo.toml'
+    if(Test-Path -LiteralPath $rootManifest){$files+=Get-Item -LiteralPath $rootManifest}
+    $found=@()
+    foreach($file in $files){
+        $lines=[IO.File]::ReadAllLines($file.FullName)
+        for($index=0;$index-lt$lines.Length;$index++){if($pattern.IsMatch($lines[$index])){$found+="$(Get-RelativePath $Root $file.FullName):$($index+1)"}}
+    }
+    return $found
+}
 
 function Get-EngineDedicatedTestInventory([string]$Root){
     $engineRoot=Join-Path $Root 'src/engine'
@@ -38,7 +53,7 @@ function Get-EngineDedicatedTestInventory([string]$Root){
                 if($parentDedicated-or$targetDedicated){throw "${relative}:$($lineIndex+1): declared test module is missing: $targetRelative"}
                 continue
             }
-            $edges+=[pscustomobject]@{Parent=$relative;Child=$targetRelative;Features=@(Get-PartitionFeatures $attributes)}
+            $edges+=[pscustomobject]@{Parent=$relative;Child=$targetRelative}
         }
     }
     # Only production modules reachable from engine/mod.rs can make their
@@ -53,15 +68,11 @@ function Get-EngineDedicatedTestInventory([string]$Root){
         }
     }while($changed)
     $included=@{}
-    foreach($edge in $edges|Where-Object{$reachableProduction.ContainsKey($_.Parent)-and(Test-IsDedicatedEngineTest $_.Child)}){
-        if($edge.Features.Count-eq0){throw "$($edge.Parent): dedicated test module $($edge.Child) has no CI partition cfg"}
-        [void](Add-FeatureSet $included $edge.Child $edge.Features)
-    }
+    foreach($edge in $edges|Where-Object{$reachableProduction.ContainsKey($_.Parent)-and(Test-IsDedicatedEngineTest $_.Child)}){$included[$edge.Child]=$true}
     do{
         $changed=$false
         foreach($edge in $edges|Where-Object{$included.ContainsKey($_.Parent)-and(Test-IsDedicatedEngineTest $_.Child)}){
-            $features=if($edge.Features.Count){@($edge.Features)}else{@($included[$edge.Parent])}
-            if(Add-FeatureSet $included $edge.Child $features){$changed=$true}
+            if(-not$included.ContainsKey($edge.Child)){$included[$edge.Child]=$true;$changed=$true}
         }
     }while($changed)
     $relevantCandidates=@($candidates|Where-Object{
@@ -76,44 +87,54 @@ function Get-EngineDedicatedTestInventory([string]$Root){
     })
     $orphans=@($relevantCandidates|Where-Object{-not$included.ContainsKey($_)})
     if($orphans.Count){throw "Orphan engine test files are not included by any test module: $($orphans -join ', ')"}
-    $counts=[ordered]@{'ci-unit-tests-1'=0;'ci-unit-tests-2'=0;'ci-unit-tests-3'=0;'ci-unit-tests-4'=0}
-    foreach($relative in $included.Keys|Sort-Object){$lines=[IO.File]::ReadAllLines((Join-Path $Root $relative));for($lineIndex=0;$lineIndex-lt$lines.Length;$lineIndex++){if($lines[$lineIndex].Trim()-ne'#[test]'){continue};$attributes=Get-AttributeContext $lines $lineIndex;$invalid=@([regex]::Matches($attributes,'feature\s*=\s*"(ci-unit-tests-[^"]+)"')|ForEach-Object{$_.Groups[1].Value}|Where-Object{$_-notmatch'^ci-unit-tests-[1-4]$'});if($invalid.Count){throw "${relative}:$($lineIndex+1): invalid CI partition cfg: $($invalid -join ', ')"};$direct=@(Get-PartitionFeatures $attributes);if($direct.Count-and@($included[$relative]).Count-and($direct[0]-notin@($included[$relative]))){throw "${relative}:$($lineIndex+1): test partition $($direct[0]) is excluded by its module partition(s) $(@($included[$relative]) -join ', ')"};$effective=@(if($direct.Count){$direct}else{@($included[$relative])});if($effective.Count-ne1){throw "${relative}:$($lineIndex+1): test must resolve to exactly one CI partition; found $($effective -join ', ')"};$counts[$effective[0]]++}}
-    return [pscustomobject]@{Counts=$counts;Files=@($included.Keys|Sort-Object)}
+    $count=0
+    foreach($relative in $included.Keys){$lines=[IO.File]::ReadAllLines((Join-Path $Root $relative));foreach($line in $lines){if($line.Trim()-eq'#[test]'){$count++}}}
+    return [pscustomobject]@{Count=$count;Files=@($included.Keys|Sort-Object)}
 }
 
-function Add-PartitionedTests {
-    param(
-        [string]$RelativePath,
-        [string[]]$AllowedFeatures
-    )
-
-    $path = Join-Path $repoRoot $RelativePath
-    $lines = [System.IO.File]::ReadAllLines($path)
-    for ($lineIndex = 0; $lineIndex -lt $lines.Length; $lineIndex++) {
-        if ($lines[$lineIndex].Trim() -ne "#[test]") {
+# Every tests/*.rs of a package with `autotests = false` must be a [[test]]
+# root or a `mod` of exactly one harness root; every declared module must exist.
+function Get-IntegrationHarnessInventory([string]$Root){
+    $manifests=@(Join-Path $Root 'Cargo.toml')
+    $cratesRoot=Join-Path $Root 'crates'
+    if(Test-Path -LiteralPath $cratesRoot){$manifests+=@(Get-ChildItem -LiteralPath $cratesRoot -Directory|ForEach-Object{Join-Path $_.FullName 'Cargo.toml'}|Where-Object{Test-Path -LiteralPath $_})}
+    $errors=@();$registered=0;$harnesses=0
+    foreach($manifest in $manifests){
+        $packageRoot=Split-Path -Parent $manifest
+        $testsRoot=Join-Path $packageRoot 'tests'
+        if(-not(Test-Path -LiteralPath $testsRoot)){continue}
+        $text=[IO.File]::ReadAllText($manifest)
+        $packageRelative=Get-RelativePath $Root $packageRoot;if(-not$packageRelative){$packageRelative='.'}
+        $files=@(Get-ChildItem -LiteralPath $testsRoot -File -Filter '*.rs'|ForEach-Object{$_.Name})
+        if($text-notmatch'(?m)^autotests\s*=\s*false\s*$'){
+            if($files.Count-gt1){$errors+="${packageRelative}: $($files.Count) integration-test files without ``autotests = false`` link one binary each; register them in a harness"}
             continue
         }
-
-        $feature = $null
-        for ($attributeIndex = $lineIndex - 1; $attributeIndex -ge 0; $attributeIndex--) {
-            $attribute = $lines[$attributeIndex].Trim()
-            if (-not $attribute.StartsWith("#[")) {
-                break
+        $roots=@([regex]::Matches($text,'(?ms)^\[\[test\]\].*?^path\s*=\s*"tests/([^"/]+\.rs)"')|ForEach-Object{$_.Groups[1].Value})
+        $owners=@{}
+        foreach($rootFile in $roots){
+            $harnesses++
+            $rootPath=Join-Path $testsRoot $rootFile
+            if(-not(Test-Path -LiteralPath $rootPath)){$errors+="${packageRelative}: [[test]] path tests/$rootFile is missing";continue}
+            foreach($match in [regex]::Matches([IO.File]::ReadAllText($rootPath),'(?m)^\s*mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;')){
+                $module="$($match.Groups[1].Value).rs"
+                if(-not(Test-Path -LiteralPath (Join-Path $testsRoot $module))){$errors+="${packageRelative}/tests/${rootFile}: module file tests/$module is missing";continue}
+                if($owners.ContainsKey($module)){$errors+="${packageRelative}/tests/${module}: registered by both $($owners[$module]) and $rootFile"}
+                $owners[$module]=$rootFile
             }
-            if ($attribute -match 'feature = "(ci-unit-tests-[1-4])"') {
-                $feature = $Matches[1]
-            }
         }
-
-        if ($null -eq $feature) {
-            throw "${RelativePath}:$($lineIndex + 1): test is missing a CI partition cfg"
+        foreach($file in $files){
+            if($roots-contains$file){continue}
+            if(-not$owners.ContainsKey($file)){$errors+="${packageRelative}/tests/${file}: not registered in any [[test]] harness (add ``mod $([IO.Path]::GetFileNameWithoutExtension($file));``)"}
+            else{$registered++}
         }
-        if ($feature -notin $AllowedFeatures) {
-            throw "${RelativePath}:$($lineIndex + 1): unexpected partition $feature"
-        }
-        $partitionCounts[$feature]++
     }
+    if($errors.Count){throw ($errors -join [Environment]::NewLine)}
+    return [pscustomobject]@{Harnesses=$harnesses;Modules=$registered}
 }
+
+$legacy=@(Get-LegacyPartitionReferences $repoRoot)
+if($legacy.Count){throw "Compile-time ci-unit-tests partitions were replaced by scripts/run-test-partitions.ps1; remove the legacy cfg/feature at: $($legacy -join ', ')"}
 
 $coreTestModules = @(
     "src/agent_protocol.rs",
@@ -131,7 +152,6 @@ $coreTestModules = @(
     "src/session.rs"
 )
 
-$allExpectedModules = @($coreTestModules)
 $discoveredModules = Get-ChildItem (Join-Path $repoRoot "src") -Recurse -Filter "*.rs" |
     Where-Object {
         [System.IO.File]::ReadAllText($_.FullName) -match '(?m)^\s*mod tests\s*\{'
@@ -140,8 +160,8 @@ $discoveredModules = Get-ChildItem (Join-Path $repoRoot "src") -Recurse -Filter 
         $_.FullName.Substring($repoRoot.Length).TrimStart([char[]]@('\', '/')).Replace('\', '/')
     }
 
-$unexpectedModules = @($discoveredModules | Where-Object { $_ -notin $allExpectedModules })
-$missingModules = @($allExpectedModules | Where-Object { $_ -notin $discoveredModules })
+$unexpectedModules = @($discoveredModules | Where-Object { $_ -notin $coreTestModules })
+$missingModules = @($coreTestModules | Where-Object { $_ -notin $discoveredModules })
 if ($unexpectedModules.Count -gt 0 -or $missingModules.Count -gt 0) {
     throw "Unit-test module inventory changed. Unexpected: $($unexpectedModules -join ', '); missing: $($missingModules -join ', ')"
 }
@@ -149,29 +169,14 @@ if ($unexpectedModules.Count -gt 0 -or $missingModules.Count -gt 0) {
 $coreTestCount = 0
 foreach ($relativePath in $coreTestModules) {
     $content = [System.IO.File]::ReadAllText((Join-Path $repoRoot $relativePath))
-    if (-not $content.Contains('feature = "ci-unit-tests-1"')) {
-        throw "${relativePath}: test module is not assigned to ci-unit-tests-1"
-    }
     $coreTestCount += [regex]::Matches($content, '(?m)^\s*#\[test\]\s*$').Count
 }
-$partitionCounts["ci-unit-tests-1"] += $coreTestCount
 
 $engineInventory=Get-EngineDedicatedTestInventory $repoRoot
 if($engineInventory.Files.Count-ne$expectedDedicatedEngineTestFileCount){throw "Dedicated engine test file inventory contains $($engineInventory.Files.Count) files; expected $expectedDedicatedEngineTestFileCount"}
-foreach($feature in @($partitionCounts.Keys)){$partitionCounts[$feature]+=[int]$engineInventory.Counts[$feature]}
-$countMismatches = @()
-foreach ($feature in $expectedPartitionCounts.Keys) {
-    if ($partitionCounts[$feature] -ne $expectedPartitionCounts[$feature]) {
-        $countMismatches += "$feature contains $($partitionCounts[$feature]) tests; expected $($expectedPartitionCounts[$feature])"
-    }
-    if (-not (Select-String -Path (Join-Path $repoRoot "Cargo.toml") -SimpleMatch "$feature =" -Quiet)) {
-        throw "Cargo.toml does not declare $feature"
-    }
-}
-if ($countMismatches.Count -ne 0) {
-    throw ($countMismatches -join '; ')
-}
+$total=$coreTestCount+$engineInventory.Count
+if($total-ne$expectedUnitTestCount){throw "Unit-test inventory contains $total tests; expected $expectedUnitTestCount (update `$expectedUnitTestCount with the reviewed change)"}
 
-$total = ($partitionCounts.Values | Measure-Object -Sum).Sum
-$summary = $partitionCounts.Values -join ", "
-Write-Host "Unit-test partitions verified: $total tests ($summary); $($engineInventory.Files.Count) dedicated engine files included."
+$harnessInventory=Get-IntegrationHarnessInventory $repoRoot
+
+Write-Host "Unit-test inventory verified: $total tests ($coreTestCount core, $($engineInventory.Count) engine) in $($engineInventory.Files.Count) dedicated engine files; $($harnessInventory.Modules) integration-test files registered in $($harnessInventory.Harnesses) harnesses. Runtime partitions are proved by scripts/run-test-partitions.ps1."

@@ -128,7 +128,6 @@ fn disturb_casts(engine: &GameEngine) -> Vec<LegalAction> {
         .collect()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_disturb_card_is_cast_transformed_from_the_graveyard_and_resolves_back_face_up() {
     let mut engine = test_engine(2);
@@ -186,7 +185,6 @@ fn a_disturb_card_is_cast_transformed_from_the_graveyard_and_resolves_back_face_
     assert!(has_keyword(&permanent.definition, "flying"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn disturb_needs_its_cost_and_never_casts_from_the_hand() {
     // One white mana pays neither {1}{W} nor anything from the graveyard.

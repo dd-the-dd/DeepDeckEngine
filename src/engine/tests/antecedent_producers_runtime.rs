@@ -148,7 +148,6 @@ fn volrath_power(mana_cost: &str) -> i32 {
     engine.current_power(&engine.state.players[player].battlefield[index])
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn volrath_gets_the_discarded_cards_mana_value() {
     assert_eq!(volrath_power("{2}{B}{B}"), 10);
@@ -156,7 +155,6 @@ fn volrath_gets_the_discarded_cards_mana_value() {
     assert_eq!(volrath_power("{G}"), 7);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn living_destiny_gains_the_revealed_additional_cost_cards_mana_value() {
     let rules = parsed_rules(
@@ -292,7 +290,6 @@ fn corpse_lunge(exiled: CardDefinition) -> (Result<(), EngineError>, i32) {
     (result, damage)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn corpse_lunge_reads_a_characteristic_defining_power_in_exile() {
     // A printed power is recorded when the cost is paid.
@@ -331,7 +328,6 @@ fn corpse_lunge_reads_a_characteristic_defining_power_in_exile() {
     assert_eq!(damage, 0);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn insurrection_hastes_the_creatures_it_untapped_and_took() {
     let rule = parsed_rules(

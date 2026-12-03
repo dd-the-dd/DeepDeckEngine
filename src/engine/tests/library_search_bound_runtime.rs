@@ -93,7 +93,6 @@ fn shuffled(engine: &GameEngine, player_id: &str) -> bool {
 /// Mana Severance: `any number of` has no maximum below the matching cards
 /// of the searched library; every land may be found (the test provider takes
 /// the largest selection) and nothing else is.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_unbounded_search_may_find_every_matching_card() {
     let rule = parsed_rule(
@@ -118,7 +117,6 @@ fn an_unbounded_search_may_find_every_matching_card() {
 /// Bribery: the controller searches the declared opponent's library, the
 /// found creature enters under the controller's control, and the shuffle is
 /// the opponent's own later instruction (`Then that player shuffles.`).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_bound_search_result_moves_by_a_later_action_and_its_holder_shuffles() {
     let rule = parsed_rule(
@@ -158,7 +156,6 @@ fn a_bound_search_result_moves_by_a_later_action_and_its_holder_shuffles() {
 /// Final Parting: the bound cards are partitioned by the next sentence; one
 /// chosen card goes to hand and the other to the graveyard, then the library
 /// is shuffled.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn bound_found_cards_are_partitioned_by_later_sentences() {
     let rule = parsed_rule(
@@ -188,7 +185,6 @@ fn bound_found_cards_are_partitioned_by_later_sentences() {
 
 /// Index: `put them back in any order` returns exactly the looked-at cards to
 /// the top of their library; the rest of the library is untouched.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn looked_at_cards_put_back_stay_on_top_of_their_library() {
     let rule = parsed_rule(

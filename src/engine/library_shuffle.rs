@@ -48,10 +48,7 @@ fn shuffle_values_excluding_by<T, R, F>(
     }
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "library_shuffle_tests.rs"]
 mod tests;
 

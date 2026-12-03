@@ -124,7 +124,6 @@ fn resolve(engine: &mut GameEngine, rule: &Value, chosen: &'static str) {
         .expect("the parsed choose program resolves");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn distant_melody_counts_permanents_of_the_type_chosen_on_resolution() {
     let rule = parsed_rule(
@@ -148,7 +147,6 @@ fn distant_melody_counts_permanents_of_the_type_chosen_on_resolution() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn chosen_type_composes_with_a_creature_count_and_another_action() {
     // New combination: a creature-only count scales a life gain.
@@ -185,7 +183,6 @@ fn power_of(engine: &GameEngine, id: &str) -> i32 {
     engine.current_power(card)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_color_chosen_on_resolution_is_read_by_a_group_pump() {
     // Sibling of the creature-type frame: `of the chosen color` is the shared
@@ -219,7 +216,6 @@ fn a_color_chosen_on_resolution_is_read_by_a_group_pump() {
     assert_eq!(chosen.detail["color"], "red");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_player_chosen_at_random_is_that_player_of_the_next_instruction() {
     // Previously unused combination: a random opponent loses life equal to a
@@ -248,7 +244,6 @@ fn a_player_chosen_at_random_is_that_player_of_the_next_instruction() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_modal_activated_ability_declares_its_mode_and_resolves_only_that_mode() {
     // CR 602.2b, 700.2a: the modes of an activated ability are chosen as it

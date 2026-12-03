@@ -79,7 +79,6 @@ fn counters(mut card: CardInstance, kinds: &[(&str, i32)]) -> CardInstance {
     card
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn the_greatest_power_among_another_players_creatures_counts_a_tie_once() {
     // The opponent's two 3-power creatures tie for the greatest power: the
@@ -105,7 +104,6 @@ fn the_greatest_power_among_another_players_creatures_counts_a_tie_once() {
     assert_eq!(engine.state.players[0].hand.len(), hand + 3);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn each_kind_of_counter_among_your_permanents_is_counted_once() {
     // Two permanents share +1/+1 counters, one also has a charge counter and
@@ -135,7 +133,6 @@ fn each_kind_of_counter_among_your_permanents_is_counted_once() {
     assert_eq!(engine.state.players[0].hand.len(), hand + 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn distinct_card_types_of_a_permanent_set_exclude_subtypes() {
     // Artifact, Creature and Land: `Golem` and `Forest` are subtypes and the
@@ -161,7 +158,6 @@ fn distinct_card_types_of_a_permanent_set_exclude_subtypes() {
     assert_eq!(engine.state.players[0].hand.len(), hand + 3);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn the_superlative_holder_condition_holds_on_a_tie_and_needs_a_creature() {
     let rule = parsed_rule(
@@ -202,7 +198,6 @@ fn the_superlative_holder_condition_holds_on_a_tie_and_needs_a_creature() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn half_of_their_hand_rounded_down_is_discarded_by_that_player() {
     // Five cards: half rounded down is two, chosen and discarded by the
@@ -243,7 +238,6 @@ fn half_of_their_hand_rounded_down_is_discarded_by_that_player() {
     assert_eq!(engine.state.players[0].hand.len(), controller_hand);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn half_the_creatures_they_control_rounded_up_are_sacrificed_by_that_player() {
     // Three creatures: half rounded up is two, chosen by the declared
@@ -290,7 +284,6 @@ fn half_the_creatures_they_control_rounded_up_are_sacrificed_by_that_player() {
     assert_eq!(engine.state.players[0].battlefield.len(), 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn each_color_of_the_declared_target_scales_its_pump() {
     // Might of the Nephilim: a white-blue target gets +2/+2 twice.

@@ -52,7 +52,6 @@ fn resolve(engine: &mut GameEngine, card: &CardDefinition) {
         .expect("the spell resolves");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn devotion_counts_mana_symbols_and_halves_round_as_stated() {
     // CR 700.5: {B}{B}, {1}{B} and the hybrid {W/B} give a devotion to

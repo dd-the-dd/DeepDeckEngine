@@ -78,7 +78,6 @@ fn tapped_ids(engine: &GameEngine) -> Vec<String> {
         .collect()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn tap_many_cost_excludes_the_source_and_needs_enough_untapped_creatures() {
     let (rule, effect) = parsed_effect(TWO_OTHERS);
@@ -104,7 +103,6 @@ fn tap_many_cost_excludes_the_source_and_needs_enough_untapped_creatures() {
     assert_eq!(engine.state.players[0].hand.len(), hand + 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn tap_one_cost_excludes_the_source() {
     let (rule, effect) = parsed_effect(ONE_ANOTHER);

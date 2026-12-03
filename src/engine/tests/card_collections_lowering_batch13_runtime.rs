@@ -68,7 +68,6 @@ impl DecisionProvider for AcceptAndRecord {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn optional_cost_outcome_chooses_only_among_the_cards_an_earlier_sentence_milled() {
     // The mill and the outcome are separate sentences of one program: the
@@ -151,7 +150,6 @@ fn optional_cost_outcome_chooses_only_among_the_cards_an_earlier_sentence_milled
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn an_observation_made_on_one_path_is_no_antecedent_after_its_block() {
     // The look happens only when the cost is paid: a later sentence after

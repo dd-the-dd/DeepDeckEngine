@@ -3,7 +3,6 @@
 
 use super::*;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_alternative_life_cost_equal_to_the_life_total_is_payable() {
     // The primitive alternative cost `pay 4 life` (CR 118.9); the payment

@@ -155,7 +155,6 @@ fn targeting_spell(
     });
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn becoming_the_monarch_triggers_the_written_player_relation() {
     let mut engine = test_engine(2);
@@ -190,7 +189,6 @@ fn becoming_the_monarch_triggers_the_written_player_relation() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn ob_nixilis_punishes_an_opponents_fetch_only() {
     const OB_NIXILIS: &str = "Flying, trample\nWhenever an opponent searches their library, that player sacrifices a creature of their choice and loses 10 life.\nWhenever another creature dies, put a +1/+1 counter on Ob Nixilis.";
@@ -226,7 +224,6 @@ fn ob_nixilis_punishes_an_opponents_fetch_only() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn getting_energy_is_one_occurrence_per_instruction_of_the_related_player() {
     let mut engine = test_engine(2);
@@ -261,7 +258,6 @@ fn getting_energy_is_one_occurrence_per_instruction_of_the_related_player() {
     assert_eq!(triggers_from(&engine, "watcher"), 1, "an opponent's energy");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn copying_a_spell_triggers_on_the_copied_spell_and_its_controller() {
     let mut engine = test_engine(2);
@@ -317,7 +313,6 @@ fn copying_a_spell_triggers_on_the_copied_spell_and_its_controller() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_targeted_player_member_triggers_once_per_targeting_object() {
     let mut engine = test_engine(2);
@@ -409,7 +404,6 @@ fn declare_attack(engine: &mut GameEngine, attacker_id: &str, defending_player_i
     engine.enqueue_declared_attacker_triggers(&[attacker_id.to_string()]);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_attacked_player_relative_is_read_on_the_defending_player() {
     for (lands, triggers) in [(7, 0), (8, 1)] {
@@ -462,7 +456,6 @@ impl DecisionProvider for ExploitFodder {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn skull_skaab_observes_a_creature_you_control_exploiting_a_nontoken_creature() {
     const SKULL_SKAAB: &str = "Exploit (When this creature enters, you may sacrifice a creature.)\nWhenever a creature you control exploits a nontoken creature, create a 2/2 black Zombie creature token.";
@@ -505,7 +498,6 @@ fn skull_skaab_observes_a_creature_you_control_exploiting_a_nontoken_creature() 
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn soulherder_observes_an_exile_from_the_battlefield_not_a_bounce() {
     const SOULHERDER: &str = "Whenever a creature is exiled from the battlefield, put a +1/+1 counter on this creature.\nAt the beginning of your end step, you may exile another target creature you control, then return that card to the battlefield under its owner's control.";

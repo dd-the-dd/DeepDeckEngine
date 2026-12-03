@@ -132,9 +132,6 @@ pub(super) fn certify_pure_mana_program<'a>(
     })
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "mana_projection_contract_tests.rs"]
 mod tests;

@@ -73,7 +73,6 @@ fn resolve_swords(power_modifier: i32) -> GameEngine {
     engine
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn maximum_numeric_expression_is_validated_and_selects_the_greatest_operand() {
     let rule = json!({
@@ -119,7 +118,6 @@ fn maximum_numeric_expression_is_validated_and_selects_the_greatest_operand() {
     assert_eq!(engine.state.players[0].life, 22);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn exile_then_life_uses_pre_exile_power_and_controller_snapshots() {
     let engine = resolve_swords(3);
@@ -138,7 +136,6 @@ fn exile_then_life_uses_pre_exile_power_and_controller_snapshots() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn exile_then_life_clamps_negative_power_to_zero_life_gain() {
     let engine = resolve_swords(-5);

@@ -1285,16 +1285,10 @@ pub(super) fn spell_target_modifier_supported(modifier: &Value) -> bool {
     })
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 #[path = "casting_cost_tests.rs"]
 mod tests;
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 #[path = "cost_modification_x_tests.rs"]
 mod cost_modification_x_tests;

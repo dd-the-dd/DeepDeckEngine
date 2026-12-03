@@ -53,7 +53,6 @@ fn apply_entry_replacement(engine: &mut GameEngine) -> CardInstance {
     land
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn early_turn_entry_counts_the_current_turn_and_respects_multiplayer_turn_ownership() {
     let mut first_turn = test_engine(3);
@@ -88,7 +87,6 @@ fn early_turn_entry_counts_the_current_turn_and_respects_multiplayer_turn_owners
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn extra_turns_are_included_in_the_players_turn_count() {
     let mut after_extra_turn = engine_with_turn_starts(&[2, 5, 6, 7], 1);

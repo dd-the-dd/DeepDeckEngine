@@ -676,8 +676,9 @@ function Get-TestBinaries([ValidateSet('contract','runtime')]$Kind,[int]$Partiti
         $priorErrorActionPreference=$ErrorActionPreference
         try{
             $ErrorActionPreference='Continue'
-            $features=if($Kind-eq'runtime'){"oracle-compilation,ci-unit-tests-$Partition"}else{"ci-unit-tests-$Partition"}
-            $lines=@(& cargo test --locked -p $package --no-default-features --features $features --no-run --message-format=json 2>&1)
+            # Partitions are run-time filters of one binary; $Partition only keys the manifest proof cache.
+            $featureArguments=if($Kind-eq'runtime'){@('--features','oracle-compilation')}else{@()}
+            $lines=@(& cargo test --locked -p $package --no-default-features @featureArguments --no-run --message-format=json 2>&1)
             $exit=$LASTEXITCODE
         }finally{$ErrorActionPreference=$priorErrorActionPreference}
         $executables=@()

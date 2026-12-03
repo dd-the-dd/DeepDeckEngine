@@ -197,7 +197,6 @@ fn energy(engine: &GameEngine, player: usize) -> i32 {
 const CHOSEN_ENERGY: &str =
     "You get {E}{E}{E}, then you may pay any amount of {E}. You gain that much life.";
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn energy_paid_this_way_is_the_quantity_a_later_action_restates() {
     let rule = compile("Sorcery", CHOSEN_ENERGY);
@@ -222,7 +221,6 @@ fn energy_paid_this_way_is_the_quantity_a_later_action_restates() {
     assert_eq!(engine.state.players[0].life, life + 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_chosen_amount_never_exceeds_what_the_payer_has() {
     let rule = compile("Sorcery", CHOSEN_ENERGY);
@@ -257,7 +255,6 @@ fn a_chosen_amount_never_exceeds_what_the_payer_has() {
 // Rhystic Circle's offer of a payment, with a life payment and a draw.
 const OFFERED_LIFE: &str = "Any opponent may pay 4 life. If no one does, draw two cards.";
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn an_offered_payment_runs_the_declined_outcome_only_when_nobody_pays() {
     let rule = compile("Sorcery", OFFERED_LIFE);
@@ -312,7 +309,6 @@ fn an_offered_payment_runs_the_declined_outcome_only_when_nobody_pays() {
 const MANA_AND_LIFE: &str =
     "Whenever this creature attacks, you may pay {1} and 1 life. If you do, draw a card.";
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_coordinated_mana_and_life_cost_is_paid_whole_or_not_at_all() {
     let rule = compile("Creature — Elf Scout", MANA_AND_LIFE);
@@ -360,7 +356,6 @@ fn a_coordinated_mana_and_life_cost_is_paid_whole_or_not_at_all() {
 // A scaled life payment: an amount that is an expression, not a literal.
 const SCALED_LIFE: &str = "Draw a card, then pay life equal to the number of cards in your hand.";
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_scaled_life_payment_reads_its_amount_at_resolution() {
     let rule = compile("Sorcery", SCALED_LIFE);

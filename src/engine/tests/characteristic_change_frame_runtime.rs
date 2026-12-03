@@ -102,7 +102,6 @@ fn resolve(engine: &mut GameEngine, rule: &Value, source: &str, target_ids: &[(&
 
 /// Real card (Strange Inversion): the switch applies in layer 7d, after a
 /// layer-7c +2/+0, whatever their order, and ends with the turn.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn switch_applies_after_every_other_power_toughness_effect_until_cleanup() {
     let rule = parsed_rule(
@@ -134,7 +133,6 @@ fn switch_applies_after_every_other_power_toughness_effect_until_cleanup() {
 
 /// Real card (Windreaver): the ability's own creature; two switches restore
 /// the original order (CR 613.4d applies each switch in turn).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn two_switches_of_the_source_cancel() {
     let rule = parsed_rule(
@@ -159,7 +157,6 @@ fn two_switches_of_the_source_cancel() {
 /// Real cards (Windreaver, Cloudshift): a switched creature that leaves the
 /// battlefield and returns the same turn is a new object the switch never
 /// applied to (CR 400.7, 611.2c); it has its printed power and toughness.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_switch_does_not_follow_the_creature_through_a_zone_change() {
     let switch = parsed_rule(
@@ -204,7 +201,6 @@ fn a_switch_does_not_follow_the_creature_through_a_zone_change() {
 
 /// Real card (Singing Tree): the base power alone is set in layer 7b; the
 /// toughness keeps its value and counters still apply on top (CR 613.4c).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn base_power_alone_keeps_the_toughness() {
     let rule = parsed_rule(
@@ -225,7 +221,6 @@ fn base_power_alone_keeps_the_toughness() {
 }
 
 /// Real card (Impossible Man): the copy keeps the stated name (CR 707.9b).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn copy_exception_states_the_copy_name() {
     let rule = parsed_rule(
@@ -259,7 +254,6 @@ fn copy_exception_states_the_copy_name() {
 
 /// Real card (Living Lands): `1/1 creatures that are still lands` adds the
 /// creature type and sets the base power and toughness of each Forest.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn static_copula_animates_lands_that_are_still_lands() {
     let rule = parsed_rule(

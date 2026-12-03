@@ -97,9 +97,6 @@ pub(super) fn stored_color_mana_options(
     )
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "stored_choice_binding_tests.rs"]
 mod tests;

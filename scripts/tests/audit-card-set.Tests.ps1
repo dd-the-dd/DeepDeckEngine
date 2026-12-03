@@ -42,9 +42,10 @@ Assert-True ($parserRunnerManifest -match '(?m)^local-audit\s*=\s*\[\]' -and
     $parserRunnerManifest -match 'required-features\s*=\s*\["local-audit"\]' -and
     $parserRunnerManifest -notmatch 'deepdeck-oracle/audit-cli') `
     'Local audit must omit networking while the existing audit-cli keeps remote access without changing Oracle features.'
-Assert-True ($ciWorkflow -match 'cargo test --locked -p deepdeck-oracle --lib --no-default-features --features "ci-unit-tests-\$partition"' -and
+Assert-True ($ciWorkflow -match 'run-test-partitions\.ps1 -Package deepdeck-engine-runtime -Target lib -Partitions 4' -and
+    $ciWorkflow -notmatch 'ci-unit-tests' -and
     $ciWorkflow -match 'cargo test --locked -p deepdeck-oracle-engine-contracts --tests') `
-    'CI must execute private Oracle partitions and contract integration tests after thinning the contract crate.'
+    'CI must execute the runtime unit-test partitions from one build and the contract integration tests after thinning the contract crate.'
 
 Assert-True ($scriptSource -match 'NotePropertyName timings_seconds') `
     'Machine-readable audit reports must persist phase timings.'
@@ -152,7 +153,8 @@ Assert-True ($fixtureRunner -match 'cargo build --locked -p \$package --no-defau
     $fixtureRunner -match 'Test-BinaryCacheMetadata') `
     'Fixture proof runners must be stable cached binaries built without parser features.'
 $legacyHarnesses = Get-FunctionText 'Get-TestBinaries'
-Assert-True ($legacyHarnesses -match 'oracle-compilation,ci-unit-tests-\$Partition') `
+Assert-True ($legacyHarnesses -match "@\('--features','oracle-compilation'\)" -and
+    $legacyHarnesses -notmatch 'ci-unit-tests') `
     'Legacy runtime harnesses must retain Oracle compilation until their tests become fixtures.'
 $fixtureInputs = Get-FunctionText 'Get-FixtureRunnerInputs'
 Assert-True ($fixtureInputs -match 'src\\model_runtime\.rs' -and

@@ -62,7 +62,6 @@ fn resolve(engine: &mut GameEngine, rule: &Value) {
         .expect("the primitive sequence resolves");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn destroyed_this_way_counts_exactly_the_destroyed_permanents() {
     // Fumigate (CR 608.2c): the life gain reads the destroy action's result.
@@ -94,7 +93,6 @@ fn destroyed_this_way_counts_exactly_the_destroyed_permanents() {
     assert_eq!(engine.state.players[1].battlefield.len(), 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn milled_this_way_filters_only_the_milled_cards() {
     let rule = compile(
@@ -118,7 +116,6 @@ fn milled_this_way_filters_only_the_milled_cards() {
     assert_eq!(engine.state.players[0].life, life + 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn zone_scoped_counts_read_the_holder_zone_at_resolution() {
     let rule = compile(
@@ -148,7 +145,6 @@ fn zone_scoped_counts_read_the_holder_zone_at_resolution() {
     assert_eq!(engine.state.players[0].life, life + 3);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn static_zone_counts_and_where_x_deltas_are_continuously_evaluated() {
     let knight = compile(

@@ -34,9 +34,6 @@ pub(super) fn resolve_mana_cost(
     }
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 #[path = "optional_payment_tests.rs"]
 mod tests;

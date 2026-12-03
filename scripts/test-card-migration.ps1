@@ -15,6 +15,8 @@ Substring filter for the pure deepdeck-card-domain crate, without the parser or 
 
 .PARAMETER DomainTestTarget
 Exact domain integration-test target, or lib for the domain library tests.
+For every *TestTarget, a former per-file target (a `tests/<name>.rs` module of
+a harness) resolves to its harness; the filter then applies to the whole harness.
 
 .PARAMETER ParserTest
 Substring filter passed to the deepdeck-oracle card_coverage integration test.
@@ -34,7 +36,8 @@ Optional exact contract integration-test target.
 Use deepdeck-contract-fixture-runner for the stable DATA runner's binary tests.
 
 .PARAMETER ContractPartition
-CI test partition used by the contract crate (1 through 4). Defaults to 3.
+Obsolete and ignored: unit tests are no longer split by Cargo features, so every
+partition is the same binary. Accepted so existing invocations keep working.
 
 .PARAMETER RuntimeTest
 Substring filter passed to the deepdeck-engine-runtime test suite.
@@ -47,7 +50,7 @@ Use deepdeck-runtime-fixture-runner for the stable DATA runner's library tests.
 Optional JSON report separating cache maintenance, compilation/link and test execution time.
 
 .PARAMETER RuntimePartition
-CI test partition used by the runtime crate (1 through 4). Defaults to 2.
+Obsolete and ignored (see ContractPartition).
 
 .PARAMETER RuntimeStandalone
 Compile pure engine tests without the Oracle parser or the historical parser-backed aggregate.
@@ -66,9 +69,7 @@ Prints this detailed help without running Cargo.
 .\scripts\test-card-migration.ps1 `
     -ParserTest 'namor' `
     -ContractTest 'reusable_marvel_leaves_share_events_targets_and_primitive_effects' `
-    -ContractPartition 3 `
-    -RuntimeTest 'parsed_mana_symbol_cast_trigger_filters_and_uses_the_symbol_count_for_tokens' `
-    -RuntimePartition 2
+    -RuntimeTest 'parsed_mana_symbol_cast_trigger_filters_and_uses_the_symbol_count_for_tokens'
 
 Runs all three focused migration gates and stops at the first failure.
 
@@ -133,10 +134,30 @@ if ($Help) {
 }
 
 $stages = @()
+$repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+
+# Integration tests are linked into per-crate harnesses (`autotests = false`).
+# A historical per-file target name selects the harness that declares it.
+function Resolve-IntegrationTestTarget([string]$PackageDirectory, [string]$TargetName) {
+    $packageRoot = Join-Path $repoRoot $PackageDirectory
+    $manifest = [IO.File]::ReadAllText((Join-Path $packageRoot 'Cargo.toml'))
+    $harnesses = [regex]::Matches($manifest, '(?ms)^\[\[test\]\]\s*^name\s*=\s*"([^"]+)"\s*^path\s*=\s*"([^"]+)"')
+    foreach ($harness in $harnesses) {
+        if ($harness.Groups[1].Value -eq $TargetName) { return @('--test', $TargetName) }
+    }
+    foreach ($harness in $harnesses) {
+        $harnessPath = Join-Path $packageRoot $harness.Groups[2].Value
+        $declaration = '(?m)^\s*mod\s+' + [regex]::Escape($TargetName) + '\s*;'
+        if ((Test-Path -LiteralPath $harnessPath) -and ([IO.File]::ReadAllText($harnessPath) -match $declaration)) {
+            return @('--test', $harness.Groups[1].Value)
+        }
+    }
+    return @('--test', $TargetName)
+}
 
 if (-not [string]::IsNullOrWhiteSpace($DomainTest)) {
     $domainTargetArguments = if ($DomainTestTarget -eq 'lib') { @('--lib') }
-    else { @('--test', $DomainTestTarget) }
+    else { Resolve-IntegrationTestTarget 'crates/deepdeck-card-domain' $DomainTestTarget }
     $stages += [pscustomobject]@{
         Name = 'card domain'
         CargoArguments = @('test', '--locked', '-p', 'deepdeck-card-domain') +
@@ -146,7 +167,7 @@ if (-not [string]::IsNullOrWhiteSpace($DomainTest)) {
 
 if (-not [string]::IsNullOrWhiteSpace($ParserTest)) {
     $parserTargetArguments = if ($ParserTestTarget -eq 'lib') { @('--lib') }
-    else { @('--test', $ParserTestTarget) }
+    else { Resolve-IntegrationTestTarget 'crates/deepdeck-oracle' $ParserTestTarget }
     $parserFeatureArguments = if ($ParserFeatures.Count -gt 0) {
         @('--features', ($ParserFeatures -join ','))
     } else { @() }
@@ -167,14 +188,14 @@ if (-not [string]::IsNullOrWhiteSpace($ContractTest)) {
     $contractFixtureRunner = $ContractTestTarget -eq 'deepdeck-contract-fixture-runner'
     $contractTargetArguments = if ($contractFixtureRunner) { @('--bin', $ContractTestTarget) }
     elseif ([string]::IsNullOrWhiteSpace($ContractTestTarget)) { @() }
-    else { @('--test', $ContractTestTarget) }
+    else { Resolve-IntegrationTestTarget 'crates/deepdeck-oracle-engine-contracts' $ContractTestTarget }
     $contractPackage = if ($contractFixtureRunner) { 'deepdeck-contract-fixture-runner' }
     else { 'deepdeck-oracle-engine-contracts' }
     $contractFeatures = if ($contractFixtureRunner) { @() }
-    else { @('--no-default-features', '--features', "ci-unit-tests-$ContractPartition") }
+    else { @('--no-default-features') }
     $stages += [pscustomobject]@{
         Name = if ($contractFixtureRunner) { 'contract DATA runner' }
-        else { "contract (partition $ContractPartition)" }
+        else { 'contract' }
         CargoArguments = @(
             'test',
             '--locked',
@@ -186,16 +207,16 @@ if (-not [string]::IsNullOrWhiteSpace($ContractTest)) {
 if (-not [string]::IsNullOrWhiteSpace($RuntimeTest)) {
     $runtimeFixtureRunner = $RuntimeTestTarget -eq 'deepdeck-runtime-fixture-runner'
     $runtimeTargetArguments = if ($runtimeFixtureRunner -or $RuntimeTestTarget -eq 'lib' -or [string]::IsNullOrWhiteSpace($RuntimeTestTarget)) { @('--lib') }
-    else { @('--test', $RuntimeTestTarget) }
-    $runtimeFeatures = if ($RuntimeStandalone) { "ci-unit-tests-$RuntimePartition" }
-    else { "oracle-compilation,ci-unit-tests-$RuntimePartition" }
+    else { Resolve-IntegrationTestTarget 'crates/deepdeck-engine-runtime' $RuntimeTestTarget }
+    $runtimeFeatures = if ($RuntimeStandalone) { @('--no-default-features') }
+    else { @('--no-default-features', '--features', 'oracle-compilation') }
     $runtimePackage = if ($runtimeFixtureRunner) { 'deepdeck-runtime-fixture-runner' }
     else { 'deepdeck-engine-runtime' }
     $runtimeFeatureArguments = if ($runtimeFixtureRunner) { @() }
-    else { @('--no-default-features', '--features', $runtimeFeatures) }
+    else { $runtimeFeatures }
     $stages += [pscustomobject]@{
         Name = if ($runtimeFixtureRunner) { 'runtime DATA runner' }
-        else { "runtime (partition $RuntimePartition)" }
+        else { 'runtime' }
         CargoArguments = @(
             'test',
             '--locked',
@@ -208,7 +229,6 @@ if ($stages.Count -eq 0) {
     throw 'Supply at least one of -DomainTest, -ParserTest, -ContractTest, or -RuntimeTest. Use -Help for examples.'
 }
 
-$repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $targetDefault = if (-not [string]::IsNullOrWhiteSpace($env:CARGO_TARGET_DIR)) {
     $env:CARGO_TARGET_DIR
 }

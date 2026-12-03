@@ -49,7 +49,6 @@ fn source_power(engine: &GameEngine, id: &str) -> i32 {
 /// it.` (Rampaging Cyclops): the count of creatures blocking the source is
 /// re-read on every query; one blocker leaves the creature unchanged, a
 /// second one applies the modifier, and the end of the blocks removes it.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn quantified_blockers_of_the_source_toggle_its_static_modifier() {
     let cyclops = compiled(
@@ -99,7 +98,6 @@ fn quantified_blockers_of_the_source_toggle_its_static_modifier() {
 /// `Exile the top card of your library. If the card's mana value is 2 or
 /// less, you gain 2 life.`: the definite genitive names the exiled card,
 /// read where the exile put it.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn definite_genitive_reads_the_card_the_program_exiled() {
     let spell = compiled(

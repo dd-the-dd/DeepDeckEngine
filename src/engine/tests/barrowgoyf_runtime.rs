@@ -1,6 +1,5 @@
 use super::*;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn primitive_barrowgoyf_characteristic_and_bound_mill_execute_together() {
     let fixture: Value = serde_json::from_str(include_str!(

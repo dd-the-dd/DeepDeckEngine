@@ -116,7 +116,6 @@ fn spell_card() -> CardInstance {
     )
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_temporary_except_by_evasion_is_the_objects_own_rule_until_cleanup() {
     // Gingerbrute: the duration stands between the restriction and its
@@ -166,7 +165,6 @@ fn a_temporary_except_by_evasion_is_the_objects_own_rule_until_cleanup() {
     assert!(can_block(&engine, "plain", "gingerbrute"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn coordinated_except_by_blockers_admit_either_alternative() {
     // Fast's restriction: `by Vehicles or by creatures with haste` is one
@@ -212,7 +210,6 @@ fn coordinated_except_by_blockers_admit_either_alternative() {
     assert!(can_block(&engine, "cart", "runner"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_stat_change_takes_the_trailing_duration_of_its_verb_chain() {
     // Leering Gargoyle's shape as a spell: `gets -2/+2 and loses flying
@@ -313,7 +310,6 @@ fn a_stat_change_takes_the_trailing_duration_of_its_verb_chain() {
     assert!(engine.permanent_has_keyword(&flyer, "flying"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_mass_bounce_spares_the_excepted_creature_types() {
     // Whelming Wave: `except for Krakens, Leviathans, Octopuses, and
@@ -352,7 +348,6 @@ fn a_mass_bounce_spares_the_excepted_creature_types() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_collection_except_by_restriction_reaches_each_member_until_cleanup() {
     // Dread Charge: every black creature its controller controls gains the

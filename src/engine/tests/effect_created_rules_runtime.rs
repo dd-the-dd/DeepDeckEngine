@@ -88,7 +88,6 @@ fn delayed_destroy_engine() -> (GameEngine, StackObject) {
     (engine, stack)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_captured_target_is_destroyed_at_the_next_end_step() {
     let (mut engine, stack) = delayed_destroy_engine();
@@ -108,7 +107,6 @@ fn a_captured_target_is_destroyed_at_the_next_end_step() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_captured_target_that_became_a_new_object_is_ignored() {
     let (mut engine, stack) = delayed_destroy_engine();
@@ -166,7 +164,6 @@ fn departure_engine() -> (GameEngine, StackObject) {
     (engine, stack)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn the_departure_trigger_fires_only_when_the_creature_dies_this_turn() {
     let (mut engine, stack) = departure_engine();
@@ -201,7 +198,6 @@ fn the_departure_trigger_fires_only_when_the_creature_dies_this_turn() {
     assert_eq!(later.state.players[0].life, life);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn the_next_spell_trigger_copies_only_the_next_matching_spell() {
     let mut engine = test_engine(2);
@@ -249,7 +245,6 @@ fn the_next_spell_trigger_copies_only_the_next_matching_spell() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn the_created_death_replacement_lasts_this_turn_only() {
     let effects = json!([{
@@ -281,7 +276,6 @@ fn the_created_death_replacement_lasts_this_turn_only() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn parsed_created_rules_are_executable() {
     for (name, type_line, text) in [
@@ -359,7 +353,6 @@ fn damage_player(engine: &mut GameEngine, player_id: &str, source: &str) {
 
 /// Circle of Protection: White prevents the damage of the one white source
 /// chosen on resolution, once (CR 615.7, 609.7a).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn the_next_time_shield_prevents_one_chosen_source_once() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -471,7 +464,6 @@ fn install_created(engine: &mut GameEngine, rule: &Value, index: usize, source: 
 
 /// Death Frenzy's created `whenever` trigger triggers for each death this
 /// turn and ends with the turn (CR 603.7b, 611.2a).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_created_whenever_trigger_repeats_this_turn_and_expires() {
     let rule = parsed_rule(
@@ -516,7 +508,6 @@ fn a_created_whenever_trigger_repeats_this_turn_and_expires() {
 }
 
 /// A created `when` trigger over the shared event triggers once (CR 603.7c).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_created_when_trigger_over_an_event_union_is_consumed_once() {
     // Unseen combination: a created trigger whose event is a subject union.
@@ -555,7 +546,6 @@ fn a_created_when_trigger_over_an_event_union_is_consumed_once() {
 
 /// Skullcrack: `Players can't gain life this turn.` blocks a gain this turn
 /// only (CR 611.2a, 119.8).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_temporary_gain_life_prohibition_lasts_this_turn() {
     let rule = parsed_rule(
@@ -581,7 +571,6 @@ fn a_temporary_gain_life_prohibition_lasts_this_turn() {
 
 /// Unused combination: the same temporary prohibition lasting through the
 /// controller's next turn (CR 611.2a, 514.2), read by the shared window.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_temporary_prohibition_lasts_through_the_end_of_the_next_turn() {
     let rule = parsed_rule(
@@ -610,7 +599,6 @@ fn a_temporary_prohibition_lasts_through_the_end_of_the_next_turn() {
 
 /// A `next N damage` shield keeps what is left across damage events
 /// (CR 615.7).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn an_amount_shield_decrements_across_two_damage_events() {
     let rule = parsed_rule(
@@ -633,7 +621,6 @@ fn an_amount_shield_decrements_across_two_damage_events() {
 
 /// `The next sorcery spell you cast this turn can be cast as though it had
 /// flash.`: only the next matching spell, consumed by its cast.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_next_spell_permission_is_consumed_by_the_first_matching_spell() {
     let rule = parsed_rule(
@@ -668,7 +655,6 @@ fn a_next_spell_permission_is_consumed_by_the_first_matching_spell() {
 
 /// `Prevent all damage that would be dealt to and dealt by target
 /// creature this turn.`: two filters over one declared creature.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_dealt_to_and_dealt_by_shield_prevents_both_roles() {
     let rule = parsed_rule(

@@ -162,7 +162,6 @@ fn assert_target_was_exiled_for_its_owner(engine: &GameEngine) {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn path_decline_still_exiles_but_does_not_search_or_shuffle() {
     let (engine, provider) = resolve_path(false);
@@ -179,7 +178,6 @@ fn path_decline_still_exiles_but_does_not_search_or_shuffle() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn path_accept_uses_the_pre_exile_controller_and_completes_the_search() {
     let (engine, provider) = resolve_path(true);

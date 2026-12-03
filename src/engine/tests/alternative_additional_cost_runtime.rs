@@ -78,7 +78,6 @@ fn casting_actions(engine: &GameEngine) -> Vec<LegalAction> {
         .collect()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn casting_can_pay_exactly_the_discard_branch() {
     let mut engine = engine_with_spell(20, true);
@@ -127,7 +126,6 @@ fn casting_can_pay_exactly_the_discard_branch() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn casting_can_pay_exactly_the_life_branch() {
     let mut engine = engine_with_spell(20, true);
@@ -151,7 +149,6 @@ fn casting_can_pay_exactly_the_life_branch() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn casting_is_unavailable_when_neither_branch_is_payable() {
     let engine = engine_with_spell(2, false);

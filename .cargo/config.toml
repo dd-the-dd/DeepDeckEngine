@@ -1,0 +1,8 @@
+# rustc always passes /DEBUG to MSVC's link.exe, so every executable gets a
+# PDB even with `debug = 0` and `strip = "debuginfo"`. With one test binary per
+# crate that is still hundreds of MB per build; /DEBUG:NONE (applied after
+# rustc's own /DEBUG) disables it. Panics keep their file:line locations, but
+# Windows backtraces lose function names. Linux/macOS targets are unaffected.
+# Note: a RUSTFLAGS environment variable replaces these flags entirely.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "link-arg=/DEBUG:NONE"]

@@ -46,7 +46,6 @@ fn activate(engine: &mut GameEngine, source_id: &str) -> bool {
     true
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_graveyard_activation_returns_its_own_card_to_the_battlefield_tapped() {
     let skeleton = compiled(
@@ -95,7 +94,6 @@ fn a_graveyard_activation_returns_its_own_card_to_the_battlefield_tapped() {
     assert!(!activate(&mut engine, "skeleton"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn an_untapped_graveyard_return_enters_untapped() {
     // Sibling without `tapped`, behind an exile-other-cards cost.
@@ -135,7 +133,6 @@ fn an_untapped_graveyard_return_enters_untapped() {
     assert!(engine.state.players[0].graveyard.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn an_aura_returned_to_the_battlefield_enchants_a_chosen_object_or_stays() {
     // CR 303.4f: an Aura put onto the battlefield without being cast is

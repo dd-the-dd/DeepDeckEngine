@@ -105,7 +105,6 @@ fn loot_engine() -> (GameEngine, CardInstance) {
     (engine, source)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_performed_instruction_is_spent_until_the_next_turn() {
     let (rule, _) = parsed_effect(LOOT_TEXT);
@@ -135,7 +134,6 @@ fn a_performed_instruction_is_spent_until_the_next_turn() {
     assert_eq!(engine.state.players[0].graveyard.len(), 2, "next turn loot");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_declined_instruction_leaves_the_limit_unspent() {
     let (rule, _) = parsed_effect(LOOT_TEXT);
@@ -155,7 +153,6 @@ fn a_declined_instruction_leaves_the_limit_unspent() {
     assert_eq!(engine.state.players[0].graveyard.len(), 2, "own limit");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn an_unmeasured_optional_instruction_is_limited_the_same_way() {
     let (rule, _) = parsed_effect(LIFE_TEXT);

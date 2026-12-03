@@ -30,15 +30,16 @@ jobs:
       - name: Compile every target
         if: runner.os == 'Linux'
         run: cargo check --locked --all-targets
-      - name: Verify unit-test partitions
+      - name: Verify unit-test inventory and integration harnesses
         shell: pwsh
         run: ./scripts/check-unit-test-partitions.ps1
       - name: Verify coverage-target quarantine list
         shell: pwsh
         run: ./scripts/check-coverage-targets.ps1
-      - name: Run partitioned unit tests
+      - name: Run unit tests
         shell: pwsh
         run: |
+          # Parser library tests plus the single deepdeck-oracle integration harness.
           cargo test --locked -p deepdeck-oracle --tests
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
@@ -48,46 +49,31 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
-          foreach ($partition in 1..4) {
-            cargo test --locked -p deepdeck-oracle --lib --no-default-features --features "ci-unit-tests-$partition"
-            if ($LASTEXITCODE -ne 0) {
-              exit $LASTEXITCODE
-            }
-            # Oracle-compiled card scenarios are part of each runtime partition.
-            cargo test --locked -p deepdeck-engine-runtime --lib --no-default-features --features "oracle-compilation,ci-unit-tests-$partition"
-            if ($LASTEXITCODE -ne 0) {
-              exit $LASTEXITCODE
-            }
-            cargo test --locked -p mtg-engine --lib --no-default-features --features "ci-unit-tests-$partition"
-            if ($LASTEXITCODE -ne 0) {
-              exit $LASTEXITCODE
-            }
+          # One build of the runtime unit-test binary (default features include
+          # Oracle-compiled card scenarios), split into 4 runtime partitions
+          # that are proved to run every listed test exactly once.
+          ./scripts/run-test-partitions.ps1 -Package deepdeck-engine-runtime -Target lib -Partitions 4
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+          cargo test --locked -p mtg-engine --lib
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
           }
           cargo test --locked -p deepdeck-oracle-engine-contracts --tests
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
       - name: Run integration tests
-        run: >-
-          cargo test --locked
-          --test agent_manifest_contract
-          --test backend_contract
-          --test best_of_session
-          --test commander_qualification
-          --test deck_storage_sections
-          --test outside_game_dungeons
-          --test interactive_session
-          --test multiplayer_simulation
-          --test playable_model
-          --test random_game_engine
+        run: cargo test --locked --test integration --test playable_model
       - name: Run quarantined reviewed-fixture audits
         continue-on-error: true
         run: >-
-          cargo test --locked
-          --test four_color_random_games
-          --test hob_parser_batch
-          --test hoc_parser_batch
-          --test oracle_ground_truth
+          cargo test --locked --test audits --
+          four_color_random_games::
+          hob_parser_batch::
+          hoc_parser_batch::
+          oracle_ground_truth::
       - name: Run coverage-target quarantine (docs/coverage-targets.md)
         continue-on-error: true
         shell: pwsh
@@ -97,12 +83,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { $failed = $true }
           cargo test --locked -p deepdeck-oracle-engine-contracts --tests --no-fail-fast -- --ignored
           if ($LASTEXITCODE -ne 0) { $failed = $true }
-          cargo test --locked --test backend_contract --test playable_model --no-fail-fast -- --ignored
+          cargo test --locked --test integration --test playable_model --no-fail-fast -- --ignored
           if ($LASTEXITCODE -ne 0) { $failed = $true }
-          foreach ($partition in 1..4) {
-            cargo test --locked -p deepdeck-engine-runtime --lib --no-default-features --features "oracle-compilation,ci-unit-tests-$partition" -- --ignored
-            if ($LASTEXITCODE -ne 0) { $failed = $true }
-          }
+          ./scripts/run-test-partitions.ps1 -Package deepdeck-engine-runtime -Target lib -Partitions 4 -Ignored
+          if ($LASTEXITCODE -ne 0) { $failed = $true }
           if ($failed) { exit 1 }
       - name: Audit public tree
         shell: pwsh

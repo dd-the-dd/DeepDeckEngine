@@ -91,7 +91,6 @@ fn resolve(
         .expect("the optional cost program resolves");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn if_you_do_runs_only_after_sacrificing_another_permanent() {
     let (rule, effect) = parsed_effect("Automated Warfare System", SACRIFICE_TEXT);
@@ -148,7 +147,6 @@ fn if_you_do_runs_only_after_sacrificing_another_permanent() {
     assert_eq!(engine.state.players[0].hand.len(), hand + 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn when_you_do_puts_a_reflexive_trigger_with_its_own_target_on_the_stack() {
     let (rule, effect) = parsed_effect("Tether Technician", REFLEXIVE_TEXT);

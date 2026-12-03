@@ -77,7 +77,6 @@ fn setup_engine(mana_pool: Vec<FloatingMana>) -> GameEngine {
     engine
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn normal_cast_requires_one_nonland_permanent_not_controlled_by_the_caster() {
     let mut engine = setup_engine(mana(&["C", "U"]));
@@ -140,7 +139,6 @@ fn normal_cast_requires_one_nonland_permanent_not_controlled_by_the_caster() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn overload_has_no_targets_and_returns_each_other_player_nonland() {
     let mut engine = setup_engine(mana(&["C", "C", "C", "C", "C", "C", "U"]));

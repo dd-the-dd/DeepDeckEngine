@@ -25,7 +25,6 @@ fn spell_definition() -> CardDefinition {
     definition
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn reduction_reads_the_chosen_targets_of_the_spell() {
     let definition = spell_definition();

@@ -129,7 +129,6 @@ fn tapped(engine: &GameEngine, id: &str) -> bool {
     engine.state.players[player].battlefield[index].tapped
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn each_of_two_target_creatures_deals_the_full_amount_to_each_target() {
     // Jagged Lightning, and the `up to` sibling (Dual Shot).
@@ -163,7 +162,6 @@ fn each_of_two_target_creatures_deals_the_full_amount_to_each_target() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_single_damage_target_keeps_its_singular_recipient() {
     // Near miss: one target slot is still one chosen target.
@@ -179,7 +177,6 @@ fn a_single_damage_target_keeps_its_singular_recipient() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn each_permanent_actions_read_the_population_and_the_whole_collection() {
     // Plague Wind destroys only what its controller doesn't control; Metal
@@ -205,7 +202,6 @@ fn each_permanent_actions_read_the_population_and_the_whole_collection() {
     assert!(!tapped(&engine, "own-giant-a"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn another_target_of_a_triggered_ability_excludes_its_source() {
     // Relief Captain: `up to three other target creatures`.
@@ -244,7 +240,6 @@ fn another_target_of_a_triggered_ability_excludes_its_source() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn an_alternative_cost_condition_reads_absent_cast_decisions_as_not_paid() {
     // Vandalblast cast for its mana cost: the overload branch is not taken,
@@ -270,7 +265,6 @@ fn an_alternative_cost_condition_reads_absent_cast_decisions_as_not_paid() {
     assert!(engine.permanent_position("own-relic").is_some());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_card_zone_query_reading_battlefield_state_is_refused_before_play() {
     // The card-zone domain reads definition data: mana value is executable
@@ -328,7 +322,6 @@ fn slot_objects(cast: &LegalAction, slot: &str) -> Vec<TargetRef> {
         .collect()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn another_target_after_a_target_names_a_different_object() {
     // Deadshot (`another target creature`), Betrayal at the Vault (`each of
@@ -378,7 +371,6 @@ fn another_target_after_a_target_names_a_different_object() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn another_names_the_source_only_without_an_earlier_target() {
     // Near misses: a lone `another target creature you control` excludes the
@@ -418,7 +410,6 @@ fn another_names_the_source_only_without_an_earlier_target() {
     assert!(decisions[1]["candidates"].get("excludeSource").is_none());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_distinct_relation_judges_only_the_rule_that_declared_the_targets() {
     // Near miss for a card with several spell rules: a rule whose slots the
@@ -484,7 +475,6 @@ fn a_distinct_relation_judges_only_the_rule_that_declared_the_targets() {
     ));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn wayta_may_fight_itself_but_not_one_creature_twice() {
     // Activation-level: the source may be the second target; the same
@@ -534,7 +524,6 @@ fn wayta_may_fight_itself_but_not_one_creature_twice() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_tap_cost_beside_the_source_tap_names_another_permanent() {
     // Munda's Vanguard: `{T}, Tap an untapped Ally you control`. Alone, the

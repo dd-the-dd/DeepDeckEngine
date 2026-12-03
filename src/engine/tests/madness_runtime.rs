@@ -90,7 +90,6 @@ fn madness_triggers(engine: &GameEngine, instance_id: &str) -> usize {
         .count()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_discarded_madness_card_is_exiled_then_cast_for_its_madness_cost() {
     let mut engine = test_engine(2);
@@ -149,7 +148,6 @@ fn a_discarded_madness_card_is_exiled_then_cast_for_its_madness_cost() {
     assert!(!in_zone(&engine.state.players[0].graveyard, "wurm"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_uncast_madness_card_goes_from_exile_to_its_owners_graveyard() {
     // No mana to pay the madness cost: the owner can't cast it, so the
@@ -172,7 +170,6 @@ fn an_uncast_madness_card_goes_from_exile_to_its_owners_graveyard() {
     assert!(in_zone(&engine.state.players[0].graveyard, "wurm"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_declined_madness_cast_and_a_card_without_madness_reach_the_graveyard() {
     // EmeritusDecisionProvider declines every resolution choice; a card
@@ -259,7 +256,6 @@ impl DecisionProvider for ApplyReplacementOf {
 /// madness exile triggers the cast, so the card's owner chooses which one
 /// applies (CR 616.1, 702.35a): without a chooser the discard is refused;
 /// choosing the other replacement exiles the card without a madness trigger.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn the_owner_orders_madness_and_another_exile_replacement() {
     for preferred in ["wurm", "peace"] {

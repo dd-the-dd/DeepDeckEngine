@@ -63,7 +63,6 @@ fn rules(name: &str, type_line: &str, mana_cost: &str, oracle_text: &str) -> Vec
         .collect()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn removing_all_counters_declares_exactly_the_sources_count() {
     const TEXT: &str = "{T}, Remove all charge counters from this artifact: You gain 2 life for each charge counter removed this way.";
@@ -115,7 +114,6 @@ fn tokens_named(engine: &GameEngine, name: &str) -> usize {
         .count()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_for_each_count_scales_a_catalog_token_creation() {
     // One Food per creature, and a literal two per artifact: the same
@@ -168,7 +166,6 @@ fn a_for_each_count_scales_a_catalog_token_creation() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn an_entering_permanent_receives_only_the_chosen_counter_kind() {
     const TEXT: &str =

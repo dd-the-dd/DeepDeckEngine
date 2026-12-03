@@ -13,7 +13,6 @@ fn admitted(engine: &mut GameEngine, mut card: CardInstance) -> CardInstance {
     card
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn mills_exactly_the_chosen_players_top_cards() {
     let parsed = parse_oracle_card(OracleCardParseRequest {

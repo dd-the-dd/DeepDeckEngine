@@ -57,7 +57,6 @@ fn power_toughness(engine: &GameEngine, id: &str) -> (i32, i32) {
     )
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn status_registry_atoms_read_kicked_equipped_and_enchanted_permanents() {
     // `if it was kicked` (CR 702.33d): the permanent keeps its spell's status.
@@ -139,7 +138,6 @@ fn status_registry_atoms_read_kicked_equipped_and_enchanted_permanents() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn relative_history_clauses_read_this_turns_events_for_the_same_object() {
     let wrath = compiled(
@@ -225,7 +223,6 @@ fn relative_history_clauses_read_this_turns_events_for_the_same_object() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_controller_relation_to_the_event_player_scopes_the_target_domain() {
     // `target artifact that player controls` after a combat-damage event:
@@ -261,7 +258,6 @@ fn a_controller_relation_to_the_event_player_scopes_the_target_domain() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn ownership_relations_and_distributive_targets_reach_every_declared_object() {
     // `target permanent you own` (CR 108.3): the collection's ownership.

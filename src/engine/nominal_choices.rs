@@ -165,9 +165,6 @@ pub(super) fn prepare_entry_creature_type_bindings<'a>(
     Ok(prepared)
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "nominal_choices_tests.rs"]
 mod tests;

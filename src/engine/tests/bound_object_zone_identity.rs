@@ -25,7 +25,6 @@ fn single_bound_object() -> Value {
     })
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn single_bound_object_tracks_a_returned_permanent_in_its_current_zone() {
     let mut engine = test_engine(2);
@@ -85,7 +84,6 @@ fn single_bound_object_tracks_a_returned_permanent_in_its_current_zone() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn single_bound_object_remains_a_card_while_outside_the_battlefield() {
     let mut engine = test_engine(2);
@@ -107,7 +105,6 @@ fn single_bound_object_remains_a_card_while_outside_the_battlefield() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn exile_binding_contains_only_permanents_that_actually_moved_to_exile() {
     let effect = json!({
@@ -182,7 +179,6 @@ fn exile_binding_contains_only_permanents_that_actually_moved_to_exile() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn move_cards_source_zone_constraint_does_not_pull_a_bound_card_from_another_zone() {
     let effect = json!({
