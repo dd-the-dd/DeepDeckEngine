@@ -59,6 +59,7 @@ mod color_set;
 mod color_set_mana;
 mod color_set_query;
 mod combat_restriction;
+mod command_zone_action;
 mod comparison_difference;
 mod compound_activated;
 mod compound_exile;
@@ -347,6 +348,7 @@ pub(super) use color_set::*;
 pub(super) use color_set_mana::*;
 pub(super) use color_set_query::*;
 pub(super) use combat_restriction::*;
+pub(super) use command_zone_action::*;
 pub(super) use comparison_difference::*;
 pub(super) use compound_activated::*;
 pub(super) use compound_exile::*;
@@ -2586,6 +2588,9 @@ pub(super) enum ControllerKeywordAction {
     /// `cloak` over the shared library-top operand (CR 701.58a): manifest
     /// with ward {2}; the count is the quantity.
     Cloak,
+    /// `planeswalk`, `abandon this scheme`, `set that scheme in motion`
+    /// (CR 701.31-701.33, `command_zone_action.rs`).
+    CommandZone(CommandZoneKeywordAction),
 }
 
 impl ControllerKeywordAction {
@@ -2596,7 +2601,9 @@ impl ControllerKeywordAction {
             "discover" => Some(Self::Discover),
             "learn" => Some(Self::Learn),
             "manifest" => Some(Self::Manifest),
-            other => lexical_controller_action(other),
+            other => lexical_controller_action(other).or_else(|| {
+                CommandZoneKeywordAction::from_imperative_verb(other).map(Self::CommandZone)
+            }),
         }
     }
 

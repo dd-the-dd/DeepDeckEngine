@@ -1,0 +1,532 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "command-zone-planechase-archenemy-batch16",
+  "cases": [
+    {
+      "id": "look-skyward-and-despair-exact-scheme-set-in-motion-from-command-zone",
+      "request": {
+        "cardName": "Look Skyward and Despair",
+        "typeLine": "Scheme",
+        "manaCost": "",
+        "oracleText": "When you set this scheme in motion, create a 5/5 red Dragon creature token with flying.",
+        "layout": "scheme",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "command"
+              },
+              {
+                "pointer": "/event",
+                "equals": {
+                  "kind": "schemeSetInMotion",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/effects",
+                "contains": "Dragon"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "planewide-disaster-exact-phenomenon-encounter",
+      "request": {
+        "cardName": "Planewide Disaster",
+        "typeLine": "Phenomenon",
+        "manaCost": "",
+        "oracleText": "When you encounter Planewide Disaster, destroy all creatures. (Then planeswalk away from this phenomenon.)",
+        "layout": "planar",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "command"
+              },
+              {
+                "pointer": "/event",
+                "equals": {
+                  "kind": "phenomenonEncountered",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "my-laughter-echoes-exact-ongoing-scheme-abandons-and-sets-that-scheme-again",
+      "request": {
+        "cardName": "My Laughter Echoes",
+        "typeLine": "Ongoing Scheme",
+        "manaCost": "",
+        "oracleText": "(An ongoing scheme remains face up until it's abandoned.)\nWhenever you set a non-ongoing scheme in motion, you may abandon this scheme. If you do, set that scheme in motion again.",
+        "layout": "scheme",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"abandonScheme\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringScheme\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"ongoing\":false"
+          },
+          {
+            "pointer": "",
+            "contains": "\"triggerZone\":\"command\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "llanowar-exact-chaos-trigger-parses-static-grant-stays-unsupported",
+      "request": {
+        "cardName": "Llanowar",
+        "typeLine": "Plane — Dominaria",
+        "manaCost": "",
+        "oracleText": "All creatures have \"{T}: Add {G}{G}.\"\nWhenever chaos ensues, untap all creatures you control.",
+        "layout": "planar",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ],
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "command"
+              },
+              {
+                "pointer": "/event",
+                "equals": {
+                  "kind": "chaosEnsued"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-wilds-exact-planeswalk-to-and-upkeep-compound-trigger",
+      "request": {
+        "cardName": "The Wilds",
+        "typeLine": "Plane — Eldraine",
+        "manaCost": "",
+        "oracleText": "When you planeswalk to The Wilds and at the beginning of your upkeep, create a Food token.\nWhenever chaos ensues, target player sacrifices a creature of their choice. If they do, you create a Food token. You create two Food tokens instead if the sacrificed creature's toughness was 4 or greater.",
+        "layout": "planar",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1
+          }
+        ],
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "command"
+              },
+              {
+                "pointer": "/event",
+                "contains": "\"kind\":\"planeswalked\""
+              },
+              {
+                "pointer": "/event",
+                "contains": "\"direction\":\"to\""
+              },
+              {
+                "pointer": "/event",
+                "contains": "\"kind\":\"stepBegan\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "all-in-good-time-exact-scheme-trigger-second-sentence-stays-unsupported",
+      "request": {
+        "cardName": "All in Good Time",
+        "typeLine": "Scheme",
+        "manaCost": "",
+        "oracleText": "When you set this scheme in motion, take an extra turn after this one. Schemes can't be set in motion that turn.",
+        "layout": "scheme",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "probe-plane-chaos-creates-food-unused-combination",
+      "request": {
+        "cardName": "Probe Plane",
+        "typeLine": "Plane — Probe",
+        "manaCost": "",
+        "oracleText": "Whenever chaos ensues, create a Food token.",
+        "layout": "planar",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "command"
+              },
+              {
+                "pointer": "/event",
+                "equals": {
+                  "kind": "chaosEnsued"
+                }
+              },
+              {
+                "pointer": "/effects",
+                "contains": "Food"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "probe-plane-planeswalk-away-from-here-sibling",
+      "request": {
+        "cardName": "Probe Plane",
+        "typeLine": "Plane — Probe",
+        "manaCost": "",
+        "oracleText": "When you planeswalk away from here, destroy all nonland permanents.",
+        "layout": "planar",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event",
+                "equals": {
+                  "kind": "planeswalked",
+                  "direction": "awayFrom",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "probe-plane-roll-planar-die-draw-sibling",
+      "request": {
+        "cardName": "Probe Plane",
+        "typeLine": "Plane — Probe",
+        "manaCost": "",
+        "oracleText": "Whenever you roll the planar die, draw a card.",
+        "layout": "planar",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event",
+                "equals": {
+                  "kind": "planarDieRolled",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "probe-plane-chaos-then-planeswalk-effect-sibling",
+      "request": {
+        "cardName": "Probe Plane",
+        "typeLine": "Plane — Probe",
+        "manaCost": "",
+        "oracleText": "Whenever chaos ensues, draw a card, then planeswalk.",
+        "layout": "planar",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"planeswalk\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "probe-scheme-upkeep-abandon-sibling",
+      "request": {
+        "cardName": "Probe Scheme",
+        "typeLine": "Ongoing Scheme",
+        "manaCost": "",
+        "oracleText": "At the beginning of your upkeep, draw a card, then abandon this scheme.",
+        "layout": "scheme",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "command"
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"abandonScheme\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-planeswalk-to-on-creature-face",
+      "request": {
+        "cardName": "Probe Elf",
+        "typeLine": "Creature — Elf",
+        "manaCost": "",
+        "oracleText": "When you planeswalk to this plane, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "trigger.program.command-zone-face"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-chaos-ensues-on-scheme-face",
+      "request": {
+        "cardName": "Probe Scheme",
+        "typeLine": "Scheme",
+        "manaCost": "",
+        "oracleText": "Whenever chaos ensues, draw a card.",
+        "layout": "scheme",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "trigger.program.command-zone-face"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-target-chaos-stays-grammar-failure",
+      "request": {
+        "cardName": "Probe Instant",
+        "typeLine": "Instant",
+        "manaCost": "",
+        "oracleText": "Destroy target chaos.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-abandon-this-scheme-on-creature-face",
+      "request": {
+        "cardName": "Probe Elf",
+        "typeLine": "Creature — Elf",
+        "manaCost": "",
+        "oracleText": "At the beginning of your upkeep, abandon this scheme.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "composition.command-zone.scheme-source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-scheme-without-scheme-event",
+      "request": {
+        "cardName": "Probe Scheme",
+        "typeLine": "Scheme",
+        "manaCost": "",
+        "oracleText": "When you set this scheme in motion, set that scheme in motion again.",
+        "layout": "scheme",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "trigger.program.triggering-scheme"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-un-phenome-nom-type-line-excluded",
+      "request": {
+        "cardName": "That's Enough Slices",
+        "typeLine": "Phenome-nom",
+        "manaCost": "",
+        "oracleText": "When you encounter this phenome-nom, each player creates a Pizza token. If that player has the least life or is tied for the least life, they create two Pizza tokens instead. Then planeswalk away from this phenome-nom. (A Pizza token is a Food artifact with \"{2}, {T}, Sacrifice this token: You gain 6 life.\")",
+        "layout": "planar",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "card_face_structure_invalid",
+            "state": "structure.command-zone-face"
+          }
+        ]
+      }
+    }
+  ]
+}

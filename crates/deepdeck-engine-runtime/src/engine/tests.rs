@@ -20679,6 +20679,8 @@ mod random_outcome_runtime;
 
 #[path = "tests/antecedent_registry_b16_runtime.rs"]
 mod antecedent_registry_b16_runtime;
+#[path = "tests/command_zone_variants_runtime.rs"]
+mod command_zone_variants_runtime;
 #[path = "tests/choice_quantity_runtime.rs"]
 mod choice_quantity_runtime;
 #[path = "tests/choose_instruction_runtime.rs"]

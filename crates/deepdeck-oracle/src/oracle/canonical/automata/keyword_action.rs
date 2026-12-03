@@ -331,6 +331,9 @@ pub(in crate::oracle::canonical) fn recognize_controller_keyword_action(
         ControllerKeywordAction::ExchangeZones(_) => {
             return recognize_zone_exchange_arguments(cursor);
         }
+        ControllerKeywordAction::CommandZone(action) => {
+            return super::recognize_command_zone_action_arguments(cursor, action);
+        }
         _ => {}
     }
     if matches!(

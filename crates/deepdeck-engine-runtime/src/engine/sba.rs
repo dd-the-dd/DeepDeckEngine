@@ -314,6 +314,7 @@ impl GameEngine {
                 json!({ "lastKnownController": controller, "zone": zone }),
             );
         }
+        self.check_command_zone_state_based_actions();
         self.check_life_totals();
         if self.state.outcome.is_none() {
             self.enqueue_state_triggers();

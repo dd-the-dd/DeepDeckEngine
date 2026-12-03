@@ -1706,6 +1706,154 @@ pub(in crate::oracle::canonical) fn recognize_attacked_recipients(
     }
 }
 
+/// The player forms of the command-zone events (CR 701.31, 701.32, 312.5,
+/// 901.9):
+///
+/// ```text
+/// CommandEvent := "you" "planeswalk" ("to" CommandCard | "away" "from" CommandCard
+///                                    | "here" | "away" "from" "here")
+///               | "you" "encounter" CommandCard
+///               | "you" "set" Scheme "in" "motion"
+///               | "you" "roll" "the" "planar" "die"
+/// CommandCard  := SOURCE-NAME | "this" ("plane" | "phenomenon") | "this" BOUNDARY
+/// Scheme       := "this" "scheme" | ("a" | "an") ["ongoing" | "non-ongoing"] "scheme"
+/// ```
+///
+/// `here` names the plane printing the ability (`planeswalk here` is the
+/// planeswalk to it). Only `you` acts: the planar controller alone
+/// planeswalks and rolls the planar die, the archenemy alone sets schemes in
+/// motion (CR 701.31a, 701.32a, 901.9), and that player controls the
+/// face-up card whose ability reads the event (CR 311.5, 314.5). Another
+/// actor fails on the actor; the face class that may observe each event is
+/// checked by the triggered-ability parent.
+pub(in crate::oracle::canonical) fn recognize_command_zone_player_event(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[crate::oracle::syntax::ResolvedNameLink],
+    name_failure: Option<&crate::oracle::syntax::NameResolutionFailure>,
+) -> MachineResult<super::CommandZoneEventNode> {
+    use super::CommandZoneEventNode as Event;
+    // A lexical claim: another player event (`you roll a die`, `you attack`)
+    // fails here at its actor, before any reader that reads further, so
+    // its own diagnostic is kept.
+    cursor.enter("event.command-zone.actor");
+    let verb = cursor
+        .peek_ahead(1)
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    let claimed = word_at(cursor, 0, "you")
+        && match verb.as_str() {
+            "planeswalk" | "encounter" | "set" => true,
+            "roll" => word_at(cursor, 2, "the") && word_at(cursor, 3, "planar"),
+            _ => false,
+        };
+    if !claimed {
+        return Err(
+            cursor.fail("`chaos ensues` or `you planeswalk|encounter|set|roll the planar die`")
+        );
+    }
+    cursor.consume("you")?;
+    cursor.enter("event.command-zone.verb");
+    match verb.as_str() {
+        "planeswalk" => {
+            cursor.consume("planeswalk")?;
+            cursor.enter("event.command-zone.planeswalk.direction");
+            let away = if word_at(cursor, 0, "away") {
+                cursor.consume_phrase(&["away", "from"])?;
+                true
+            } else if word_at(cursor, 0, "to") {
+                cursor.consume("to")?;
+                false
+            } else if word_at(cursor, 0, "here") {
+                false
+            } else {
+                return Err(cursor.fail("`to`, `away from` or `here` after `planeswalk`"));
+            };
+            cursor.enter("event.command-zone.planeswalk.plane");
+            if word_at(cursor, 0, "here") {
+                cursor.consume("here")?;
+            } else {
+                recognize_command_card_reference(cursor, name_links, name_failure, "plane")?;
+            }
+            Ok(if away {
+                Event::PlaneswalkedAwayFrom
+            } else {
+                Event::PlaneswalkedTo
+            })
+        }
+        "encounter" => {
+            cursor.consume("encounter")?;
+            cursor.enter("event.command-zone.encounter.phenomenon");
+            recognize_command_card_reference(cursor, name_links, name_failure, "phenomenon")?;
+            Ok(Event::Encountered)
+        }
+        "set" => {
+            cursor.consume("set")?;
+            cursor.enter("event.command-zone.scheme");
+            let event = if word_at(cursor, 0, "this") {
+                cursor.consume_phrase(&["this", "scheme"])?;
+                Event::SourceSchemeSetInMotion
+            } else {
+                let article = cursor
+                    .peek()
+                    .map(str::to_ascii_lowercase)
+                    .filter(|raw| raw == "a" || raw == "an")
+                    .ok_or_else(|| cursor.fail("`this scheme` or `a scheme`"))?;
+                cursor.consume(&article)?;
+                cursor.enter("event.command-zone.scheme.supertype");
+                let ongoing = match cursor.peek().map(str::to_ascii_lowercase).as_deref() {
+                    Some("ongoing") => Some(true),
+                    Some("non-ongoing") => Some(false),
+                    _ => None,
+                };
+                if ongoing.is_some() {
+                    let raw = cursor.peek().unwrap_or_default().to_string();
+                    cursor.consume(&raw)?;
+                }
+                cursor.enter("event.command-zone.scheme.noun");
+                cursor.consume("scheme")?;
+                Event::SchemeSetInMotion { ongoing }
+            };
+            cursor.enter("event.command-zone.scheme.motion");
+            cursor.consume_phrase(&["in", "motion"])?;
+            Ok(event)
+        }
+        "roll" => {
+            cursor.enter("event.command-zone.planar-die");
+            cursor.consume_phrase(&["roll", "the", "planar", "die"])?;
+            Ok(Event::PlanarDieRolled)
+        }
+        _ => Err(cursor.fail("`planeswalk`, `encounter`, `set` or `roll`")),
+    }
+}
+
+/// The command-zone card an event names: the source's printed name, `this
+/// NOUN` with the face class noun, or a bare `this` closed by the clause
+/// boundary (`When you encounter this,`). Any other object fails.
+fn recognize_command_card_reference(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[crate::oracle::syntax::ResolvedNameLink],
+    name_failure: Option<&crate::oracle::syntax::NameResolutionFailure>,
+    noun: &str,
+) -> MachineResult<()> {
+    if super::current_source_name_at(cursor) {
+        super::recognize_source_reference(cursor, name_links, name_failure)?;
+        return Ok(());
+    }
+    cursor.enter("event.command-zone.card.this");
+    cursor.consume("this")?;
+    if word_at(cursor, 0, noun) {
+        cursor.consume(noun)?;
+        return Ok(());
+    }
+    cursor.enter("event.command-zone.card.boundary");
+    cursor.require(
+        cursor
+            .peek()
+            .is_some_and(|raw| raw == "," || raw.eq_ignore_ascii_case("and")),
+        "the face-class noun after `this`, or the clause boundary",
+    )
+}
+
 #[cfg(test)]
 #[path = "player_event_tests.rs"]
 mod tests;

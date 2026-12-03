@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
 use crate::oracle::model::{OracleCardParseRequest, ParsedOracleAbility, ParserDiagnostic};
+use crate::oracle::{CommandZoneFace, command_zone_face};
 
 use super::automata::{
     ObjectTypeHead, lowered_candidate_domains, lowered_candidate_type_heads, type_heads_name,
@@ -100,6 +101,76 @@ fn reject(ability: &mut ParsedOracleAbility, state: &str, message: &str, expecte
         trace: Vec::new(),
         owner: None,
     });
+}
+
+/// Whether a lowered rule anywhere holds a primitive of `kind`.
+fn holds_kind(value: &Value, kind: &str) -> bool {
+    match value {
+        Value::Object(map) => {
+            map.get("kind").and_then(Value::as_str) == Some(kind)
+                || map.values().any(|item| holds_kind(item, kind))
+        }
+        Value::Array(items) => items.iter().any(|item| holds_kind(item, kind)),
+        _ => false,
+    }
+}
+
+/// The zone of function of a plane, phenomenon or scheme (CR 311.4, 312.4,
+/// 314.4) is the command zone: each of its rules is a triggered ability
+/// observed there (`triggerZone: command`) or a static ability active while
+/// the card is there. A scheme action (`abandon this scheme`, `that scheme`)
+/// is about a scheme source only (CR 701.32, 701.33), and an ability of
+/// any other face that names one fails here.
+fn validate_command_zone_function(
+    ability: &mut ParsedOracleAbility,
+    face: Option<CommandZoneFace>,
+) {
+    let Some(rule) = ability.rule.as_ref() else {
+        return;
+    };
+    if let Some(face) = face {
+        let functions_there = match rule["kind"].as_str() {
+            Some("triggeredAbility") => rule["triggerZone"].as_str() == Some("command"),
+            Some("staticAbility") => {
+                rule["activeWhile"]["kind"] == "inZone"
+                    && rule["activeWhile"]["object"]["kind"] == "self"
+                    && rule["activeWhile"]["zone"]["kind"] == "command"
+            }
+            _ => false,
+        };
+        if !functions_there {
+            reject_command_zone(
+                ability,
+                "composition.command-zone.zone-of-function",
+                "A plane, phenomenon or scheme functions only from the command zone (CR 311.4, 312.4, 314.4); this rule declares no command-zone function.",
+                "a triggered or static ability functioning from the command zone",
+            );
+            return;
+        }
+        if face.is_scheme() {
+            return;
+        }
+    }
+    if holds_kind(rule, "abandonScheme") || holds_kind(rule, "triggeringScheme") {
+        reject_command_zone(
+            ability,
+            "composition.command-zone.scheme-source",
+            "Abandoning a scheme or setting it in motion again is an ability of a scheme (CR 701.32, 701.33).",
+            "a scheme face for a scheme action",
+        );
+    }
+}
+
+fn reject_command_zone(
+    ability: &mut ParsedOracleAbility,
+    state: &str,
+    message: &str,
+    expected: &str,
+) {
+    reject(ability, state, message, expected);
+    if let Some(diagnostic) = ability.diagnostics.last_mut() {
+        diagnostic.automaton = Some("command-zone-composition".to_string());
+    }
 }
 
 /// Linked abilities (CR 607.2a): an ability that exiles and an ability of the
@@ -531,8 +602,11 @@ fn compose_card_rules_with_sources(
     face_type_line: &dyn Fn(Option<&str>) -> Option<String>,
 ) {
     for ability in abilities.iter_mut() {
-        let source_heads = face_type_line(ability.source.face_id.as_deref())
-            .map(|type_line| type_line_type_heads(&type_line));
+        let type_line = face_type_line(ability.source.face_id.as_deref());
+        let source_heads = type_line.as_deref().map(type_line_type_heads);
+        if let Some(type_line) = type_line.as_deref() {
+            validate_command_zone_function(ability, command_zone_face(type_line));
+        }
         if let Some(rule) = ability.rule.as_mut() {
             compose_other_target_relation_for_source(rule, source_heads.as_deref());
             super::effects::lift_target_set_constraints(rule);

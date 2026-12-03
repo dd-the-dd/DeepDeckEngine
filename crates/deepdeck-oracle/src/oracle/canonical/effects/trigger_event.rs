@@ -2643,6 +2643,7 @@ fn lower_local_event(
             };
             lower_damage_dealt_event(cursor, source, complement)
         }
+        LocalTriggerEventNode::CommandZone(event) => Ok(lower_command_zone_event(*event)),
         LocalTriggerEventNode::CardDrawn { .. }
         | LocalTriggerEventNode::OrdinalCardDrawn { .. } => {
             cursor.enter("trigger.program.local-event-support");

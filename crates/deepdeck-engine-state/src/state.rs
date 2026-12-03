@@ -357,6 +357,9 @@ pub struct GameState {
     pub game_pieces: Vec<CardDefinition>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub commanders: Vec<CommanderState>,
+    /// Planar and scheme decks and their face-up cards (CR 901, 904).
+    #[serde(default, skip_serializing_if = "crate::CommandZoneVariants::is_empty")]
+    pub command_zone_variants: crate::CommandZoneVariants,
     pub stack: Vec<StackObject>,
     #[serde(default)]
     pub combat: CombatState,

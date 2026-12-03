@@ -894,6 +894,24 @@ fn read_occurrence_alternatives(
         }
         Err(failure) => reading.reject(cursor, failure),
     }
+    // The command-zone events (`chaos ensues`, `you planeswalk to SOURCE`,
+    // `you set this scheme in motion`, CR 311.7, 701.31, 701.32): `chaos`
+    // is no targeted-object article, and the complete clause commits here
+    // before a subject reader could take `chaos` as a permanent. A reading
+    // this frame does not claim fails at its first token, so the targeting
+    // frame's earlier diagnostic is kept.
+    match super::recognize_command_zone_event(cursor, name_links, name_failure) {
+        Ok(event) => {
+            return reading
+                .finish(
+                    cursor,
+                    GenericTriggerEventNode::Local(event),
+                    BoundaryPolicy::Commit,
+                )
+                .expect("a committed alternative always concludes");
+        }
+        Err(failure) => reading.reject(cursor, failure),
+    }
     // The source subject with one or more event verbs (`attacks or blocks`).
     match super::recognize_source_event_union(cursor, name_links, name_failure) {
         Ok(event) => {

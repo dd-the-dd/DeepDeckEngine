@@ -55,6 +55,7 @@ mod chosen_object_costs;
 mod city_blessing;
 mod combat_history;
 mod combat_requirements;
+mod command_zone;
 mod condition_durations;
 mod copy_program;
 mod cost_paid_card_properties;
