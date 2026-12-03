@@ -2846,6 +2846,10 @@ impl CardCollectionMemory {
                 // The engine applies entry replacements (CR 614.12).
                 if destination.zone == CardZoneName::Battlefield {
                     cursor.enter("lower.card-action.battlefield-entry");
+                    cursor.require(
+                        destination.origin.is_none() && destination.until.is_none(),
+                        "a restated origin or an `until` duration only on an exile",
+                    )?;
                     let proved_operand = match operand {
                         CardOperandNode::Selection(_)
                         | CardOperandNode::Targets(_)
@@ -3011,6 +3015,37 @@ impl CardCollectionMemory {
                     self.last_exiled = Some((cards.clone(), maximum));
                 }
                 let mut movement = json!({"kind":"moveCards", "cards":cards, "to":to});
+                // `exile that card from your graveyard` (CR 400.7): the
+                // bound card moves only while it is still in that zone; the
+                // runtime's source constraint finds nothing otherwise.
+                if let Some(origin) = destination.origin {
+                    cursor.enter("lower.card-action.move.restated-origin");
+                    cursor.require(
+                        matches!(
+                            operand,
+                            CardOperandNode::Reference(_)
+                                | CardOperandNode::ObjectAntecedent { .. }
+                        ) && origin.owner == LocalPlayerReference::Controller,
+                        "a bound card restated in the controller's zone",
+                    )?;
+                    movement["from"] =
+                        json!({"kind": origin.zone.ir_name(), "player": controller()});
+                }
+                // `exile that card until SOURCE leaves the battlefield` (CR
+                // 610.3): the card returns to the zone it was exiled from
+                // when this source incarnation leaves.
+                if let Some(until) = destination.until {
+                    cursor.enter("lower.card-action.move.until");
+                    cursor.require(
+                        destination.zone == CardZoneName::Exile && !destination.face_down,
+                        "an `until` duration only on a face-up exile",
+                    )?;
+                    movement["until"] = match until {
+                        ZoneChangeUntilNode::SourceLeavesBattlefield => {
+                            json!({ "kind": "sourceLeavesBattlefield" })
+                        }
+                    };
+                }
                 // `exile target card ... Copy it.`, `that player exiles a card
                 // from their hand. You may play that card ...`, `exile all
                 // creature cards from target player's graveyard. You may cast

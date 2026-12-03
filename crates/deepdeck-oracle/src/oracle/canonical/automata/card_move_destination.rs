@@ -45,6 +45,47 @@ pub(in crate::oracle::canonical) struct CardMoveDestinationNode {
     /// triggers on an attack declaration sees them (CR 508.3a, 508.4).
     /// Battlefield only, always together with `tapped`.
     pub attacking: Option<EnteringAttackNode>,
+    /// `exile that card from your graveyard`: the zone a bound card is
+    /// restated in. The move finds the card only while it is still there
+    /// (CR 400.7: a card that left that zone is a new object).
+    pub origin: Option<CardMoveOriginNode>,
+    /// `exile that card until SOURCE leaves the battlefield` (CR 610.3):
+    /// the event that returns the exiled card to the zone it came from. The
+    /// sequence reads the adjunct after the whole exile clause.
+    pub until: Option<super::ZoneChangeUntilNode>,
+}
+
+/// `from PLAYER's ZONE` after a bound card the move restates in that zone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct CardMoveOriginNode {
+    pub zone: CardZoneName,
+    pub owner: LocalPlayerReference,
+}
+
+/// `from your graveyard|hand` after an exiled bound card (`exile that card
+/// from your graveyard`). Only the controller's own graveyard or hand is a
+/// zone the runtime finds a restated card in; another possessive (`from
+/// their graveyard`, `from a graveyard`) fails here instead of dropping the
+/// origin.
+fn recognize_bound_card_origin(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<CardMoveOriginNode> {
+    cursor.enter("collection.destination.origin");
+    cursor.consume("from")?;
+    cursor.enter("collection.destination.origin.owner");
+    cursor.consume("your")?;
+    cursor.enter("collection.destination.origin.zone");
+    cursor.require(
+        cursor.peek().is_some_and(|raw| {
+            raw.eq_ignore_ascii_case("graveyard") || raw.eq_ignore_ascii_case("hand")
+        }),
+        "`graveyard` or `hand` after `from your`",
+    )?;
+    let zone = recognize_card_zone_atom(cursor)?;
+    Ok(CardMoveOriginNode {
+        zone,
+        owner: LocalPlayerReference::Controller,
+    })
 }
 
 /// Whom permanents put onto the battlefield attacking attack (CR 508.4):
@@ -217,6 +258,8 @@ pub(in crate::oracle::canonical) struct EntryModifiers {
     pub attached_to: Option<EntryAttachmentNode>,
     /// `tapped and attacking`: read only right after `tapped and`.
     pub attacking: Option<EnteringAttackNode>,
+    /// `from your graveyard` after an exiled bound card.
+    pub origin: Option<CardMoveOriginNode>,
     explicit_controller: bool,
 }
 
@@ -230,6 +273,7 @@ impl EntryModifiers {
             entering_counters: None,
             attached_to: None,
             attacking: None,
+            origin: None,
             explicit_controller: false,
         }
     }
@@ -385,6 +429,14 @@ pub(in crate::oracle::canonical) fn recognize_entry_modifiers(
                 )?;
                 modifiers.entering_counters = Some(recognize_entering_counters(cursor)?);
             }
+            // `exile that card from your graveyard`: the restated zone of
+            // the exiled bound card. Only an exile destination follows its
+            // operand without its own `to` phrase, so only it takes the
+            // origin as an adjunct.
+            Some("from") if zone == CardZoneName::Exile => {
+                cursor.require(modifiers.origin.is_none(), "one origin zone")?;
+                modifiers.origin = Some(recognize_bound_card_origin(cursor)?);
+            }
             Some("attached")
                 if battlefield
                     && cursor
@@ -501,6 +553,8 @@ fn recognize_back_destination(
             attached_to: None,
             origin_library: false,
             attacking: None,
+            origin: None,
+            until: None,
         }
     };
     cursor.enter("collection.destination.back.library-top");
@@ -554,6 +608,8 @@ fn recognize_elided_origin_library(
         attached_to: None,
         origin_library: true,
         attacking: None,
+        origin: None,
+        until: None,
     })
 }
 
@@ -774,6 +830,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_move_destination(
             entering_counters,
             attached_to,
             attacking,
+            origin,
             ..
         } = modifiers;
         let order = if trial
@@ -802,6 +859,8 @@ pub(in crate::oracle::canonical) fn try_recognize_card_move_destination(
             attached_to,
             origin_library,
             attacking,
+            origin,
+            until: None,
         })
     })();
     match result {

@@ -61,6 +61,13 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect.get("linkToSource").is_none_or(|link| {
                     link.is_boolean() && value_kind(&effect["to"]) == Some("exile")
                 })
+                // CR 610.3: `exile CARDS until SOURCE leaves the battlefield`,
+                // face up; the cards return to the zones they came from.
+                && effect.get("until").is_none_or(|until| {
+                    value_kind(until) == Some("sourceLeavesBattlefield")
+                        && value_kind(&effect["to"]) == Some("exile")
+                        && effect["to"]["faceDown"].as_bool() != Some(true)
+                })
                 && effect.get("from").is_none_or(|from| {
                     matches!(
                         value_kind(from),
@@ -235,6 +242,17 @@ impl GameEngine {
                     .into_iter()
                     .filter(|id| self.nonbattlefield_card_can_change_zone(id))
                     .collect::<Vec<_>>();
+                // CR 610.3: an `until SOURCE leaves the battlefield` exile
+                // links each card to this source incarnation. If the source
+                // already left after the ability was put on the stack, the
+                // cards don't move at all (as for a permanent exile).
+                let until_source_leaves =
+                    value_kind(&effect["until"]) == Some("sourceLeavesBattlefield");
+                if until_source_leaves
+                    && !self.linked_source_is_same_battlefield_object(&stack_object.card)
+                {
+                    return Ok(());
+                }
                 // The exile counters are counted once, before the move.
                 let resolved_to = self.resolved_exile_counters_destination(
                     &effect["to"],
@@ -380,14 +398,14 @@ impl GameEngine {
                         self.place_exile_counters(object, &resolved_to);
                         // CR 607.2a: the exiled permanent is linked to the
                         // source like a card exiled from another zone.
-                        if Self::exile_links_to_source(effect)
+                        if (Self::exile_links_to_source(effect) || until_source_leaves)
                             && self.card_zone_owner_id(object, "exile").is_some()
                             && let Some(last_known_definition) = &last_known_definition
                         {
                             self.register_linked_exiled_permanent(
                                 &stack_object.card,
                                 object,
-                                false,
+                                until_source_leaves,
                                 last_known_definition,
                             )?;
                         }
@@ -657,7 +675,15 @@ impl GameEngine {
                                 *card.card.counters.entry(counter).or_default() += count;
                             }
                             self.state.players[destination_index].exile.push(card.card);
-                            if Self::exile_links_to_source(effect) {
+                            if until_source_leaves {
+                                // CR 610.3c: it returns to the zone it was
+                                // exiled from.
+                                self.register_linked_exiled_card_until_source_leaves(
+                                    &stack_object.card,
+                                    &exiled_id,
+                                    origin.zone,
+                                )?;
+                            } else if Self::exile_links_to_source(effect) {
                                 self.register_linked_exiled_card(&stack_object.card, &exiled_id)?;
                             }
                             // Shared event path: owner selection changes only
