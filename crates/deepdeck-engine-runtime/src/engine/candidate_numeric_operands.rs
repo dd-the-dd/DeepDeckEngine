@@ -20,7 +20,7 @@ use std::borrow::Cow;
 use serde_json::Value;
 
 use super::numeric_evaluation::evaluate_checked_numeric_tree;
-use super::source_bound_operands::{bind_candidates, contains_source_operand};
+use super::source_bound_operands::{bind_candidates, contains_bindable_source_operand};
 use super::{CardInstance, GameEngine, integer_value, value_kind};
 
 /// A player reference that denotes the player whose candidates are
@@ -233,21 +233,35 @@ impl GameEngine {
     /// continuously with the current values (CR 611.3a). A selector without
     /// such an operand is borrowed unchanged; an operand that cannot be read
     /// leaves the selector unbound, which then matches nothing.
+    ///
+    /// A combat restriction's selector may also compare with an amount
+    /// relative to the source's controller (`creatures with power greater
+    /// than the number of cards in your hand can't attack`): it is read for
+    /// that player each time the restriction is checked (CR 611.3a), as the
+    /// target binder reads it for the player choosing.
     pub(super) fn bind_static_source_selector<'a>(
         &self,
         selector: &'a Value,
         source: &CardInstance,
     ) -> Cow<'a, Value> {
-        if !contains_source_operand(&selector["where"]) {
+        let source_operands = contains_bindable_source_operand(&selector["where"]);
+        let controller_amounts = candidates_need_binding(selector);
+        if !source_operands && !controller_amounts {
             return Cow::Borrowed(selector);
         }
         let mut bound = selector.clone();
-        match bind_candidates(&mut bound, &mut |expression| {
-            self.source_operand_value(expression, source)
-        }) {
-            Some(()) => Cow::Owned(bound),
-            None => Cow::Borrowed(selector),
+        if source_operands
+            && bind_candidates(&mut bound, &mut |expression| {
+                self.source_operand_value(expression, source)
+            })
+            .is_none()
+        {
+            return Cow::Borrowed(selector);
         }
+        if controller_amounts {
+            self.bind_candidate_sets(&mut bound, &source.controller);
+        }
+        Cow::Owned(bound)
     }
 
     /// A trigger event's object filter whose comparisons read amounts

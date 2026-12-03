@@ -16,9 +16,14 @@
 //! The subject that deals the damage (the source, the attached object or an
 //! object query) belongs to the enclosing event; damage kind and recipient
 //! are independent attributes shared by every subject.
+use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
+
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
-    EventActorScope, ObjectKind, ObjectQueryNode, recognize_object_query,
+    ClauseModality, DamageArguments, DamageClauseArguments, DamageDealer, DamageReplacementContext,
+    DamageSourceNode, EventActorScope, LocalTriggerEventNode, ObjectControllerScope, ObjectKind,
+    ObjectQueryNode, VerbAgreement, Voice, recognize_damage_source, recognize_object_query,
+    recognize_source_reference, recognize_supplied_damage_clause, supplied_damage_frame,
     try_recognize_event_actor_scope,
 };
 
@@ -235,6 +240,93 @@ pub(in crate::oracle::canonical) fn recognize_damage_dealt_complement(
         kind,
         recipient: Some(recipient),
         alternatives,
+    })
+}
+
+/// The subject of `a source [CONTROLLER] deals ...` (CR 120.1: a source of
+/// damage is any object, a permanent, a spell or a card): no object domain,
+/// only the controller relation of the shared damage-source reader and the
+/// exclusion of the ability's own object (`another source`, `a source you
+/// control other than this artifact`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct DamageSourceSubject {
+    pub controller: Option<ObjectControllerScope>,
+    pub exclude_source: bool,
+}
+
+fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, word: &str) -> bool {
+    cursor
+        .peek_ahead(offset)
+        .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+}
+
+/// `a|an|another source` at the cursor: the event-supplied `source` head
+/// right after its determiner. A lexical probe; `a red source` and the
+/// object nouns (`a creature`) keep their own readers.
+pub(in crate::oracle::canonical) fn damage_source_subject_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    (word_at(cursor, 0, "a") || word_at(cursor, 0, "an") || word_at(cursor, 0, "another"))
+        && word_at(cursor, 1, "source")
+}
+
+/// `SOURCE-SUBJECT deals [combat|noncombat] damage [to RECIPIENT]` after the
+/// trigger word (CR 120.1, 603.2): the shared damage-source reader for the
+/// subject (`a source you control`, `a source an opponent controls`,
+/// `another source`, `a source` alone: any source), an optional `other than
+/// SOURCE` exclusion, then the shared damage clause with the event-complement
+/// policy. The enclosing clause owns the trigger word and the comma.
+pub(in crate::oracle::canonical) fn recognize_damage_source_event(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+) -> MachineResult<LocalTriggerEventNode> {
+    cursor.enter("event.damage-source.subject");
+    cursor.require(
+        damage_source_subject_starts(cursor),
+        "`a source`, `another source` or `a source CONTROLLER`",
+    )?;
+    let context = DamageReplacementContext {
+        name_links,
+        name_failure,
+        attachment_word: None,
+    };
+    let DamageSourceNode::Objects {
+        predicate: None,
+        controller,
+        mut exclude_source,
+        source_noun: true,
+    } = recognize_damage_source(cursor, &context)?
+    else {
+        return Err(cursor.fail("a damage source qualified only by its controller"));
+    };
+    if word_at(cursor, 0, "other") && word_at(cursor, 1, "than") {
+        // `a source you control other than this artifact`: the ability's
+        // own object is excluded, as `another` excludes it.
+        cursor.enter("event.damage-source.exclusion");
+        cursor.require(!exclude_source, "one exclusion of the ability's object")?;
+        cursor.consume_phrase(&["other", "than"])?;
+        recognize_source_reference(cursor, name_links, name_failure)?;
+        exclude_source = true;
+    }
+    cursor.enter("event.damage-source.verb");
+    let frame = supplied_damage_frame(
+        VerbAgreement::ThirdPersonSingular,
+        Voice::Active,
+        ClauseModality::Indicative,
+        DamageArguments::EventComplement,
+    );
+    let complement = match recognize_supplied_damage_clause(cursor, &frame)? {
+        Some(DamageClauseArguments::Complement(complement)) => complement,
+        _ => return Err(cursor.fail("`deals` and the damage the source deals")),
+    };
+    cursor.enter("event.damage-source.complete");
+    Ok(LocalTriggerEventNode::DamageDealt {
+        subject: DamageDealer::Sources(DamageSourceSubject {
+            controller,
+            exclude_source,
+        }),
+        complement,
     })
 }
 

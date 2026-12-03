@@ -41,6 +41,10 @@ enum DamageSourcePattern<'a> {
     /// A battlefield permanent matching the shared damage query
     /// (`controller` relation, `where`, `excludeSource`).
     Permanents(&'a Value),
+    /// Any object dealing the damage (CR 120.1: a permanent, a spell or a
+    /// card), related to the observer by the controller the record keeps
+    /// (its last known information) and an optional `excludeSource`.
+    Objects(&'a Value),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -123,8 +127,24 @@ fn damage_source_pattern(source: &Value) -> Option<DamageSourcePattern<'_>> {
         {
             Some(DamageSourcePattern::Permanents(source))
         }
+        Some("objects") if damage_objects_source_supported(source) => {
+            Some(DamageSourcePattern::Objects(source))
+        }
         _ => None,
     }
+}
+
+/// `{kind: objects, controller?, excludeSource?}`: no characteristic filter,
+/// since a source off the battlefield has no effective characteristics here.
+fn damage_objects_source_supported(source: &Value) -> bool {
+    source.as_object().is_some_and(|fields| {
+        fields
+            .keys()
+            .all(|key| matches!(key.as_str(), "kind" | "controller" | "excludeSource"))
+    }) && source
+        .get("controller")
+        .is_none_or(player_action_events::event_player_reference_supported)
+        && source.get("excludeSource").is_none_or(Value::is_boolean)
 }
 
 fn damage_permanent_query_supported(query: &Value) -> bool {
@@ -317,6 +337,18 @@ impl GameEngine {
                     && self
                         .damage_battlefield_object(&record.source)
                         .is_some_and(|source| self.damage_query_matches(query, observer, source))
+            }
+            Some(DamageSourcePattern::Objects(query)) => {
+                !(query["excludeSource"].as_bool() == Some(true)
+                    && observer.instance_id == record.source)
+                    && query.get("controller").is_none_or(|relation| {
+                        record
+                            .source_controller
+                            .as_deref()
+                            .is_some_and(|controller| {
+                                self.event_player_reference_matches(relation, observer, controller)
+                            })
+                    })
             }
         };
         source_matches

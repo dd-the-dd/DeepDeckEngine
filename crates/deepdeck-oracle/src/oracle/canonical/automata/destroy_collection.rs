@@ -1,7 +1,7 @@
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     DestroyPermanentCollectionEffectNode, ObjectQueryContext, recognize_object_collection,
-    recognize_object_noun_query,
+    recognize_object_collection_in_context,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,25 +62,18 @@ pub(in crate::oracle::canonical) fn recognize_destroy_permanent_collection_effec
                     Ok(objects) => objects,
                     Err(failure) => {
                         cursor.enter("destroy.collection.resolution-objects");
+                        // The same coordinated set (`each artifact and
+                        // creature with mana value equal to ...`), read
+                        // under the resolution context; `other` before a
+                        // relation anchored on another object names that
+                        // anchor, as in the ordinary reading.
                         let resolution = cursor.attempt(|cursor| {
-                            super::recognize_query_excluding_source(cursor, |cursor| {
-                                recognize_object_noun_query(
-                                    cursor,
-                                    ObjectQueryContext::resolution(source_numeric_reads),
-                                )?
-                                .into_object_query(cursor)
-                            })
+                            recognize_object_collection_in_context(
+                                cursor,
+                                ObjectQueryContext::resolution(source_numeric_reads),
+                            )
                         });
                         match resolution {
-                            // `other` before a relation anchored on another
-                            // object names that anchor (the ordinary
-                            // reading's refusal stands).
-                            Ok(objects)
-                                if objects.exclude_source
-                                    && super::relates_to_bound_non_source(&objects.predicate) =>
-                            {
-                                return Err(failure);
-                            }
                             Ok(objects) => objects,
                             // A proved source reports the resolution reading;
                             // otherwise the ordinary reading's diagnostic

@@ -15,7 +15,7 @@ impl GameEngine {
                     self.target_selection_satisfies_constraint(selection, one, assignment)
                 })
             }),
-            Some("distinctValues" | "totalAtMost" | "sharedValue") => {
+            Some("distinctValues" | "totalAtMost" | "sharedValue" | "equalValues") => {
                 self.target_selection_satisfies_set_constraint(selection, constraint)
             }
             Some("sameZoneOwner") => {

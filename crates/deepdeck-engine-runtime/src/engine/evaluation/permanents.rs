@@ -724,6 +724,13 @@ impl GameEngine {
             Some(kind @ ("isBlocked" | "isUnblockedAttacker")) => {
                 self.combat_block_status_matches(permanent, kind) == Some(true)
             }
+            // The abilities the permanent has now, not its printed ones
+            // (CR 613.1f).
+            Some(
+                kind @ (object_predicate::HAS_ABILITY
+                | object_predicate::HAS_MANA_ABILITY
+                | object_predicate::HAS_ACTIVATED_ABILITY),
+            ) => self.permanent_has_ability_class(permanent, kind),
             Some("hasAttachedAura") => self
                 .state
                 .players

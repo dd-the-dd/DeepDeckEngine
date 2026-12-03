@@ -142,6 +142,7 @@ fn compose_collection_predicates(
 
 fn recognize_collection_continuation(
     cursor: &mut OracleTokenCursor<'_>,
+    context: ObjectQueryContext,
 ) -> MachineResult<RecognizedObjectQuery> {
     if cursor.peek().is_some_and(|raw| raw == ",") {
         cursor.consume(",")?;
@@ -153,7 +154,7 @@ fn recognize_collection_continuation(
         let connector = cursor.peek().expect("checked connector").to_string();
         cursor.consume(&connector)?;
     }
-    recognize_object_noun_query(cursor, ObjectQueryContext::ORDINARY)
+    recognize_object_noun_query(cursor, context)
 }
 
 /// Universal quantification is independent of a choice's min/max cardinality.
@@ -246,7 +247,18 @@ pub(in crate::oracle::canonical) fn recognize_counted_object_collection(
 pub(in crate::oracle::canonical) fn recognize_object_collection(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ObjectQueryNode> {
-    let set = recognize_object_set_query(cursor)?;
+    recognize_object_collection_in_context(cursor, ObjectQueryContext::ORDINARY)
+}
+
+/// The ordinary collection read under a consumer's query context: a
+/// consumer that binds amounts for its source (`creatures with power
+/// greater than the number of cards in your hand can't attack`) admits the
+/// comparisons that context proves.
+pub(in crate::oracle::canonical) fn recognize_object_collection_in_context(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: ObjectQueryContext,
+) -> MachineResult<ObjectQueryNode> {
+    let set = recognize_object_set_query_in_context(cursor, context)?;
     let mut objects = set.query.into_object_query(cursor)?;
     objects.exclude_source = set.exclude_source;
     Ok(objects)
@@ -256,6 +268,13 @@ pub(in crate::oracle::canonical) fn recognize_object_collection(
 /// phrase; the set reads its branches and its source exclusion only.
 pub(in crate::oracle::canonical) fn recognize_object_set_query(
     cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ObjectSetQuery> {
+    recognize_object_set_query_in_context(cursor, ObjectQueryContext::ORDINARY)
+}
+
+fn recognize_object_set_query_in_context(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: ObjectQueryContext,
 ) -> MachineResult<ObjectSetQuery> {
     let mut state = ObjectSetState::Branch;
     let mut frame = ObjectSetFrame::default();
@@ -267,10 +286,9 @@ pub(in crate::oracle::canonical) fn recognize_object_set_query(
                 // `other Elves you control`: the source exclusion scopes the
                 // whole coordinated collection and is read once, here.
                 frame.exclude_source = super::recognize_optional_source_exclusion(cursor)?;
-                frame.branches.push(recognize_object_noun_query(
-                    cursor,
-                    ObjectQueryContext::ORDINARY,
-                )?);
+                frame
+                    .branches
+                    .push(recognize_object_noun_query(cursor, context)?);
                 ObjectSetState::ConnectorOrComplete
             }
             ObjectSetState::ConnectorOrComplete => {
@@ -286,7 +304,9 @@ pub(in crate::oracle::canonical) fn recognize_object_set_query(
                 } else if cursor.peek().is_some_and(|raw| {
                     raw == "," || raw.eq_ignore_ascii_case("and") || raw.eq_ignore_ascii_case("or")
                 }) {
-                    match cursor.attempt(recognize_collection_continuation) {
+                    match cursor
+                        .attempt(|cursor| recognize_collection_continuation(cursor, context))
+                    {
                         Ok(branch) => {
                             frame.branches.push(branch);
                             ObjectSetState::ConnectorOrComplete
@@ -313,14 +333,15 @@ pub(in crate::oracle::canonical) fn recognize_object_set_query(
                     !(postnominal && frame.exclude_source),
                     "one source exclusion for one object set",
                 )?;
-                super::refuse_other_than_relation_anchor(
+                // `all other creatures with the same name as that creature`:
+                // `other` names the relation's bound anchor, not the source.
+                let exclude_source = query.rebase_other_onto_relation_anchor(
                     cursor,
-                    query.predicate(),
                     frame.exclude_source || postnominal,
                 )?;
                 return Ok(ObjectSetQuery {
                     query,
-                    exclude_source: frame.exclude_source || postnominal,
+                    exclude_source,
                 });
             }
         };

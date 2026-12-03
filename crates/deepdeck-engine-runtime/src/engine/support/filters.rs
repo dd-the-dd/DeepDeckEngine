@@ -26,6 +26,8 @@ pub(in crate::engine) fn card_filter_supported(filter: &Value) -> bool {
             | "isPermanentCard"
             | "manaCostContainsX"
             | "historic"
+            | "hasAbility"
+            | "hasManaAbility"
             | "hasActivatedAbility",
         ) => true,
         Some("compare") => {
@@ -46,8 +48,9 @@ pub(in crate::engine) fn card_filter_supported(filter: &Value) -> bool {
         }
         Some("hasKeyword") => filter["value"].is_string(),
         Some("manaValueParity") => {
-            value_kind(&filter["parity"]) == Some("decisionResult")
-                && filter["parity"]["decisionId"].is_string()
+            object_predicate::literal_parity(filter).is_some()
+                || (value_kind(&filter["parity"]) == Some("decisionResult")
+                    && filter["parity"]["decisionId"].is_string())
         }
         Some("totalPowerAndToughnessAtMost") => {
             integer_value(&filter["value"]).is_some_and(|value| value >= 0)

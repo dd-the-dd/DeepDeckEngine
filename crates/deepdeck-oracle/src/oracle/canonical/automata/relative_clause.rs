@@ -1546,6 +1546,10 @@ pub(in crate::oracle::canonical) enum ObjectRelationKind {
     DealtDamageToThisTurn,
     /// The candidate dealt combat damage to the anchor this turn (CR 510.2).
     DealtCombatDamageToThisTurn,
+    /// The candidate is the anchor object itself. Only its negation is
+    /// written, by `other` before a collection related to a bound object
+    /// (`all other creatures with the same name as that creature`).
+    IsAnchor,
 }
 
 impl ObjectRelationKind {
@@ -1560,6 +1564,7 @@ impl ObjectRelationKind {
             Self::BlockedByThisTurn => "blockedByAnchorThisTurn",
             Self::DealtDamageToThisTurn => "dealtDamageToAnchorThisTurn",
             Self::DealtCombatDamageToThisTurn => "dealtCombatDamageToAnchorThisTurn",
+            Self::IsAnchor => "isAnchor",
         }
     }
 }
@@ -1584,7 +1589,10 @@ impl RelatedObject {
             | ObjectRelationKind::BlockedThisTurn
             | ObjectRelationKind::BlockedByThisTurn
             | ObjectRelationKind::DealtDamageToThisTurn
-            | ObjectRelationKind::DealtCombatDamageToThisTurn => domain == ObjectKind::Permanent,
+            | ObjectRelationKind::DealtCombatDamageToThisTurn
+            // The identity of a battlefield permanent; a card in a zone has
+            // no identity this relation reads.
+            | ObjectRelationKind::IsAnchor => domain == ObjectKind::Permanent,
             // A spell has the characteristics of its card (CR 112.1).
             ObjectRelationKind::Shares(_) => {
                 matches!(
@@ -2013,6 +2021,69 @@ pub(in crate::oracle::canonical) fn relates_to_bound_non_source(
         }
         _ => false,
     }
+}
+
+/// The bound non-source anchors of the relations of `predicate`.
+fn bound_non_source_anchors(
+    predicate: &ObjectPredicate,
+    anchors: &mut Vec<PermanentEffectReference>,
+) {
+    match predicate {
+        ObjectPredicate::Relation(ObjectRelation::Related(RelatedObject {
+            anchor: RelationAnchor::Object(reference),
+            ..
+        })) if !matches!(reference, PermanentEffectReference::Source(_)) => {
+            if !anchors.contains(reference) {
+                anchors.push(*reference);
+            }
+        }
+        ObjectPredicate::Not(operand) => bound_non_source_anchors(operand, anchors),
+        ObjectPredicate::Intersection(operands) | ObjectPredicate::Union(operands) => {
+            for operand in operands {
+                bound_non_source_anchors(operand, anchors);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// `other` before a collection related to one bound object other than the
+/// source names that object (`target creature and all other creatures with
+/// the same name as that creature`, CR 201.2): the collection excludes the
+/// anchor, not the ability's source. The anchor's exclusion is conjoined to
+/// `predicate` as the negated identity relation, and the source exclusion
+/// that remains is returned. Relations naming two different bound objects
+/// leave `other` without one antecedent and fail.
+pub(in crate::oracle::canonical) fn rebase_other_onto_relation_anchor(
+    cursor: &mut OracleTokenCursor<'_>,
+    predicate: &mut ObjectPredicate,
+    exclude_source: bool,
+) -> MachineResult<bool> {
+    if !(exclude_source && relates_to_bound_non_source(predicate)) {
+        return Ok(exclude_source);
+    }
+    cursor.enter("selector.relation.other-antecedent");
+    let mut anchors = Vec::new();
+    bound_non_source_anchors(predicate, &mut anchors);
+    let [anchor] = anchors.as_slice() else {
+        return Err(
+            cursor.fail("one bound object, the anchor of the collection's relations, for `other`")
+        );
+    };
+    let exclusion = ObjectPredicate::Not(Box::new(ObjectPredicate::Relation(
+        ObjectRelation::Related(RelatedObject {
+            kind: ObjectRelationKind::IsAnchor,
+            anchor: RelationAnchor::Object(*anchor),
+        }),
+    )));
+    *predicate = match std::mem::replace(predicate, ObjectPredicate::Intersection(Vec::new())) {
+        ObjectPredicate::Intersection(mut operands) => {
+            operands.push(exclusion);
+            ObjectPredicate::Intersection(operands)
+        }
+        other => ObjectPredicate::Intersection(vec![other, exclusion]),
+    };
+    Ok(false)
 }
 
 /// Refuses `other` before a collection whose relation anchor is another

@@ -313,8 +313,15 @@ fn event_names_player(event: &GenericTriggerEventNode) -> bool {
             ..
         }) if matches!(subject.multiplicity, EventMultiplicity::PerEvent { .. })
             && matches!(attacked.as_slice(), [super::AttackedRecipientNode::Player(_)])
-    ) || event_damage_complement(event)
-        .is_some_and(|complement| matches!(complement.recipient, Some(DamageRecipient::Player(_))))
+    ) || event_damage_complement(event).is_some_and(|complement| {
+        // A damaged `you` is never `that player` (`a source an opponent
+        // controls deals damage to you, that player sacrifices ...` names
+        // the source's controller, which no record binds here).
+        matches!(
+            complement.recipient,
+            Some(DamageRecipient::Player(actor)) if actor != super::EventActorScope::Controller
+        )
+    })
         // The drawing player (CR 121.1) and the caster of a cast spell (CR
         // 601.2): both records bind the triggering player. A copied spell has
         // no caster and the source spell's caster is its controller.
