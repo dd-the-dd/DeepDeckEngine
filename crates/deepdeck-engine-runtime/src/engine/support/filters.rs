@@ -108,7 +108,6 @@ pub(in crate::engine) fn permanent_filter_supported(filter: &Value) -> bool {
                     | "faceDown"
                     | "prepared"
                     | "saddled"
-                    | "paired"
             )
         ),
         Some("not") => permanent_filter_supported(&filter["operand"]),
