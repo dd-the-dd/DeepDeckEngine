@@ -34,6 +34,7 @@ fn library_position(position: LibraryPosition) -> &'static str {
         // The move-cards reader names only the top or the bottom; a position
         // beneath the top cards has no draw-then-move writer.
         LibraryPosition::BeneathTopCards(_) => "unsupportedBeneathTop",
+        LibraryPosition::ControllerChoiceTopOrBottom => "unsupportedControllerChoice",
     }
 }
 

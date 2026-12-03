@@ -182,6 +182,53 @@ enum NamedTokenReminderBoundary {
     NextDescription,
 }
 
+/// Whether `raw` closes a reminder description: its sentence period or the
+/// reminder's own closing parenthesis.
+fn reminder_description_ends(raw: &str) -> bool {
+    raw == "." || raw == ")"
+}
+
+/// The printed line of one quoted ability of a reminder list (CR 113.1):
+/// Oracle punctuates the list inside the quotation marks (`"{T}: Add {C}"
+/// and "..."`, `"... with haste," and "..."`), so the comma that separates
+/// the items is not part of the ability and an item without its final
+/// period is still a complete sentence of the token's printed text.
+fn quoted_ability_line(tokens: &[RecognizedEntity]) -> String {
+    let body = match tokens.split_last() {
+        Some((last, body)) if last.raw == "," => body,
+        _ => tokens,
+    };
+    let mut line = source_text(body);
+    if body.last().is_some_and(|token| token.raw != ".") {
+        line.push('.');
+    }
+    line
+}
+
+/// `{2}{R}` and `2/2` written in a reminder description: the token's printed
+/// mana cost and power/toughness (CR 111.4 lists both among the
+/// characteristics an effect may define), which must be exactly the catalog
+/// token's. `None` when the word is neither.
+fn reminder_printed_characteristic(raw: &str) -> Option<PrintedReminderCharacteristic> {
+    if raw.starts_with('{') && raw.ends_with('}') {
+        return Some(PrintedReminderCharacteristic::ManaCost);
+    }
+    let (power, toughness) = raw.split_once('/')?;
+    let statistic = |value: &str| {
+        !value.is_empty()
+            && value
+                .chars()
+                .all(|character| character.is_ascii_digit() || "*+-".contains(character))
+    };
+    (statistic(power) && statistic(toughness)).then_some(PrintedReminderCharacteristic::Statistics)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PrintedReminderCharacteristic {
+    ManaCost,
+    Statistics,
+}
+
 fn recognize_named_token_reminder_body(
     cursor: &mut OracleTokenCursor<'_>,
     token_name: &str,
@@ -192,7 +239,7 @@ fn recognize_named_token_reminder_body(
     let descriptor_start = cursor.position();
     while cursor
         .peek()
-        .is_some_and(|raw| !raw.eq_ignore_ascii_case("with"))
+        .is_some_and(|raw| !raw.eq_ignore_ascii_case("with") && !reminder_description_ends(raw))
     {
         cursor.advance_to(cursor.position() + 1)?;
     }
@@ -204,27 +251,64 @@ fn recognize_named_token_reminder_body(
     cursor.consume("with")?;
     // `with indestructible and "..."`: keyword abilities listed before the
     // quoted ones are lines of the same printed Oracle text (CR 111.4).
+    // `with flying.`: a keyword list alone states every ability.
     cursor.enter("reminder.named-token.keyword-lines");
     let keyword_start = cursor.position();
-    while cursor.peek().is_some_and(|raw| raw != "\"") {
+    while cursor
+        .peek()
+        .is_some_and(|raw| raw != "\"" && !reminder_description_ends(raw))
+    {
         cursor.advance_to(cursor.position() + 1)?;
     }
-    let keyword_lines =
-        keyword_reminder_lines(cursor.token_slice(keyword_start, cursor.position()));
+    let quoted_follows = cursor.peek() == Some("\"");
+    let keyword_lines = keyword_reminder_lines(
+        cursor.token_slice(keyword_start, cursor.position()),
+        quoted_follows,
+    );
     cursor.require(
         keyword_lines.is_some(),
-        "keyword abilities joined by `,` and a closing `and` before the quoted abilities",
+        "keyword abilities joined by `,` and `and`, closed by `,` or `and` before the quoted abilities",
     )?;
-    cursor.enter("reminder.named-token.semantic-match");
-    cursor.consume("\"")?;
-    let oracle_start = cursor.position();
-    while cursor.peek().is_some_and(|raw| raw != "\"") {
-        cursor.advance_to(cursor.position() + 1)?;
+    let mut lines = keyword_lines.unwrap_or_default();
+    if quoted_follows {
+        // `"A"`, `"A" and "B"`, `"A," "B," and "C."`: each quoted ability is
+        // one printed line; the list separators belong to the reminder.
+        cursor.enter("reminder.named-token.quoted-abilities");
+        loop {
+            cursor.consume("\"")?;
+            let oracle_start = cursor.position();
+            while cursor.peek().is_some_and(|raw| raw != "\"") {
+                cursor.advance_to(cursor.position() + 1)?;
+            }
+            let oracle_end = cursor.position();
+            cursor.require(oracle_end > oracle_start, "embedded token Oracle")?;
+            lines.push(quoted_ability_line(
+                cursor.token_slice(oracle_start, oracle_end),
+            ));
+            cursor.consume("\"")?;
+            let mut next = cursor.clone();
+            if next.peek() == Some(",") {
+                next.consume(",")?;
+            }
+            if next
+                .peek()
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("and"))
+            {
+                next.consume("and")?;
+            }
+            if next.peek() != Some("\"") {
+                break;
+            }
+            *cursor = next;
+        }
     }
-    let oracle_end = cursor.position();
-    cursor.require(oracle_end > oracle_start, "embedded token Oracle")?;
-    cursor.consume("\"")?;
+    cursor.enter("reminder.named-token.semantic-match");
+    cursor.require(!lines.is_empty(), "embedded token Oracle")?;
     if matches!(boundary, NamedTokenReminderBoundary::FinalParenthesis) {
+        // `with flying.)`: the keyword list closes its own sentence.
+        if !quoted_follows && cursor.peek() == Some(".") {
+            cursor.consume(".")?;
+        }
         cursor.consume(")")?;
     }
 
@@ -250,9 +334,21 @@ fn recognize_named_token_reminder_body(
     let mut described_colors = BTreeSet::new();
     let mut described_colorless = false;
     let mut descriptors_compatible = true;
+    let mut described_mana_cost = String::new();
+    let mut described_statistics = None;
     for token in descriptors {
         let raw = token.raw.to_ascii_lowercase();
-        if raw == "colorless" {
+        if let Some(characteristic) = reminder_printed_characteristic(&token.raw) {
+            match characteristic {
+                PrintedReminderCharacteristic::ManaCost => {
+                    described_mana_cost.push_str(&token.raw);
+                }
+                PrintedReminderCharacteristic::Statistics => {
+                    descriptors_compatible &= described_statistics.is_none();
+                    described_statistics = Some(token.raw.clone());
+                }
+            }
+        } else if raw == "colorless" {
             described_colorless = true;
         } else if let Some(color) = catalog_colors.iter().find(|color| **color == raw) {
             described_colors.insert(*color);
@@ -265,6 +361,17 @@ fn recognize_named_token_reminder_body(
     // colorless description is valid only for a token without colors.
     descriptors_compatible &= described_colors.len() == catalog_colors.len()
         && (!described_colorless || catalog_colors.is_empty());
+    // A written mana cost or power/toughness restates the catalog token's
+    // printed one exactly (`It's a {2}{R} 2/2 Weird creature ...`).
+    descriptors_compatible &= described_mana_cost.is_empty()
+        || printing.mana_cost.as_deref() == Some(described_mana_cost.as_str());
+    descriptors_compatible &= described_statistics.as_deref().is_none_or(|statistics| {
+        printing
+            .power
+            .as_deref()
+            .zip(printing.toughness.as_deref())
+            .is_some_and(|(power, toughness)| statistics == format!("{power}/{toughness}"))
+    });
     cursor.require(
         descriptors_compatible,
         "a reminder type description compatible with the catalog token",
@@ -273,13 +380,7 @@ fn recognize_named_token_reminder_body(
         .oracle_text
         .as_deref()
         .ok_or_else(|| cursor.fail("catalog token Oracle"))?;
-    let embedded_tokens = cursor.token_slice(oracle_start, oracle_end);
-    let embedded_oracle = keyword_lines
-        .unwrap_or_default()
-        .into_iter()
-        .chain(std::iter::once(source_text(embedded_tokens)))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let embedded_oracle = lines.join("\n");
     let embedded_rules =
         compile_token_rules_with_shared_grammar(token_name, type_line, &embedded_oracle);
     let matches = embedded_rules.is_some()
@@ -288,18 +389,31 @@ fn recognize_named_token_reminder_body(
     cursor.require(matches, "the catalog token type line and canonical rules")
 }
 
-/// The keyword abilities a reminder lists before its quoted abilities, as
-/// printed Oracle lines (`indestructible and` -> `Indestructible`). Empty
-/// when the quote follows `with` directly; `None` when the words are not a
-/// `,`/`and` list closed by `and`.
-fn keyword_reminder_lines(tokens: &[RecognizedEntity]) -> Option<Vec<String>> {
+/// The keyword abilities a reminder lists, as printed Oracle lines
+/// (`indestructible and` -> `Indestructible`). Before quoted abilities the
+/// list is closed by `and` or `,` (`with haste, "..."`); alone it ends with
+/// its last keyword (`with flying and haste`). Empty when the quote follows
+/// `with` directly; `None` when the words are not such a `,`/`and` list.
+fn keyword_reminder_lines(
+    tokens: &[RecognizedEntity],
+    quoted_follows: bool,
+) -> Option<Vec<String>> {
     if tokens.is_empty() {
-        return Some(Vec::new());
+        return quoted_follows.then(Vec::new);
     }
-    let (last, items) = tokens.split_last()?;
-    if !last.raw.eq_ignore_ascii_case("and") {
-        return None;
-    }
+    let items = if quoted_follows {
+        let (last, items) = tokens.split_last()?;
+        if !(last.raw.eq_ignore_ascii_case("and") || last.raw == ",") {
+            return None;
+        }
+        items
+    } else {
+        let last = tokens.last()?;
+        if last.raw == "," || last.raw.eq_ignore_ascii_case("and") {
+            return None;
+        }
+        tokens
+    };
     let mut lines = Vec::new();
     for item in items.split(|token| token.raw == "," || token.raw.eq_ignore_ascii_case("and")) {
         if item.is_empty() {

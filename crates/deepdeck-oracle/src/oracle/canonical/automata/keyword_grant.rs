@@ -16,6 +16,7 @@ use reminder::recognize_optional_keyword_reminder;
 pub(in crate::oracle::canonical) use quoted_ability::{
     GRANTED_OBJECT_TYPE_LINE, QuotedAbilityNode, quoted_ability_starts,
     quoted_sentence_just_closed, recognize_quoted_ability, recognize_quoted_single_item,
+    with_quoted_ability_holder_name,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -401,13 +402,18 @@ fn recognize_keyword_atom_list_with_choice(
                     {
                         trial.consume("and")?;
                     }
-                    if recognize_keyword_atoms(
-                        &mut trial,
-                        allow_parameterized,
-                        quoted_type_line,
-                        &mut KeywordResourceCommitment::None,
-                    )
-                    .is_err()
+                    // A quoted ability after the separator is an item of
+                    // this list (CR 113.1): its own failure is the list's,
+                    // never a connector handed back to the parent effect.
+                    let quoted_item = quoted_type_line.is_some() && quoted_ability_starts(&trial);
+                    if !quoted_item
+                        && recognize_keyword_atoms(
+                            &mut trial,
+                            allow_parameterized,
+                            quoted_type_line,
+                            &mut KeywordResourceCommitment::None,
+                        )
+                        .is_err()
                     {
                         state = KeywordListState::Complete;
                         continue;

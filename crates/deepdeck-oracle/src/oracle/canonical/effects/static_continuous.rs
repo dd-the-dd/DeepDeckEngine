@@ -1008,6 +1008,18 @@ fn read_object_predicates(
                     read_optional_color_predicate(cursor, objects, committed)?
                 {
                     modifiers.push(modifier);
+                } else if let Some(statistics) = read_bare_power_toughness_copula(cursor) {
+                    // `Enchanted creature is 1/1.`: a power and toughness
+                    // alone after the copula sets the base values (CR
+                    // 613.4b, layer 7b), as `has base power and toughness`.
+                    cursor.enter("static.continuous.bare-power-toughness");
+                    *committed = true;
+                    modifiers.push(json!({
+                        "kind": "setBasePowerToughness",
+                        "objects": objects.clone(),
+                        "power": integer(statistics.power),
+                        "toughness": integer(statistics.toughness),
+                    }));
                 } else if let Some(complement) = read_characteristic_copula(cursor, number) {
                     // A complement stating more than types (power and
                     // toughness, colors, granted abilities, a retained type)
@@ -1648,6 +1660,29 @@ fn read_characteristic_copula(
     }
     *cursor = trial;
     Some(complement)
+}
+
+/// A literal power and toughness that is the whole copula complement (`is
+/// 1/1.`, `is 1/1 and has ...`): no type noun follows, so it is no
+/// characteristic or type change. Consumed only when complete.
+fn read_bare_power_toughness_copula(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> Option<PowerToughnessNode> {
+    if !numeric_power_toughness_starts(cursor) {
+        return None;
+    }
+    let mut trial = cursor.clone();
+    let statistics = recognize_numeric_power_toughness(&mut trial)
+        .ok()?
+        .literal()?;
+    let complete = trial
+        .peek()
+        .is_none_or(|raw| raw == "." || raw.eq_ignore_ascii_case("and"));
+    if !complete {
+        return None;
+    }
+    *cursor = trial;
+    Some(statistics)
 }
 
 /// `KEYWORD ("," | "and" | ", and") KEYWORD …` lost by the subject's objects:

@@ -42,6 +42,17 @@ fn equal_amount_count_starts(cursor: &OracleTokenCursor<'_>) -> bool {
         })
 }
 
+/// True at a bare plural `KIND counters` with no count of its own (`put
+/// +1/+1 counters on it equal to its power`): the elided `a number of`, whose
+/// amount is the later `equal to` phrase (the same quantity, CR 122.1).
+fn bare_plural_counters_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let mut probe = cursor.clone();
+    recognize_counter_name(&mut probe).is_ok()
+        && probe
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("counters"))
+}
+
 /// `equal to AMOUNT`: the shared definition amount of the counter count.
 fn recognize_equal_counter_amount(
     cursor: &mut OracleTokenCursor<'_>,
@@ -288,7 +299,10 @@ pub(in crate::oracle::canonical) fn claims_put_counters_effect(
     }
     // `put your choice of COUNT KIND ...`: a choice among counter kinds;
     // `put a number of KIND counters ... equal to AMOUNT`.
-    if counter_kind_choice_starts(&probe) || equal_amount_count_starts(&probe) {
+    if counter_kind_choice_starts(&probe)
+        || equal_amount_count_starts(&probe)
+        || bare_plural_counters_starts(&probe)
+    {
         return true;
     }
     if recognize_counter_count(&mut probe, &EffectRecognitionContext::default()).is_err()
@@ -429,6 +443,10 @@ pub(in crate::oracle::canonical) fn recognize_put_counter_placements_effect(
                 } else if equal_amount_count_starts(cursor) {
                     // `a number of KIND counters`: the amount follows later.
                     cursor.consume_phrase(&["a", "number", "of"])?;
+                    memory.equal_amount = true;
+                    PutCountersState::CounterKind
+                } else if bare_plural_counters_starts(cursor) {
+                    // `KIND counters ... equal to AMOUNT`: the elided count.
                     memory.equal_amount = true;
                     PutCountersState::CounterKind
                 } else {

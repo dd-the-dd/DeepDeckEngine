@@ -1739,12 +1739,18 @@ struct ConnectorReading {
 }
 
 /// End (exclusive, absolute) of the current top-level sentence, including
-/// its period; `None` when no top-level period follows.
+/// its period; `None` when no top-level period follows. A quoted ability is
+/// a nested scope (CR 113.1): its own periods (`with "At the beginning of
+/// the end step, sacrifice this token."`) end none of this program's
+/// sentences.
 fn top_level_sentence_end(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
     let mut depth = 0usize;
+    let mut quoted = false;
     let mut offset = 0;
     while let Some(raw) = cursor.peek_ahead(offset) {
         match raw {
+            "\"" => quoted = !quoted,
+            _ if quoted => {}
             "(" => depth += 1,
             ")" => depth = depth.saturating_sub(1),
             "." if depth == 0 => return Some(cursor.position() + offset + 1),
@@ -1992,10 +1998,14 @@ pub(in crate::oracle::canonical) fn later_optional_outcome_block(
 /// parenthesized reminders that directly follow it (CR 207.2).
 fn sentence_end_with_reminders(cursor: &OracleTokenCursor<'_>) -> usize {
     let mut depth = 0usize;
+    // A quoted ability's periods are its own (CR 113.1), as above.
+    let mut quoted = false;
     let mut offset = 0;
     let mut end: Option<usize> = None;
     while let Some(raw) = cursor.peek_ahead(offset) {
-        if raw == "(" {
+        if quoted || (raw == "\"" && end.is_none()) {
+            quoted ^= raw == "\"";
+        } else if raw == "(" {
             depth += 1;
         } else if raw == ")" {
             depth = depth.saturating_sub(1);
