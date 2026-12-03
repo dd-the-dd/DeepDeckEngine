@@ -2,69 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "primitive-cost/uncounterable-still-offers-payment-and-decline",
   "seed": 6701,
-  "rule": {
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [
-        {
-          "id": "targetSpell",
-          "kind": "chooseTargets",
-          "minimum": 1,
-          "maximum": 1,
-          "candidates": {
-            "kind": "spells",
-            "where": {
-              "kind": "not",
-              "operand": {
-                "kind": "cardTypeContains",
-                "value": "Creature"
-              }
-            }
-          }
-        }
-      ]
-    },
-    "effects": [
-      {
-        "kind": "tryPayCost",
-        "id": "resolutionPayment0",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "chosenTarget",
-            "id": "targetSpell"
-          }
-        },
-        "cost": {
-          "kind": "payMana",
-          "manaCost": "{2}"
-        }
-      },
-      {
-        "kind": "conditional",
-        "condition": {
-          "kind": "costWasPaid",
-          "decisionId": "resolutionPayment0",
-          "value": false,
-          "required": true
-        },
-        "then": [
-          {
-            "kind": "counterStackObject",
-            "object": {
-              "kind": "chosenTarget",
-              "id": "targetSpell"
-            }
-          }
-        ],
-        "else": []
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/generic-resolution-cost.json", "case": "spell-pierce-complete-source", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

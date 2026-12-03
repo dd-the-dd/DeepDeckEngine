@@ -1,0 +1,485 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/rhythm_of_the_wild_fsm",
+  "cases": [
+    {
+      "id": "artifact-spell-and-permanent-siblings-reuse-the-same-children",
+      "request": {
+        "cardName": "Static Grammar Fixture",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}{G}",
+        "oracleText": "Artifact spells you control cannot be countered.\nNontoken artifacts you control have riot.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "kind": "cantBeCountered",
+                  "objects": {
+                    "controller": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "kind": "spells",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Artifact"
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "keyword": "riot",
+                  "kind": "grantKeyword",
+                  "objects": {
+                    "controller": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "kind": "permanents",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "not",
+                          "operand": {
+                            "kind": "isToken"
+                          }
+                        },
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Artifact"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-native-state",
+      "request": {
+        "cardName": "Static Grammar Fixture",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}{G}",
+        "oracleText": "Creature spells you control can't be countered twice.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "counter-prohibition",
+            "state": "counter-prohibition.terminator",
+            "expected": ".",
+            "found": "twice",
+            "tokenIndex": 7
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "counter-prohibition",
+            "state": "counter-prohibition.terminator",
+            "expected": ".",
+            "found": "twice",
+            "tokenIndex": 7
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-native-state-2",
+      "request": {
+        "cardName": "Static Grammar Fixture",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}{G}",
+        "oracleText": "Nontoken creatures you control have riot twice.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-riot-grant",
+            "state": "keyword.riot.terminator",
+            "expected": ".",
+            "found": "twice",
+            "tokenIndex": 6
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "static-riot-grant",
+            "state": "keyword.riot.terminator",
+            "expected": ".",
+            "found": "twice",
+            "tokenIndex": 6
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-native-state-3",
+      "request": {
+        "cardName": "Static Grammar Fixture",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}{G}",
+        "oracleText": "Nontoken creatures you control have riot. (They enter with your choice of a +2/+2 counter or haste.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-riot-grant",
+            "state": "counter-name.complete",
+            "expected": "the +1/+1 counter defined by the riot keyword",
+            "found": "counter",
+            "tokenIndex": 16
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "static-riot-grant",
+            "state": "counter-name.complete",
+            "expected": "the +1/+1 counter defined by the riot keyword",
+            "found": "counter",
+            "tokenIndex": 16
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-native-state-4",
+      "request": {
+        "cardName": "Static Grammar Fixture",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}{G}",
+        "oracleText": "Nontoken creatures you control have riot. (They enter with your choice of a +1/+1 counter or flying.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-riot-grant",
+            "state": "keyword.riot.reminder.alternative",
+            "expected": "the haste keyword",
+            "found": "flying",
+            "tokenIndex": 18
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "static-riot-grant",
+            "state": "keyword.riot.reminder.alternative",
+            "expected": "the haste keyword",
+            "found": "flying",
+            "tokenIndex": 18
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "different-static-keyword-family-is-not-stolen",
+      "request": {
+        "cardName": "Static Grammar Fixture",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}{G}",
+        "oracleText": "Nontoken creatures you control have flying.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "keyword": "flying",
+                  "kind": "grantKeyword",
+                  "objects": {
+                    "controller": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "kind": "permanents",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "not",
+                          "operand": {
+                            "kind": "isToken"
+                          }
+                        },
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-card-is-all-native-with-filtered-atomic-modifiers",
+      "request": {
+        "cardName": "Static Grammar Fixture",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}{G}",
+        "oracleText": "Creature spells you control can't be countered.\nNontoken creatures you control have riot. (They enter with your choice of a +1/+1 counter or haste.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "kind": "cantBeCountered",
+                  "objects": {
+                    "controller": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "kind": "spells",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "keyword": "riot",
+                  "kind": "grantKeyword",
+                  "objects": {
+                    "controller": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "kind": "permanents",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "not",
+                          "operand": {
+                            "kind": "isToken"
+                          }
+                        },
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

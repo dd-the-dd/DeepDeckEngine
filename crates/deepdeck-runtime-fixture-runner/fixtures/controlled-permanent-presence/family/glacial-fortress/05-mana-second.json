@@ -2,38 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "checkland-family/027dd013-baa7-4111-b3c9-f4d1414e9c45/05-mana-second",
   "seed": 151115,
-  "rule": {
-    "costs": [
-      {
-        "kind": "tap",
-        "object": {
-          "kind": "self"
-        }
-      }
-    ],
-    "effects": [
-      {
-        "kind": "addMana",
-        "mana": {
-          "kind": "chooseOne",
-          "options": [
-            "{W}",
-            "{U}"
-          ]
-        },
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      }
-    ],
-    "kind": "manaAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../../../deepdeck-parser-fixture-runner/fixtures/controlled-permanent-presence/checkland-family-real-nine.json", "case": "exact-glacial-fortress-complete-source", "ability": 1},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

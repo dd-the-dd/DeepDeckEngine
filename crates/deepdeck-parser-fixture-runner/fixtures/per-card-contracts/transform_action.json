@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/transform_action",
+  "cases": [
+    {
+      "id": "source-transform-action-is-native-primitive-and-executable",
+      "request": {
+        "cardName": "Incubator // Phyrexian Token",
+        "typeLine": "Token Artifact — Incubator // Token Artifact Creature — Phyrexian",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "front",
+            "name": "Incubator",
+            "typeLine": "Token Artifact — Incubator",
+            "manaCost": null,
+            "oracleText": "{2}: Transform this token.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          },
+          {
+            "id": "back",
+            "name": "Phyrexian Token",
+            "typeLine": "Token Artifact Creature — Phyrexian",
+            "manaCost": null,
+            "oracleText": "",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{2}"
+                }
+              ],
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "transformPermanent",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "faceId": "front",
+              "text": "{2}: Transform this token.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

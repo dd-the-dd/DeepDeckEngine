@@ -2,63 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "thoughtseize-targeted-hand-disruption-and-life-loss",
   "seed": 1,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [
-        {
-          "id": "targetPlayer",
-          "kind": "chooseTargets",
-          "minimum": 1,
-          "maximum": 1,
-          "candidates": { "kind": "players" }
-        }
-      ]
-    },
-    "effects": [
-      {
-        "kind": "revealHand",
-        "player": { "kind": "chosenTarget", "id": "targetPlayer" },
-        "duration": { "kind": "untilEndOfCurrentTurn" }
-      },
-      {
-        "kind": "chooseCards",
-        "id": "discardedCard",
-        "player": {
-          "kind": "controllerOf",
-          "object": { "kind": "self" }
-        },
-        "minimum": { "kind": "integer", "value": 1 },
-        "maximum": { "kind": "integer", "value": 1 },
-        "candidates": {
-          "kind": "cards",
-          "zone": {
-            "kind": "hand",
-            "player": { "kind": "chosenTarget", "id": "targetPlayer" }
-          },
-          "where": {
-            "kind": "not",
-            "operand": { "kind": "cardTypeContains", "value": "Land" }
-          }
-        }
-      },
-      {
-        "kind": "discardCards",
-        "player": { "kind": "chosenTarget", "id": "targetPlayer" },
-        "cards": { "kind": "decisionResult", "decisionId": "discardedCard" }
-      },
-      {
-        "kind": "loseLife",
-        "player": {
-          "kind": "controllerOf",
-          "object": { "kind": "self" }
-        },
-        "amount": { "kind": "integer", "value": 2 }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/thoughtseize.json", "case": "targeted-hand-disruption-with-life-loss-is-primitive-and-executable", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

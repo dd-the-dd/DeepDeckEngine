@@ -1,0 +1,283 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/plan_counter_reflexive",
+  "cases": [
+    {
+      "id": "controlled-tap-and-ordinal-reflexive-rules-are-executable",
+      "request": {
+        "cardName": "Test Plan",
+        "typeLine": "Enchantment — Plan",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever one or more creatures you control become tapped, draw a card, then discard a card and put a plan counter on this enchantment.\nWhen the fourth plan counter is put on this enchantment, sacrifice it. When you do, return up to two target instant and/or sorcery cards from your graveyard to your hand."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "discardCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "counter": "plan",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "controlledPermanentsTapped",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "where": {
+                  "kind": "cardTypeContains",
+                  "value": "Creature"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "action": {
+                    "kind": "sacrificePermanent",
+                    "permanent": {
+                      "kind": "self"
+                    }
+                  },
+                  "kind": "performAction",
+                  "onPerformed": [
+                    {
+                      "ability": {
+                        "declaration": {
+                          "decisions": [
+                            {
+                              "candidates": {
+                                "kind": "cards",
+                                "where": {
+                                  "kind": "or",
+                                  "operands": [
+                                    {
+                                      "kind": "cardTypeContains",
+                                      "value": "Instant"
+                                    },
+                                    {
+                                      "kind": "cardTypeContains",
+                                      "value": "Sorcery"
+                                    }
+                                  ]
+                                },
+                                "zone": {
+                                  "kind": "graveyard",
+                                  "player": {
+                                    "kind": "controllerOf",
+                                    "object": {
+                                      "kind": "self"
+                                    }
+                                  }
+                                }
+                              },
+                              "id": "targetCardOperand",
+                              "kind": "chooseTargets",
+                              "maximum": 2,
+                              "minimum": 0
+                            }
+                          ],
+                          "kind": "castingDeclaration"
+                        },
+                        "effects": [
+                          {
+                            "cards": {
+                              "id": "targetCardOperand",
+                              "kind": "chosenTargets"
+                            },
+                            "kind": "moveCards",
+                            "to": {
+                              "kind": "hand",
+                              "player": {
+                                "kind": "controllerOf",
+                                "object": {
+                                  "kind": "self"
+                                }
+                              }
+                            }
+                          }
+                        ],
+                        "event": {
+                          "kind": "reflexiveTriggerCreated",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "kind": "triggeredAbility",
+                        "source": {
+                          "kind": "self"
+                        }
+                      },
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "createReflexiveTrigger",
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "event": {
+                "counter": "plan",
+                "kind": "countersPlaced",
+                "object": {
+                  "kind": "self"
+                },
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "reachesCount": 4
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "filtered-group-tap-event-is-not-locked-to-creatures",
+      "request": {
+        "cardName": "Test Plan",
+        "typeLine": "Enchantment — Plan",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever one or more artifacts you control become tapped, draw two cards, then discard a card and put a charge counter on this enchantment."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "discardCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "counter": "charge",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "controlledPermanentsTapped",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "where": {
+                  "kind": "cardTypeContains",
+                  "value": "Artifact"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

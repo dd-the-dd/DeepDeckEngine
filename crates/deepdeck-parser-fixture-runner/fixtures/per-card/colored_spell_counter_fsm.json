@@ -1,0 +1,198 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/colored_spell_counter_fsm",
+  "cases": [
+    {
+      "id": "another-color-union-reuses-the-same-spell-selector-automaton",
+      "request": {
+        "cardName": "Test Color Counter",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target white or blue spell.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "spells",
+                      "where": {
+                        "kind": "or",
+                        "operands": [
+                          {
+                            "kind": "colorContains",
+                            "value": "White"
+                          },
+                          {
+                            "kind": "colorContains",
+                            "value": "Blue"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetSpell",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "counterSpell",
+                  "spell": {
+                    "id": "targetSpell",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "colored-nonspell-noun-is-not-silently-accepted-by-legacy-fallback",
+      "request": {
+        "cardName": "Test Color Counter",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target red or green permanent.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "colored-spell-counter",
+            "state": "effect.counter.target-domain",
+            "expected": "a spell or stack-item selector",
+            "found": ".",
+            "tokenIndex": 6
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "colored-spell-counter",
+            "state": "effect.counter.target-domain",
+            "expected": "a spell or stack-item selector",
+            "found": ".",
+            "tokenIndex": 6
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "dangling-color-union-is-a-committed-native-failure",
+      "request": {
+        "cardName": "Test Color Counter",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target red or spell.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "colored-spell-counter",
+            "state": "effect.counter.target-domain",
+            "expected": "a spell or stack-item selector",
+            "found": ".",
+            "tokenIndex": 5
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "colored-spell-counter",
+            "state": "effect.counter.target-domain",
+            "expected": "a spell or stack-item selector",
+            "found": ".",
+            "tokenIndex": 5
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "flashfreeze-is-a-native-counter-with-one-union-filtered-spell-target",
+      "request": {
+        "cardName": "Flashfreeze",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target red or green spell.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/flashfreeze.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

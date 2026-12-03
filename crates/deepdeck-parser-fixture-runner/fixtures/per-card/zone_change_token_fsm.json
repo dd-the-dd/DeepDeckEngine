@@ -1,0 +1,743 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/zone_change_token_fsm",
+  "cases": [
+    {
+      "id": "claimed-near-misses-fail-at-the-responsible-local-state",
+      "request": {
+        "cardName": "Example Transformation",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Destroy target permanent. Their controller creates a 3/3 green Beast creature token."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.start",
+            "expected": "a supported effect subject",
+            "found": "Their",
+            "tokenIndex": 4
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.start",
+            "expected": "a supported effect subject",
+            "found": "Their",
+            "tokenIndex": 4
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-at-the-responsible-local-state-2",
+      "request": {
+        "cardName": "Example Transformation",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Destroy target permanent. Its controller creates a three-three green Beast creature token."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "zone-change-create-token",
+            "state": "token.named.catalog-identity",
+            "expected": "an exact catalog-backed named token",
+            "found": "three-three",
+            "tokenIndex": 8
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "zone-change-create-token",
+            "state": "token.named.catalog-identity",
+            "expected": "an exact catalog-backed named token",
+            "found": "three-three",
+            "tokenIndex": 8
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-at-the-responsible-local-state-3",
+      "request": {
+        "cardName": "Example Transformation",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Destroy target permanent. Its controller creates a 3/3 green Beast artifact token."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "zone-change-create-token",
+            "state": "token.descriptor.types",
+            "expected": "the creature or kindred type for creature subtypes (CR 205.3d)",
+            "found": "token",
+            "tokenIndex": 12
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "zone-change-create-token",
+            "state": "token.descriptor.types",
+            "expected": "the creature or kindred type for creature subtypes (CR 205.3d)",
+            "found": "token",
+            "tokenIndex": 12
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-at-the-responsible-local-state-4",
+      "request": {
+        "cardName": "Example Transformation",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Destroy target permanent. Its controller creates a 3/3 green Imaginarytype creature token."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "zone-change-create-token",
+            "state": "token.descriptor.subtypes",
+            "expected": "a registered creature or noncreature subtype",
+            "found": "Imaginarytype",
+            "tokenIndex": 10
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "zone-change-create-token",
+            "state": "token.descriptor.subtypes",
+            "expected": "a registered creature or noncreature subtype",
+            "found": "Imaginarytype",
+            "tokenIndex": 10
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "colorless-and-keyword-descriptions-use-the-shared-token-description",
+      "request": {
+        "cardName": "Example Transformation",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Destroy target permanent. Its controller creates a 3/3 Beast creature token."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": null
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "changedPermanentController",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "controller": {
+                    "id": "changedPermanentController",
+                    "kind": "boundValue"
+                  },
+                  "kind": "createTokens",
+                  "quantity": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "token": {
+                    "abilities": [],
+                    "colors": [],
+                    "power": 3,
+                    "subtypes": [
+                      "Beast"
+                    ],
+                    "toughness": 3,
+                    "types": [
+                      "Creature"
+                    ]
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "colorless-and-keyword-descriptions-use-the-shared-token-description-2",
+      "request": {
+        "cardName": "Example Transformation",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Destroy target permanent. Its controller creates a 3/3 green Beast creature token with trample."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": null
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "changedPermanentController",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "controller": {
+                    "id": "changedPermanentController",
+                    "kind": "boundValue"
+                  },
+                  "kind": "createTokens",
+                  "quantity": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "token": {
+                    "abilities": [
+                      {
+                        "kind": "trample"
+                      }
+                    ],
+                    "colors": [
+                      "Green"
+                    ],
+                    "power": {
+                      "kind": "integer",
+                      "value": 3
+                    },
+                    "subtypes": [
+                      "Beast"
+                    ],
+                    "toughness": {
+                      "kind": "integer",
+                      "value": 3
+                    },
+                    "types": [
+                      "Creature"
+                    ]
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "generous-gift-is-native-without-unknown-and-snapshots-controller-before-destroying",
+      "request": {
+        "cardName": "Generous Gift",
+        "typeLine": "Instant",
+        "manaCost": "{2}{W}",
+        "oracleText": "Destroy target permanent. Its controller creates a 3/3 green Elephant creature token."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": null
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "changedPermanentController",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "controller": {
+                    "id": "changedPermanentController",
+                    "kind": "boundValue"
+                  },
+                  "kind": "createTokens",
+                  "quantity": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "token": {
+                    "abilities": [],
+                    "colors": [
+                      "Green"
+                    ],
+                    "power": 3,
+                    "subtypes": [
+                      "Elephant"
+                    ],
+                    "toughness": 3,
+                    "types": [
+                      "Creature"
+                    ]
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "multiple-registered-subtypes-remain-separate-ir-values",
+      "request": {
+        "cardName": "Example Conversion",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "Destroy target permanent. Its controller creates two 1/1 red Phyrexian Goblin creature tokens."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": null
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "changedPermanentController",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "controller": {
+                    "id": "changedPermanentController",
+                    "kind": "boundValue"
+                  },
+                  "kind": "createTokens",
+                  "quantity": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "token": {
+                    "abilities": [],
+                    "colors": [
+                      "Red"
+                    ],
+                    "power": 1,
+                    "subtypes": [
+                      "Phyrexian",
+                      "Goblin"
+                    ],
+                    "toughness": 1,
+                    "types": [
+                      "Creature"
+                    ]
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "zone-change-and-vanilla-token-characteristics-are-reusable",
+      "request": {
+        "cardName": "Beast Within",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Destroy target permanent. Its controller creates a 3/3 green Beast creature token."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": null
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "changedPermanentController",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "controller": {
+                    "id": "changedPermanentController",
+                    "kind": "boundValue"
+                  },
+                  "kind": "createTokens",
+                  "quantity": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "token": {
+                    "abilities": [],
+                    "colors": [
+                      "Green"
+                    ],
+                    "power": 3,
+                    "subtypes": [
+                      "Beast"
+                    ],
+                    "toughness": 3,
+                    "types": [
+                      "Creature"
+                    ]
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "zone-change-and-vanilla-token-characteristics-are-reusable-2",
+      "request": {
+        "cardName": "Example Transformation",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "Exile target artifact. Its controller creates two 1/1 red Goblin creature tokens."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Artifact"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "changedPermanentController",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "controller": {
+                    "id": "changedPermanentController",
+                    "kind": "boundValue"
+                  },
+                  "kind": "createTokens",
+                  "quantity": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "token": {
+                    "abilities": [],
+                    "colors": [
+                      "Red"
+                    ],
+                    "power": 1,
+                    "subtypes": [
+                      "Goblin"
+                    ],
+                    "toughness": 1,
+                    "types": [
+                      "Creature"
+                    ]
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

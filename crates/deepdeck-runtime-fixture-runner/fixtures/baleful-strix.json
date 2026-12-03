@@ -2,22 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "baleful-strix-entry-trigger-draws-one-card",
   "seed": 93215,
-  "rule": {
-    "kind": "triggeredAbility",
-    "source": { "kind": "self" },
-    "event": {
-      "kind": "enterBattlefield",
-      "object": { "kind": "self" }
-    },
-    "effects": [{
-      "kind": "drawCards",
-      "player": {
-        "kind": "controllerOf",
-        "object": { "kind": "self" }
-      },
-      "count": { "kind": "integer", "value": 1 }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/source-entry-effect-sequence.json", "case": "exact-baleful-strix", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 1,

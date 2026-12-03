@@ -2,70 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "target-card-real-hall/leaves-and-returns-original-target-fizzles",
   "seed": 261115,
-  "rule": {
-    "costs": [
-      {
-        "kind": "payMana",
-        "manaCost": "{1}{W}"
-      },
-      {
-        "kind": "tap",
-        "object": {
-          "kind": "self"
-        }
-      }
-    ],
-    "declaration": {
-      "decisions": [
-        {
-          "candidates": {
-            "kind": "cards",
-            "where": {
-              "kind": "cardTypeContains",
-              "value": "Enchantment"
-            },
-            "zone": {
-              "kind": "graveyard",
-              "player": {
-                "kind": "controllerOf",
-                "object": {
-                  "kind": "self"
-                }
-              }
-            }
-          },
-          "id": "targetCardOperand",
-          "kind": "chooseTargets",
-          "maximum": 1,
-          "minimum": 1
-        }
-      ],
-      "kind": "castingDeclaration"
-    },
-    "effects": [
-      {
-        "cards": {
-          "id": "targetCardOperand",
-          "kind": "chosenTargets"
-        },
-        "kind": "moveCards",
-        "to": {
-          "kind": "library",
-          "player": {
-            "kind": "controllerOf",
-            "object": {
-              "kind": "self"
-            }
-          },
-          "position": "top"
-        }
-      }
-    ],
-    "kind": "activatedAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/card-target-operands/target-card-move.json", "case": "real-hall-full-source", "ability": 1},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

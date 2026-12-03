@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/starting_town/turn-count-accepts-a-generic-singular-player-reference",
+  "expectedExecutable": true,
+  "rule": {
+    "kind": "spellAbility",
+    "effects": [
+      {
+        "kind": "gainLife",
+        "player": {
+          "kind": "abilityController"
+        },
+        "amount": {
+          "kind": "countTurnsTaken",
+          "player": {
+            "kind": "ownerOf",
+            "object": {
+              "kind": "self"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

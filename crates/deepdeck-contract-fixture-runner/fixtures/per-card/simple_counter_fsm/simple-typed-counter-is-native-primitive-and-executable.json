@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/simple_counter_fsm/simple-typed-counter-is-native-primitive-and-executable",
+  "cardName": "Negate",
+  "expectedExecutable": true,
+  "input": {
+    "id": "simple-counter-fsm-simple-typed-counter-is-native-primitive-and-executable",
+    "oracle": {
+      "cardName": "Negate",
+      "typeLine": "Instant",
+      "manaCost": "{1}{U}",
+      "oracleText": "Counter target noncreature spell."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

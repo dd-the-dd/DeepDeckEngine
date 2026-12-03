@@ -1,0 +1,129 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/local_effect_state_machine",
+  "cases": [
+    {
+      "id": "damage-then-life-primitives-are-executable-without-a-composite-operation",
+      "request": {
+        "cardName": "Lightning Helix",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "Lightning Helix deals 3 damage to any target and you gain 3 life."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/lightning-helix.json",
+              "pointer": "/abilities/0/expectedRule"
+            }
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Lightning Helix deals 3 damage to any target and you gain 3 life.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "variable-damage-player-target-and-word-life-are-executable",
+      "request": {
+        "cardName": "Example Source",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "This spell deals X damage to target player then you gain three life."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "id": "xValue",
+                    "kind": "chooseNumber",
+                    "minimum": 0
+                  },
+                  {
+                    "candidates": {
+                      "kind": "players"
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "amount": {
+                    "decisionId": "xValue",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "dealDamage",
+                  "recipient": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  },
+                  "source": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 3
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "This spell deals X damage to target player then you gain three life.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

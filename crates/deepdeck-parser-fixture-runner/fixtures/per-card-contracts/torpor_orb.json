@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/torpor_orb",
+  "cases": [
+    {
+      "id": "entering-creature-trigger-suppression-is-an-executable-primitive",
+      "request": {
+        "cardName": "Torpor Orb",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Creatures entering don't cause abilities to trigger."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/torpor-orb.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

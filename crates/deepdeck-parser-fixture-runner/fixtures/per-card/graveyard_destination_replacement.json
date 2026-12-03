@@ -1,0 +1,176 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/graveyard_destination_replacement",
+  "cases": [
+    {
+      "id": "owner-scope-and-object-kind-are-independent-subgrammar-choices",
+      "request": {
+        "cardName": "Test Graveyard Seal",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "If a card would be put into an opponent's graveyard from anywhere, exile it instead."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "from": {
+                    "kind": "anyZone"
+                  },
+                  "graveyardOwners": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "kind": "replaceGraveyardDestination",
+                  "to": {
+                    "kind": "exile"
+                  },
+                  "where": {
+                    "kind": "not",
+                    "operand": {
+                      "kind": "isToken"
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-scope-and-object-kind-are-independent-subgrammar-choices-2",
+      "request": {
+        "cardName": "Test Graveyard Seal",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "If a token would be put into your graveyard from anywhere, exile it instead."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "from": {
+                    "kind": "anyZone"
+                  },
+                  "graveyardOwners": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "kind": "replaceGraveyardDestination",
+                  "to": {
+                    "kind": "exile"
+                  },
+                  "where": {
+                    "kind": "isToken"
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unsupported-origin-is-not-widened-to-any-zone",
+      "request": {
+        "cardName": "Test Graveyard Seal",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "If a card would be put into a graveyard from your hand, exile it instead."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.replacement.event",
+            "expected": "a replaceable event supported by the shared replacement frame (CR 614.1a)",
+            "found": "be",
+            "tokenIndex": 4
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.replacement.event",
+            "expected": "a replaceable event supported by the shared replacement frame (CR 614.1a)",
+            "found": "be",
+            "tokenIndex": 4
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

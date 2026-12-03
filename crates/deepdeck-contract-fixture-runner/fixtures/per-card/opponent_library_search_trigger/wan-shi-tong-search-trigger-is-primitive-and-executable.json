@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/opponent_library_search_trigger/wan-shi-tong-search-trigger-is-primitive-and-executable",
+  "cardName": "Wan Shi Tong, Librarian",
+  "expectedExecutable": true,
+  "input": {
+    "id": "opponent-library-search-trigger-wan-shi-tong-search-trigger-is-primitive-and-executable",
+    "oracle": {
+      "cardName": "Wan Shi Tong, Librarian",
+      "typeLine": "Legendary Creature — Bird Spirit",
+      "manaCost": "{2}{U}",
+      "oracleText": "Flash\nFlying, vigilance\nWhen Wan Shi Tong enters, put X +1/+1 counters on him. Then draw half X cards, rounded down.\nWhenever an opponent searches their library, put a +1/+1 counter on Wan Shi Tong and draw a card."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

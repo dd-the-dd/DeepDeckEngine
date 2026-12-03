@@ -2,71 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "ba-sing-se-earthbend-lowers-to-animation-counters-tracking-and-signal",
   "seed": 114,
-  "rule": {
-    "kind": "activatedAbility",
-    "source": { "kind": "self" },
-    "costs": [
-      { "kind": "payMana", "manaCost": "{2}{G}" },
-      { "kind": "tap", "object": { "kind": "self" } }
-    ],
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [{
-        "id": "earthbendLand",
-        "kind": "chooseTargets",
-        "candidates": {
-          "kind": "permanents",
-          "controller": { "kind": "controllerOf", "object": { "kind": "self" } },
-          "where": { "kind": "cardTypeContains", "value": "Land" }
-        },
-        "minimum": 1,
-        "maximum": 1
-      }]
-    },
-    "activationCondition": { "kind": "sorceryTiming" },
-    "effects": [
-      {
-        "kind": "becomeCreature",
-        "object": { "kind": "chosenTarget", "id": "earthbendLand" },
-        "addTypes": ["Creature"],
-        "addSubtypes": [],
-        "basePower": { "kind": "integer", "value": 0 },
-        "baseToughness": { "kind": "integer", "value": 0 },
-        "retainExistingTypes": true,
-        "duration": { "kind": "permanent" }
-      },
-      {
-        "kind": "grantKeyword",
-        "object": { "kind": "chosenTarget", "id": "earthbendLand" },
-        "keyword": "haste",
-        "duration": { "kind": "permanent" }
-      },
-      {
-        "kind": "putCounters",
-        "permanent": { "kind": "chosenTarget", "id": "earthbendLand" },
-        "counter": "+1/+1",
-        "count": { "kind": "integer", "value": 2 }
-      },
-      {
-        "kind": "installDelayedZoneChangeTrigger",
-        "trackedObject": { "kind": "chosenTarget", "id": "earthbendLand" },
-        "controller": { "kind": "abilityController" },
-        "destinations": ["graveyard", "exile"],
-        "effects": [{
-          "kind": "moveTriggeringCard",
-          "from": { "kind": "triggeringDestination" },
-          "to": "battlefield",
-          "controller": { "kind": "abilityController" },
-          "tapped": true
-        }]
-      },
-      {
-        "kind": "emitAbilitySignal",
-        "abilityId": "earthbend",
-        "player": { "kind": "abilityController" }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/ba_sing_se.json", "case": "ba-sing-se-rules-are-native-and-earthbend-is-primitive-ir", "ability": 2},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 1,

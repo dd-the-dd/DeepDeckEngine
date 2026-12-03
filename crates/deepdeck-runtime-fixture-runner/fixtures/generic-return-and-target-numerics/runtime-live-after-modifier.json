@@ -2,66 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "target-numeric/provisional-live-power-read-after-modifier",
   "seed": 16302,
-  "rule": {
-    "declaration": {
-      "decisions": [
-        {
-          "candidates": {
-            "kind": "permanents",
-            "where": {
-              "kind": "cardTypeContains",
-              "value": "Creature"
-            }
-          },
-          "id": "targetPermanent",
-          "kind": "chooseTargets",
-          "maximum": 1,
-          "minimum": 1
-        }
-      ],
-      "kind": "castingDeclaration"
-    },
-    "effects": [
-      {
-        "duration": {
-          "kind": "untilEndOfCurrentTurn"
-        },
-        "kind": "modifyPowerToughness",
-        "object": {
-          "id": "targetPermanent",
-          "kind": "chosenTarget"
-        },
-        "power": {
-          "kind": "integer",
-          "value": 2
-        },
-        "toughness": {
-          "kind": "integer",
-          "value": 2
-        }
-      },
-      {
-        "amount": {
-          "kind": "powerOf",
-          "object": {
-            "id": "targetPermanent",
-            "kind": "chosenTarget"
-          }
-        },
-        "kind": "gainLife",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      }
-    ],
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/generic-qualified-target-numerics.json", "case": "live-power-after-modifier", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

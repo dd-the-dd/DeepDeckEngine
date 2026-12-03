@@ -1,0 +1,584 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/atomic_zone_change_batch_fsm",
+  "cases": [
+    {
+      "id": "batch-reminder-members-and-trailing-text-are-fully-validated",
+      "request": {
+        "cardName": "Selector Test",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Destroy target non-outlaw creature. (Assassins, Mercenaries, Pirates, and Rogues are outlaws.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "not",
+                            "operand": {
+                              "kind": "or",
+                              "operands": [
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Assassin"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Mercenary"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Pirate"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Rogue"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Warlock"
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "batch-reminder-members-and-trailing-text-are-fully-validated-2",
+      "request": {
+        "cardName": "Selector Test",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Destroy target non-outlaw creature. (Assassins, Mercenaries, Pirates, and Rogues are outlaws.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "atomic-targeted-zone-change",
+            "state": "reminder.characteristic-batch.members-validation",
+            "expected": "the registry's complete ordered batch member list",
+            "found": ".",
+            "tokenIndex": 16
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "atomic-targeted-zone-change",
+            "state": "reminder.characteristic-batch.members-validation",
+            "expected": "the registry's complete ordered batch member list",
+            "found": ".",
+            "tokenIndex": 16
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "batch-reminder-members-and-trailing-text-are-fully-validated-3",
+      "request": {
+        "cardName": "Selector Test",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Destroy target non-outlaw creature. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws. Everyone else is fair game.) Draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "not",
+                            "operand": {
+                              "kind": "or",
+                              "operands": [
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Assassin"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Mercenary"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Pirate"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Rogue"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Warlock"
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "batch-reminder-members-and-trailing-text-are-fully-validated-4",
+      "request": {
+        "cardName": "Selector Test",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Destroy target non-outlaw creature. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws. Everyone else is fair game.) Draw.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "atomic-targeted-zone-change",
+            "state": "effect.zone-change.full-consumption",
+            "expected": "end of input",
+            "found": "Draw",
+            "tokenIndex": 26
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "atomic-targeted-zone-change",
+            "state": "effect.zone-change.full-consumption",
+            "expected": "end of input",
+            "found": "Draw",
+            "tokenIndex": 26
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "printed-batch-reminder-is-consumed-and-batch-lowers-to-subtype-primitives",
+      "request": {
+        "cardName": "Selector Test",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Destroy target non-outlaw creature. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws. Everyone else is fair game.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "not",
+                            "operand": {
+                              "kind": "or",
+                              "operands": [
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Assassin"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Mercenary"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Pirate"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Rogue"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Warlock"
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "subtype-and-positive-batch-qualifiers-reuse-the-same-selector-machine",
+      "request": {
+        "cardName": "Selector Test",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Destroy target non-Human creature.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "not",
+                            "operand": {
+                              "kind": "subtypeContains",
+                              "value": "Human"
+                            }
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "subtype-and-positive-batch-qualifiers-reuse-the-same-selector-machine-2",
+      "request": {
+        "cardName": "Selector Test",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Exile target outlaw creature.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "or",
+                            "operands": [
+                              {
+                                "kind": "subtypeContains",
+                                "value": "Assassin"
+                              },
+                              {
+                                "kind": "subtypeContains",
+                                "value": "Mercenary"
+                              },
+                              {
+                                "kind": "subtypeContains",
+                                "value": "Pirate"
+                              },
+                              {
+                                "kind": "subtypeContains",
+                                "value": "Rogue"
+                              },
+                              {
+                                "kind": "subtypeContains",
+                                "value": "Warlock"
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "unknown-lowercase-batch-is-a-committed-local-failure",
+      "request": {
+        "cardName": "Selector Test",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Destroy target non-widget creature.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "atomic-targeted-zone-change",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": "non-widget",
+            "tokenIndex": 2
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "atomic-targeted-zone-change",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": "non-widget",
+            "tokenIndex": 2
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

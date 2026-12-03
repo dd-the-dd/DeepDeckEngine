@@ -2,24 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "ruinous-ultimatum-empty-opponent-collection-resolves-without-a-choice",
   "seed": 61121,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "effects": [{
-      "kind": "destroyPermanent",
-      "permanent": {
-        "kind": "eachPermanent",
-        "where": {
-          "kind": "not",
-          "operand": { "kind": "cardTypeContains", "value": "Land" }
-        },
-        "player": {
-          "kind": "opponentsOf",
-          "player": { "kind": "controllerOf", "object": { "kind": "self" } }
-        }
-      }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/collection-destroy.json", "case": "exact-ruinous-ultimatum-opponents-nonland-permanents", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

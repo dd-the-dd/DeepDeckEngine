@@ -2,57 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "zone-operand/real-land-True",
   "seed": 19,
-  "rule": {
-    "kind": "triggeredAbility",
-    "source": {
-      "kind": "self"
-    },
-    "effects": [
-      {
-        "kind": "moveCards",
-        "cards": {
-          "kind": "cardsInZone",
-          "zone": {
-            "kind": "graveyard",
-            "player": {
-              "kind": "chosenTarget",
-              "id": "targetZonePlayer"
-            }
-          }
-        },
-        "to": {
-          "kind": "exile",
-          "player": {
-            "kind": "ownerOf",
-            "object": {
-              "kind": "candidate"
-            }
-          },
-          "faceDown": false
-        }
-      }
-    ],
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [
-        {
-          "id": "targetZonePlayer",
-          "kind": "chooseTargets",
-          "minimum": 1,
-          "maximum": 1,
-          "candidates": {
-            "kind": "players"
-          }
-        }
-      ]
-    },
-    "event": {
-      "kind": "enterBattlefield",
-      "object": {
-        "kind": "self"
-      }
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/composable-zone-operands/zone-operands.json", "case": "whole-real-card", "ability": 1},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

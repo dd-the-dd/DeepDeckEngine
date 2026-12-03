@@ -2,25 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "torpor-orb-suppresses-only-creature-entry-triggers",
   "seed": 36,
-  "rule": {
-    "kind": "staticAbility",
-    "source": { "kind": "self" },
-    "activeWhile": {
-      "kind": "inZone",
-      "object": { "kind": "self" },
-      "zone": { "kind": "battlefield" }
-    },
-    "modifiers": [{
-      "kind": "suppressTriggerCreation",
-      "causedBy": {
-        "kind": "enterBattlefield",
-        "object": {
-          "kind": "eventObject",
-          "where": { "kind": "cardTypeContains", "value": "Creature" }
-        }
-      }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/audits/oracle-ground-truth.json", "case": "torpor-orb", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

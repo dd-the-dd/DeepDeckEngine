@@ -2,54 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "generic-negative-comma-artifact-destroyed",
   "seed": 14301,
-  "rule": {
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [
-        {
-          "id": "targetPermanent",
-          "kind": "chooseTargets",
-          "minimum": 1,
-          "maximum": 1,
-          "candidates": {
-            "kind": "permanents",
-            "where": {
-              "kind": "and",
-              "operands": [
-                {
-                  "kind": "not",
-                  "operand": {
-                    "kind": "cardTypeContains",
-                    "value": "Creature"
-                  }
-                },
-                {
-                  "kind": "not",
-                  "operand": {
-                    "kind": "cardTypeContains",
-                    "value": "Land"
-                  }
-                }
-              ]
-            }
-          }
-        }
-      ]
-    },
-    "effects": [
-      {
-        "kind": "destroyPermanent",
-        "permanent": {
-          "kind": "chosenTarget",
-          "id": "targetPermanent"
-        }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/generic-negative-comma-modifiers.json", "case": "archive-arbiter-exact-mode-body-MUTATED-spell-context", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

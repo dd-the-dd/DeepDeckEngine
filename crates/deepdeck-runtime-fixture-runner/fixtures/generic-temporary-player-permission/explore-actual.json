@@ -2,30 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "temporary-land-allowance/explore-second-land-and-draw",
   "seed": 10981,
-  "rule": {
-    "effects": [
-      {
-        "count": {
-          "kind": "integer",
-          "value": 1
-        },
-        "duration": {
-          "kind": "untilEndOfCurrentTurn"
-        },
-        "kind": "grantAdditionalLandPlays",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      }
-    ],
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/generic-temporary-player-permission.json", "case": "real-explore", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

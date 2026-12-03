@@ -2,19 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "birds-of-paradise-taps-for-a-chosen-color",
   "seed": 49,
-  "rule": {
-    "kind": "manaAbility",
-    "source": { "kind": "self" },
-    "costs": [{ "kind": "tap", "object": { "kind": "self" } }],
-    "effects": [{
-      "kind": "addMana",
-      "player": {
-        "kind": "controllerOf",
-        "object": { "kind": "self" }
-      },
-      "mana": { "kind": "chooseColor", "amount": 1 }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/birds_of_paradise_fsm.json", "case": "birds-of-paradise-has-two-independent-native-primitive-abilities", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

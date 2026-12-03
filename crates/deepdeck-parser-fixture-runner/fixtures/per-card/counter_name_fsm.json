@@ -1,0 +1,505 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/counter_name_fsm",
+  "cases": [
+    {
+      "id": "a-non-counter-put-effect-is-not-claimed-by-the-counter-family",
+      "request": {
+        "cardName": "Context Sage",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{X}{U}",
+        "oracleText": "When this creature enters, put X cards from your graveyard into your hand. Then draw half X cards, rounded down.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "half",
+            "tokenIndex": 17
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "half",
+            "tokenIndex": 17
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "half",
+            "tokenIndex": 17
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "half",
+            "tokenIndex": 17
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-committed-counter-phrase-reports-the-local-relation-state",
+      "request": {
+        "cardName": "Context Sage",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{X}{U}",
+        "oracleText": "When this creature enters, put X charge counters beside it. Then draw half X cards, rounded down.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "effect.put-counters.relation",
+            "expected": "on",
+            "found": "beside",
+            "tokenIndex": 9
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-cast-x-entry",
+            "state": "effect.put-counters.relation",
+            "expected": "on",
+            "found": "beside",
+            "tokenIndex": 9
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "effect.put-counters.relation",
+            "expected": "on",
+            "found": "beside",
+            "tokenIndex": 9
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-cast-x-entry",
+            "state": "effect.put-counters.relation",
+            "expected": "on",
+            "found": "beside",
+            "tokenIndex": 9
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "open-counter-names-share-the-native-put-counters-path",
+      "request": {
+        "cardName": "Context Sage",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{X}{U}",
+        "oracleText": "When this creature enters, put X +1/+1 counters on it. Then draw half X cards, rounded down.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/wan-shi-tong-entry.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "open-counter-names-share-the-native-put-counters-path-2",
+      "request": {
+        "cardName": "Context Sage",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{X}{U}",
+        "oracleText": "When this creature enters, put X flying counters on it. Then draw half X cards, rounded down.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "sourceCastXValue"
+                  },
+                  "counter": "flying",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "divide",
+                    "left": {
+                      "kind": "sourceCastXValue"
+                    },
+                    "right": {
+                      "kind": "integer",
+                      "value": 2
+                    },
+                    "round": "down"
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "open-counter-names-share-the-native-put-counters-path-3",
+      "request": {
+        "cardName": "Context Sage",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{X}{U}",
+        "oracleText": "When this creature enters, put X charge counters on it. Then draw half X cards, rounded down.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "sourceCastXValue"
+                  },
+                  "counter": "charge",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "divide",
+                    "left": {
+                      "kind": "sourceCastXValue"
+                    },
+                    "right": {
+                      "kind": "integer",
+                      "value": 2
+                    },
+                    "round": "down"
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "open-counter-names-share-the-native-put-counters-path-4",
+      "request": {
+        "cardName": "Context Sage",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{X}{U}",
+        "oracleText": "When this creature enters, put X oil counters on it. Then draw half X cards, rounded down.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "sourceCastXValue"
+                  },
+                  "counter": "oil",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "divide",
+                    "left": {
+                      "kind": "sourceCastXValue"
+                    },
+                    "right": {
+                      "kind": "integer",
+                      "value": 2
+                    },
+                    "round": "down"
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "open-counter-names-share-the-native-put-counters-path-5",
+      "request": {
+        "cardName": "Context Sage",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{X}{U}",
+        "oracleText": "When this creature enters, put X flux capacitor calibration counters on it. Then draw half X cards, rounded down.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "sourceCastXValue"
+                  },
+                  "counter": "flux capacitor calibration",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "divide",
+                    "left": {
+                      "kind": "sourceCastXValue"
+                    },
+                    "right": {
+                      "kind": "integer",
+                      "value": 2
+                    },
+                    "round": "down"
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "open-counter-names-share-the-native-put-counters-path-6",
+      "request": {
+        "cardName": "Context Sage",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{X}{U}",
+        "oracleText": "When this creature enters, put X Flux-Capacitor Calibration counters on it. Then draw half X cards, rounded down.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "sourceCastXValue"
+                  },
+                  "counter": "flux-capacitor calibration",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "divide",
+                    "left": {
+                      "kind": "sourceCastXValue"
+                    },
+                    "right": {
+                      "kind": "integer",
+                      "value": 2
+                    },
+                    "round": "down"
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

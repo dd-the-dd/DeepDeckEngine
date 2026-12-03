@@ -1,0 +1,292 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/restless_reef_fsm",
+  "cases": [
+    {
+      "id": "nonpermanent-source-type-is-a-committed-entry-failure",
+      "request": {
+        "cardName": "Malformed Entry",
+        "typeLine": "Instant",
+        "manaCost": null,
+        "oracleText": "This instant enters tapped.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "source-entry-state",
+            "state": "replacement.source-entry-state.source",
+            "expected": "a permanent card type after `this`",
+            "found": "instant",
+            "tokenIndex": 1
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "source-entry-state",
+            "state": "replacement.source-entry-state.source",
+            "expected": "a permanent card type after `this`",
+            "found": "instant",
+            "tokenIndex": 1
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "restless-reef-targeted-abilities-are-native-and-match-ground-truth",
+      "request": {
+        "cardName": "Restless Reef",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "This land enters tapped.\n{T}: Add {U} or {B}.\n{2}{U}{B}: Until end of turn, this land becomes a 4/4 blue and black Shark creature with deathtouch. It's still a land.\nWhenever this land attacks, target player mills four cards.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/restless-reef.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": {
+                    "kind": "chooseOne",
+                    "options": [
+                      "{U}",
+                      "{B}"
+                    ]
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/restless-reef-animation.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/restless-reef.json",
+              "pointer": "/abilities/1/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "source-type-and-literal-count-siblings-reuse-the-same-children",
+      "request": {
+        "cardName": "Tapped Relic",
+        "typeLine": "Artifact",
+        "manaCost": null,
+        "oracleText": "This artifact enters tapped.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/restless-reef.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "source-type-and-literal-count-siblings-reuse-the-same-children-2",
+      "request": {
+        "cardName": "Attacking Mill Sibling",
+        "typeLine": "Creature",
+        "manaCost": null,
+        "oracleText": "Whenever this creature attacks, target player mills three cards.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players"
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 3
+                  },
+                  "kind": "mill",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "declaredAttacker",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unknown-mill-count-is-a-committed-numeric-failure",
+      "request": {
+        "cardName": "Malformed Attack Mill",
+        "typeLine": "Creature",
+        "manaCost": null,
+        "oracleText": "Whenever this creature attacks, target player mills many cards.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "many",
+            "tokenIndex": 8
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "many",
+            "tokenIndex": 8
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/entities/8/raw",
+            "equals": "many"
+          },
+          {
+            "pointer": "/abilities/0/entities/8/tokenType",
+            "equals": "quantityAnaphorWord"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -2,7 +2,7 @@ use deepdeck_oracle::oracle::{
     OracleCardFace, OracleCardParseRequest, RecognizerProvenance, parse_oracle_card,
     parse_oracle_card_native,
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::{
     collections::HashSet,
@@ -175,6 +175,10 @@ struct SuccessExpectation {
     abilities: Vec<ExpectedAbility>,
     #[serde(default)]
     allow_diagnostics: bool,
+    #[serde(default)]
+    no_unknown_tokens: bool,
+    #[serde(default)]
+    result_assertions: Vec<JsonPointerAssertion>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -186,6 +190,43 @@ struct FailureExpectation {
     #[serde(default)]
     abilities: Vec<ExpectedAbility>,
     diagnostics: Vec<ExpectedDiagnostic>,
+    #[serde(default)]
+    no_unknown_tokens: bool,
+    #[serde(default)]
+    result_assertions: Vec<JsonPointerAssertion>,
+}
+
+/// The card-level checks shared by success and failure expectations.
+struct CardShape<'a> {
+    card_status: &'a str,
+    ability_count: Option<usize>,
+    abilities: &'a [ExpectedAbility],
+    no_unknown_tokens: bool,
+    result_assertions: &'a [JsonPointerAssertion],
+}
+
+impl SuccessExpectation {
+    fn shape(&self) -> CardShape<'_> {
+        CardShape {
+            card_status: &self.card_status,
+            ability_count: self.ability_count,
+            abilities: &self.abilities,
+            no_unknown_tokens: self.no_unknown_tokens,
+            result_assertions: &self.result_assertions,
+        }
+    }
+}
+
+impl FailureExpectation {
+    fn shape(&self) -> CardShape<'_> {
+        CardShape {
+            card_status: &self.card_status,
+            ability_count: self.ability_count,
+            abilities: &self.abilities,
+            no_unknown_tokens: self.no_unknown_tokens,
+            result_assertions: &self.result_assertions,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -200,8 +241,25 @@ struct ExpectedAbility {
     ability_type: Option<String>,
     #[serde(default)]
     rule: Option<Value>,
+    /// Takes the exact expected rule from a reviewed ground-truth document
+    /// instead of copying it; resolved when the fixture loads.
+    #[serde(default)]
+    rule_from: Option<RuleReference>,
     #[serde(default)]
     rule_assertions: Vec<JsonPointerAssertion>,
+    /// Every recognized entity of the ability has a known token type.
+    #[serde(default)]
+    no_unknown_tokens: bool,
+}
+
+/// `path` is relative to the fixture file; `pointer` selects the rule inside
+/// it, for example `/abilities/0/expectedRule` of an
+/// `oracle-ground-truth/v1` card.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct RuleReference {
+    path: String,
+    pointer: String,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -212,11 +270,82 @@ enum ExpectedRecognizer {
     Unclaimed,
 }
 
+/// One check of the value at `pointer` (`""` is the whole document). Exactly
+/// one of `equals`, `absent`, `contains` or `notContains` is set; the text
+/// operators read a string value as is and any other value as compact JSON.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct JsonPointerAssertion {
     pointer: String,
-    equals: Value,
+    #[serde(default, deserialize_with = "deserialize_present_value")]
+    equals: Option<Value>,
+    #[serde(default)]
+    absent: bool,
+    #[serde(default)]
+    contains: Option<String>,
+    #[serde(default)]
+    not_contains: Option<String>,
+}
+
+/// Keeps an explicit `"equals": null` distinct from an omitted `equals`.
+fn deserialize_present_value<'de, D>(deserializer: D) -> Result<Option<Value>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Value::deserialize(deserializer).map(Some)
+}
+
+impl JsonPointerAssertion {
+    fn operator_count(&self) -> usize {
+        usize::from(self.equals.is_some())
+            + usize::from(self.absent)
+            + usize::from(self.contains.is_some())
+            + usize::from(self.not_contains.is_some())
+    }
+
+    fn check(&self, document: &Value, subject: &str) -> Result<(), String> {
+        let found = document.pointer(&self.pointer);
+        if self.absent {
+            return match found {
+                None => Ok(()),
+                Some(found) => Err(format!(
+                    "{subject} pointer {:?} must be absent, found {found}",
+                    self.pointer
+                )),
+            };
+        }
+        let found =
+            found.ok_or_else(|| format!("{subject} has no JSON pointer {:?}", self.pointer))?;
+        if let Some(expected) = &self.equals {
+            if found != expected {
+                return Err(format!(
+                    "{subject} pointer {:?} mismatch: expected {expected}, found {found}",
+                    self.pointer
+                ));
+            }
+        }
+        let text = match found {
+            Value::String(text) => text.clone(),
+            other => other.to_string(),
+        };
+        if let Some(needle) = &self.contains {
+            if !text.contains(needle.as_str()) {
+                return Err(format!(
+                    "{subject} pointer {:?} must contain {needle:?}, found {text}",
+                    self.pointer
+                ));
+            }
+        }
+        if let Some(needle) = &self.not_contains {
+            if text.contains(needle.as_str()) {
+                return Err(format!(
+                    "{subject} pointer {:?} must not contain {needle:?}, found {text}",
+                    self.pointer
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -286,7 +415,7 @@ pub fn run_fixture_paths_with_mode(
                 continue;
             }
         };
-        let fixture: ParserFixture = match serde_json::from_str(&source) {
+        let mut fixture: ParserFixture = match serde_json::from_str(&source) {
             Ok(fixture) => fixture,
             Err(error) => {
                 invalid_fixtures += 1;
@@ -297,7 +426,10 @@ pub fn run_fixture_paths_with_mode(
                 continue;
             }
         };
-        if let Err(error) = validate_fixture(&fixture, &mut fixture_ids) {
+        let resolved = validate_fixture(&fixture, &mut fixture_ids).and_then(|()| {
+            resolve_rule_references(&mut fixture, path.parent().unwrap_or(Path::new("")))
+        });
+        if let Err(error) = resolved {
             invalid_fixtures += 1;
             events.push(fixture_error(&path, error));
             continue;
@@ -363,12 +495,7 @@ fn evaluate_case(
 ) -> Result<(), String> {
     match expected {
         CaseExpectation::Success(expected) => {
-            compare_card_shape(
-                parsed,
-                &expected.card_status,
-                expected.ability_count,
-                &expected.abilities,
-            )?;
+            compare_card_shape(parsed, &expected.shape())?;
             if !expected.allow_diagnostics && !parsed.diagnostics.is_empty() {
                 return Err(format!(
                     "expected no parser diagnostics, found {}",
@@ -378,12 +505,7 @@ fn evaluate_case(
             Ok(())
         }
         CaseExpectation::Failure(expected) => {
-            compare_card_shape(
-                parsed,
-                &expected.card_status,
-                expected.ability_count,
-                &expected.abilities,
-            )?;
+            compare_card_shape(parsed, &expected.shape())?;
             let parsed_json = serde_json::to_value(parsed)
                 .map_err(|error| format!("cannot inspect parser result: {error}"))?;
             for diagnostic in &expected.diagnostics {
@@ -415,10 +537,15 @@ fn evaluate_case(
 
 fn compare_card_shape(
     parsed: &deepdeck_oracle::oracle::OracleCardParseResult,
-    card_status: &str,
-    ability_count: Option<usize>,
-    abilities: &[ExpectedAbility],
+    shape: &CardShape<'_>,
 ) -> Result<(), String> {
+    let CardShape {
+        card_status,
+        ability_count,
+        abilities,
+        no_unknown_tokens,
+        result_assertions,
+    } = *shape;
     if parsed.status != card_status {
         return Err(format!(
             "card status mismatch: expected {card_status:?}, found {:?}",
@@ -431,6 +558,18 @@ fn compare_card_shape(
             ability_count.unwrap_or_default(),
             parsed.abilities.len()
         ));
+    }
+    if no_unknown_tokens {
+        for (index, ability) in parsed.abilities.iter().enumerate() {
+            unknown_tokens(index, ability)?;
+        }
+    }
+    if !result_assertions.is_empty() {
+        let document = serde_json::to_value(parsed)
+            .map_err(|error| format!("cannot inspect parser result: {error}"))?;
+        for assertion in result_assertions {
+            assertion.check(&document, "parse result")?;
+        }
     }
     for expected in abilities {
         let actual = parsed.abilities.get(expected.index).ok_or_else(|| {
@@ -498,18 +637,71 @@ fn compare_card_shape(
                     expected.index, assertion.pointer
                 )
             })?;
-            let found = rule.pointer(&assertion.pointer).ok_or_else(|| {
+            assertion.check(rule, &format!("ability {} rule", expected.index))?;
+        }
+        if expected.no_unknown_tokens {
+            unknown_tokens(expected.index, actual)?;
+        }
+    }
+    Ok(())
+}
+
+fn unknown_tokens(
+    index: usize,
+    ability: &deepdeck_oracle::oracle::ParsedOracleAbility,
+) -> Result<(), String> {
+    let unknown = ability
+        .entities
+        .iter()
+        .filter(|entity| entity.token_type == "unknown")
+        .map(|entity| entity.raw.as_str())
+        .collect::<Vec<_>>();
+    if unknown.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("ability {index} has unknown tokens: {unknown:?}"))
+    }
+}
+
+/// Replaces every `ruleFrom` reference with the exact rule it names, read
+/// relative to `base` (the directory of the fixture file).
+fn resolve_rule_references(fixture: &mut ParserFixture, base: &Path) -> Result<(), String> {
+    for case in &mut fixture.cases {
+        let abilities = match &mut case.expect {
+            CaseExpectation::Success(expected) => &mut expected.abilities,
+            CaseExpectation::Failure(expected) => &mut expected.abilities,
+        };
+        for ability in abilities {
+            let Some(reference) = ability.rule_from.take() else {
+                continue;
+            };
+            let path = base.join(&reference.path);
+            let source = fs::read_to_string(&path).map_err(|error| {
                 format!(
-                    "ability {} rule has no JSON pointer {:?}",
-                    expected.index, assertion.pointer
+                    "case {:?} ability {}: cannot read ruleFrom {}: {error}",
+                    case.id,
+                    ability.index,
+                    path.display()
                 )
             })?;
-            if found != &assertion.equals {
-                return Err(format!(
-                    "ability {} rule pointer {:?} mismatch: expected {}, found {}",
-                    expected.index, assertion.pointer, assertion.equals, found
-                ));
-            }
+            let document: Value = serde_json::from_str(&source).map_err(|error| {
+                format!(
+                    "case {:?} ability {}: ruleFrom {} is not JSON: {error}",
+                    case.id,
+                    ability.index,
+                    path.display()
+                )
+            })?;
+            let rule = document.pointer(&reference.pointer).ok_or_else(|| {
+                format!(
+                    "case {:?} ability {}: ruleFrom {} has no JSON pointer {:?}",
+                    case.id,
+                    ability.index,
+                    path.display(),
+                    reference.pointer
+                )
+            })?;
+            ability.rule = Some(rule.clone());
         }
     }
     Ok(())
@@ -624,21 +816,39 @@ fn validate_expectation(expectation: &CaseExpectation) -> Result<(), String> {
             && ability.recognizer.is_none()
             && ability.ability_type.is_none()
             && ability.rule.is_none()
+            && ability.rule_from.is_none()
             && ability.rule_assertions.is_empty()
+            && !ability.no_unknown_tokens
         {
             return Err(format!(
                 "ability {} expectation must assert at least one field",
                 ability.index
             ));
         }
-        for assertion in &ability.rule_assertions {
-            if !assertion.pointer.starts_with('/') {
+        if ability.rule.is_some() && ability.rule_from.is_some() {
+            return Err(format!(
+                "ability {} expectation must use either rule or ruleFrom, not both",
+                ability.index
+            ));
+        }
+        if let Some(reference) = &ability.rule_from {
+            if !reference.pointer.starts_with('/') {
                 return Err(format!(
-                    "rule assertion pointer {:?} must start with `/`",
-                    assertion.pointer
+                    "ruleFrom pointer {:?} must start with `/`",
+                    reference.pointer
                 ));
             }
         }
+        for assertion in &ability.rule_assertions {
+            validate_pointer_assertion(assertion)?;
+        }
+    }
+    let result_assertions = match expectation {
+        CaseExpectation::Success(expected) => &expected.result_assertions,
+        CaseExpectation::Failure(expected) => &expected.result_assertions,
+    };
+    for assertion in result_assertions {
+        validate_pointer_assertion(assertion)?;
     }
     if let Some(diagnostics) = diagnostics {
         for diagnostic in diagnostics {
@@ -657,6 +867,22 @@ fn validate_expectation(expectation: &CaseExpectation) -> Result<(), String> {
                 );
             }
         }
+    }
+    Ok(())
+}
+
+fn validate_pointer_assertion(assertion: &JsonPointerAssertion) -> Result<(), String> {
+    if !assertion.pointer.is_empty() && !assertion.pointer.starts_with('/') {
+        return Err(format!(
+            "assertion pointer {:?} must be empty or start with `/`",
+            assertion.pointer
+        ));
+    }
+    if assertion.operator_count() != 1 {
+        return Err(format!(
+            "assertion at pointer {:?} must use exactly one of equals, absent, contains or notContains",
+            assertion.pointer
+        ));
     }
     Ok(())
 }
@@ -774,3 +1000,7 @@ mod tests {
         assert!(serde_json::from_str::<ParserFixture>(&source).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "assertion_vocabulary_tests.rs"]
+mod assertion_vocabulary_tests;

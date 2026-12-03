@@ -2,65 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "optional-program/reclamation-accept",
   "seed": 101006,
-  "rule": {
-    "declaration": {
-      "decisions": [
-        {
-          "candidates": {
-            "kind": "permanents",
-            "where": {
-              "kind": "or",
-              "operands": [
-                {
-                  "kind": "cardTypeContains",
-                  "value": "Artifact"
-                },
-                {
-                  "kind": "cardTypeContains",
-                  "value": "Enchantment"
-                }
-              ]
-            }
-          },
-          "id": "targetPermanent",
-          "kind": "chooseTargets",
-          "maximum": 1,
-          "minimum": 1
-        }
-      ],
-      "kind": "castingDeclaration"
-    },
-    "effects": [
-      {
-        "effects": [
-          {
-            "kind": "destroyPermanent",
-            "permanent": {
-              "id": "targetPermanent",
-              "kind": "chosenTarget"
-            }
-          }
-        ],
-        "kind": "optionalEffects",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      }
-    ],
-    "event": {
-      "kind": "enterBattlefield",
-      "object": {
-        "kind": "self"
-      }
-    },
-    "kind": "triggeredAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/generic-optional-effect-program.json", "case": "real-reclamation-sage", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

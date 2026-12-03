@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/barrowgoyf_fsm/exact-barrowgoyf-fixture-is-fully-native-primitive-and-executable",
+  "cardName": "Barrowgoyf",
+  "expectedExecutable": true,
+  "input": {
+    "id": "barrowgoyf-fsm-exact-barrowgoyf-fixture-is-fully-native-primitive-and-executable",
+    "oracle": {
+      "cardName": "Barrowgoyf",
+      "typeLine": "Creature — Lhurgoyf",
+      "manaCost": "{2}{B}",
+      "oracleText": "Deathtouch, lifelink\nBarrowgoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.\nWhenever this creature deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among them into your hand."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

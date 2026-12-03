@@ -2,42 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "voice-of-victory-mobilize-cleans-up-only-captured-token-batch",
   "seed": 113,
-  "rule": {
-    "kind": "triggeredAbility",
-    "source": { "kind": "self" },
-    "event": {
-      "kind": "declaredAttacker",
-      "object": { "kind": "self" }
-    },
-    "effects": [
-      {
-        "kind": "createTokens",
-        "controller": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "quantity": { "kind": "integer", "value": 2 },
-        "tapped": true,
-        "attacking": true,
-        "bind": "mobilizeTokens",
-        "token": {
-          "types": ["Creature"],
-          "subtypes": ["Warrior"],
-          "colors": ["Red"],
-          "power": 1,
-          "toughness": 1
-        }
-      },
-      {
-        "kind": "installDelayedStepTrigger",
-        "step": "endStep",
-        "controller": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "captureBindings": ["mobilizeTokens"],
-        "effects": [{
-          "kind": "sacrificePermanents",
-          "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-          "objects": { "kind": "boundObjects", "binding": "mobilizeTokens" }
-        }]
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/voice_of_victory.json", "case": "voice-rules-are-native-and-mobilize-has-only-primitive-effects", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 1,

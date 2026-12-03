@@ -1,0 +1,249 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/ghost_vacuum_return_fsm",
+  "cases": [
+    {
+      "id": "card-types-counter-kind-statistics-and-subtype-are-reusable",
+      "request": {
+        "cardName": "Linked Return Artifact",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}",
+        "oracleText": "{3}, Sacrifice this enchantment: Put each artifact card exiled with this enchantment onto the battlefield under your control with a shadow counter on it. Each of them is a 2/3 Shark in addition to its other types. Activate only as a sorcery.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "activationCondition": {
+                "kind": "sorceryTiming"
+              },
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{3}"
+                },
+                {
+                  "kind": "sacrificePermanent",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "cards": {
+                    "kind": "filterObjects",
+                    "objects": {
+                      "kind": "cardsExiledWithSource"
+                    },
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Artifact"
+                    }
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "addSubtypes": [
+                      "Shark"
+                    ],
+                    "addTypes": [
+                      "Creature"
+                    ],
+                    "basePower": {
+                      "kind": "integer",
+                      "value": 2
+                    },
+                    "baseToughness": {
+                      "kind": "integer",
+                      "value": 3
+                    },
+                    "enterWithCounters": [
+                      {
+                        "count": {
+                          "kind": "integer",
+                          "value": 1
+                        },
+                        "counter": "shadow"
+                      }
+                    ],
+                    "kind": "battlefield",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "retainExistingTypes": true,
+                    "tapped": false
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "ghost-vacuum-return-is-native-and-lowers-to-one-primitive-move",
+      "request": {
+        "cardName": "Linked Return Artifact",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "{6}, {T}, Sacrifice this artifact: Put each creature card exiled with this artifact onto the battlefield under your control with a flying counter on it. Each of them is a 1/1 Spirit in addition to its other types. Activate only as a sorcery.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "activationCondition": {
+                "kind": "sorceryTiming"
+              },
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{6}"
+                },
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "kind": "sacrificePermanent",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "cards": {
+                    "kind": "filterObjects",
+                    "objects": {
+                      "kind": "cardsExiledWithSource"
+                    },
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "addSubtypes": [
+                      "Spirit"
+                    ],
+                    "addTypes": [
+                      "Creature"
+                    ],
+                    "basePower": {
+                      "kind": "integer",
+                      "value": 1
+                    },
+                    "baseToughness": {
+                      "kind": "integer",
+                      "value": 1
+                    },
+                    "enterWithCounters": [
+                      {
+                        "count": {
+                          "kind": "integer",
+                          "value": 1
+                        },
+                        "counter": "flying"
+                      }
+                    ],
+                    "kind": "battlefield",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "retainExistingTypes": true,
+                    "tapped": false
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-linked-characteristic-retention-is-a-committed-native-failure",
+      "request": {
+        "cardName": "Linked Return Artifact",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "{6}, {T}, Sacrifice this artifact: Put each creature card exiled with this artifact onto the battlefield under your control with a flying counter on it. Each of them is a 1/1 Spirit instead of its other types. Activate only as a sorcery.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "linked-exile-return-activation",
+            "state": "characteristic.linked-set.retention",
+            "expected": "in",
+            "found": "instead",
+            "tokenIndex": 36
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "linked-exile-return-activation",
+            "state": "characteristic.linked-set.retention",
+            "expected": "in",
+            "found": "instead",
+            "tokenIndex": 36
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,207 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/starting_town",
+  "cases": [
+    {
+      "id": "early-turn-entry-pattern-accepts-other-consecutive-thresholds",
+      "request": {
+        "cardName": "Test Early Land",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "This land enters tapped unless it's your first or second turn of the game."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "rule": {
+              "condition": {
+                "kind": "not",
+                "operand": {
+                  "kind": "and",
+                  "operands": [
+                    {
+                      "kind": "duringControllerTurn",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "compare",
+                      "left": {
+                        "kind": "countTurnsTaken",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      },
+                      "operator": "<=",
+                      "right": {
+                        "kind": "integer",
+                        "value": 2
+                      }
+                    }
+                  ]
+                }
+              },
+              "event": {
+                "kind": "wouldEnterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "replacementEffect",
+              "replacement": [
+                {
+                  "kind": "setEnteringState",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "tapped": true
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "early-turn-land-entry-compiles-to-turn-count-and-comparison-primitives",
+      "request": {
+        "cardName": "Test Early Land",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "This land enters tapped unless it's your first, second, or third turn of the game."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "rule": {
+              "condition": {
+                "kind": "not",
+                "operand": {
+                  "kind": "and",
+                  "operands": [
+                    {
+                      "kind": "duringControllerTurn",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "compare",
+                      "left": {
+                        "kind": "countTurnsTaken",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      },
+                      "operator": "<=",
+                      "right": {
+                        "kind": "integer",
+                        "value": 3
+                      }
+                    }
+                  ]
+                }
+              },
+              "event": {
+                "kind": "wouldEnterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "replacementEffect",
+              "replacement": [
+                {
+                  "kind": "setEnteringState",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "tapped": true
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "nonconsecutive-turn-list-is-not-approximated-as-a-threshold",
+      "request": {
+        "cardName": "Test Early Land",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "This land enters tapped unless it's your first or third turn of the game."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "replacementEffect"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "early-turn-entry",
+            "state": "replacement.early-turn-entry.next-ordinal",
+            "expected": "the next consecutive turn ordinal",
+            "found": "third",
+            "tokenIndex": 9
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "early-turn-entry",
+            "state": "replacement.early-turn-entry.next-ordinal",
+            "expected": "the next consecutive turn ordinal",
+            "found": "third",
+            "tokenIndex": 9
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

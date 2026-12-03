@@ -16,6 +16,7 @@ mod action_driver;
 mod dynamic_action_source_tests;
 mod failure_probe;
 mod permanent_group;
+mod rule_reference;
 mod setup_identity;
 mod state_observation;
 pub use failure_probe::{ProviderErrorInjection, ProviderMethod};
@@ -552,16 +553,17 @@ pub fn run_fixture_path(path: &Path) -> FixtureResult {
             return failed_result(path.display().to_string(), format!("read failed: {error}"));
         }
     };
-    let fixture: RuntimeFixture = match serde_json::from_str(&raw) {
-        Ok(fixture) => fixture,
-        Err(error) => {
-            return failed_result(
-                path.display().to_string(),
-                format!("strict fixture decoding failed: {error}"),
-            );
-        }
-    };
-    run_fixture(fixture)
+    let fixture = serde_json::from_str::<Value>(&raw)
+        .map_err(|error| format!("strict fixture decoding failed: {error}"))
+        .and_then(|mut fixture| {
+            rule_reference::resolve(&mut fixture, path.parent().unwrap_or(Path::new("")))?;
+            serde_json::from_value::<RuntimeFixture>(fixture)
+                .map_err(|error| format!("strict fixture decoding failed: {error}"))
+        });
+    match fixture {
+        Ok(fixture) => run_fixture(fixture),
+        Err(error) => failed_result(path.display().to_string(), error),
+    }
 }
 
 pub fn run_fixture(fixture: RuntimeFixture) -> FixtureResult {

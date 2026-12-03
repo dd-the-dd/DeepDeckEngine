@@ -2,25 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "starting-town-pays-life-and-taps-for-chosen-color",
   "seed": 28,
-  "rule": {
-    "kind": "manaAbility",
-    "source": { "kind": "self" },
-    "costs": [
-      { "kind": "tap", "object": { "kind": "self" } },
-      {
-        "kind": "payLife",
-        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "amount": { "kind": "integer", "value": 1 }
-      }
-    ],
-    "effects": [
-      {
-        "kind": "addMana",
-        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "mana": { "kind": "chooseColor", "amount": 1 }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/starting_town_fsm.json", "case": "starting-town-is-fully-native-and-primitive", "ability": 2},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

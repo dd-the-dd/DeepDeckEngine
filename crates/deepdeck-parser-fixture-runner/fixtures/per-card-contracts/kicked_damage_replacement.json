@@ -1,0 +1,238 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/kicked_damage_replacement",
+  "cases": [
+    {
+      "id": "burst-lightning-is-executable-without-a-card-specific-operation",
+      "request": {
+        "cardName": "Burst Lightning",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Kicker {4} (You may pay an additional {4} as you cast this spell.)\nBurst Lightning deals 2 damage to any target. If this spell was kicked, it deals 4 damage instead."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "cost": {
+                  "kind": "payMana",
+                  "manaCost": "{4}"
+                },
+                "kind": "kicker",
+                "repeatable": false
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "anyTarget"
+                    },
+                    "id": "targetDamageable",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "wasKicked",
+                    "spell": {
+                      "kind": "self"
+                    }
+                  },
+                  "else": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "id": "targetDamageable",
+                        "kind": "chosenTarget"
+                      },
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 4
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "id": "targetDamageable",
+                        "kind": "chosenTarget"
+                      },
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Kicker {4} (You may pay an additional {4} as you cast this spell.)",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          },
+          {
+            "pointer": "/abilities/1/source",
+            "equals": {
+              "text": "Burst Lightning deals 2 damage to any target. If this spell was kicked, it deals 4 damage instead.",
+              "lineStart": 1,
+              "lineEnd": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-target-sibling-uses-the-same-executable-branch-shape",
+      "request": {
+        "cardName": "Test Spark",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Test Spark deals 3 damage to target artifact creature. If this spell was kicked, it deals 7 damage instead."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Artifact"
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "wasKicked",
+                    "spell": {
+                      "kind": "self"
+                    }
+                  },
+                  "else": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 3
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "id": "targetPermanent",
+                        "kind": "chosenTarget"
+                      },
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 7
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "id": "targetPermanent",
+                        "kind": "chosenTarget"
+                      },
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Test Spark deals 3 damage to target artifact creature. If this spell was kicked, it deals 7 damage instead.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

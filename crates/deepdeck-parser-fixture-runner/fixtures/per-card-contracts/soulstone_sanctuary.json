@@ -1,0 +1,108 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/soulstone_sanctuary",
+  "cases": [
+    {
+      "id": "soulstone-sanctuary-is-native-primitive-and-executable",
+      "request": {
+        "cardName": "Soulstone Sanctuary",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "{T}: Add {C}.\n{4}: This land becomes a 3/3 creature with vigilance and all creature types. It's still a land.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/great-hall-of-the-biblioplex.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{4}"
+                }
+              ],
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "cardType": "Creature",
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "addCardType",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "retainExistingTypes": true
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "modifySubtypeSet",
+                  "mode": "all",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "subtypeClass": "creature"
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "keyword": "vigilance",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "setBasePowerToughness",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "power": {
+                    "kind": "integer",
+                    "value": 3
+                  },
+                  "toughness": {
+                    "kind": "integer",
+                    "value": 3
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

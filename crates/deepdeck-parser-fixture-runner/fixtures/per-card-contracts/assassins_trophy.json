@@ -1,0 +1,157 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/assassins_trophy",
+  "cases": [
+    {
+      "id": "opponent-controlled-target-and-optional-search-are-executable",
+      "request": {
+        "cardName": "Assassin's Trophy",
+        "typeLine": "Instant",
+        "manaCost": "{B}{G}",
+        "oracleText": "Destroy target permanent an opponent controls. Its controller may search their library for a basic land card, put it onto the battlefield, then shuffle."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "opponentsOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": null
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "targetController",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "effects": [
+                    {
+                      "candidates": {
+                        "kind": "cards",
+                        "where": {
+                          "kind": "and",
+                          "operands": [
+                            {
+                              "kind": "typeLineContains",
+                              "value": "Basic"
+                            },
+                            {
+                              "kind": "cardTypeContains",
+                              "value": "Land"
+                            }
+                          ]
+                        },
+                        "zone": {
+                          "kind": "library",
+                          "player": {
+                            "id": "targetController",
+                            "kind": "boundValue"
+                          }
+                        }
+                      },
+                      "id": "searchedCards",
+                      "kind": "chooseCards",
+                      "maximum": 1,
+                      "minimum": 0,
+                      "player": {
+                        "id": "targetController",
+                        "kind": "boundValue"
+                      }
+                    },
+                    {
+                      "cards": {
+                        "decisionId": "searchedCards",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "moveCards",
+                      "to": {
+                        "kind": "battlefield",
+                        "player": {
+                          "id": "targetController",
+                          "kind": "boundValue"
+                        },
+                        "tapped": false
+                      }
+                    },
+                    {
+                      "kind": "shuffleZone",
+                      "zone": {
+                        "kind": "library",
+                        "player": {
+                          "id": "targetController",
+                          "kind": "boundValue"
+                        }
+                      }
+                    },
+                    {
+                      "cards": {
+                        "decisionId": "searchedCards",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "recordLibrarySearch",
+                      "player": {
+                        "id": "targetController",
+                        "kind": "boundValue"
+                      }
+                    }
+                  ],
+                  "kind": "optionalEffects",
+                  "player": {
+                    "id": "targetController",
+                    "kind": "boundValue"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -2,25 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "force-of-negation-alternative-cost-is-unavailable-on-controllers-turn",
   "seed": 22,
-  "rule": {
-    "kind": "keywordAbility",
-    "source": { "kind": "self" },
-    "ability": {
-      "kind": "alternativeCost",
-      "condition": { "kind": "notYourTurn" },
-      "costs": [{
-        "kind": "exileCard",
-        "zone": {
-          "kind": "hand",
-          "player": {
-            "kind": "controllerOf",
-            "object": { "kind": "self" }
-          }
-        },
-        "where": { "kind": "colorContains", "value": "blue" }
-      }]
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/force_of_negation_fsm.json", "case": "exact-card-is-native-and-lowers-to-independent-primitive-rules", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

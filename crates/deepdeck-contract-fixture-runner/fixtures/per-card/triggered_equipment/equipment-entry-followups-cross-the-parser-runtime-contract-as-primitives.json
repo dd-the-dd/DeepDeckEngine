@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/triggered_equipment/equipment-entry-followups-cross-the-parser-runtime-contract-as-primitives",
+  "cardName": "Super Suit",
+  "expectedExecutable": true,
+  "input": {
+    "id": "triggered-equipment-equipment-entry-followups-cross-the-parser-runtime-contract-as-primitives",
+    "oracle": {
+      "cardName": "Super Suit",
+      "typeLine": "Artifact — Equipment",
+      "manaCost": "{2}",
+      "oracleText": "When this Equipment enters, attach it to target creature you control. Untap that creature."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

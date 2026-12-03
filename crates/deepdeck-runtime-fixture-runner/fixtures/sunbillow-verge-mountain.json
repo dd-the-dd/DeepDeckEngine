@@ -2,27 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "sunbillow-verge-adds-red-when-controller-has-mountain",
   "seed": 12302,
-  "rule": {
-    "kind": "manaAbility",
-    "source": { "kind": "self" },
-    "activationCondition": {
-      "kind": "controlsPermanent",
-      "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-      "where": {
-        "kind": "or",
-        "operands": [
-          { "kind": "subtypeContains", "value": "Mountain" },
-          { "kind": "subtypeContains", "value": "Plains" }
-        ]
-      }
-    },
-    "costs": [{ "kind": "tap", "object": { "kind": "self" } }],
-    "effects": [{
-      "kind": "addMana",
-      "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-      "mana": "{R}"
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/sunbillow_verge.json", "case": "both-sunbillow-verge-mana-abilities-are-native-and-executable", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

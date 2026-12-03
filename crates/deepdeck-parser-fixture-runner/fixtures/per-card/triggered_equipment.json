@@ -1,0 +1,651 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/triggered_equipment",
+  "cases": [
+    {
+      "id": "equipment-entry-attach-then-keyword-reuses-the-same-target-binding",
+      "request": {
+        "cardName": "Twin Blades",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "When this Equipment enters, attach it to target creature you control. That creature gains double strike until end of turn."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "attachment": {
+                    "kind": "self"
+                  },
+                  "kind": "attachPermanent",
+                  "to": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "keyword": "doubleStrike",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "equipment-entry-attach-then-keyword-reuses-the-same-target-binding-2",
+      "request": {
+        "cardName": "Test Harness",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "When this Equipment enters, attach it to target creature you control. That creature gains trample until end of turn."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "attachment": {
+                    "kind": "self"
+                  },
+                  "kind": "attachPermanent",
+                  "to": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "keyword": "trample",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "equipment-entry-attach-then-untap-lowers-to-independent-primitives",
+      "request": {
+        "cardName": "Test Equipment",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "When this Equipment enters, attach it to target creature you control. Untap that creature."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "attachment": {
+                    "kind": "self"
+                  },
+                  "kind": "attachPermanent",
+                  "to": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "kind": "untapPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "equipment-entry-attach-then-untap-lowers-to-independent-primitives-2",
+      "request": {
+        "cardName": "Test Equipment",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "When this Equipment enters, attach it to target artifact creature you control. Untap that creature."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Artifact"
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "attachment": {
+                    "kind": "self"
+                  },
+                  "kind": "attachPermanent",
+                  "to": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "kind": "untapPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "unresolved-that-creature-reference-is-rejected",
+      "request": {
+        "cardName": "Test Equipment",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "When this Equipment enters, untap that creature."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a declared target as the nominal anaphor antecedent",
+            "found": "creature",
+            "tokenIndex": 7
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a declared target as the nominal anaphor antecedent",
+            "found": "creature",
+            "tokenIndex": 7
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a declared target as the nominal anaphor antecedent",
+            "found": "creature",
+            "tokenIndex": 7
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a declared target as the nominal anaphor antecedent",
+            "found": "creature",
+            "tokenIndex": 7
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unresolved-that-creature-reference-is-rejected-2",
+      "request": {
+        "cardName": "Test Equipment",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "When this Equipment enters, attach it to target land you control. Untap that creature."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a nominal implied by the preceding target's declared selector",
+            "found": "creature",
+            "tokenIndex": 15
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a nominal implied by the preceding target's declared selector",
+            "found": "creature",
+            "tokenIndex": 15
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a nominal implied by the preceding target's declared selector",
+            "found": "creature",
+            "tokenIndex": 15
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a nominal implied by the preceding target's declared selector",
+            "found": "creature",
+            "tokenIndex": 15
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unresolved-that-creature-reference-is-rejected-3",
+      "request": {
+        "cardName": "Test Equipment",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "When this Equipment enters, attach it to target land you control. That creature gains flying until end of turn."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a nominal implied by the preceding target's declared selector",
+            "found": "creature",
+            "tokenIndex": 14
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a nominal implied by the preceding target's declared selector",
+            "found": "creature",
+            "tokenIndex": 14
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a nominal implied by the preceding target's declared selector",
+            "found": "creature",
+            "tokenIndex": 14
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a nominal implied by the preceding target's declared selector",
+            "found": "creature",
+            "tokenIndex": 14
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unresolved-that-creature-reference-is-rejected-4",
+      "request": {
+        "cardName": "Test Equipment",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "When this Equipment enters, target player draws a card. Untap that permanent."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a declared target as the nominal anaphor antecedent",
+            "found": "permanent",
+            "tokenIndex": 13
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a declared target as the nominal anaphor antecedent",
+            "found": "permanent",
+            "tokenIndex": 13
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a declared target as the nominal anaphor antecedent",
+            "found": "permanent",
+            "tokenIndex": 13
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a declared target as the nominal anaphor antecedent",
+            "found": "permanent",
+            "tokenIndex": 13
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unresolved-that-creature-reference-is-rejected-5",
+      "request": {
+        "cardName": "Test Equipment",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "When this Equipment enters, target player draws a card. That permanent gains flying until end of turn."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a declared target as the nominal anaphor antecedent",
+            "found": "permanent",
+            "tokenIndex": 12
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a declared target as the nominal anaphor antecedent",
+            "found": "permanent",
+            "tokenIndex": 12
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a declared target as the nominal anaphor antecedent",
+            "found": "permanent",
+            "tokenIndex": 12
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expected": "a declared target as the nominal anaphor antecedent",
+            "found": "permanent",
+            "tokenIndex": 12
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

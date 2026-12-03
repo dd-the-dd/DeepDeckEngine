@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/thoughtseize/targeted-hand-disruption-with-life-loss-is-primitive-and-executable",
+  "cardName": "Thoughtseize",
+  "expectedExecutable": true,
+  "input": {
+    "id": "thoughtseize-targeted-hand-disruption-with-life-loss-is-primitive-and-executable",
+    "oracle": {
+      "cardName": "Thoughtseize",
+      "typeLine": "Sorcery",
+      "manaCost": "{B}",
+      "oracleText": "Target player reveals their hand. You choose a nonland card from it. That player discards that card. You lose 2 life.",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

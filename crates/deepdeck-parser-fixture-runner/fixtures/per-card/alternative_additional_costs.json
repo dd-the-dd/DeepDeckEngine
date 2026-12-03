@@ -1,0 +1,946 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/alternative_additional_costs",
+  "cases": [
+    {
+      "id": "alternative-additional-costs-reuse-other-shared-cost-atoms",
+      "request": {
+        "cardName": "Test Removal",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice a creature or pay 4 life.\nDestroy target artifact."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "additionalCosts": [
+                  {
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "additionalCostMode",
+                        "kind": "decisionResult"
+                      },
+                      "value": "sacrifice"
+                    },
+                    "else": [],
+                    "kind": "conditional",
+                    "then": [
+                      {
+                        "kind": "sacrificePermanent",
+                        "permanent": {
+                          "id": "additionalCostPermanent",
+                          "kind": "chosenObject"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "additionalCostMode",
+                        "kind": "decisionResult"
+                      },
+                      "value": "payLife"
+                    },
+                    "else": [],
+                    "kind": "conditional",
+                    "then": [
+                      {
+                        "amount": {
+                          "kind": "integer",
+                          "value": 4
+                        },
+                        "kind": "payLife",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "decisions": [
+                  {
+                    "id": "additionalCostMode",
+                    "kind": "chooseModes",
+                    "maximum": 1,
+                    "minimum": 1,
+                    "options": [
+                      "sacrifice",
+                      "payLife"
+                    ]
+                  },
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "additionalCostMode",
+                        "kind": "decisionResult"
+                      },
+                      "value": "sacrifice"
+                    },
+                    "id": "additionalCostPermanent",
+                    "kind": "chooseObjects",
+                    "quantity": {
+                      "kind": "exactly",
+                      "value": {
+                        "kind": "integer",
+                        "value": 1
+                      }
+                    }
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Artifact"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "alternative-additional-costs-reuse-other-shared-cost-atoms-2",
+      "request": {
+        "cardName": "Test Removal",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice an artifact or creature or pay {4}.\nDestroy target artifact."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "additionalCosts": [
+                  {
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "additionalCostMode",
+                        "kind": "decisionResult"
+                      },
+                      "value": "sacrifice"
+                    },
+                    "else": [],
+                    "kind": "conditional",
+                    "then": [
+                      {
+                        "kind": "sacrificePermanent",
+                        "permanent": {
+                          "id": "additionalCostPermanent",
+                          "kind": "chosenObject"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "additionalCostMode",
+                        "kind": "decisionResult"
+                      },
+                      "value": "payMana"
+                    },
+                    "else": [],
+                    "kind": "conditional",
+                    "then": [
+                      {
+                        "kind": "payMana",
+                        "manaCost": "{4}"
+                      }
+                    ]
+                  }
+                ],
+                "decisions": [
+                  {
+                    "id": "additionalCostMode",
+                    "kind": "chooseModes",
+                    "maximum": 1,
+                    "minimum": 1,
+                    "options": [
+                      "sacrifice",
+                      "payMana"
+                    ]
+                  },
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "or",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Artifact"
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        ]
+                      }
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "additionalCostMode",
+                        "kind": "decisionResult"
+                      },
+                      "value": "sacrifice"
+                    },
+                    "id": "additionalCostPermanent",
+                    "kind": "chooseObjects",
+                    "quantity": {
+                      "kind": "exactly",
+                      "value": {
+                        "kind": "integer",
+                        "value": 1
+                      }
+                    }
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Artifact"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-malformed-members-fail-at-the-responsible-cost-state",
+      "request": {
+        "cardName": "Test Removal",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "As an additional cost to cast this spell, discard a card or pay X life.\nDestroy target creature."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "additional-cost",
+            "state": "cost.pay-life.amount-supported",
+            "expected": "a fixed integer life payment",
+            "found": "X",
+            "tokenIndex": 14
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "additional-cost",
+            "state": "cost.pay-life.amount-supported",
+            "expected": "a fixed integer life payment",
+            "found": "X",
+            "tokenIndex": 14
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-malformed-members-fail-at-the-responsible-cost-state-2",
+      "request": {
+        "cardName": "Test Removal",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "As an additional cost to cast this spell, discard a card or pay 3 life immediately.\nDestroy target creature."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "additional-cost",
+            "state": "additional-cost.terminator",
+            "expected": ".",
+            "found": "immediately",
+            "tokenIndex": 16
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "additional-cost",
+            "state": "additional-cost.terminator",
+            "expected": ".",
+            "found": "immediately",
+            "tokenIndex": 16
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "discard-or-life-additional-cost-composes-existing-cost-primitives",
+      "request": {
+        "cardName": "Test Removal",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "As an additional cost to cast this spell, discard a card or pay 3 life.\nDestroy target creature or planeswalker."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "additionalCosts": [
+                  {
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "additionalCostMode",
+                        "kind": "decisionResult"
+                      },
+                      "value": "discard"
+                    },
+                    "else": [],
+                    "kind": "conditional",
+                    "then": [
+                      {
+                        "card": {
+                          "id": "additionalCostCard",
+                          "kind": "chosenObject"
+                        },
+                        "kind": "discardCard"
+                      }
+                    ]
+                  },
+                  {
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "additionalCostMode",
+                        "kind": "decisionResult"
+                      },
+                      "value": "payLife"
+                    },
+                    "else": [],
+                    "kind": "conditional",
+                    "then": [
+                      {
+                        "amount": {
+                          "kind": "integer",
+                          "value": 3
+                        },
+                        "kind": "payLife",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "decisions": [
+                  {
+                    "id": "additionalCostMode",
+                    "kind": "chooseModes",
+                    "maximum": 1,
+                    "minimum": 1,
+                    "options": [
+                      "discard",
+                      "payLife"
+                    ]
+                  },
+                  {
+                    "candidates": {
+                      "kind": "cards",
+                      "where": null,
+                      "zone": {
+                        "kind": "hand",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "additionalCostMode",
+                        "kind": "decisionResult"
+                      },
+                      "value": "discard"
+                    },
+                    "id": "additionalCostCard",
+                    "kind": "chooseObjects",
+                    "quantity": {
+                      "kind": "exactly",
+                      "value": {
+                        "kind": "integer",
+                        "value": 1
+                      }
+                    }
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "or",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Planeswalker"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "option-order-and-life-amount-are-independent-of-the-envelope",
+      "request": {
+        "cardName": "Test Removal",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "As an additional cost to cast this spell, pay 5 life or discard one card.\nDestroy target artifact."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "additionalCosts": [
+                  {
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "additionalCostMode",
+                        "kind": "decisionResult"
+                      },
+                      "value": "payLife"
+                    },
+                    "else": [],
+                    "kind": "conditional",
+                    "then": [
+                      {
+                        "amount": {
+                          "kind": "integer",
+                          "value": 5
+                        },
+                        "kind": "payLife",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "additionalCostMode",
+                        "kind": "decisionResult"
+                      },
+                      "value": "discard"
+                    },
+                    "else": [],
+                    "kind": "conditional",
+                    "then": [
+                      {
+                        "card": {
+                          "id": "additionalCostCard",
+                          "kind": "chosenObject"
+                        },
+                        "kind": "discardCard"
+                      }
+                    ]
+                  }
+                ],
+                "decisions": [
+                  {
+                    "id": "additionalCostMode",
+                    "kind": "chooseModes",
+                    "maximum": 1,
+                    "minimum": 1,
+                    "options": [
+                      "payLife",
+                      "discard"
+                    ]
+                  },
+                  {
+                    "candidates": {
+                      "kind": "cards",
+                      "where": null,
+                      "zone": {
+                        "kind": "hand",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "additionalCostMode",
+                        "kind": "decisionResult"
+                      },
+                      "value": "discard"
+                    },
+                    "id": "additionalCostCard",
+                    "kind": "chooseObjects",
+                    "quantity": {
+                      "kind": "exactly",
+                      "value": {
+                        "kind": "integer",
+                        "value": 1
+                      }
+                    }
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Artifact"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unsupported-alternative-is-not-silently-accepted-as-a-cost",
+      "request": {
+        "cardName": "Test Removal",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "As an additional cost to cast this spell, discard a card or lose 3 life.\nDestroy target creature."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "additional-cost",
+            "state": "cost.payment.verb",
+            "expected": "a payment action: mana, `{T}`, or a lexicon action valid as a cost (pay, tap, untap, sacrifice, discard, exile, return, put, reveal, mill, exert, remove, blight)",
+            "found": "lose",
+            "tokenIndex": 13
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "additional-cost",
+            "state": "cost.payment.verb",
+            "expected": "a payment action: mana, `{T}`, or a lexicon action valid as a cost (pay, tap, untap, sacrifice, discard, exile, return, put, reveal, mill, exert, remove, blight)",
+            "found": "lose",
+            "tokenIndex": 13
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

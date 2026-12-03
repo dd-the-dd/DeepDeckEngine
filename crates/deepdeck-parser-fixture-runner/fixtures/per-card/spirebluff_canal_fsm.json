@@ -1,0 +1,319 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/spirebluff_canal_fsm",
+  "cases": [
+    {
+      "id": "promoted-family-rejects-missing-predicate-unknown-comparator-and-trailing-tokens",
+      "request": {
+        "cardName": "Test Fast Land",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "This land enters tapped unless you control two or fewer lands.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/spirebluff-canal.json",
+              "pointer": "/abilities/0/expectedRule"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-family-rejects-missing-predicate-unknown-comparator-and-trailing-tokens-2",
+      "request": {
+        "cardName": "Test Fast Land",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "This land enters tapped unless you control two or fewer.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "replacementEffect"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "controlled-count-entry",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": ".",
+            "tokenIndex": 10
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "controlled-count-entry",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": ".",
+            "tokenIndex": 10
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-family-rejects-missing-predicate-unknown-comparator-and-trailing-tokens-3",
+      "request": {
+        "cardName": "Test Fast Land",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "This land enters tapped unless you control two or exactly other lands.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "replacementEffect"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "controlled-count-entry",
+            "state": "condition.controlled-permanent-count.comparator-direction",
+            "expected": "`more` or `fewer`",
+            "found": "exactly",
+            "tokenIndex": 9
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "controlled-count-entry",
+            "state": "condition.controlled-permanent-count.comparator-direction",
+            "expected": "`more` or `fewer`",
+            "found": "exactly",
+            "tokenIndex": 9
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-family-rejects-missing-predicate-unknown-comparator-and-trailing-tokens-4",
+      "request": {
+        "cardName": "Test Fast Land",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "This land enters tapped unless you control two or fewer other lands. instead",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "replacementEffect"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "controlled-count-entry",
+            "state": "replacement.controlled-count-entry.complete",
+            "expected": "end of input",
+            "found": "instead",
+            "tokenIndex": 13
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "controlled-count-entry",
+            "state": "replacement.controlled-count-entry.complete",
+            "expected": "end of input",
+            "found": "instead",
+            "tokenIndex": 13
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "spirebluff-canal-is-fully-native-and-primitive",
+      "request": {
+        "cardName": "Spirebluff Canal",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {U} or {R}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/spirebluff-canal.json",
+              "pointer": "/abilities/0/expectedRule"
+            }
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/spirebluff-canal.json",
+              "pointer": "/abilities/1/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-same-entry-machine-covers-other-fast-land-color-pairs",
+      "request": {
+        "cardName": "Blackcleave Cliffs",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {B} or {R}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/spirebluff-canal.json",
+              "pointer": "/abilities/0/expectedRule"
+            }
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/blood-crypt.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-same-entry-machine-covers-other-fast-land-color-pairs-2",
+      "request": {
+        "cardName": "Seachrome Coast",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {W} or {U}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/spirebluff-canal.json",
+              "pointer": "/abilities/0/expectedRule"
+            }
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": {
+                    "kind": "chooseOne",
+                    "options": [
+                      "{W}",
+                      "{U}"
+                    ]
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

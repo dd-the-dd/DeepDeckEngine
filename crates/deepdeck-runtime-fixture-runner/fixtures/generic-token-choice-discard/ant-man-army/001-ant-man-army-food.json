@@ -2,75 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "token-options/ant-man-army-own-entry-food",
   "seed": 11315,
-  "rule": {
-    "effects": [
-      {
-        "kind": "chooseOneEffect",
-        "options": [
-          {
-            "effects": [
-              {
-                "controller": {
-                  "kind": "controllerOf",
-                  "object": {
-                    "kind": "self"
-                  }
-                },
-                "kind": "createTokens",
-                "quantity": {
-                  "kind": "integer",
-                  "value": 1
-                },
-                "token": {
-                  "kind": "namedToken",
-                  "name": "Food"
-                }
-              }
-            ],
-            "label": "Create 1 Food token"
-          },
-          {
-            "effects": [
-              {
-                "controller": {
-                  "kind": "controllerOf",
-                  "object": {
-                    "kind": "self"
-                  }
-                },
-                "kind": "createTokens",
-                "quantity": {
-                  "kind": "integer",
-                  "value": 1
-                },
-                "token": {
-                  "kind": "namedToken",
-                  "name": "Treasure"
-                }
-              }
-            ],
-            "label": "Create 1 Treasure token"
-          }
-        ],
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      }
-    ],
-    "event": {
-      "kind": "enterBattlefield",
-      "object": {
-        "kind": "self"
-      }
-    },
-    "kind": "triggeredAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../../deepdeck-parser-fixture-runner/fixtures/token-options.json", "case": "34c0f75d-10a9-428d-b202-3defb3949090", "ability": 0},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

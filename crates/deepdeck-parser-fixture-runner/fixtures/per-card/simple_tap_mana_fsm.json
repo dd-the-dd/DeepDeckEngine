@@ -1,0 +1,465 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/simple_tap_mana_fsm",
+  "cases": [
+    {
+      "id": "claimed-compound-color-mana-near-misses-fail-locally",
+      "request": {
+        "cardName": "Test Mana Source",
+        "typeLine": "Creature - Elf Druid",
+        "manaCost": "{G}",
+        "oracleText": "{T}, Pay X life: Add one mana of any color."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "activated-mana-ability",
+            "state": "cost.pay-life.amount-supported",
+            "expected": "a fixed integer life payment",
+            "found": "X",
+            "tokenIndex": 3
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "activated-mana-ability",
+            "state": "cost.pay-life.amount-supported",
+            "expected": "a fixed integer life payment",
+            "found": "X",
+            "tokenIndex": 3
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-compound-color-mana-near-misses-fail-locally-2",
+      "request": {
+        "cardName": "Test Mana Source",
+        "typeLine": "Creature - Elf Druid",
+        "manaCost": "{G}",
+        "oracleText": "{T}, Pay 1 life: Add one mana of any hue."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.add-any-color-mana.color",
+            "expected": "colorNoun",
+            "found": "hue",
+            "tokenIndex": 11
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.add-any-color-mana.color",
+            "expected": "colorNoun",
+            "found": "hue",
+            "tokenIndex": 11
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "compound-costs-and-unrestricted-color-choice-compose-natively",
+      "request": {
+        "cardName": "Test Mana Source",
+        "typeLine": "Creature - Elf Druid",
+        "manaCost": "{G}",
+        "oracleText": "{T}, Pay 2 life: Add two mana of any color."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "payLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": {
+                    "amount": 2,
+                    "kind": "chooseColor"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "open-ended-mana-abilities-remain-outside-the-compact-boundary",
+      "request": {
+        "cardName": "Test Mana Source",
+        "typeLine": "Creature - Elf Druid",
+        "manaCost": "{G}",
+        "oracleText": "{T}: Add one mana of that color."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.add-any-color-mana.any",
+            "expected": "any",
+            "found": "that",
+            "tokenIndex": 6
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.add-any-color-mana.any",
+            "expected": "any",
+            "found": "that",
+            "tokenIndex": 6
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "open-ended-mana-abilities-remain-outside-the-compact-boundary-2",
+      "request": {
+        "cardName": "Test Mana Source",
+        "typeLine": "Creature - Elf Druid",
+        "manaCost": "{G}",
+        "oracleText": "{T}: Add {G}. Spend this mana only to cast creature spells."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": "{G}",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "spendRestriction": {
+                    "kind": "castSpell",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "tap-for-fixed-mana-is-native-and-uses-only-primitive-ir",
+      "request": {
+        "cardName": "Test Mana Source",
+        "typeLine": "Creature - Elf Druid",
+        "manaCost": "{G}",
+        "oracleText": "{T}: Add {G}."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": "{G}",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "tap-for-fixed-mana-is-native-and-uses-only-primitive-ir-2",
+      "request": {
+        "cardName": "Test Mana Source",
+        "typeLine": "Creature - Elf Druid",
+        "manaCost": "{G}",
+        "oracleText": "{T}: Add {C}{C}."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": "{C}{C}",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "tap-for-fixed-mana-is-native-and-uses-only-primitive-ir-3",
+      "request": {
+        "cardName": "Test Mana Source",
+        "typeLine": "Creature - Elf Druid",
+        "manaCost": "{G}",
+        "oracleText": "{T}: Add {W}{U}."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": "{W}{U}",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unsupported-braced-output-is-a-committed-native-failure",
+      "request": {
+        "cardName": "Test Mana Source",
+        "typeLine": "Creature - Elf Druid",
+        "manaCost": "{G}",
+        "oracleText": "{T}: Add {Q}."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "activated-mana-ability",
+            "state": "mana.fixed.start",
+            "expected": "one or more mana symbols",
+            "found": "{Q}",
+            "tokenIndex": 3
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "activated-mana-ability",
+            "state": "mana.fixed.start",
+            "expected": "one or more mana symbols",
+            "found": "{Q}",
+            "tokenIndex": 3
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

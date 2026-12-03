@@ -1,0 +1,166 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/graveyard_destination_replacement",
+  "cases": [
+    {
+      "id": "global-card-and-token-replacement-is-executable",
+      "request": {
+        "cardName": "Test Graveyard Seal",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this enchantment enters, exile all graveyards.\nIf a card or token would be put into a graveyard from anywhere, exile it instead."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "cards": {
+                    "kind": "cardsInZone",
+                    "zone": {
+                      "kind": "graveyard",
+                      "players": {
+                        "kind": "eachPlayer"
+                      }
+                    }
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "faceDown": false,
+                    "kind": "exile",
+                    "player": {
+                      "kind": "ownerOf",
+                      "object": {
+                        "kind": "candidate"
+                      }
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "from": {
+                    "kind": "anyZone"
+                  },
+                  "graveyardOwners": {
+                    "kind": "eachPlayer"
+                  },
+                  "kind": "replaceGraveyardDestination",
+                  "to": {
+                    "kind": "exile"
+                  },
+                  "where": null
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "scoped-card-only-replacement-is-executable",
+      "request": {
+        "cardName": "Test Graveyard Seal",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "If a card would be put into an opponent's graveyard from anywhere, exile it instead."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "from": {
+                    "kind": "anyZone"
+                  },
+                  "graveyardOwners": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "kind": "replaceGraveyardDestination",
+                  "to": {
+                    "kind": "exile"
+                  },
+                  "where": {
+                    "kind": "not",
+                    "operand": {
+                      "kind": "isToken"
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

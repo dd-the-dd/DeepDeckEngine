@@ -2,19 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "rhythm-of-the-wild-does-not-protect-noncreature-spells",
   "seed": 113,
-  "rule": {
-    "kind": "staticAbility",
-    "source": { "kind": "self" },
-    "activeWhile": { "kind": "inZone", "object": { "kind": "self" }, "zone": { "kind": "battlefield" } },
-    "modifiers": [{
-      "kind": "cantBeCountered",
-      "objects": {
-        "kind": "spells",
-        "controller": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "where": { "kind": "cardTypeContains", "value": "Creature" }
-      }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/rhythm_of_the_wild.json", "case": "rhythm-rules-are-native-filtered-and-executable", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "step": "precombatMain",

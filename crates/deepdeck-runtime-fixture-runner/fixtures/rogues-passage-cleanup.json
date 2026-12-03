@@ -2,55 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "rogues-passage-temporary-restriction-expires-during-cleanup",
   "seed": 732,
-  "rule": {
-    "kind": "activatedAbility",
-    "source": {
-      "kind": "self"
-    },
-    "costs": [
-      {
-        "kind": "payMana",
-        "manaCost": "{4}"
-      },
-      {
-        "kind": "tap",
-        "object": {
-          "kind": "self"
-        }
-      }
-    ],
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [
-        {
-          "id": "targetPermanent",
-          "kind": "chooseTargets",
-          "minimum": 1,
-          "maximum": 1,
-          "candidates": {
-            "kind": "permanents",
-            "where": {
-              "kind": "cardTypeContains",
-              "value": "Creature"
-            }
-          }
-        }
-      ]
-    },
-    "effects": [
-      {
-        "kind": "grantKeyword",
-        "object": {
-          "kind": "chosenTarget",
-          "id": "targetPermanent"
-        },
-        "keyword": "cantBeBlocked",
-        "duration": {
-          "kind": "untilEndOfCurrentTurn"
-        }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/temporary-combat-restriction.json", "case": "exact-rogues-passage", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 1,

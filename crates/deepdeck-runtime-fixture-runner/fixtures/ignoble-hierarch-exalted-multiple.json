@@ -2,11 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "ignoble-hierarch-exalted-does-not-buff-multiple-attackers",
   "seed": 76,
-  "rule": {
-    "kind": "keywordAbility",
-    "source": { "kind": "self" },
-    "ability": { "kind": "exalted" }
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/ignoble_hierarch_fsm.json", "case": "ignoble-hierarch-exact-oracle-is-entirely-native", "ability": 0},
   "initialState": {
     "activePlayerId": "player-1",
     "turnNumber": 1,

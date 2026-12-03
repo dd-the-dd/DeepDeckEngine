@@ -1,0 +1,152 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/arcane_denial_fsm",
+  "cases": [
+    {
+      "id": "counter-and-delayed-draw-rules-are-native-primitive-and-executable",
+      "request": {
+        "cardName": "Arcane Denial",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's upkeep.\nYou draw a card at the beginning of the next turn's upkeep.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "spells"
+                    },
+                    "id": "targetSpell",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "counteredSpellController",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetSpell",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "kind": "counterSpell",
+                  "spell": {
+                    "id": "targetSpell",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "captureBindings": [
+                    "counteredSpellController"
+                  ],
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "effects": [
+                    {
+                      "id": "delayedDrawCount",
+                      "kind": "chooseNumber",
+                      "maximum": {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      "minimum": {
+                        "kind": "integer",
+                        "value": 0
+                      },
+                      "player": {
+                        "id": "counteredSpellController",
+                        "kind": "boundValue"
+                      }
+                    },
+                    {
+                      "count": {
+                        "decisionId": "delayedDrawCount",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "drawCards",
+                      "player": {
+                        "id": "counteredSpellController",
+                        "kind": "boundValue"
+                      }
+                    }
+                  ],
+                  "kind": "installDelayedStepTrigger",
+                  "step": "upkeep"
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "effects": [
+                    {
+                      "count": {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      "kind": "drawCards",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ],
+                  "kind": "installDelayedStepTrigger",
+                  "step": "upkeep"
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

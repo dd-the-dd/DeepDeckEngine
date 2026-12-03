@@ -2,64 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "plural-destruction/reckless-nonblack-and-life-sequence",
   "seed": 1901,
-  "rule": {
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [
-        {
-          "kind": "chooseTargets",
-          "id": "targetPermanent",
-          "minimum": 2,
-          "maximum": 2,
-          "candidates": {
-            "kind": "permanents",
-            "where": {
-              "kind": "and",
-              "operands": [
-                {
-                  "kind": "not",
-                  "operand": {
-                    "kind": "colorContains",
-                    "value": "Black"
-                  }
-                },
-                {
-                  "kind": "cardTypeContains",
-                  "value": "Creature"
-                }
-              ]
-            }
-          }
-        }
-      ]
-    },
-    "effects": [
-      {
-        "kind": "destroyPermanent",
-        "permanent": {
-          "kind": "chosenTargets",
-          "id": "targetPermanent"
-        }
-      },
-      {
-        "kind": "loseLife",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "amount": {
-          "kind": "integer",
-          "value": 5
-        }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/plural-destruction/plural-destruction-programs.json", "case": "exact-real-reckless-spite", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

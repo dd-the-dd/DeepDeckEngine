@@ -1,0 +1,550 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/opponent_library_search_trigger",
+  "cases": [
+    {
+      "id": "a-counter-on-the-triggering-player-is-not-rebound-to-the-source",
+      "request": {
+        "cardName": "Test Archive",
+        "typeLine": "Artifact",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever an opponent searches their library, put a charge counter on that player and draw a card."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "reference.source.start",
+            "expected": "current-card name, current-face name, or `this` source object",
+            "found": "that",
+            "tokenIndex": 12
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "opponent-library-search-trigger",
+            "state": "reference.source.start",
+            "expected": "current-card name, current-face name, or `this` source object",
+            "found": "that",
+            "tokenIndex": 12
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "reference.source.start",
+            "expected": "current-card name, current-face name, or `this` source object",
+            "found": "that",
+            "tokenIndex": 12
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "opponent-library-search-trigger",
+            "state": "reference.source.start",
+            "expected": "current-card name, current-face name, or `this` source object",
+            "found": "that",
+            "tokenIndex": 12
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever an opponent searches their library, put a charge counter on that player and draw a card.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-counter-on-the-triggering-player-is-not-rebound-to-the-source-2",
+      "request": {
+        "cardName": "Test Archive",
+        "typeLine": "Artifact",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever an opponent searches their library, put a charge counter on Other Archive and draw a card."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "reference.source.unresolved-name",
+            "expected": "a name linked to the current card or current face",
+            "found": "Other Archive",
+            "tokenIndex": 12
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "opponent-library-search-trigger",
+            "state": "reference.source.unresolved-name",
+            "expected": "a name linked to the current card or current face",
+            "found": "Other Archive",
+            "tokenIndex": 12
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "reference.source.unresolved-name",
+            "expected": "a name linked to the current card or current face",
+            "found": "Other Archive",
+            "tokenIndex": 12
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "opponent-library-search-trigger",
+            "state": "reference.source.unresolved-name",
+            "expected": "a name linked to the current card or current face",
+            "found": "Other Archive",
+            "tokenIndex": 12
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever an opponent searches their library, put a charge counter on Other Archive and draw a card.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-nonopponent-search-event-reads-its-own-player-relation",
+      "request": {
+        "cardName": "Test Archive",
+        "typeLine": "Artifact",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever a player searches their library, put a charge counter on this artifact and draw a card."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "counter": "charge",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "librarySearched",
+                "player": {
+                  "kind": "eachPlayer"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever a player searches their library, put a charge counter on this artifact and draw a card.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "an-explicit-different-draw-player-is-not-silently-changed-to-controller",
+      "request": {
+        "cardName": "Test Archive",
+        "typeLine": "Artifact",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever an opponent searches their library, put a charge counter on this artifact and an opponent draws a card."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "counter": "charge",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "bindAs": "chosenPerformer1",
+                  "candidates": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "id": "chosenPerformer1",
+                  "kind": "choosePlayers",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "performer": {
+                    "id": "chosenPerformer1",
+                    "kind": "boundValue"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "librarySearched",
+                "player": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever an opponent searches their library, put a charge counter on this artifact and an opponent draws a card.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-counter-amount-type-source-anaphor-then-and-draw-count-are-generic",
+      "request": {
+        "cardName": "Test Archive",
+        "typeLine": "Artifact",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever an opponent searches their library, put two -1/-1 counters on this artifact. Then draw two cards."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "counter": "-1/-1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "librarySearched",
+                "player": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever an opponent searches their library, put two -1/-1 counters on this artifact. Then draw two cards.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "wan-shi-tong-library-search-trigger-is-native-primitive-ir",
+      "request": {
+        "cardName": "Wan Shi Tong, Librarian",
+        "typeLine": "Legendary Creature — Bird Spirit",
+        "manaCost": "{2}{U}",
+        "oracleText": "Flash\nFlying, vigilance\nWhen Wan Shi Tong enters, put X +1/+1 counters on him. Then draw half X cards, rounded down.\nWhenever an opponent searches their library, put a +1/+1 counter on Wan Shi Tong and draw a card."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/orcish-bowmasters.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup",
+            "rule": {
+              "abilities": [
+                {
+                  "kind": "flying"
+                },
+                {
+                  "kind": "vigilance"
+                }
+              ],
+              "kind": "keywordAbilityGroup",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/wan-shi-tong-entry.json",
+              "pointer": "/abilities/0/expectedRule"
+            }
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "librarySearched",
+                "player": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Flash",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          },
+          {
+            "pointer": "/abilities/1/source",
+            "equals": {
+              "text": "Flying, vigilance",
+              "lineStart": 1,
+              "lineEnd": 1
+            }
+          },
+          {
+            "pointer": "/abilities/2/source",
+            "equals": {
+              "text": "When Wan Shi Tong enters, put X +1/+1 counters on him. Then draw half X cards, rounded down.",
+              "lineStart": 2,
+              "lineEnd": 2
+            }
+          },
+          {
+            "pointer": "/abilities/3/source",
+            "equals": {
+              "text": "Whenever an opponent searches their library, put a +1/+1 counter on Wan Shi Tong and draw a card.",
+              "lineStart": 3,
+              "lineEnd": 3
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

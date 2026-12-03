@@ -2,24 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "thalia-spell-tax-applies-to-each-players-noncreature-spells-only",
   "seed": 91301,
-  "rule": {
-    "kind": "staticAbility",
-    "source": { "kind": "self" },
-    "activeWhile": {
-      "kind": "inZone",
-      "object": { "kind": "self" },
-      "zone": { "kind": "battlefield" }
-    },
-    "modifiers": [{
-      "kind": "additionalCastingCost",
-      "players": { "kind": "eachPlayer" },
-      "where": {
-        "kind": "not",
-        "operand": { "kind": "cardTypeContains", "value": "Creature" }
-      },
-      "cost": { "kind": "payMana", "manaCost": "{1}" }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/static-spell-cost-increase.json", "case": "exact-thalia-guardian-of-thraben", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

@@ -2,54 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "arcane-denial-delayed-draw-survives-prevented-counter",
   "seed": 109,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [{
-        "id": "targetSpell",
-        "kind": "chooseTargets",
-        "candidates": { "kind": "spells" },
-        "minimum": 1,
-        "maximum": 1
-      }]
-    },
-    "effects": [
-      {
-        "kind": "bind",
-        "id": "counteredSpellController",
-        "value": {
-          "kind": "controllerOf",
-          "object": { "kind": "chosenTarget", "id": "targetSpell" }
-        }
-      },
-      {
-        "kind": "counterSpell",
-        "spell": { "kind": "chosenTarget", "id": "targetSpell" }
-      },
-      {
-        "kind": "installDelayedStepTrigger",
-        "step": "upkeep",
-        "controller": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "captureBindings": ["counteredSpellController"],
-        "effects": [
-          {
-            "kind": "chooseNumber",
-            "id": "delayedDrawCount",
-            "player": { "kind": "boundValue", "id": "counteredSpellController" },
-            "minimum": { "kind": "integer", "value": 0 },
-            "maximum": { "kind": "integer", "value": 2 }
-          },
-          {
-            "kind": "drawCards",
-            "player": { "kind": "boundValue", "id": "counteredSpellController" },
-            "count": { "kind": "decisionResult", "decisionId": "delayedDrawCount" }
-          }
-        ]
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/arcane_denial_fsm.json", "case": "counter-and-delayed-draw-rules-are-native-primitive-and-executable", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 1,

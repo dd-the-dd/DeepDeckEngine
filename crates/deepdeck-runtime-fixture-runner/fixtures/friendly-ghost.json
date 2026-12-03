@@ -2,34 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "friendly-ghost-entry-targets-one-creature-and-modifies-only-that-creature",
   "seed": 12024,
-  "rule": {
-    "kind": "triggeredAbility",
-    "source": { "kind": "self" },
-    "event": {
-      "kind": "enterBattlefield",
-      "object": { "kind": "self" }
-    },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [{
-        "id": "targetPermanent",
-        "kind": "chooseTargets",
-        "minimum": 1,
-        "maximum": 1,
-        "candidates": {
-          "kind": "permanents",
-          "where": { "kind": "cardTypeContains", "value": "Creature" }
-        }
-      }]
-    },
-    "effects": [{
-      "kind": "modifyPowerToughness",
-      "object": { "kind": "chosenTarget", "id": "targetPermanent" },
-      "power": { "kind": "integer", "value": 2 },
-      "toughness": { "kind": "integer", "value": 4 },
-      "duration": { "kind": "untilEndOfCurrentTurn" }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/source-entry-effect-sequence.json", "case": "exact-friendly-ghost-targeted-entry-modifier", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 1,

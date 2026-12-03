@@ -1,0 +1,149 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/reanimate_fsm",
+  "cases": [
+    {
+      "id": "claimed-wrong-destination-fails-natively-at-the-local-relation",
+      "request": {
+        "cardName": "Reanimate",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Put target creature card from a graveyard into your hand. You lose life equal to that card's mana value.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "graveyard-card-entry-life",
+            "state": "effect.graveyard-card-entry.destination-relation",
+            "expected": "`onto` or `to`",
+            "found": "into",
+            "tokenIndex": 7
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "graveyard-card-entry-life",
+            "state": "effect.graveyard-card-entry.destination-relation",
+            "expected": "`onto` or `to`",
+            "found": "into",
+            "tokenIndex": 7
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-reanimate-is-native-and-lowers-to-three-independent-effects",
+      "request": {
+        "cardName": "Reanimate",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Put target creature card from a graveyard onto the battlefield under your control. You lose life equal to that card's mana value.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "cards",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      },
+                      "zone": {
+                        "kind": "anyGraveyard"
+                      }
+                    },
+                    "id": "targetGraveyardCard",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "targetManaValue",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "manaValueOf",
+                    "object": {
+                      "id": "targetGraveyardCard",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "id": "targetGraveyardCard",
+                    "kind": "chosenTargets"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "battlefield",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "tapped": false
+                  }
+                },
+                {
+                  "amount": {
+                    "id": "targetManaValue",
+                    "kind": "boundValue"
+                  },
+                  "kind": "loseLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

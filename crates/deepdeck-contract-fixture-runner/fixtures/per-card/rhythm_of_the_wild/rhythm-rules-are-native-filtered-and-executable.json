@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/rhythm_of_the_wild/rhythm-rules-are-native-filtered-and-executable",
+  "cardName": "Rhythm of the Wild",
+  "expectedExecutable": true,
+  "input": {
+    "id": "rhythm-of-the-wild-rhythm-rules-are-native-filtered-and-executable",
+    "oracle": {
+      "cardName": "Rhythm of the Wild",
+      "typeLine": "Enchantment",
+      "manaCost": "{1}{R}{G}",
+      "oracleText": "Creature spells you control can't be countered.\nNontoken creatures you control have riot. (They enter with your choice of a +1/+1 counter or haste.)",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

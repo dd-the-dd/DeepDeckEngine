@@ -2,42 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "containment-priest-replaces-only-uncast-nontoken-creature-entry",
   "seed": 74,
-  "rule": {
-    "kind": "staticAbility",
-    "modifiers": [
-      {
-        "destination": "exile",
-        "kind": "prohibitUncastBattlefieldEntry",
-        "where": {
-          "kind": "and",
-          "operands": [
-            {
-              "kind": "not",
-              "operand": {
-                "kind": "isToken"
-              }
-            },
-            {
-              "kind": "cardTypeContains",
-              "value": "Creature"
-            }
-          ]
-        }
-      }
-    ],
-    "source": {
-      "kind": "self"
-    },
-    "activeWhile": {
-      "kind": "inZone",
-      "object": {
-        "kind": "self"
-      },
-      "zone": {
-        "kind": "battlefield"
-      }
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/native-contract-repairs.json", "case": "containment-priest-complete", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

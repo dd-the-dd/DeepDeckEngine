@@ -1,0 +1,213 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/simple_keyword_list_fsm",
+  "cases": [
+    {
+      "id": "parameterized-keyword-inside-a-list-is-a-committed-native-failure",
+      "request": {
+        "cardName": "Test Malformed Bird",
+        "typeLine": "Legendary Creature — Bird Spirit",
+        "manaCost": "{X}{U}{U}",
+        "oracleText": "Flying, ward 2",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword.ward.cost",
+            "expected": "a mana cost for Ward",
+            "found": "2",
+            "tokenIndex": 3
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword.ward.cost",
+            "expected": "a mana cost for Ward",
+            "found": "2",
+            "tokenIndex": 3
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "parameterized-keyword-inside-a-list-is-a-committed-native-failure-2",
+      "request": {
+        "cardName": "Test Malformed Bird",
+        "typeLine": "Legendary Creature — Bird Spirit",
+        "manaCost": "{X}{U}{U}",
+        "oracleText": "Flying, vigilance 2",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.keyword.expansion",
+            "expected": "a keyword ability with a typed, executable rules expansion (CR 702)",
+            "found": "vigilance",
+            "tokenIndex": 2
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.keyword.expansion",
+            "expected": "a keyword ability with a typed, executable rules expansion (CR 702)",
+            "found": "vigilance",
+            "tokenIndex": 2
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-keyword-list-reuses-the-same-parameterized-machine",
+      "request": {
+        "cardName": "Test Keyword Bird",
+        "typeLine": "Legendary Creature — Bird Spirit",
+        "manaCost": "{X}{U}{U}",
+        "oracleText": "Flash, flying",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup",
+            "rule": {
+              "abilities": [
+                {
+                  "kind": "flash"
+                },
+                {
+                  "kind": "flying"
+                }
+              ],
+              "kind": "keywordAbilityGroup",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "singular-keyword-keeps-the-existing-primitive-shape",
+      "request": {
+        "cardName": "Test Vigilant Bird",
+        "typeLine": "Legendary Creature — Bird Spirit",
+        "manaCost": "{X}{U}{U}",
+        "oracleText": "Vigilance",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "kind": "vigilance"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "wan-shi-tong-exact-keyword-group-is-native-primitive-ir",
+      "request": {
+        "cardName": "Wan Shi Tong, Librarian",
+        "typeLine": "Legendary Creature — Bird Spirit",
+        "manaCost": "{X}{U}{U}",
+        "oracleText": "Flying, vigilance",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup",
+            "rule": {
+              "abilities": [
+                {
+                  "kind": "flying"
+                },
+                {
+                  "kind": "vigilance"
+                }
+              ],
+              "kind": "keywordAbilityGroup",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -2,27 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "timeless-lotus-untapped-produces-all-five-colors-with-full-native-rules",
   "seed": 143,
-  "rule": {
-    "kind": "replacementEffect",
-    "source": {
-      "kind": "self"
-    },
-    "event": {
-      "kind": "wouldEnterBattlefield",
-      "object": {
-        "kind": "self"
-      }
-    },
-    "replacement": [
-      {
-        "kind": "setEnteringState",
-        "object": {
-          "kind": "self"
-        },
-        "tapped": true
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/timeless-lotus-entry-tapped.json", "case": "exact-timeless-lotus", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "step": "postcombatMain",

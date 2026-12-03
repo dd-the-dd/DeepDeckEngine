@@ -2,72 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "joint-retarget/unsupported-new-target-cost-restores-stack",
   "seed": 19402,
-  "rule": {
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [
-        {
-          "kind": "chooseTargets",
-          "id": "retargetObject0",
-          "minimum": 1,
-          "maximum": 1,
-          "candidates": {
-            "kind": "stackItems",
-            "where": {
-              "kind": "or",
-              "operands": [
-                {
-                  "kind": "isSpell"
-                },
-                {
-                  "kind": "or",
-                  "operands": [
-                    {
-                      "kind": "isActivatedAbility"
-                    },
-                    {
-                      "kind": "isTriggeredAbility"
-                    }
-                  ]
-                }
-              ]
-            }
-          }
-        }
-      ]
-    },
-    "effects": [
-      {
-        "kind": "optionalEffects",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "effects": [
-          {
-            "kind": "changeTargets",
-            "object": {
-              "kind": "chosenTarget",
-              "id": "retargetObject0"
-            },
-            "player": {
-              "kind": "controllerOf",
-              "object": {
-                "kind": "self"
-              }
-            },
-            "optional": false
-          }
-        ]
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/joint-retarget/joint-retarget.json", "case": "real-deflecting-swat-complete", "ability": 1},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

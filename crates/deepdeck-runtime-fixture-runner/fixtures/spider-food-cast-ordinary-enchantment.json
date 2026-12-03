@@ -2,78 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "Spider-Food/corrected-scope-cast-ordinary-enchantment",
   "seed": 1518,
-  "rule": {
-    "declaration": {
-      "decisions": [
-        {
-          "candidates": {
-            "kind": "permanents",
-            "where": {
-              "kind": "or",
-              "operands": [
-                {
-                  "kind": "cardTypeContains",
-                  "value": "Artifact"
-                },
-                {
-                  "kind": "cardTypeContains",
-                  "value": "Enchantment"
-                },
-                {
-                  "kind": "and",
-                  "operands": [
-                    {
-                      "kind": "cardTypeContains",
-                      "value": "Creature"
-                    },
-                    {
-                      "kind": "hasKeyword",
-                      "value": "flying"
-                    }
-                  ]
-                }
-              ]
-            }
-          },
-          "id": "targetPermanent",
-          "kind": "chooseTargets",
-          "maximum": 1,
-          "minimum": 0
-        }
-      ],
-      "kind": "castingDeclaration"
-    },
-    "effects": [
-      {
-        "kind": "destroyPermanent",
-        "permanent": {
-          "id": "targetPermanent",
-          "kind": "chosenTarget"
-        }
-      },
-      {
-        "controller": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "kind": "createTokens",
-        "quantity": {
-          "kind": "integer",
-          "value": 1
-        },
-        "token": {
-          "kind": "namedToken",
-          "name": "Food"
-        }
-      }
-    ],
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/selector-keyword-scope.json", "case": "spider-exact", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 2,

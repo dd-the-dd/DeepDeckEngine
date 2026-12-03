@@ -2,19 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "azorius-signet-is-unavailable-without-one-mana",
   "seed": 126,
-  "rule": {
-    "kind": "manaAbility",
-    "source": { "kind": "self" },
-    "costs": [
-      { "kind": "payMana", "manaCost": "{1}" },
-      { "kind": "tap", "object": { "kind": "self" } }
-    ],
-    "effects": [{
-      "kind": "addMana",
-      "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-      "mana": "{W}{U}"
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/azorius_signet.json", "case": "azorius-signet-native-rule-is-executable", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

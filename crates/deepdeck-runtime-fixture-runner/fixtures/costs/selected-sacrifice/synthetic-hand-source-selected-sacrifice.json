@@ -1,72 +1,7 @@
 {
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "synthetic-hand-source/discard-once-and-sacrifice-an-opponents-protected-creature",
-  "rule": {
-    "kind": "activatedAbility",
-    "source": {
-      "kind": "self"
-    },
-    "activationZone": "hand",
-    "costs": [
-      {
-        "kind": "discardCard",
-        "card": {
-          "kind": "self"
-        }
-      },
-      {
-        "kind": "sacrificePermanent",
-        "permanent": {
-          "kind": "chosenObject",
-          "id": "activationCostPermanent1"
-        }
-      }
-    ],
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [
-        {
-          "kind": "chooseObjects",
-          "id": "activationCostPermanent1",
-          "quantity": {
-            "kind": "exactly",
-            "value": {
-              "kind": "integer",
-              "value": 1
-            }
-          },
-          "candidates": {
-            "kind": "permanents",
-            "controller": {
-              "kind": "controllerOf",
-              "object": {
-                "kind": "self"
-              }
-            },
-            "where": {
-              "kind": "cardTypeContains",
-              "value": "Creature"
-            }
-          }
-        }
-      ]
-    },
-    "effects": [
-      {
-        "kind": "gainLife",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "amount": {
-          "kind": "integer",
-          "value": 1
-        }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../../deepdeck-parser-fixture-runner/fixtures/costs/selected-sacrifice/selected-sacrifice-activation-cost.json", "case": "synthetic-hand-source-independent-object-zone", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 2,

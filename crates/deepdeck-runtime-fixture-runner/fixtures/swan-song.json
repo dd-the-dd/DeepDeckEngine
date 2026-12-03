@@ -2,57 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "swan-song-counters-and-creates-bird-for-target-controller",
   "seed": 142,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [{
-        "id": "targetSpell",
-        "kind": "chooseTargets",
-        "minimum": 1,
-        "maximum": 1,
-        "candidates": {
-          "kind": "spells",
-          "where": {
-            "kind": "or",
-            "operands": [
-              { "kind": "cardTypeContains", "value": "Enchantment" },
-              { "kind": "cardTypeContains", "value": "Instant" },
-              { "kind": "cardTypeContains", "value": "Sorcery" }
-            ]
-          }
-        }
-      }]
-    },
-    "effects": [
-      {
-        "kind": "bind",
-        "id": "counteredSpellController",
-        "value": {
-          "kind": "controllerOf",
-          "object": { "kind": "chosenTarget", "id": "targetSpell" }
-        }
-      },
-      {
-        "kind": "counterSpell",
-        "spell": { "kind": "chosenTarget", "id": "targetSpell" }
-      },
-      {
-        "kind": "createTokens",
-        "controller": { "kind": "boundValue", "id": "counteredSpellController" },
-        "quantity": { "kind": "integer", "value": 1 },
-        "token": {
-          "colors": ["Blue"],
-          "types": ["Creature"],
-          "subtypes": ["Bird"],
-          "power": 2,
-          "toughness": 2,
-          "abilities": [{ "kind": "flying" }]
-        }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/swan_song.json", "case": "swan-song-native-primitives-satisfy-the-engine-contract", "ability": 0},
   "initialState": {
     "activePlayerId": "player-1",
     "players": [

@@ -2,53 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "cyclonic-rift-normal-returns-one-target-nonland",
   "seed": 12402,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [{
-        "id": "targetPermanent",
-        "kind": "chooseTargets",
-        "minimum": 1,
-        "maximum": 1,
-        "condition": {
-          "kind": "not",
-          "operand": { "kind": "wasCastWithAlternativeCost", "mode": "overload" }
-        },
-        "candidates": {
-          "kind": "permanents",
-          "controller": {
-            "kind": "playersExcept",
-            "player": { "kind": "controllerOf", "object": { "kind": "self" } }
-          },
-          "where": {
-            "kind": "not",
-            "operand": { "kind": "cardTypeContains", "value": "Land" }
-          }
-        }
-      }]
-    },
-    "effects": [{
-      "kind": "conditionalEffect",
-      "condition": { "kind": "wasCastWithAlternativeCost", "mode": "overload" },
-      "then": [{
-        "kind": "returnToOwnersHand",
-        "object": {
-          "kind": "eachPermanent",
-          "excludeSourceController": true,
-          "where": {
-            "kind": "not",
-            "operand": { "kind": "cardTypeContains", "value": "Land" }
-          }
-        }
-      }],
-      "else": [{
-        "kind": "returnToOwnersHand",
-        "object": { "kind": "chosenTarget", "id": "targetPermanent" }
-      }]
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/cyclonic_rift_overload.json", "case": "cyclonic-rift-compiles-only-to-executable-primitives", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

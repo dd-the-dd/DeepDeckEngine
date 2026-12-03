@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/ba_sing_se/ba-sing-se-rules-are-native-and-earthbend-is-primitive-ir",
+  "cardName": "Ba Sing Se",
+  "expectedExecutable": true,
+  "input": {
+    "id": "ba-sing-se-ba-sing-se-rules-are-native-and-earthbend-is-primitive-ir",
+    "oracle": {
+      "cardName": "Ba Sing Se",
+      "typeLine": "Land",
+      "manaCost": null,
+      "oracleText": "This land enters tapped unless you control a basic land.\n{T}: Add {G}.\n{2}{G}, {T}: Earthbend 2. Activate only as a sorcery. (Target land you control becomes a 0/0 creature with haste that's still a land. Put two +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

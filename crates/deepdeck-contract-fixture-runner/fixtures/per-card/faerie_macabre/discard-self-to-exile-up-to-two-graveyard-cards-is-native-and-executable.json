@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/faerie_macabre/discard-self-to-exile-up-to-two-graveyard-cards-is-native-and-executable",
+  "cardName": "Faerie Macabre",
+  "expectedExecutable": true,
+  "input": {
+    "id": "faerie-macabre-discard-self-to-exile-up-to-two-graveyard-cards-is-native-and-executable",
+    "oracle": {
+      "cardName": "Faerie Macabre",
+      "typeLine": "Creature — Faerie Rogue",
+      "manaCost": "{1}{B}{B}",
+      "oracleText": "Flying\nDiscard this card: Exile up to two target cards from graveyards.",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

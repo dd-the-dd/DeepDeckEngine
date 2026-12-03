@@ -1,0 +1,301 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/tamiyo_loyalty_fsm",
+  "cases": [
+    {
+      "id": "an-attacked-opponent-is-the-created-trigger-recipient",
+      "request": {
+        "cardName": "Test Seasoned Scholar",
+        "typeLine": "Legendary Planeswalker — Test",
+        "manaCost": "",
+        "oracleText": "+2: Until your next turn, whenever a creature attacks an opponent, it gets -1/-0 until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "activationCondition": {
+                "kind": "sorceryTiming"
+              },
+              "activationLimit": {
+                "id": "loyaltyAbility",
+                "kind": "oncePerTurn"
+              },
+              "costs": [
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "payLoyalty",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "duration": {
+                    "kind": "untilNextTurn",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "effects": [
+                    {
+                      "duration": {
+                        "kind": "untilEndOfCurrentTurn"
+                      },
+                      "kind": "modifyPowerToughness",
+                      "object": {
+                        "kind": "triggeringPermanent"
+                      },
+                      "power": {
+                        "kind": "integer",
+                        "value": -1
+                      },
+                      "toughness": {
+                        "kind": "integer",
+                        "value": 0
+                      }
+                    }
+                  ],
+                  "event": {
+                    "attacked": {
+                      "anyOf": [
+                        {
+                          "kind": "player",
+                          "player": {
+                            "kind": "opponentsOf",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "kind": "self"
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "kind": "eventPattern",
+                    "lemma": "attack",
+                    "subject": {
+                      "object": {
+                        "kind": "permanents",
+                        "where": {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        }
+                      },
+                      "role": "attacker"
+                    }
+                  },
+                  "kind": "installCreatedTrigger",
+                  "oneShot": false
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "another-planeswalker-reuses-the-protected-attack-event-and-stat-modifier",
+      "request": {
+        "cardName": "Test Seasoned Scholar",
+        "typeLine": "Legendary Planeswalker — Test",
+        "manaCost": "",
+        "oracleText": "−3: Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5/-0 until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "activationCondition": {
+                "kind": "sorceryTiming"
+              },
+              "activationLimit": {
+                "id": "loyaltyAbility",
+                "kind": "oncePerTurn"
+              },
+              "costs": [
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": -3
+                  },
+                  "kind": "payLoyalty",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "duration": {
+                    "kind": "untilNextTurn",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "effects": [
+                    {
+                      "duration": {
+                        "kind": "untilEndOfCurrentTurn"
+                      },
+                      "kind": "modifyPowerToughness",
+                      "object": {
+                        "kind": "triggeringPermanent"
+                      },
+                      "power": {
+                        "kind": "integer",
+                        "value": -5
+                      },
+                      "toughness": {
+                        "kind": "integer",
+                        "value": 0
+                      }
+                    }
+                  ],
+                  "event": {
+                    "attacker": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    },
+                    "defender": {
+                      "kind": "union",
+                      "operands": [
+                        {
+                          "kind": "player",
+                          "player": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "kind": "self"
+                            }
+                          }
+                        },
+                        {
+                          "controller": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "kind": "self"
+                            }
+                          },
+                          "kind": "permanent",
+                          "where": {
+                            "kind": "cardTypeContains",
+                            "value": "Planeswalker"
+                          }
+                        }
+                      ]
+                    },
+                    "kind": "permanentAttacks"
+                  },
+                  "kind": "installDelayedTriggeredAbility"
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "tamiyo-loyalty-abilities-are-native-compositions-of-primitive-rules",
+      "request": {
+        "cardName": "Test Seasoned Scholar",
+        "typeLine": "Legendary Planeswalker — Test",
+        "manaCost": "",
+        "oracleText": "+2: Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -1/-0 until end of turn.\n−3: Return target instant or sorcery card from your graveyard to your hand. If it's a green card, add one mana of any color.\n−7: Draw cards equal to half the number of cards in your library, rounded up. You get an emblem with \"You have no maximum hand size.\"",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/tamiyo-seasoned-scholar-loyalty.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/tamiyo-seasoned-scholar-loyalty.json",
+              "pointer": "/abilities/1/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/tamiyo-seasoned-scholar-loyalty.json",
+              "pointer": "/abilities/2/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

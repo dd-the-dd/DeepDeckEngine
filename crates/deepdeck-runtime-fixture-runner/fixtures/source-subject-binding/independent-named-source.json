@@ -2,49 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "city-independent-heldout/named-it-source-damage-then-gain",
   "seed": 1151959,
-  "rule": {
-    "kind": "triggeredAbility",
-    "source": {
-      "kind": "self"
-    },
-    "event": {
-      "kind": "permanentTapped",
-      "object": {
-        "kind": "self"
-      }
-    },
-    "effects": [
-      {
-        "kind": "dealDamage",
-        "source": {
-          "kind": "self"
-        },
-        "amount": {
-          "kind": "integer",
-          "value": 1
-        },
-        "recipient": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      },
-      {
-        "kind": "gainLife",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "amount": {
-          "kind": "integer",
-          "value": 2
-        }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/source-subject-binding/independent-named-source.json", "case": "reserved-first-word-in-complete-resolved-name", "ability": 0},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

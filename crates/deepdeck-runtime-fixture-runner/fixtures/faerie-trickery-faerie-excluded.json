@@ -2,43 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "faerie-trickery/faerie-excluded",
   "seed": 1,
-  "rule": {
-    "declaration": {
-      "decisions": [
-        {
-          "candidates": {
-            "kind": "spells",
-            "where": {
-              "kind": "not",
-              "operand": {
-                "kind": "subtypeContains",
-                "value": "Faerie"
-              }
-            }
-          },
-          "id": "targetSpell",
-          "kind": "chooseTargets",
-          "maximum": 1,
-          "minimum": 1
-        }
-      ],
-      "kind": "castingDeclaration"
-    },
-    "effects": [
-      {
-        "exileInstead": true,
-        "kind": "counterSpell",
-        "spell": {
-          "id": "targetSpell",
-          "kind": "chosenTarget"
-        }
-      }
-    ],
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/native-contract-repairs.json", "case": "faerie-trickery-complete", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

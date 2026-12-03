@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/alternative_additional_costs/discard-or-life-additional-cost-and-effect-are-executable",
+  "cardName": "Test Removal",
+  "expectedExecutable": true,
+  "input": {
+    "id": "alternative-additional-costs-discard-or-life-additional-cost-and-effect-are-executable",
+    "oracle": {
+      "cardName": "Test Removal",
+      "typeLine": "Instant",
+      "manaCost": "{1}{B}",
+      "oracleText": "As an additional cost to cast this spell, discard a card or pay 3 life.\nDestroy target creature or planeswalker."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

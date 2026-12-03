@@ -2,46 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "player-set-damage/impact-pending",
   "seed": 11241,
-  "rule": {
-    "effects": [
-      {
-        "amount": {
-          "kind": "integer",
-          "value": 1
-        },
-        "kind": "dealDamage",
-        "recipient": {
-          "kind": "opponentsOf",
-          "player": {
-            "kind": "controllerOf",
-            "object": {
-              "kind": "self"
-            }
-          }
-        },
-        "source": {
-          "kind": "self"
-        }
-      }
-    ],
-    "event": {
-      "kind": "permanentEntered",
-      "player": {
-        "kind": "controllerOf",
-        "object": {
-          "kind": "self"
-        }
-      },
-      "where": {
-        "kind": "cardTypeContains",
-        "value": "Creature"
-      }
-    },
-    "kind": "triggeredAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/player-set-damage.json", "case": "exact-impact-complete-source", "ability": 0},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

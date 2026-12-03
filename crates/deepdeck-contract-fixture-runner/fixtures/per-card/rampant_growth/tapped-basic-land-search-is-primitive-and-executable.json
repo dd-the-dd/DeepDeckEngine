@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/rampant_growth/tapped-basic-land-search-is-primitive-and-executable",
+  "cardName": "Rampant Growth",
+  "expectedExecutable": true,
+  "input": {
+    "id": "rampant-growth-tapped-basic-land-search-is-primitive-and-executable",
+    "oracle": {
+      "cardName": "Rampant Growth",
+      "typeLine": "Sorcery",
+      "manaCost": "{1}{G}",
+      "oracleText": "Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

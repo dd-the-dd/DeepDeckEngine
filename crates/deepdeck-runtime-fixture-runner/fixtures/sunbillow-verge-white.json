@@ -2,16 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "sunbillow-verge-adds-white-without-a-qualifying-land",
   "seed": 12301,
-  "rule": {
-    "kind": "manaAbility",
-    "source": { "kind": "self" },
-    "costs": [{ "kind": "tap", "object": { "kind": "self" } }],
-    "effects": [{
-      "kind": "addMana",
-      "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-      "mana": "{W}"
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/sunbillow_verge.json", "case": "both-sunbillow-verge-mana-abilities-are-native-and-executable", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

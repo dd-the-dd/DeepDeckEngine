@@ -2,24 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "talisman-of-hierarchy-adds-white-and-damages-controller",
   "seed": 59,
-  "rule": {
-    "kind": "manaAbility",
-    "source": { "kind": "self" },
-    "costs": [{ "kind": "tap", "object": { "kind": "self" } }],
-    "effects": [
-      {
-        "kind": "addMana",
-        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "mana": { "kind": "chooseOne", "options": ["{W}", "{B}"] }
-      },
-      {
-        "kind": "dealDamage",
-        "source": { "kind": "self" },
-        "amount": { "kind": "integer", "value": 1 },
-        "recipient": { "kind": "controllerOf", "object": { "kind": "self" } }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/talisman_of_hierarchy_fsm.json", "case": "talisman-of-hierarchy-is-fully-native-and-primitive", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

@@ -1,0 +1,164 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/hydroblast_fsm",
+  "cases": [
+    {
+      "id": "hydroblast-exact-oracle-is-native-color-guarded-modal-ir",
+      "request": {
+        "cardName": "Hydroblast",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Choose one —\n• Counter target spell if it's red.\n• Destroy target permanent if it's red.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "allowRepeated": false,
+                    "id": "chosenModes",
+                    "kind": "chooseModes",
+                    "maximum": {
+                      "kind": "integer",
+                      "value": 1
+                    },
+                    "minimum": 1,
+                    "options": [
+                      "mode1",
+                      "mode2"
+                    ]
+                  },
+                  {
+                    "candidates": {
+                      "kind": "spells"
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "chosenModes",
+                        "kind": "decisionResult"
+                      },
+                      "value": "mode1"
+                    },
+                    "id": "mode1:targetStackObject",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  },
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": null
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "chosenModes",
+                        "kind": "decisionResult"
+                      },
+                      "value": "mode2"
+                    },
+                    "id": "mode2:targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "chosenModes",
+                      "kind": "decisionResult"
+                    },
+                    "value": "mode1"
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "condition": {
+                        "kind": "objectMatchesFilter",
+                        "object": {
+                          "id": "mode1:targetStackObject",
+                          "kind": "chosenTarget"
+                        },
+                        "where": {
+                          "kind": "colorContains",
+                          "value": "Red"
+                        }
+                      },
+                      "kind": "conditional",
+                      "then": [
+                        {
+                          "kind": "counterStackObject",
+                          "object": {
+                            "id": "mode1:targetStackObject",
+                            "kind": "chosenTarget"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "chosenModes",
+                      "kind": "decisionResult"
+                    },
+                    "value": "mode2"
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "condition": {
+                        "kind": "objectMatchesFilter",
+                        "object": {
+                          "id": "mode2:targetPermanent",
+                          "kind": "chosenTarget"
+                        },
+                        "where": {
+                          "kind": "colorContains",
+                          "value": "Red"
+                        }
+                      },
+                      "kind": "conditional",
+                      "then": [
+                        {
+                          "kind": "destroyPermanent",
+                          "permanent": {
+                            "id": "mode2:targetPermanent",
+                            "kind": "chosenTarget"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

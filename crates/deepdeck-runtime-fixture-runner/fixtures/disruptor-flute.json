@@ -2,18 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "disruptor-flute-name-drives-tax-prohibition-and-mana-exception",
   "seed": 32,
-  "rule": {
-    "kind": "replacementEffect",
-    "source": { "kind": "self" },
-    "event": { "kind": "wouldEnterBattlefield", "object": { "kind": "self" } },
-    "decisions": [{
-      "id": "chosenCardName",
-      "kind": "chooseCardName",
-      "where": null,
-      "lookAtOpponentHand": false
-    }],
-    "replacement": [{ "kind": "storeDecision", "decisionId": "chosenCardName" }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/disruptor_flute.json", "case": "chosen-name-choice-tax-and-activation-prohibition-are-executable-primitives", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

@@ -2,44 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "deadly-dispute-sacrifices-shroud-artifact-then-draws-two-and-creates-treasure",
   "seed": 1413,
-  "rule": {
-    "effects": [
-      {
-        "count": {
-          "kind": "integer",
-          "value": 2
-        },
-        "kind": "drawCards",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      },
-      {
-        "controller": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "kind": "createTokens",
-        "quantity": {
-          "kind": "integer",
-          "value": 1
-        },
-        "token": {
-          "kind": "namedToken",
-          "name": "Treasure"
-        }
-      }
-    ],
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/deadly-dispute.json", "case": "exact-cost-draw-two-treasure-and-catalog-reminder", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

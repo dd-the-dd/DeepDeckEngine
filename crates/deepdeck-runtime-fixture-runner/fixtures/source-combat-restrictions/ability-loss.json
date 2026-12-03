@@ -2,30 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "source-combat-restriction/ability-loss-releases-blocking",
   "seed": 1515,
-  "rule": {
-    "kind": "staticAbility",
-    "source": {
-      "kind": "self"
-    },
-    "activeWhile": {
-      "kind": "inZone",
-      "object": {
-        "kind": "self"
-      },
-      "zone": {
-        "kind": "battlefield"
-      }
-    },
-    "modifiers": [
-      {
-        "kind": "grantKeyword",
-        "objects": {
-          "kind": "self"
-        },
-        "keyword": "cantBlock"
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/audits/oracle-ground-truth.json", "case": "carrion-feeder", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 2,

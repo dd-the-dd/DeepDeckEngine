@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/owner_library_reveal_sequence/independently-filtered-sibling-is-executable",
+  "cardName": "Test Owner Reveal",
+  "expectedExecutable": true,
+  "input": {
+    "id": "owner-library-reveal-sequence-independently-filtered-sibling-is-executable",
+    "oracle": {
+      "cardName": "Test Owner Reveal",
+      "typeLine": "Instant",
+      "manaCost": "{2}{R}",
+      "oracleText": "The owner of target artifact shuffles it into their library, then reveals the top card of their library. If it's a creature card, they put that card onto the battlefield."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

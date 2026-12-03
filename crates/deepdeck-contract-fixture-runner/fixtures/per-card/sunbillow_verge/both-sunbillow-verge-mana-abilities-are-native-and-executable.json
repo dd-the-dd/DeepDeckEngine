@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/sunbillow_verge/both-sunbillow-verge-mana-abilities-are-native-and-executable",
+  "cardName": "Sunbillow Verge",
+  "expectedExecutable": true,
+  "input": {
+    "id": "sunbillow-verge-both-sunbillow-verge-mana-abilities-are-native-and-executable",
+    "oracle": {
+      "cardName": "Sunbillow Verge",
+      "typeLine": "Land",
+      "manaCost": null,
+      "oracleText": "{T}: Add {W}.\n{T}: Add {R}. Activate only if you control a Mountain or a Plains.",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

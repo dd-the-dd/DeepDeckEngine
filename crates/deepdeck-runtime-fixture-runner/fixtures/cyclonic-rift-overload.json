@@ -2,15 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "cyclonic-rift-overload-returns-each-other-player-nonland",
   "seed": 12401,
-  "rule": {
-    "kind": "keywordAbility",
-    "source": { "kind": "self" },
-    "ability": {
-      "kind": "alternativeCost",
-      "mode": "overload",
-      "costs": [{ "kind": "payMana", "manaCost": "{6}{U}" }]
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/cyclonic_rift_overload.json", "case": "cyclonic-rift-compiles-only-to-executable-primitives", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

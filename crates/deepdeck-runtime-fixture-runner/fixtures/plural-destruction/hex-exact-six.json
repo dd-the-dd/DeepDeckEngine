@@ -2,39 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "plural-destruction/hex-exact-six",
   "seed": 1901,
-  "rule": {
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [
-        {
-          "kind": "chooseTargets",
-          "id": "targetPermanent",
-          "minimum": 6,
-          "maximum": 6,
-          "candidates": {
-            "kind": "permanents",
-            "where": {
-              "kind": "cardTypeContains",
-              "value": "Creature"
-            }
-          }
-        }
-      ]
-    },
-    "effects": [
-      {
-        "kind": "destroyPermanent",
-        "permanent": {
-          "kind": "chosenTargets",
-          "id": "targetPermanent"
-        }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/plural-destruction/plural-destruction-programs.json", "case": "exact-real-hex", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

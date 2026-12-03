@@ -2,44 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "Solemn-Simulacrum/death-accept",
   "seed": 1601,
-  "rule": {
-    "kind": "triggeredAbility",
-    "source": {
-      "kind": "self"
-    },
-    "event": {
-      "kind": "permanentDied",
-      "object": {
-        "kind": "self"
-      }
-    },
-    "effects": [
-      {
-        "kind": "optionalEffects",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "effects": [
-          {
-            "kind": "drawCards",
-            "player": {
-              "kind": "controllerOf",
-              "object": {
-                "kind": "self"
-              }
-            },
-            "count": {
-              "kind": "integer",
-              "value": 1
-            }
-          }
-        ]
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/source-trigger-program.json", "case": "exact-real-solemn-complete-oracle", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 1,

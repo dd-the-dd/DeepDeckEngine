@@ -2,50 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "get-lost-snapshots-target-controller-and-creates-two-catalog-map-tokens",
   "seed": 100,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [{
-        "id": "targetPermanent",
-        "kind": "chooseTargets",
-        "minimum": 1,
-        "maximum": 1,
-        "candidates": {
-          "kind": "permanents",
-          "where": {
-            "kind": "or",
-            "operands": [
-              { "kind": "cardTypeContains", "value": "Creature" },
-              { "kind": "cardTypeContains", "value": "Enchantment" },
-              { "kind": "cardTypeContains", "value": "Planeswalker" }
-            ]
-          }
-        }
-      }]
-    },
-    "effects": [
-      {
-        "kind": "bind",
-        "id": "changedPermanentController",
-        "value": {
-          "kind": "controllerOf",
-          "object": { "kind": "chosenTarget", "id": "targetPermanent" }
-        }
-      },
-      {
-        "kind": "destroyPermanent",
-        "permanent": { "kind": "chosenTarget", "id": "targetPermanent" }
-      },
-      {
-        "kind": "createTokens",
-        "controller": { "kind": "boundValue", "id": "changedPermanentController" },
-        "quantity": { "kind": "integer", "value": 2 },
-        "token": { "kind": "namedToken", "name": "Map" }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/get_lost_fsm.json", "case": "get-lost-is-native-primitive-and-uses-the-registered-map-identity", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

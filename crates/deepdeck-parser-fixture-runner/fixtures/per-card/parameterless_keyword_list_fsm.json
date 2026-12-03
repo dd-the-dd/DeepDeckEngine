@@ -1,0 +1,343 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/parameterless_keyword_list_fsm",
+  "cases": [
+    {
+      "id": "claimed-bare-ward-is-a-committed-local-failure",
+      "request": {
+        "cardName": "Generic Keyword Creature",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "Flying, ward",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword.ward.cost",
+            "expected": "a mana cost for Ward",
+            "tokenIndex": 3
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword.ward.cost",
+            "expected": "a mana cost for Ward",
+            "tokenIndex": 3
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "keyword-adjective-at-the-start-of-an-effect-is-not-stolen",
+      "request": {
+        "cardName": "Generic Keyword Creature",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "Flying creatures you control have vigilance.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.static.subject",
+            "expected": "a static subject and continuous predicate supported by the shared static frame (CR 604.1, 611.3)",
+            "found": "Flying",
+            "tokenIndex": 0
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.static.subject",
+            "expected": "a static subject and continuous predicate supported by the shared static frame (CR 604.1, 611.3)",
+            "found": "Flying",
+            "tokenIndex": 0
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "parameterized-ward-composes-with-parameterless-atoms-without-becoming-one",
+      "request": {
+        "cardName": "Generic Keyword Creature",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "Flying, vigilance, lifelink, ward {2}",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup",
+            "rule": {
+              "abilities": [
+                {
+                  "kind": "flying"
+                },
+                {
+                  "kind": "vigilance"
+                },
+                {
+                  "kind": "lifelink"
+                },
+                {
+                  "cost": {
+                    "kind": "payMana",
+                    "manaCost": "{2}"
+                  },
+                  "kind": "ward"
+                }
+              ],
+              "kind": "keywordAbilityGroup",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-keyword-lists-have-no-unknown-tokens",
+      "request": {
+        "cardName": "Generic Keyword Creature",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "Flying, trample",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup",
+            "rule": {
+              "abilities": [
+                {
+                  "kind": "flying"
+                },
+                {
+                  "kind": "trample"
+                }
+              ],
+              "kind": "keywordAbilityGroup",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-keyword-lists-have-no-unknown-tokens-2",
+      "request": {
+        "cardName": "Generic Keyword Creature",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "Flying, prowess",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup",
+            "rule": {
+              "abilities": [
+                {
+                  "kind": "flying"
+                },
+                {
+                  "kind": "prowess"
+                }
+              ],
+              "kind": "keywordAbilityGroup",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-keyword-lists-have-no-unknown-tokens-3",
+      "request": {
+        "cardName": "Generic Keyword Creature",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "Flying, haste",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup",
+            "rule": {
+              "abilities": [
+                {
+                  "kind": "flying"
+                },
+                {
+                  "kind": "haste"
+                }
+              ],
+              "kind": "keywordAbilityGroup",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-keyword-lists-have-no-unknown-tokens-4",
+      "request": {
+        "cardName": "Generic Keyword Creature",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "Vigilance, trample",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup",
+            "rule": {
+              "abilities": [
+                {
+                  "kind": "vigilance"
+                },
+                {
+                  "kind": "trample"
+                }
+              ],
+              "kind": "keywordAbilityGroup",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-keyword-lists-have-no-unknown-tokens-5",
+      "request": {
+        "cardName": "Generic Keyword Creature",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "Deathtouch, first strike, menace",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup",
+            "rule": {
+              "abilities": [
+                {
+                  "kind": "deathtouch"
+                },
+                {
+                  "kind": "firstStrike"
+                },
+                {
+                  "kind": "menace"
+                }
+              ],
+              "kind": "keywordAbilityGroup",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

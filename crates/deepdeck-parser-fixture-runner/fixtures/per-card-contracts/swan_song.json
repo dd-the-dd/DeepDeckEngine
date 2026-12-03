@@ -1,0 +1,116 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/swan_song",
+  "cases": [
+    {
+      "id": "swan-song-native-primitives-satisfy-the-engine-contract",
+      "request": {
+        "cardName": "Swan Song",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Counter target enchantment, instant, or sorcery spell. Its controller creates a 2/2 blue Bird creature token with flying.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "spells",
+                      "where": {
+                        "kind": "or",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Enchantment"
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Instant"
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Sorcery"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetSpell",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "counteredSpellController",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetSpell",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "kind": "counterSpell",
+                  "spell": {
+                    "id": "targetSpell",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "controller": {
+                    "id": "counteredSpellController",
+                    "kind": "boundValue"
+                  },
+                  "kind": "createTokens",
+                  "quantity": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "token": {
+                    "abilities": [
+                      {
+                        "kind": "flying"
+                      }
+                    ],
+                    "colors": [
+                      "Blue"
+                    ],
+                    "power": 2,
+                    "subtypes": [
+                      "Bird"
+                    ],
+                    "toughness": 2,
+                    "types": [
+                      "Creature"
+                    ]
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

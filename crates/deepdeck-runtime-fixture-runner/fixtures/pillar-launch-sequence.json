@@ -2,42 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "pillar-launch-modifies-grants-and-untaps-the-same-target",
   "seed": 141189,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [{
-        "id": "targetPermanent",
-        "kind": "chooseTargets",
-        "minimum": 1,
-        "maximum": 1,
-        "candidates": {
-          "kind": "permanents",
-          "where": { "kind": "cardTypeContains", "value": "Creature" }
-        }
-      }]
-    },
-    "effects": [
-      {
-        "kind": "modifyPowerToughness",
-        "object": { "kind": "chosenTarget", "id": "targetPermanent" },
-        "power": { "kind": "integer", "value": 2 },
-        "toughness": { "kind": "integer", "value": 2 },
-        "duration": { "kind": "untilEndOfCurrentTurn" }
-      },
-      {
-        "kind": "grantKeyword",
-        "object": { "kind": "chosenTarget", "id": "targetPermanent" },
-        "keyword": "reach",
-        "duration": { "kind": "untilEndOfCurrentTurn" }
-      },
-      {
-        "kind": "untapPermanent",
-        "permanent": { "kind": "chosenTarget", "id": "targetPermanent" }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/audits/oracle-ground-truth.json", "case": "pillar-launch", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 1,

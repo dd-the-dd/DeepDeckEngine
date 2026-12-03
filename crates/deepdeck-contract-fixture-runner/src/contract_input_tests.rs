@@ -104,3 +104,32 @@ fn input_status_expectations_are_assertions_and_structure_failures_never_pass_as
             .contains("card_face_factory_missing")
     );
 }
+
+#[test]
+fn compiled_rule_assertions_read_the_compiled_card_and_fail_on_a_wrong_value() {
+    let mut checked = fixture(json!({"input":input("Draw a card."),
+        "compiledRuleAssertions":[{"ruleKind":"spellAbility","pointer":"/effects/0/kind","equals":"drawCards"}]}));
+    validate_fixture_metadata(&checked).unwrap();
+    let evaluation = evaluate_fixture(&checked);
+    assert!(evaluation.failure(&checked).is_none());
+
+    checked.compiled_rule_assertions[0].equals = json!("discardCards");
+    assert!(
+        evaluation
+            .failure(&checked)
+            .unwrap()
+            .contains("pointer \"/effects/0/kind\" mismatch")
+    );
+    checked.compiled_rule_assertions[0].rule_kind = "prepareSpell".to_string();
+    assert!(
+        evaluation
+            .failure(&checked)
+            .unwrap()
+            .contains("has no \"prepareSpell\" rule")
+    );
+    assert!(
+        validate_fixture_metadata(&fixture(json!({"rule":{"kind":"unknown"},
+            "compiledRuleAssertions":[{"ruleKind":"x","pointer":"/kind","equals":"x"}]})))
+        .is_err()
+    );
+}

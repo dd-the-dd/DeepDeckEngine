@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/compound_activated_zone_change_fsm/compound-tap-sacrifice-activation-is-primitive-and-executable",
+  "cardName": "Test Utility Land",
+  "expectedExecutable": true,
+  "input": {
+    "id": "compound-activated-zone-change-fsm-compound-tap-sacrifice-activation-is-primitive-and-executable",
+    "oracle": {
+      "cardName": "Test Utility Land",
+      "typeLine": "Land",
+      "manaCost": "",
+      "oracleText": "{T}, Sacrifice this land: Destroy target nonbasic land."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

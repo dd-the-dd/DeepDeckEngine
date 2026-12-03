@@ -1,0 +1,243 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/ba_sing_se",
+  "cases": [
+    {
+      "id": "ba-sing-se-rules-are-native-and-earthbend-is-primitive-ir",
+      "request": {
+        "cardName": "Ba Sing Se",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "This land enters tapped unless you control a basic land.\n{T}: Add {G}.\n{2}{G}, {T}: Earthbend 2. Activate only as a sorcery. (Target land you control becomes a 0/0 creature with haste that's still a land. Put two +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "rule": {
+              "condition": {
+                "kind": "not",
+                "operand": {
+                  "kind": "controlsPermanent",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "and",
+                    "operands": [
+                      {
+                        "kind": "typeLineContains",
+                        "value": "Basic"
+                      },
+                      {
+                        "kind": "cardTypeContains",
+                        "value": "Land"
+                      }
+                    ]
+                  }
+                }
+              },
+              "event": {
+                "kind": "wouldEnterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "replacementEffect",
+              "replacement": [
+                {
+                  "kind": "setEnteringState",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "tapped": true
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": "{G}",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "activationCondition": {
+                "kind": "sorceryTiming"
+              },
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{2}{G}"
+                },
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Land"
+                      }
+                    },
+                    "id": "earthbendLand",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "addSubtypes": [],
+                  "addTypes": [
+                    "Creature"
+                  ],
+                  "basePower": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "baseToughness": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "becomeCreature",
+                  "object": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  },
+                  "retainExistingTypes": true
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "keyword": "haste",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "controller": {
+                    "kind": "abilityController"
+                  },
+                  "destinations": [
+                    "graveyard",
+                    "exile"
+                  ],
+                  "effects": [
+                    {
+                      "controller": {
+                        "kind": "abilityController"
+                      },
+                      "from": {
+                        "kind": "triggeringDestination"
+                      },
+                      "kind": "moveTriggeringCard",
+                      "tapped": true,
+                      "to": "battlefield"
+                    }
+                  ],
+                  "kind": "installDelayedZoneChangeTrigger",
+                  "trackedObject": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "abilityId": "earthbend",
+                  "kind": "emitAbilitySignal",
+                  "player": {
+                    "kind": "abilityController"
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

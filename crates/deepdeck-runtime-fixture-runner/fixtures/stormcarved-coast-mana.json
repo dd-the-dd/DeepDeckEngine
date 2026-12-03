@@ -2,20 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "stormcarved-coast-chooses-blue-and-red-mana",
   "seed": 13603,
-  "rule": {
-    "kind": "manaAbility",
-    "source": { "kind": "self" },
-    "costs": [
-      { "kind": "tap", "object": { "kind": "self" } }
-    ],
-    "effects": [
-      {
-        "kind": "addMana",
-        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "mana": { "kind": "chooseOne", "options": ["{U}", "{R}"] }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/stormcarved-coast.json", "case": "exact-stormcarved-coast", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

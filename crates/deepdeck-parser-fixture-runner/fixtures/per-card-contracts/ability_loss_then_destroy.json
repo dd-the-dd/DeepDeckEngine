@@ -1,0 +1,192 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/ability_loss_then_destroy",
+  "cases": [
+    {
+      "id": "literal-threshold-sibling-uses-the-same-executable-contract",
+      "request": {
+        "cardName": "Test Eclipse",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each artifact with mana value three or less loses all abilities until end of turn. Destroy those artifacts."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "id": "affectedPermanents",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "eachPermanent",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Artifact"
+                        },
+                        {
+                          "kind": "compare",
+                          "left": {
+                            "kind": "manaValueOf",
+                            "object": {
+                              "kind": "candidate"
+                            }
+                          },
+                          "operator": "<=",
+                          "right": {
+                            "kind": "integer",
+                            "value": 3
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "bind": "affectedPermanent",
+                  "effects": [
+                    {
+                      "duration": {
+                        "kind": "untilEndOfCurrentTurn"
+                      },
+                      "kind": "installLoseAllAbilities",
+                      "object": {
+                        "id": "affectedPermanent",
+                        "kind": "boundValue"
+                      }
+                    }
+                  ],
+                  "kind": "forEachObject",
+                  "objects": {
+                    "binding": "affectedPermanents",
+                    "kind": "boundObjects"
+                  }
+                },
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "binding": "affectedPermanents",
+                    "kind": "boundObjects"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "variable-threshold-sequence-is-executable-and-primitive",
+      "request": {
+        "cardName": "Day of Black Sun",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{B}{B}",
+        "oracleText": "Each creature with mana value X or less loses all abilities until end of turn. Destroy those creatures."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "id": "xValue",
+                    "kind": "chooseNumber",
+                    "minimum": 0
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "affectedPermanents",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "eachPermanent",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        },
+                        {
+                          "kind": "compare",
+                          "left": {
+                            "kind": "manaValueOf",
+                            "object": {
+                              "kind": "candidate"
+                            }
+                          },
+                          "operator": "<=",
+                          "right": {
+                            "decisionId": "xValue",
+                            "kind": "decisionResult"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "bind": "affectedPermanent",
+                  "effects": [
+                    {
+                      "duration": {
+                        "kind": "untilEndOfCurrentTurn"
+                      },
+                      "kind": "installLoseAllAbilities",
+                      "object": {
+                        "id": "affectedPermanent",
+                        "kind": "boundValue"
+                      }
+                    }
+                  ],
+                  "kind": "forEachObject",
+                  "objects": {
+                    "binding": "affectedPermanents",
+                    "kind": "boundObjects"
+                  }
+                },
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "binding": "affectedPermanents",
+                    "kind": "boundObjects"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

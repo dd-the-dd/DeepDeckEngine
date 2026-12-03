@@ -2,25 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "lotus-petal-sacrifices-for-chosen-black-mana",
   "seed": 38,
-  "rule": {
-    "kind": "manaAbility",
-    "source": { "kind": "self" },
-    "costs": [
-      { "kind": "tap", "object": { "kind": "self" } },
-      {
-        "kind": "sacrificePermanent",
-        "permanent": { "kind": "self" }
-      }
-    ],
-    "effects": [{
-      "kind": "addMana",
-      "player": {
-        "kind": "controllerOf",
-        "object": { "kind": "self" }
-      },
-      "mana": { "kind": "chooseColor", "amount": 1 }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/lotus_petal.json", "case": "tap-sacrifice-and-color-choice-are-executable-primitives", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

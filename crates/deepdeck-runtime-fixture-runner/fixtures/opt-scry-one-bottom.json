@@ -2,73 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "opt-scry-one-bottom-emits-signal-after-reordering",
   "seed": 129,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "effects": [
-      {
-        "kind": "lookAtTopCards",
-        "zone": {
-          "kind": "library",
-          "player": { "kind": "controllerOf", "object": { "kind": "self" } }
-        },
-        "count": { "kind": "integer", "value": 1 },
-        "bind": "scryLookedCards"
-      },
-      {
-        "kind": "chooseCards",
-        "id": "scryBottomCards",
-        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "from": { "kind": "boundObjects", "binding": "scryLookedCards" },
-        "minimum": { "kind": "integer", "value": 0 },
-        "maximum": {
-          "kind": "countObjects",
-          "objects": { "kind": "boundObjects", "binding": "scryLookedCards" }
-        }
-      },
-      {
-        "kind": "chooseOrder",
-        "id": "scryBottomOrder",
-        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "objects": { "kind": "decisionResult", "decisionId": "scryBottomCards" }
-      },
-      {
-        "kind": "moveCards",
-        "cards": { "kind": "decisionResult", "decisionId": "scryBottomOrder" },
-        "to": {
-          "kind": "library",
-          "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-          "position": "bottom"
-        },
-        "order": { "kind": "decisionOrder", "decisionId": "scryBottomOrder" }
-      },
-      {
-        "kind": "chooseOrder",
-        "id": "scryTopOrder",
-        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "objects": {
-          "kind": "setDifference",
-          "left": { "kind": "boundObjects", "binding": "scryLookedCards" },
-          "right": { "kind": "decisionResult", "decisionId": "scryBottomCards" }
-        }
-      },
-      {
-        "kind": "moveCards",
-        "cards": { "kind": "decisionResult", "decisionId": "scryTopOrder" },
-        "to": {
-          "kind": "library",
-          "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-          "position": "top"
-        },
-        "order": { "kind": "decisionOrder", "decisionId": "scryTopOrder" }
-      },
-      {
-        "kind": "emitAbilitySignal",
-        "abilityId": "scry",
-        "player": { "kind": "controllerOf", "object": { "kind": "self" } }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/opt_fsm.json", "case": "opt-is-fully-native-and-keeps-draw-separate-from-atomic-scry", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

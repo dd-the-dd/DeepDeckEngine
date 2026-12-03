@@ -2,59 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "mirkwood-provisional/phased-observer-does-not-see-token-sacrifice-effect",
   "seed": 1150636,
-  "rule": {
-    "effects": [
-      {
-        "amount": {
-          "kind": "integer",
-          "value": 1
-        },
-        "kind": "loseLife",
-        "player": {
-          "kind": "opponentsOf",
-          "player": {
-            "kind": "controllerOf",
-            "object": {
-              "kind": "self"
-            }
-          }
-        }
-      }
-    ],
-    "event": {
-      "events": [
-        {
-          "kind": "tokenCreated",
-          "player": {
-            "kind": "controllerOf",
-            "object": {
-              "kind": "self"
-            }
-          },
-          "where": {
-            "kind": "isToken"
-          }
-        },
-        {
-          "kind": "permanentSacrificed",
-          "player": {
-            "kind": "controllerOf",
-            "object": {
-              "kind": "self"
-            }
-          },
-          "where": {
-            "kind": "isToken"
-          }
-        }
-      ],
-      "kind": "oneOf"
-    },
-    "kind": "triggeredAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../../deepdeck-parser-fixture-runner/fixtures/actor-object-event-alternatives.json", "case": "real-mirkwood-complete", "ability": 1},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

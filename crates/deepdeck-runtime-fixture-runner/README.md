@@ -83,3 +83,25 @@ and `graveyard`. Zone placement and the `isCommander` designation are separate:
 a designated commander in the command zone does not satisfy a condition that
 counts commanders controlled on the battlefield. The deterministic setup API
 preserves those objects without changing the existing position structure.
+
+## Rules from parser fixtures (`ruleFrom`)
+
+Instead of an inline `rule`, a fixture may name the parser fixture case that
+pins the exact rule for the same card:
+
+```json
+"ruleFrom": {
+  "parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/terminate.json",
+  "case": "terminate-exact",
+  "ability": 0
+}
+```
+
+`parserFixture` is relative to the runtime fixture file. The case's ability
+expectation must pin an exact `rule`, or a `ruleFrom` ground-truth reference
+that the runner follows. The parser fixture gate proves that the parser emits
+that rule from the card's Oracle text, so the runtime proof executes exactly
+what the parser produces and the two cannot drift. The runner only reads the
+JSON; it never links the parser. `rule` and `ruleFrom` are mutually exclusive.
+Fixtures whose rule equalled a same-card parser rule were switched to
+`ruleFrom`.

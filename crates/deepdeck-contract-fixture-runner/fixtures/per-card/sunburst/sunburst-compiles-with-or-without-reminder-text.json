@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/sunburst/sunburst-compiles-with-or-without-reminder-text",
+  "cardName": "Engineered Explosives",
+  "expectedExecutable": true,
+  "input": {
+    "id": "sunburst-sunburst-compiles-with-or-without-reminder-text",
+    "oracle": {
+      "cardName": "Engineered Explosives",
+      "typeLine": "Artifact",
+      "manaCost": "{X}",
+      "oracleText": "Sunburst (This artifact enters with a charge counter on it for each color of mana spent to cast it.)\n{2}, Sacrifice this artifact: Destroy each nonland permanent with mana value equal to the number of charge counters on this artifact."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

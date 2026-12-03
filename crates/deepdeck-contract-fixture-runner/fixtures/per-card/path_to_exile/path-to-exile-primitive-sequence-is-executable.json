@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/path_to_exile/path-to-exile-primitive-sequence-is-executable",
+  "cardName": "Path to Exile",
+  "expectedExecutable": true,
+  "input": {
+    "id": "path-to-exile-path-to-exile-primitive-sequence-is-executable",
+    "oracle": {
+      "cardName": "Path to Exile",
+      "typeLine": "Instant",
+      "manaCost": "{W}",
+      "oracleText": "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

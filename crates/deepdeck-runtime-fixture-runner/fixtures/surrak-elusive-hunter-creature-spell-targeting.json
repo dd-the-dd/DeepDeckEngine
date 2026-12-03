@@ -2,50 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "surrak-elusive-hunter-creature-spell-targeted-by-triggered-ability",
   "seed": 110,
-  "rule": {
-    "kind": "triggeredAbility",
-    "source": { "kind": "self" },
-    "event": {
-      "kind": "becameTarget",
-      "object": {
-        "kind": "union",
-        "sets": [
-          {
-            "kind": "permanents",
-            "controller": { "kind": "controllerOf", "object": { "kind": "self" } },
-            "where": { "kind": "cardTypeContains", "value": "Creature" }
-          },
-          {
-            "kind": "spells",
-            "controller": { "kind": "controllerOf", "object": { "kind": "self" } },
-            "where": { "kind": "cardTypeContains", "value": "Creature" }
-          }
-        ]
-      },
-      "targetingStackObject": {
-        "kind": "stackItems",
-        "controller": {
-          "kind": "opponentsOf",
-          "player": { "kind": "controllerOf", "object": { "kind": "self" } }
-        },
-        "where": {
-          "kind": "or",
-          "operands": [
-            { "kind": "isSpell" },
-            { "kind": "isActivatedAbility" },
-            { "kind": "isTriggeredAbility" }
-          ]
-        }
-      }
-    },
-    "effects": [
-      {
-        "kind": "drawCards",
-        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "count": { "kind": "integer", "value": 1 }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/surrak_elusive_hunter_fsm.json", "case": "exact-card-is-all-native-and-primitive", "ability": 2},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

@@ -2,27 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "esper-sentinel-filters-and-counts-first-spell-per-opponent",
   "seed": 143,
-  "rule": {
-    "kind": "triggeredAbility",
-    "source": { "kind": "self" },
-    "event": {
-      "kind": "spellCast",
-      "opponentOfSourceController": true,
-      "where": { "kind": "not", "operand": { "kind": "cardTypeContains", "value": "Creature" } },
-      "spellCastOrdinal": { "kind": "integer", "value": 1 }
-    },
-    "effects": [{
-      "kind": "optionalPayCostPerformEffects",
-      "player": { "kind": "triggeringPlayer" },
-      "cost": { "kind": "payMana", "genericAmount": { "kind": "powerOf", "object": { "kind": "self" } } },
-      "effects": [],
-      "declineEffects": [{
-        "kind": "drawCards",
-        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "count": { "kind": "integer", "value": 1 }
-      }]
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/esper_sentinel_fsm.json", "case": "exact-esper-sentinel-is-native-primitive-ir", "ability": 0},
   "initialState": {
     "activePlayerId": "player-1",
     "players": [

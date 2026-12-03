@@ -1,0 +1,356 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/urzas_saga",
+  "cases": [
+    {
+      "id": "every-urzas-saga-rule-is-native-primitive-and-executable",
+      "request": {
+        "cardName": "Urza's Saga",
+        "typeLine": "Enchantment Land — Urza's Saga",
+        "manaCost": "",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — This Saga gains \"{T}: Add {C}.\"\nII — This Saga gains \"{2}, {T}: Create a 0/0 colorless Construct artifact creature token with 'This token gets +1/+1 for each artifact you control.'\"\nIII — Search your library for an artifact card with mana cost {0} or {1}, put it onto the battlefield, then shuffle.",
+        "layout": "saga"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "rulesMarker",
+            "rule": {
+              "finalChapter": {
+                "kind": "integer",
+                "value": 3
+              },
+              "kind": "rulesMarker",
+              "marker": "sagaProgression",
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "ability": {
+                    "costs": [
+                      {
+                        "kind": "tap",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    ],
+                    "effects": [
+                      {
+                        "kind": "addMana",
+                        "mana": "{C}",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    ],
+                    "kind": "manaAbility",
+                    "source": {
+                      "kind": "self"
+                    }
+                  },
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "grantAbility",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "event": {
+                "chapters": [
+                  {
+                    "kind": "integer",
+                    "value": 1
+                  }
+                ],
+                "kind": "sagaChapterReached",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "ability": {
+                    "costs": [
+                      {
+                        "kind": "payMana",
+                        "manaCost": "{2}"
+                      },
+                      {
+                        "kind": "tap",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    ],
+                    "declaration": {
+                      "decisions": [],
+                      "kind": "castingDeclaration"
+                    },
+                    "effects": [
+                      {
+                        "controller": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "kind": "createTokens",
+                        "quantity": {
+                          "kind": "integer",
+                          "value": 1
+                        },
+                        "token": {
+                          "abilities": [
+                            {
+                              "activeWhile": {
+                                "kind": "inZone",
+                                "object": {
+                                  "kind": "self"
+                                },
+                                "zone": {
+                                  "kind": "battlefield"
+                                }
+                              },
+                              "kind": "staticAbility",
+                              "modifiers": [
+                                {
+                                  "kind": "modifyPowerToughness",
+                                  "objects": {
+                                    "kind": "self"
+                                  },
+                                  "power": {
+                                    "kind": "countPermanents",
+                                    "player": {
+                                      "kind": "controllerOf",
+                                      "object": {
+                                        "kind": "self"
+                                      }
+                                    },
+                                    "where": {
+                                      "kind": "cardTypeContains",
+                                      "value": "Artifact"
+                                    }
+                                  },
+                                  "toughness": {
+                                    "kind": "countPermanents",
+                                    "player": {
+                                      "kind": "controllerOf",
+                                      "object": {
+                                        "kind": "self"
+                                      }
+                                    },
+                                    "where": {
+                                      "kind": "cardTypeContains",
+                                      "value": "Artifact"
+                                    }
+                                  }
+                                }
+                              ],
+                              "source": {
+                                "kind": "self"
+                              }
+                            }
+                          ],
+                          "colors": [],
+                          "power": {
+                            "kind": "integer",
+                            "value": 0
+                          },
+                          "subtypes": [
+                            "Construct"
+                          ],
+                          "toughness": {
+                            "kind": "integer",
+                            "value": 0
+                          },
+                          "types": [
+                            "Artifact",
+                            "Creature"
+                          ]
+                        }
+                      }
+                    ],
+                    "kind": "activatedAbility",
+                    "source": {
+                      "kind": "self"
+                    }
+                  },
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "grantAbility",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "event": {
+                "chapters": [
+                  {
+                    "kind": "integer",
+                    "value": 2
+                  }
+                ],
+                "kind": "sagaChapterReached",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "candidates": {
+                    "kind": "cards",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Artifact"
+                        },
+                        {
+                          "kind": "or",
+                          "operands": [
+                            {
+                              "kind": "manaCostEquals",
+                              "value": "{0}"
+                            },
+                            {
+                              "kind": "manaCostEquals",
+                              "value": "{1}"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "zone": {
+                      "kind": "library",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  },
+                  "id": "searchedCards",
+                  "kind": "chooseCards",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "searchedCards",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "battlefield",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "tapped": false
+                  }
+                },
+                {
+                  "kind": "shuffleZone",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "searchedCards",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "recordLibrarySearch",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "chapters": [
+                  {
+                    "kind": "integer",
+                    "value": 3
+                  }
+                ],
+                "kind": "sagaChapterReached",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

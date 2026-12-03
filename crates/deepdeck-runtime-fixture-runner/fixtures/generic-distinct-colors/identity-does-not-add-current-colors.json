@@ -2,40 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "distinct-colors/identity-does-not-add-current-colors",
   "seed": 421,
-  "rule": {
-    "costs": [
-      {
-        "kind": "tap",
-        "object": {
-          "kind": "self"
-        }
-      }
-    ],
-    "effects": [
-      {
-        "kind": "addMana",
-        "mana": {
-          "kind": "eachColorAmongPermanents",
-          "player": {
-            "kind": "controllerOf",
-            "object": {
-              "kind": "self"
-            }
-          }
-        },
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      }
-    ],
-    "kind": "manaAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/generic-distinct-color-query.json", "case": "exact-bloom-complete-source", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 2,

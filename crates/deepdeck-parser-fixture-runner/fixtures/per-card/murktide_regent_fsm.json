@@ -1,0 +1,518 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/murktide_regent_fsm",
+  "cases": [
+    {
+      "id": "delve-rejects-trailing-unconsumed-tokens-inside-the-native-family",
+      "request": {
+        "cardName": "Test Delver",
+        "typeLine": "Creature",
+        "manaCost": "{4}{U}",
+        "oracleText": "Delve flying",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "keyword-delve",
+            "state": "keyword.delve.reminder-or-complete",
+            "expected": "a canonical Delve reminder or end of input",
+            "found": "flying",
+            "tokenIndex": 1
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "keyword-delve",
+            "state": "keyword.delve.reminder-or-complete",
+            "expected": "a canonical Delve reminder or end of input",
+            "found": "flying",
+            "tokenIndex": 1
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "delve-without-reminder-is-a-generic-native-sibling",
+      "request": {
+        "cardName": "Test Delver",
+        "typeLine": "Creature",
+        "manaCost": "{4}{U}",
+        "oracleText": "Delve",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "kind": "delve"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "graveyard-leave-event-preserves-per-card-vs-one-or-more-aggregation",
+      "request": {
+        "cardName": "Test Watcher",
+        "typeLine": "Creature",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever an instant or sorcery card leaves your graveyard, put a +1/+1 counter on this creature.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "event": {
+                "aggregation": "perCard",
+                "kind": "cardsLeftGraveyard",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "where": {
+                  "kind": "or",
+                  "operands": [
+                    {
+                      "kind": "cardTypeContains",
+                      "value": "Instant"
+                    },
+                    {
+                      "kind": "cardTypeContains",
+                      "value": "Sorcery"
+                    }
+                  ]
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "graveyard-leave-event-preserves-per-card-vs-one-or-more-aggregation-2",
+      "request": {
+        "cardName": "Test Watcher",
+        "typeLine": "Creature",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever one or more instant or sorcery cards leave your graveyard, put a +1/+1 counter on this creature.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "event": {
+                "aggregation": "oneOrMore",
+                "kind": "cardsLeftGraveyard",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "where": {
+                  "kind": "or",
+                  "operands": [
+                    {
+                      "kind": "cardTypeContains",
+                      "value": "Instant"
+                    },
+                    {
+                      "kind": "cardTypeContains",
+                      "value": "Sorcery"
+                    }
+                  ]
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "graveyard-leave-event-rejects-a-non-controller-zone",
+      "request": {
+        "cardName": "Test Watcher",
+        "typeLine": "Creature",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever an instant or sorcery card leaves a graveyard, put a +1/+1 counter on this creature.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "event.object.complement",
+            "expected": "your",
+            "found": "a",
+            "tokenIndex": 7
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "graveyard-leave-counter",
+            "state": "trigger.graveyard-leave.zone",
+            "expected": "your",
+            "found": "a",
+            "tokenIndex": 7
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "event.object.complement",
+            "expected": "your",
+            "found": "a",
+            "tokenIndex": 7
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "graveyard-leave-counter",
+            "state": "trigger.graveyard-leave.zone",
+            "expected": "your",
+            "found": "a",
+            "tokenIndex": 7
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-delve-reminder-is-a-committed-native-failure",
+      "request": {
+        "cardName": "Test Delver",
+        "typeLine": "Creature",
+        "manaCost": "{4}{U}",
+        "oracleText": "Delve (Each card you exile from your graveyard while casting this spell pays for {2}.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "keyword-delve",
+            "state": "keyword.delve.reminder.payment",
+            "expected": "{1}",
+            "found": "{2}",
+            "tokenIndex": 15
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "keyword-delve",
+            "state": "keyword.delve.reminder.payment",
+            "expected": "{1}",
+            "found": "{2}",
+            "tokenIndex": 15
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-delve-reminder-is-a-committed-native-failure-2",
+      "request": {
+        "cardName": "Test Delver",
+        "typeLine": "Creature",
+        "manaCost": "{4}{U}",
+        "oracleText": "This creature enters with a +1/+1 counter on it for each instant or sorcery card exiled with them.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "decision-entry-counters",
+            "state": "replacement.decision-entry-counters.exile-reference",
+            "expected": "it",
+            "found": "them",
+            "tokenIndex": 17
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "decision-entry-counters",
+            "state": "replacement.decision-entry-counters.exile-reference",
+            "expected": "it",
+            "found": "them",
+            "tokenIndex": 17
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "murktide-regent-is-fully-native-and-primitive",
+      "request": {
+        "cardName": "Murktide Regent",
+        "typeLine": "Creature - Dragon",
+        "manaCost": "{5}{U}{U}",
+        "oracleText": "Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nFlying\nThis creature enters with a +1/+1 counter on it for each instant and sorcery card exiled with it.\nWhenever an instant or sorcery card leaves your graveyard, put a +1/+1 counter on this creature.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "kind": "delve"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/north-wind-avatar.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "rule": {
+              "event": {
+                "kind": "wouldEnterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "replacementEffect",
+              "replacement": [
+                {
+                  "count": {
+                    "decisionId": "delveCards",
+                    "kind": "countDecisionCardsMatching",
+                    "where": {
+                      "kind": "or",
+                      "operands": [
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Instant"
+                        },
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Sorcery"
+                        }
+                      ]
+                    }
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putEnteringCounters"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "event": {
+                "aggregation": "perCard",
+                "kind": "cardsLeftGraveyard",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "where": {
+                  "kind": "or",
+                  "operands": [
+                    {
+                      "kind": "cardTypeContains",
+                      "value": "Instant"
+                    },
+                    {
+                      "kind": "cardTypeContains",
+                      "value": "Sorcery"
+                    }
+                  ]
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

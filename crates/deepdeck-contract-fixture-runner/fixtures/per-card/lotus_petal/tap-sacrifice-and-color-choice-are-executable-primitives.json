@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/lotus_petal/tap-sacrifice-and-color-choice-are-executable-primitives",
+  "cardName": "Lotus Petal",
+  "expectedExecutable": true,
+  "input": {
+    "id": "lotus-petal-tap-sacrifice-and-color-choice-are-executable-primitives",
+    "oracle": {
+      "cardName": "Lotus Petal",
+      "typeLine": "Artifact",
+      "manaCost": "{0}",
+      "oracleText": "{T}, Sacrifice this artifact: Add one mana of any color.",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

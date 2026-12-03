@@ -1,0 +1,95 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/atomic_zone_change_batch",
+  "cases": [
+    {
+      "id": "negated-characteristic-batch-is-primitive-and-executable",
+      "request": {
+        "cardName": "Shoot the Sheriff",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Destroy target non-outlaw creature. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws. Everyone else is fair game.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "not",
+                            "operand": {
+                              "kind": "or",
+                              "operands": [
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Assassin"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Mercenary"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Pirate"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Rogue"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Warlock"
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

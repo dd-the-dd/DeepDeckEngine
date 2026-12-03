@@ -2,32 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "heroic-intervention-keywords-expire-at-cleanup",
   "seed": 40,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "effects": [
-      {
-        "kind": "grantKeyword",
-        "object": {
-          "kind": "eachPermanent",
-          "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-          "where": null
-        },
-        "keyword": "hexproof",
-        "duration": { "kind": "untilEndOfCurrentTurn" }
-      },
-      {
-        "kind": "grantKeyword",
-        "object": {
-          "kind": "eachPermanent",
-          "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-          "where": null
-        },
-        "keyword": "indestructible",
-        "duration": { "kind": "untilEndOfCurrentTurn" }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/heroic_intervention.json", "case": "controlled-temporary-keyword-grants-are-primitive-and-executable", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 1,

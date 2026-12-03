@@ -2,27 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "Cathartic-Reunion/duplicate-selection-rejected",
   "seed": 1522,
-  "rule": {
-    "effects": [
-      {
-        "count": {
-          "kind": "integer",
-          "value": 3
-        },
-        "kind": "drawCards",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      }
-    ],
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../../deepdeck-parser-fixture-runner/fixtures/costs/additional-discard/cathartic-reunion.json", "case": "complete-real-oracle", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 2,

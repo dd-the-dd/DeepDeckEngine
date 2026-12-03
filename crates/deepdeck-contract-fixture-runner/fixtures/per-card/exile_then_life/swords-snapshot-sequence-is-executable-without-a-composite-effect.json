@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/exile_then_life/swords-snapshot-sequence-is-executable-without-a-composite-effect",
+  "cardName": "Swords to Plowshares",
+  "expectedExecutable": true,
+  "input": {
+    "id": "exile-then-life-swords-snapshot-sequence-is-executable-without-a-composite-effect",
+    "oracle": {
+      "cardName": "Swords to Plowshares",
+      "typeLine": "Instant",
+      "manaCost": "{W}",
+      "oracleText": "Exile target creature. Its controller gains life equal to its power."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

@@ -1,0 +1,130 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/cyclonic_rift_overload",
+  "cases": [
+    {
+      "id": "cyclonic-rift-compiles-only-to-executable-primitives",
+      "request": {
+        "cardName": "Cyclonic Rift",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "playersExcept",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "not",
+                        "operand": {
+                          "kind": "cardTypeContains",
+                          "value": "Land"
+                        }
+                      }
+                    },
+                    "condition": {
+                      "kind": "not",
+                      "operand": {
+                        "kind": "wasCastWithAlternativeCost",
+                        "mode": "overload"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "wasCastWithAlternativeCost",
+                    "mode": "overload"
+                  },
+                  "else": [
+                    {
+                      "kind": "returnToOwnersHand",
+                      "object": {
+                        "id": "targetPermanent",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  ],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "kind": "returnToOwnersHand",
+                      "object": {
+                        "excludeSourceController": true,
+                        "kind": "eachPermanent",
+                        "where": {
+                          "kind": "not",
+                          "operand": {
+                            "kind": "cardTypeContains",
+                            "value": "Land"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "costs": [
+                  {
+                    "kind": "payMana",
+                    "manaCost": "{6}{U}"
+                  }
+                ],
+                "kind": "alternativeCost",
+                "mode": "overload"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -2,40 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "spell-cast-event/beast-trigger-survives-source-leaving",
   "seed": 188,
-  "rule": {
-    "kind": "triggeredAbility",
-    "source": {
-      "kind": "self"
-    },
-    "event": {
-      "kind": "spellCast",
-      "player": {
-        "kind": "controllerOf",
-        "object": {
-          "kind": "self"
-        }
-      },
-      "where": {
-        "kind": "cardTypeContains",
-        "value": "Creature"
-      }
-    },
-    "effects": [
-      {
-        "kind": "drawCards",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "count": {
-          "kind": "integer",
-          "value": 1
-        }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/spell-cast-event-programs.json", "case": "exact-real-beast-whisperer", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

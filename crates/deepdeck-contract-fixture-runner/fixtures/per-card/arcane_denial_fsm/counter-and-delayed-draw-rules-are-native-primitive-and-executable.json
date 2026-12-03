@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/arcane_denial_fsm/counter-and-delayed-draw-rules-are-native-primitive-and-executable",
+  "cardName": "Arcane Denial",
+  "expectedExecutable": true,
+  "input": {
+    "id": "arcane-denial-fsm-counter-and-delayed-draw-rules-are-native-primitive-and-executable",
+    "oracle": {
+      "cardName": "Arcane Denial",
+      "typeLine": "Instant",
+      "manaCost": "{1}{U}",
+      "oracleText": "Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's upkeep.\nYou draw a card at the beginning of the next turn's upkeep.",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

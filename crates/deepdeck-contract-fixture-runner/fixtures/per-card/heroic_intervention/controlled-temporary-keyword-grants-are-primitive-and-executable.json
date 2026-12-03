@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/heroic_intervention/controlled-temporary-keyword-grants-are-primitive-and-executable",
+  "cardName": "Heroic Intervention",
+  "expectedExecutable": true,
+  "input": {
+    "id": "heroic-intervention-controlled-temporary-keyword-grants-are-primitive-and-executable",
+    "oracle": {
+      "cardName": "Heroic Intervention",
+      "typeLine": "Instant",
+      "manaCost": "{1}{G}",
+      "oracleText": "Permanents you control gain hexproof and indestructible until end of turn.",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

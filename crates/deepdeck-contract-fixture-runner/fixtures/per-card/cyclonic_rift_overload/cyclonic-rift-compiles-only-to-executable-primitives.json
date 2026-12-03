@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/cyclonic_rift_overload/cyclonic-rift-compiles-only-to-executable-primitives",
+  "cardName": "Cyclonic Rift",
+  "expectedExecutable": true,
+  "input": {
+    "id": "cyclonic-rift-overload-cyclonic-rift-compiles-only-to-executable-primitives",
+    "oracle": {
+      "cardName": "Cyclonic Rift",
+      "typeLine": "Instant",
+      "manaCost": "{1}{U}",
+      "oracleText": "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

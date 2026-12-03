@@ -1,0 +1,451 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/wrath_of_the_skies_fsm",
+  "cases": [
+    {
+      "id": "dangling-oxford-union-fails-in-the-shared-selector",
+      "request": {
+        "cardName": "Wrath of the Skies",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{W}{W}",
+        "oracleText": "You get X {E} (energy counters), then you may pay any amount of {E}. Destroy each artifact, creature, and with mana value less than or equal to the amount of {E} paid this way.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "player-counter-payment-sweep",
+            "state": "selector.type-union-list.branch",
+            "expected": "a registered singular or plural card type",
+            "found": "with",
+            "tokenIndex": 25
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "player-counter-payment-sweep",
+            "state": "selector.type-union-list.branch",
+            "expected": "a registered singular or plural card type",
+            "found": "with",
+            "tokenIndex": 25
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "literal-gain-and-single-permanent-type-reuse-the-same-submachines",
+      "request": {
+        "cardName": "Wrath of the Skies",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{W}{W}",
+        "oracleText": "You get three {E} (energy counters), then you may pay any amount of {E}. Destroy each creature with mana value less than or equal to the amount of {E} paid this way.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 3
+                  },
+                  "counter": "energy",
+                  "kind": "addPlayerCounters",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "id": "paidPlayerCounters",
+                  "kind": "chooseNumber",
+                  "maximum": {
+                    "counter": "energy",
+                    "kind": "countPlayerCounters",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "decisionId": "paidPlayerCounters",
+                    "kind": "decisionResult"
+                  },
+                  "counter": "energy",
+                  "kind": "removePlayerCounters",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "kind": "eachPermanent",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        },
+                        {
+                          "kind": "compare",
+                          "left": {
+                            "kind": "manaValueOf",
+                            "object": {
+                              "kind": "candidate"
+                            }
+                          },
+                          "operator": "<=",
+                          "right": {
+                            "decisionId": "paidPlayerCounters",
+                            "kind": "decisionResult"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "variable-energy-gain-payment-and-sweep-are-native-and-linked",
+      "request": {
+        "cardName": "Wrath of the Skies",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{W}{W}",
+        "oracleText": "You get X {E} (energy counters), then you may pay any amount of {E}. Destroy each artifact, creature, and enchantment with mana value less than or equal to the amount of {E} paid this way.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "id": "xValue",
+                    "kind": "chooseNumber",
+                    "minimum": 0
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "count": {
+                    "decisionId": "xValue",
+                    "kind": "decisionResult"
+                  },
+                  "counter": "energy",
+                  "kind": "addPlayerCounters",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "id": "paidPlayerCounters",
+                  "kind": "chooseNumber",
+                  "maximum": {
+                    "counter": "energy",
+                    "kind": "countPlayerCounters",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "decisionId": "paidPlayerCounters",
+                    "kind": "decisionResult"
+                  },
+                  "counter": "energy",
+                  "kind": "removePlayerCounters",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "kind": "eachPermanent",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "or",
+                          "operands": [
+                            {
+                              "kind": "cardTypeContains",
+                              "value": "Artifact"
+                            },
+                            {
+                              "kind": "cardTypeContains",
+                              "value": "Creature"
+                            },
+                            {
+                              "kind": "cardTypeContains",
+                              "value": "Enchantment"
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "compare",
+                          "left": {
+                            "kind": "manaValueOf",
+                            "object": {
+                              "kind": "candidate"
+                            }
+                          },
+                          "operator": "<=",
+                          "right": {
+                            "decisionId": "paidPlayerCounters",
+                            "kind": "decisionResult"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "wrong-counter-symbol-is-a-committed-typed-failure",
+      "request": {
+        "cardName": "Wrath of the Skies",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{W}{W}",
+        "oracleText": "You get X {C} (energy counters), then you may pay any amount of {E}. Destroy each creature with mana value less than or equal to the amount of {E} paid this way.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "player-counter-payment-sweep",
+            "state": "player-counter.symbol",
+            "expected": "counterSymbol",
+            "found": "{C}",
+            "tokenIndex": 3
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "player-counter-payment-sweep",
+            "state": "player-counter.symbol",
+            "expected": "counterSymbol",
+            "found": "{C}",
+            "tokenIndex": 3
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "wrong-payment-anaphor-and-trailing-text-are-structured-failures",
+      "request": {
+        "cardName": "Wrath of the Skies",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{W}{W}",
+        "oracleText": "You get X {E} (energy counters), then you may pay any amount of {E}. Destroy each creature with mana value less than or equal to the amount of {E} paid that way.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "player-counter-payment-sweep",
+            "state": "effect.counter-payment-sweep.reference",
+            "expected": "this",
+            "found": "that",
+            "tokenIndex": 34
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "player-counter-payment-sweep",
+            "state": "effect.counter-payment-sweep.reference",
+            "expected": "this",
+            "found": "that",
+            "tokenIndex": 34
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "wrong-payment-anaphor-and-trailing-text-are-structured-failures-2",
+      "request": {
+        "cardName": "Wrath of the Skies",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{W}{W}",
+        "oracleText": "You get X {E} (energy counters), then you may pay any amount of {E}. Destroy each creature with mana value less than or equal to the amount of {E} paid this way. Draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "player-counter-payment-sweep",
+            "state": "sequence.player-counter-sweep.complete",
+            "expected": "end of input",
+            "found": "Draw",
+            "tokenIndex": 37
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "player-counter-payment-sweep",
+            "state": "sequence.player-counter-sweep.complete",
+            "expected": "end of input",
+            "found": "Draw",
+            "tokenIndex": 37
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

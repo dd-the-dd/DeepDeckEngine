@@ -2,20 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "propaganda-charges-two-mana-for-one-attacker",
   "seed": 108,
-  "rule": {
-    "kind": "staticAbility",
-    "source": { "kind": "self" },
-    "activeWhile": {
-      "kind": "inZone",
-      "object": { "kind": "self" },
-      "zone": { "kind": "battlefield" }
-    },
-    "modifiers": [{
-      "kind": "attackTax",
-      "protectedPlayer": { "kind": "controllerOf", "object": { "kind": "self" } },
-      "amount": { "kind": "integer", "value": 2 }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/attack-tax.json", "case": "exact-propaganda", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 1,

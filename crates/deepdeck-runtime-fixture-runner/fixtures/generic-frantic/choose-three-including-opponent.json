@@ -2,72 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "frantic-real-provisional/choose-three-including-opponent",
   "seed": 7311,
-  "rule": {
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    },
-    "effects": [
-      {
-        "kind": "drawCards",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "count": {
-          "kind": "integer",
-          "value": 2
-        }
-      },
-      {
-        "kind": "discardCards",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "count": {
-          "kind": "integer",
-          "value": 2
-        }
-      },
-      {
-        "kind": "choosePermanents",
-        "id": "effect2:selectedPermanents",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "candidates": {
-          "kind": "permanents",
-          "where": {
-            "kind": "cardTypeContains",
-            "value": "Land"
-          }
-        },
-        "minimum": {
-          "kind": "integer",
-          "value": 0
-        },
-        "maximum": {
-          "kind": "integer",
-          "value": 3
-        }
-      },
-      {
-        "kind": "untapPermanents",
-        "objects": {
-          "kind": "decisionResult",
-          "decisionId": "effect2:selectedPermanents"
-        }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/generic-frantic-permanent-selection.json", "case": "real-frantic-search", "ability": 0},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

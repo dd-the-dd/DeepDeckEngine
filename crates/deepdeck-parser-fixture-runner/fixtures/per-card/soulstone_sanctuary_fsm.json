@@ -1,0 +1,297 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/soulstone_sanctuary_fsm",
+  "cases": [
+    {
+      "id": "near-miss-reports-the-precise-all-creature-types-state",
+      "request": {
+        "cardName": "Test Sanctuary",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "{4}: This land becomes a 3/3 creature with vigilance and all artifact types. It's still a land.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.start",
+            "expected": "a supported effect subject",
+            "found": "all",
+            "tokenIndex": 11
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.start",
+            "expected": "a supported effect subject",
+            "found": "all",
+            "tokenIndex": 11
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "non-creature-source-state-change-is-not-stolen",
+      "request": {
+        "cardName": "Test Sanctuary",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "{4}: This land becomes tapped. It's still a land.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "clause.verb.unsupported",
+            "expected": "a verb this subject reads: lemma `become` is not read for a source or anaphor object subject",
+            "found": "becomes",
+            "tokenIndex": 4
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "clause.verb.unsupported",
+            "expected": "a verb this subject reads: lemma `become` is not read for a source or anaphor object subject",
+            "found": "becomes",
+            "tokenIndex": 4
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-source-type-and-keyword-reuse-the-same-children",
+      "request": {
+        "cardName": "Test Reliquary",
+        "typeLine": "Artifact",
+        "manaCost": null,
+        "oracleText": "{2}: This artifact becomes a 2/2 creature with flying and all creature types. It's still an artifact.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{2}"
+                }
+              ],
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "cardType": "Creature",
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "addCardType",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "retainExistingTypes": true
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "modifySubtypeSet",
+                  "mode": "all",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "subtypeClass": "creature"
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "keyword": "flying",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "setBasePowerToughness",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "power": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "toughness": {
+                    "kind": "integer",
+                    "value": 2
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "soulstone-sanctuary-is-fully-native-and-composes-atomic-primitives",
+      "request": {
+        "cardName": "Soulstone Sanctuary",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "{T}: Add {C}.\n{4}: This land becomes a 3/3 creature with vigilance and all creature types. It's still a land.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/great-hall-of-the-biblioplex.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{4}"
+                }
+              ],
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "cardType": "Creature",
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "addCardType",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "retainExistingTypes": true
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "modifySubtypeSet",
+                  "mode": "all",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "subtypeClass": "creature"
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "keyword": "vigilance",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "setBasePowerToughness",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "power": {
+                    "kind": "integer",
+                    "value": 3
+                  },
+                  "toughness": {
+                    "kind": "integer",
+                    "value": 3
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

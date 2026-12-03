@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/transform_action/source-transform-action-is-native-primitive-and-executable",
+  "cardName": "Incubator // Phyrexian Token",
+  "expectedExecutable": true,
+  "input": {
+    "id": "transform-action-source-transform-action-is-native-primitive-and-executable",
+    "oracle": {
+      "cardName": "Incubator // Phyrexian Token",
+      "typeLine": "Token Artifact — Incubator // Token Artifact Creature — Phyrexian",
+      "manaCost": null,
+      "oracleText": null,
+      "layout": "transform",
+      "faces": [
+        {
+          "id": "front",
+          "name": "Incubator",
+          "typeLine": "Token Artifact — Incubator",
+          "manaCost": null,
+          "oracleText": "{2}: Transform this token.",
+          "power": null,
+          "toughness": null,
+          "loyalty": null
+        },
+        {
+          "id": "back",
+          "name": "Phyrexian Token",
+          "typeLine": "Token Artifact Creature — Phyrexian",
+          "manaCost": null,
+          "oracleText": "",
+          "power": null,
+          "toughness": null,
+          "loyalty": null
+        }
+      ]
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

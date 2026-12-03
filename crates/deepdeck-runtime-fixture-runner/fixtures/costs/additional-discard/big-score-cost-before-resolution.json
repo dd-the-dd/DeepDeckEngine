@@ -2,44 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "Big-Score/discard-and-mana-paid-before-any-effects",
   "seed": 1521,
-  "rule": {
-    "effects": [
-      {
-        "count": {
-          "kind": "integer",
-          "value": 2
-        },
-        "kind": "drawCards",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      },
-      {
-        "controller": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "kind": "createTokens",
-        "quantity": {
-          "kind": "integer",
-          "value": 2
-        },
-        "token": {
-          "kind": "namedToken",
-          "name": "Treasure"
-        }
-      }
-    ],
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../../deepdeck-parser-fixture-runner/fixtures/costs/additional-discard/big-score.json", "case": "exact-all-oracle-with-token-reminder", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 2,

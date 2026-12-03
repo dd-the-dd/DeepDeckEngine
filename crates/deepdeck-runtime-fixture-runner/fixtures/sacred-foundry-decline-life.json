@@ -2,29 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "sacred-foundry-declines-life-and-enters-tapped",
   "seed": 76,
-  "rule": {
-    "kind": "replacementEffect",
-    "source": { "kind": "self" },
-    "event": { "kind": "wouldEnterBattlefield", "object": { "kind": "self" } },
-    "decisions": [{
-      "id": "optionalLifePayment",
-      "kind": "chooseWhetherToPay",
-      "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-      "cost": { "kind": "payLife", "amount": { "kind": "integer", "value": 2 } }
-    }],
-    "replacement": [{
-      "kind": "conditional",
-      "condition": {
-        "kind": "not",
-        "operand": { "kind": "costWasPaid", "decisionId": "optionalLifePayment" }
-      },
-      "then": [{
-        "kind": "setEnteringState",
-        "object": { "kind": "self" },
-        "tapped": true
-      }]
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/audits/oracle-ground-truth.json", "case": "sacred-foundry", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 1,
