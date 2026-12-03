@@ -2088,6 +2088,7 @@ pub(super) enum AddManaEffectNode {
     ScopedColor(AddScopedManaEffectNode),
     EachColor(AddEachColorManaNode),
     StoredColor(AddStoredColorManaEffectNode),
+    Constrained(ConstrainedManaNode),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

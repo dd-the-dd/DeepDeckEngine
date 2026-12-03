@@ -3,8 +3,8 @@ use super::{
     AddAnyColorAmountManaEffectNode, AddAnyColorManaEffectNode, AddCountedManaEffectNode,
     AddFixedManaEffectNode, AddManaChoiceEffectNode, AddManaEffectNode, AddScopedManaEffectNode,
     AddStoredColorManaEffectNode, ManaChoiceDomain, ManaColorDistribution, ManaCostNode,
-    NumericAtom, NumericExpression, ObjectCardType, ObjectControllerScope, ObjectPredicate,
-    PermanentCountMeasure, recognize_fixed_mana_sequence, recognize_numeric_atom,
+    ManaTypeNode, NumericAtom, NumericExpression, ObjectCardType, ObjectControllerScope,
+    ObjectPredicate, PermanentCountMeasure, recognize_fixed_mana_sequence, recognize_numeric_atom,
     recognize_object_query,
 };
 
@@ -419,13 +419,15 @@ fn recognize_optional_mana_for_each_count(
         return Ok(production);
     }
     cursor.enter("effect.add-mana.for-each.production");
-    let AddManaEffectNode::Fixed(fixed) = &production else {
-        return Err(cursor.fail("one fixed mana symbol before a `for each` count"));
+    let alternatives = match &production {
+        AddManaEffectNode::Fixed(_) => None,
+        // `{R} or {G} for each Raccoon you control`.
+        AddManaEffectNode::Choice(choice) => Some(choice.options.clone()),
+        _ => {
+            return Err(cursor
+                .fail("one fixed mana symbol, or alternative symbols, before a `for each` count"));
+        }
     };
-    let (symbol, multiplicity) = fixed
-        .mana
-        .repeated_mana_symbol()
-        .ok_or_else(|| cursor.fail("one whole-mana symbol repeated before a `for each` count"))?;
     let count = super::recognize_for_each_count(cursor)?;
     cursor.enter("effect.add-mana.for-each.count");
     cursor.require(
@@ -438,15 +440,31 @@ fn recognize_optional_mana_for_each_count(
             // counter removed this way`): a declared value of the activation.
             NumericExpression::Quantity(quantity) => {
                 matches!(quantity.as_ref(), super::NumericQuantity::CostChosenAmount)
+                    || crate::oracle::canonical::effects::lower_numeric_expression(&count).is_some()
             }
             // Only zone counts with a holder every evaluator reads.
             NumericExpression::CountQuery(query) => {
                 crate::oracle::canonical::effects::lower_scoped_object_query_amount(query).is_some()
             }
-            _ => false,
+            // Any other count the shared numeric lowering represents (`for
+            // each card you've drawn this turn`, `for each card revealed this
+            // way`); the runtime support check of the produced value decides
+            // whether it is evaluated when the mana is produced.
+            _ => crate::oracle::canonical::effects::lower_numeric_expression(&count).is_some(),
         },
-        "a permanent, zone-card or source-counter count evaluable in a mana production",
+        "a count the shared numeric lowering represents in a mana production",
     )?;
+    if let Some(options) = alternatives {
+        return alternative_types_for_each(cursor, &options, count);
+    }
+    let AddManaEffectNode::Fixed(fixed) = &production else {
+        unreachable!("only fixed or alternative productions reach the count");
+    };
+    cursor.enter("effect.add-mana.for-each.multiplicity");
+    let (symbol, multiplicity) = fixed
+        .mana
+        .repeated_mana_symbol()
+        .ok_or_else(|| cursor.fail("one whole-mana symbol repeated before a `for each` count"))?;
     let amount = super::scale_by_for_each_count(
         &NumericExpression::from(i64::try_from(multiplicity).unwrap_or(i64::MAX)),
         count,
@@ -537,6 +555,571 @@ fn recognize_produced_mana_domain(
     })
 }
 
+// ---------------------------------------------------------------------------
+// Production amounts and constrained palettes (CR 106.1, 106.4, 608.2d)
+//
+// ```text
+// Production := AMOUNT SYMBOL ["or" AMOUNT SYMBOL]          (Counted / palette)
+//             | "an amount of" SYMBOL "equal to" EXPR        (Counted)
+//             | GROUP ["and" GROUP]                          (Constrained)
+// GROUP      := AMOUNT "mana" PALETTE [POSTFIX]
+//             | "an amount of mana" PALETTE "equal to" EXPR
+// AMOUNT     := N | X | "that much"
+// PALETTE    := "in any combination of" SYMBOL-LIST           (any combination)
+//             | "of different colors"                        (pairwise different)
+//             | "of that color"                              (chosen this resolution)
+//             | "of any" ("one" | "other") "color"           (one color)
+// POSTFIX    := "for each" COUNT | ", where X is" EXPR
+// ```
+//
+// The amount is always the shared numeric expression; the palette names the
+// mana types one group may produce and how its units share them. Two groups
+// joined by `and ... any other color` produce different colors.
+
+/// The mana types one production group may produce (CR 106.1b).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ManaPaletteNode {
+    /// The listed types (`{R} and/or {G}`, `{G} or {W}`), or the five colors
+    /// when the phrase names any color.
+    Types(Vec<ManaTypeNode>),
+    /// `of that color`: the color an earlier `choose a color` instruction of
+    /// the same program bound (CR 608.2d). The program lowering proves the
+    /// producer; without it the reference is refused.
+    ResolutionChosenColor,
+}
+
+/// How the units of one group share the palette's types.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ManaGroupDistribution {
+    /// Every unit of the group has one chosen type (`any one color`,
+    /// `X {G} or X {W}`).
+    OneType,
+    /// Each unit's type is chosen independently (`in any combination of`,
+    /// `{R} or {G} for each ...`).
+    AnyCombination,
+    /// The units have pairwise different colors (`of different colors`).
+    PairwiseDifferent,
+}
+
+/// The amount of one group: the shared numeric expression, or the devotion
+/// to the group's own chosen color (`equal to your devotion to that color`),
+/// which is only defined once the color is chosen (CR 700.5).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ManaGroupAmount {
+    Expression(NumericExpression),
+    DevotionToChosenColor,
+}
+
+/// One group of a constrained production.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct ManaGroupNode {
+    pub amount: ManaGroupAmount,
+    pub palette: ManaPaletteNode,
+    pub distribution: ManaGroupDistribution,
+}
+
+/// A production of one or more groups (`two mana of any one color and two
+/// mana of any other color`). `distinct_group_types` requires the one-type
+/// groups to produce pairwise different types.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct ConstrainedManaNode {
+    pub groups: Vec<ManaGroupNode>,
+    pub distinct_group_types: bool,
+}
+
+impl ConstrainedManaNode {
+    /// Whether a group reads the color chosen on resolution.
+    pub(in crate::oracle::canonical) fn reads_resolution_color(&self) -> bool {
+        self.groups
+            .iter()
+            .any(|group| group.palette == ManaPaletteNode::ResolutionChosenColor)
+    }
+}
+
+/// The five colors, in WUBRG order (CR 105.1).
+fn five_colors() -> Vec<ManaTypeNode> {
+    use crate::oracle::characteristic_vocabulary::CardColor;
+    [
+        CardColor::White,
+        CardColor::Blue,
+        CardColor::Black,
+        CardColor::Red,
+        CardColor::Green,
+    ]
+    .into_iter()
+    .map(ManaTypeNode::Color)
+    .collect()
+}
+
+fn word_is(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
+    cursor
+        .peek_ahead(offset)
+        .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+}
+
+fn mana_symbol_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    cursor
+        .token_slice(cursor.position() + offset, cursor.position() + offset + 1)
+        .first()
+        .is_some_and(|token| token.token_type == "manaSymbol")
+}
+
+/// The width of a production amount written at `offset`: `N`, `X`, `that
+/// much`. Pure lookahead; the shared numeric child still proves the value.
+fn production_amount_width(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize> {
+    if word_is(cursor, offset, "that")
+        && (word_is(cursor, offset + 1, "much") || word_is(cursor, offset + 1, "many"))
+    {
+        return Some(2);
+    }
+    let raw = cursor.peek_ahead(offset)?;
+    (raw.eq_ignore_ascii_case("x")
+        || super::super::parse_number_word(raw).is_some()
+        || raw.parse::<i64>().is_ok())
+    .then_some(1)
+}
+
+/// `AMOUNT {S}` at `offset` (`six {R}`, `X {G}`, `that much {C}`).
+fn prenominal_symbol_amount_starts(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    production_amount_width(cursor, offset)
+        .is_some_and(|width| mana_symbol_at(cursor, offset + width))
+}
+
+/// `an amount of {S}` at `offset`.
+fn amount_of_symbol_starts(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    word_is(cursor, offset, "an")
+        && word_is(cursor, offset + 1, "amount")
+        && word_is(cursor, offset + 2, "of")
+        && mana_symbol_at(cursor, offset + 3)
+}
+
+/// The offset of the `mana` noun of a group whose amount starts at `offset`.
+fn group_mana_noun(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize> {
+    let noun = if word_is(cursor, offset, "an")
+        && word_is(cursor, offset + 1, "amount")
+        && word_is(cursor, offset + 2, "of")
+    {
+        offset + 3
+    } else {
+        offset + production_amount_width(cursor, offset)?
+    };
+    word_is(cursor, noun, "mana").then_some(noun)
+}
+
+/// `of any [one] color and AMOUNT mana of any other color` after the noun.
+fn other_color_group_follows(cursor: &OracleTokenCursor<'_>, noun: usize) -> bool {
+    if !(word_is(cursor, noun + 1, "of") && word_is(cursor, noun + 2, "any")) {
+        return false;
+    }
+    let color = if word_is(cursor, noun + 3, "one") {
+        noun + 4
+    } else {
+        noun + 3
+    };
+    word_is(cursor, color, "color")
+        && word_is(cursor, color + 1, "and")
+        && group_mana_noun(cursor, color + 2).is_some_and(|second| {
+            word_is(cursor, second + 1, "of")
+                && word_is(cursor, second + 2, "any")
+                && word_is(cursor, second + 3, "other")
+        })
+}
+
+/// Whether the production at `offset` is a constrained group: its palette
+/// clause after the mana noun names listed types, different colors, the
+/// resolution's chosen color, another group, or `an amount of mana`.
+fn constrained_production_starts(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    let Some(noun) = group_mana_noun(cursor, offset) else {
+        return false;
+    };
+    (word_is(cursor, noun + 1, "in")
+        && word_is(cursor, noun + 2, "any")
+        && word_is(cursor, noun + 3, "combination")
+        && word_is(cursor, noun + 4, "of")
+        && mana_symbol_at(cursor, noun + 5))
+        || (word_is(cursor, noun + 1, "of")
+            && word_is(cursor, noun + 2, "different")
+            && word_is(cursor, noun + 3, "colors"))
+        || (word_is(cursor, noun + 1, "of")
+            && word_is(cursor, noun + 2, "that")
+            && word_is(cursor, noun + 3, "color"))
+        || other_color_group_follows(cursor, noun)
+        || word_is(cursor, offset, "an")
+}
+
+/// One produced mana symbol, read by the shared fixed-mana child: exactly
+/// one whole symbol of a mana type.
+fn recognize_single_produced_type(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ManaTypeNode> {
+    let mana = recognize_fixed_mana_sequence(cursor)?;
+    cursor.enter("effect.add-mana.symbol-amount.symbol");
+    let (symbol, multiplicity) = cursor.require_value(
+        mana.repeated_mana_symbol(),
+        "one whole mana symbol after its amount",
+    )?;
+    cursor.require(multiplicity == 1, "one mana symbol after its amount")?;
+    cursor.require_value(
+        ManaTypeNode::from_symbol(&format!("{{{symbol}}}")),
+        "a mana type symbol",
+    )
+}
+
+/// A postposed `, where X is EXPR` defines a production amount of X (CR
+/// 107.3): read right after the production it binds. Without one, X stays
+/// the variable the enclosing sequence or card composition binds.
+fn define_postposed_x(
+    cursor: &mut OracleTokenCursor<'_>,
+    amount: NumericExpression,
+) -> MachineResult<NumericExpression> {
+    if amount == NumericExpression::Atom(NumericAtom::VariableX)
+        && super::where_x_definition_starts(cursor)
+    {
+        return super::recognize_where_x_definition(cursor);
+    }
+    Ok(amount)
+}
+
+/// The amount of a production must be one the shared numeric lowering
+/// represents: the runtime evaluates it when the mana is produced.
+fn require_lowered_amount(
+    cursor: &mut OracleTokenCursor<'_>,
+    state: &'static str,
+    amount: &NumericExpression,
+) -> MachineResult<()> {
+    cursor.enter(state);
+    cursor.require(
+        crate::oracle::canonical::effects::lower_numeric_expression(amount).is_some(),
+        "a mana amount the shared numeric lowering represents",
+    )
+}
+
+/// `Add six {R}`, `add that much {C}`, `Add X {G}[, where X is EXPR]`, and
+/// `Add X {G} or X {W}`: one fixed type, or one type among the listed ones,
+/// times the shared amount.
+fn recognize_prenominal_symbol_amount(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<AddManaEffectNode> {
+    cursor.enter("effect.add-mana.symbol-amount.action");
+    consume_add_head(cursor)?;
+    cursor.enter("effect.add-mana.symbol-amount.amount");
+    let amount = recognize_mana_amount(cursor)?;
+    let mut types = vec![recognize_single_produced_type(cursor)?];
+    // `X {G} or X {W}`: one type among the listed alternatives, each with
+    // the same amount (CR 106.1b).
+    while word_is(cursor, 0, "or") && prenominal_symbol_amount_starts(cursor, 1) {
+        cursor.enter("effect.add-mana.symbol-amount.alternative");
+        cursor.consume("or")?;
+        let alternative = recognize_mana_amount(cursor)?;
+        cursor.require(
+            alternative == amount,
+            "the same amount for every alternative mana type",
+        )?;
+        let mana_type = recognize_single_produced_type(cursor)?;
+        cursor.require(
+            !types.contains(&mana_type),
+            "distinct alternative mana types",
+        )?;
+        types.push(mana_type);
+    }
+    let amount = define_postposed_x(cursor, amount)?;
+    require_lowered_amount(cursor, "effect.add-mana.symbol-amount.runtime", &amount)?;
+    Ok(constrained_production(ConstrainedManaNode {
+        groups: vec![ManaGroupNode {
+            amount: ManaGroupAmount::Expression(amount),
+            palette: ManaPaletteNode::Types(types),
+            distribution: ManaGroupDistribution::OneType,
+        }],
+        distinct_group_types: false,
+    }))
+}
+
+/// `Add an amount of {S} equal to EXPR`: the fixed type times the shared
+/// `equal to` amount (devotion, a property, a count, a sacrificed object).
+fn recognize_amount_of_symbol(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<AddManaEffectNode> {
+    cursor.enter("effect.add-mana.amount-of.action");
+    consume_add_head(cursor)?;
+    cursor.consume_phrase(&["an", "amount", "of"])?;
+    let mana_type = recognize_single_produced_type(cursor)?;
+    cursor.enter("effect.add-mana.amount-of.equal");
+    cursor.consume_phrase(&["equal", "to"])?;
+    let amount = super::recognize_equal_to_amount_expression(cursor, None)?;
+    require_lowered_amount(cursor, "effect.add-mana.amount-of.runtime", &amount)?;
+    Ok(constrained_production(ConstrainedManaNode {
+        groups: vec![ManaGroupNode {
+            amount: ManaGroupAmount::Expression(amount),
+            palette: ManaPaletteNode::Types(vec![mana_type]),
+            distribution: ManaGroupDistribution::OneType,
+        }],
+        distinct_group_types: false,
+    }))
+}
+
+/// `{U}, {B}, and/or {R}` / `{R} and/or {G}`: two or more distinct mana
+/// types, the last joined by `and/or` (`or` and `and` are also read).
+fn recognize_mana_type_list(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Vec<ManaTypeNode>> {
+    cursor.enter("effect.add-mana.palette.list");
+    let mut types = vec![recognize_single_produced_type(cursor)?];
+    loop {
+        let comma = cursor.peek() == Some(",");
+        let offset = usize::from(comma);
+        let last = ["and/or", "or", "and"]
+            .iter()
+            .any(|connector| word_is(cursor, offset, connector));
+        if comma && mana_symbol_at(cursor, 1) {
+            cursor.consume(",")?;
+        } else if last && mana_symbol_at(cursor, offset + 1) {
+            if comma {
+                cursor.consume(",")?;
+            }
+            let connector = cursor.peek().unwrap_or_default().to_owned();
+            cursor.consume(&connector)?;
+            let mana_type = recognize_single_produced_type(cursor)?;
+            cursor.require(!types.contains(&mana_type), "distinct listed mana types")?;
+            types.push(mana_type);
+            return Ok(types);
+        } else {
+            return Err(cursor.fail("a final `and/or` before the last listed mana type"));
+        }
+        let mana_type = recognize_single_produced_type(cursor)?;
+        cursor.require(!types.contains(&mana_type), "distinct listed mana types")?;
+        types.push(mana_type);
+    }
+}
+
+/// `your devotion to that color`, after `equal to` in a chosen-color group:
+/// the devotion to the color the group's own choice binds (CR 700.5).
+fn devotion_to_chosen_color_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    ["your", "devotion", "to", "that", "color"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| word_is(cursor, offset, word))
+}
+
+/// One group: amount, the `mana` noun, its palette and the postposed amount
+/// forms. `other` is the second group of `... and N mana of any other color`.
+fn recognize_mana_group(
+    cursor: &mut OracleTokenCursor<'_>,
+    other: bool,
+) -> MachineResult<ManaGroupNode> {
+    cursor.enter("effect.add-mana.group.amount");
+    let deferred = word_is(cursor, 0, "an") && word_is(cursor, 1, "amount");
+    let written = if deferred {
+        cursor.consume_phrase(&["an", "amount", "of"])?;
+        None
+    } else {
+        Some(recognize_mana_amount(cursor)?)
+    };
+    cursor.enter("effect.add-mana.group.mana-noun");
+    cursor.consume("mana")?;
+    cursor.enter("effect.add-mana.group.palette");
+    let (palette, distribution) = if word_is(cursor, 0, "in") {
+        cursor.consume_phrase(&["in", "any", "combination", "of"])?;
+        (
+            ManaPaletteNode::Types(recognize_mana_type_list(cursor)?),
+            ManaGroupDistribution::AnyCombination,
+        )
+    } else {
+        cursor.consume("of")?;
+        if word_is(cursor, 0, "different") {
+            cursor.consume_phrase(&["different", "colors"])?;
+            (
+                ManaPaletteNode::Types(five_colors()),
+                ManaGroupDistribution::PairwiseDifferent,
+            )
+        } else if word_is(cursor, 0, "that") {
+            cursor.enter("effect.add-mana.group.chosen-color");
+            // Only an action of an effect program has an earlier `choose a
+            // color` instruction to read; its lowering proves that producer.
+            cursor.require(
+                super::resolution_choice_in_scope(cursor),
+                "an effect program whose `choose a color` binds `that color`",
+            )?;
+            cursor.consume_phrase(&["that", "color"])?;
+            (
+                ManaPaletteNode::ResolutionChosenColor,
+                ManaGroupDistribution::OneType,
+            )
+        } else {
+            cursor.consume("any")?;
+            if other {
+                cursor.enter("effect.add-mana.group.other-color");
+                cursor.consume("other")?;
+            } else if word_is(cursor, 0, "one") {
+                cursor.consume("one")?;
+            }
+            cursor.consume("color")?;
+            (
+                ManaPaletteNode::Types(five_colors()),
+                ManaGroupDistribution::OneType,
+            )
+        }
+    };
+    let amount = match written {
+        None => {
+            cursor.enter("effect.add-mana.group.equal-to");
+            cursor.consume_phrase(&["equal", "to"])?;
+            if palette == ManaPaletteNode::ResolutionChosenColor
+                && devotion_to_chosen_color_starts(cursor)
+            {
+                cursor.consume_phrase(&["your", "devotion", "to", "that", "color"])?;
+                ManaGroupAmount::DevotionToChosenColor
+            } else {
+                let amount = super::recognize_equal_to_amount_expression(cursor, None)?;
+                require_lowered_amount(cursor, "effect.add-mana.group.runtime", &amount)?;
+                ManaGroupAmount::Expression(amount)
+            }
+        }
+        Some(amount) => {
+            let amount = if super::for_each_count_starts(cursor) {
+                cursor.enter("effect.add-mana.group.for-each");
+                let count = super::recognize_for_each_count(cursor)?;
+                cursor.require_value(
+                    super::scale_by_for_each_count(&amount, count),
+                    "a positive literal amount before a `for each` count",
+                )?
+            } else {
+                define_postposed_x(cursor, amount)?
+            };
+            require_lowered_amount(cursor, "effect.add-mana.group.runtime", &amount)?;
+            ManaGroupAmount::Expression(amount)
+        }
+    };
+    if distribution == ManaGroupDistribution::PairwiseDifferent {
+        cursor.enter("effect.add-mana.group.different-colors");
+        cursor.require(
+            matches!(
+                &amount,
+                ManaGroupAmount::Expression(expression)
+                    if literal_mana_amount(expression).is_some_and(|n| (2..=5).contains(&n))
+            ),
+            "two to five mana of different colors",
+        )?;
+    }
+    Ok(ManaGroupNode {
+        amount,
+        palette,
+        distribution,
+    })
+}
+
+/// `Add GROUP [and GROUP]`: one group, or one group of any one color and a
+/// second group of any other color.
+fn recognize_constrained_production(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<AddManaEffectNode> {
+    cursor.enter("effect.add-mana.constrained.action");
+    consume_add_head(cursor)?;
+    let first = recognize_mana_group(cursor, false)?;
+    let mut groups = vec![first];
+    let mut distinct_group_types = false;
+    if word_is(cursor, 0, "and")
+        && group_mana_noun(cursor, 1).is_some_and(|noun| {
+            word_is(cursor, noun + 1, "of")
+                && word_is(cursor, noun + 2, "any")
+                && word_is(cursor, noun + 3, "other")
+        })
+    {
+        cursor.enter("effect.add-mana.constrained.other-group");
+        cursor.require(
+            groups[0].distribution == ManaGroupDistribution::OneType
+                && groups[0].palette == ManaPaletteNode::Types(five_colors()),
+            "a first group of any one color before `any other color`",
+        )?;
+        cursor.consume("and")?;
+        groups.push(recognize_mana_group(cursor, true)?);
+        distinct_group_types = true;
+    }
+    Ok(constrained_production(ConstrainedManaNode {
+        groups,
+        distinct_group_types,
+    }))
+}
+
+/// The canonical node of a constrained production: a group that is exactly
+/// an existing production keeps that production's node (one fixed type is
+/// `Counted`; the five colors are the ordinary color choice).
+fn constrained_production(node: ConstrainedManaNode) -> AddManaEffectNode {
+    if let [group] = node.groups.as_slice()
+        && let ManaGroupAmount::Expression(amount) = &group.amount
+        && let ManaPaletteNode::Types(types) = &group.palette
+    {
+        if let [mana_type] = types.as_slice()
+            && group.distribution != ManaGroupDistribution::PairwiseDifferent
+        {
+            let symbol = mana_type.ir_symbol().chars().next().unwrap_or('C');
+            return AddManaEffectNode::Counted(AddCountedManaEffectNode {
+                symbol,
+                amount: amount.clone(),
+            });
+        }
+        if *types == five_colors() {
+            let distribution = match group.distribution {
+                ManaGroupDistribution::OneType => Some(ManaColorDistribution::OneColor),
+                ManaGroupDistribution::AnyCombination => {
+                    Some(ManaColorDistribution::AnyCombination)
+                }
+                ManaGroupDistribution::PairwiseDifferent => None,
+            };
+            if let Some(distribution) = distribution {
+                return match literal_mana_amount(amount) {
+                    Some(amount) => AddManaEffectNode::AnyColor(AddAnyColorManaEffectNode {
+                        amount,
+                        distribution,
+                    }),
+                    None => AddManaEffectNode::AnyColorAmount(AddAnyColorAmountManaEffectNode {
+                        amount: amount.clone(),
+                        distribution,
+                    }),
+                };
+            }
+        }
+    }
+    AddManaEffectNode::Constrained(node)
+}
+
+/// `{A} or {B} for each COUNT`: each counted unit is one of the listed types,
+/// chosen independently (CR 106.1b; `you may add any combination`).
+fn alternative_types_for_each(
+    cursor: &mut OracleTokenCursor<'_>,
+    options: &[ManaCostNode],
+    count: NumericExpression,
+) -> MachineResult<AddManaEffectNode> {
+    cursor.enter("effect.add-mana.for-each.alternatives");
+    let mut types = Vec::new();
+    for option in options {
+        let (symbol, multiplicity) = cursor.require_value(
+            option.repeated_mana_symbol(),
+            "one whole mana symbol per alternative before a `for each` count",
+        )?;
+        cursor.require(
+            multiplicity == 1,
+            "one mana symbol per alternative before a `for each` count",
+        )?;
+        let mana_type = cursor.require_value(
+            ManaTypeNode::from_symbol(&format!("{{{symbol}}}")),
+            "a mana type symbol",
+        )?;
+        cursor.require(
+            !types.contains(&mana_type),
+            "distinct alternative mana types",
+        )?;
+        types.push(mana_type);
+    }
+    Ok(AddManaEffectNode::Constrained(ConstrainedManaNode {
+        groups: vec![ManaGroupNode {
+            amount: ManaGroupAmount::Expression(count),
+            palette: ManaPaletteNode::Types(types),
+            distribution: ManaGroupDistribution::AnyCombination,
+        }],
+        distinct_group_types: false,
+    }))
+}
+
 /// Dispatches between independent fixed-symbol and unrestricted color-choice
 /// mana-production children from the shared token cursor.
 fn recognize_add_mana_output(
@@ -562,6 +1145,15 @@ fn recognize_add_mana_output(
         cursor.enter("effect.add-stored-color-mana.action");
         consume_add_head(cursor)?;
         return recognize_stored_color_production(cursor, Vec::new());
+    }
+    if amount_of_symbol_starts(cursor, head) {
+        return recognize_amount_of_symbol(cursor);
+    }
+    if prenominal_symbol_amount_starts(cursor, head) {
+        return recognize_prenominal_symbol_amount(cursor);
+    }
+    if constrained_production_starts(cursor, head) {
+        return recognize_constrained_production(cursor);
     }
     let (amount, output_domain, distribution) = recognize_add_any_mana_head(cursor, true)?;
     if produced_mana_domain_starts(cursor) {

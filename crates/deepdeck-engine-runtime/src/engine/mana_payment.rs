@@ -160,7 +160,11 @@ impl GameEngine {
                 .filter(|choice| {
                     choice.spend_restriction.as_ref().is_none_or(|restriction| {
                         value_kind(restriction) != Some("castSpellFromZone")
-                            || spending_source_zone == restriction["zone"].as_str()
+                            || super::mana_spending_policy::cast_from_zone_permits(
+                                restriction,
+                                spending_card,
+                                spending_source_zone,
+                            )
                     })
                 })
                 .collect::<Vec<_>>();

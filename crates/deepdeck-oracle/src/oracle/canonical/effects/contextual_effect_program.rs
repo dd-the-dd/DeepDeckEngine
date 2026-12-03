@@ -858,10 +858,11 @@ fn lower_native_ability_body(
         Ok(steps) => steps,
         Err(attempt) => return attempt,
     };
-    let lowered = match concatenate_program_steps(cursor, steps) {
+    let mut lowered = match concatenate_program_steps(cursor, steps) {
         Ok(lowered) => lowered,
         Err(failure) => return EffectProgramParseAttempt::FailedSupport(failure),
     };
+    let color_choice_folded = fold_resolution_color_into_production(&mut lowered.effects);
     let mut decisions = costs
         .as_ref()
         .map(lower_activation_cost_decisions)
@@ -871,7 +872,8 @@ fn lower_native_ability_body(
         let Some(costs) = costs.as_ref() else {
             unreachable!("activated programs retain their parsed activation costs");
         };
-        let facts = ManaProgramFacts::from_effect_sequence(&effects);
+        let facts = ManaProgramFacts::from_effect_sequence(&effects)
+            .with_folded_color_choice(color_choice_folded);
         let requires_target = decisions
             .iter()
             .any(|decision| decision["kind"].as_str() == Some("chooseTargets"));

@@ -187,19 +187,11 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "effect.add-any-color-mana.any",
-            "expected": "any",
-            "found": "that",
-            "tokenIndex": 6
+            "state": "lower.choose.color.binding"
           },
           {
             "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "effect.add-any-color-mana.any",
-            "expected": "any",
-            "found": "that",
-            "tokenIndex": 6
+            "state": "lower.choose.color.binding"
           }
         ],
         "resultAssertions": [

@@ -2743,7 +2743,9 @@ fn cast_origin_starts(cursor: &OracleTokenCursor<'_>) -> bool {
 ///
 /// Alternatives form a union of the same atom; the negated form is the
 /// negation of the caster-owned zone (`anywhere other than your hand`).
-fn recognize_cast_origin(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<SelectorPredicate> {
+pub(in crate::oracle::canonical) fn recognize_cast_origin(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<SelectorPredicate> {
     fn word(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
         cursor
             .peek_ahead(offset)

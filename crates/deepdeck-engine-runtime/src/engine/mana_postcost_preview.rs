@@ -96,6 +96,8 @@ impl GameEngine {
         let mut shadow = self.clone();
         let mut provider = UndeclaredPreviewChoice::default();
         let mut project = |engine: &mut GameEngine, context: Option<usize>| {
+            // Read before the costs remove the sacrificed permanents.
+            let cost_bindings = engine.mana_cost_object_bindings(rule, action);
             engine.apply_declared_mana_activation_costs(
                 mana_activation_costs::ManaActivationCostRequest {
                     player_index,
@@ -107,10 +109,11 @@ impl GameEngine {
                 },
                 &mut provider,
             )?;
-            let runtime_source = match context {
+            let mut runtime_source = match context {
                 Some(index) => engine.immediate_source_context(index)?,
                 None => mana_postcost::immediate_runtime_source(action, &source),
             };
+            runtime_source.decisions.extend(cost_bindings);
             engine.resolve_postcost_mana_choices(rule, declared, &runtime_source)
         };
         let result = if rule.is_some_and(mana_postcost::source_history_required) {

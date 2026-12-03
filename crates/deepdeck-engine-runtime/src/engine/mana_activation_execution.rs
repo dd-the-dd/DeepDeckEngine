@@ -121,6 +121,8 @@ impl GameEngine {
         context_index: Option<usize>,
         provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
+        // Read before the costs remove the sacrificed permanents.
+        let cost_bindings = self.mana_cost_object_bindings(rule, action);
         let tapped_sources = self.apply_declared_mana_activation_costs(
             mana_activation_costs::ManaActivationCostRequest {
                 player_index,
@@ -133,10 +135,11 @@ impl GameEngine {
             provider,
         )?;
         self.check_quantity_failure()?;
-        let runtime_source = match context_index {
+        let mut runtime_source = match context_index {
             Some(index) => self.immediate_source_context(index)?,
             None => mana_postcost::immediate_runtime_source(action, source),
         };
+        runtime_source.decisions.extend(cost_bindings);
         let choice = if self.mana_production_requires_postcost(rule) {
             let selected_symbols = action.decisions["manaProduced"]
                 .as_array()
