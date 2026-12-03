@@ -1,0 +1,335 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "coordinated-heads-shared-relation-batch15",
+  "cases": [
+    {
+      "id": "exact-exile-all-artifacts-and-all-enchantments-your-opponents-control-until-leaves",
+      "request": {
+        "cardName": "Probe Warden",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{W}",
+        "oracleText": "When this enchantment enters, exile all artifacts and all enchantments your opponents control until this enchantment leaves the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exilePermanent"
+              },
+              {
+                "pointer": "/effects/0/permanent/player",
+                "equals": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/0/permanent/where",
+                "equals": {
+                  "kind": "or",
+                  "operands": [
+                    {
+                      "kind": "cardTypeContains",
+                      "value": "Artifact"
+                    },
+                    {
+                      "kind": "cardTypeContains",
+                      "value": "Enchantment"
+                    }
+                  ]
+                }
+              },
+              {
+                "pointer": "/effects/0/until",
+                "equals": {
+                  "kind": "sourceLeavesBattlefield"
+                }
+              },
+              {
+                "pointer": "/effects/1",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-requantified-head-shares-target-player-control",
+      "request": {
+        "cardName": "Probe Tapper",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Tap each creature and each land target opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "tapPermanent"
+              },
+              {
+                "pointer": "/effects/0/permanent/player/kind",
+                "equals": "chosenTarget"
+              },
+              {
+                "pointer": "/effects/0/permanent/where",
+                "equals": {
+                  "kind": "or",
+                  "operands": [
+                    {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    },
+                    {
+                      "kind": "cardTypeContains",
+                      "value": "Land"
+                    }
+                  ]
+                }
+              },
+              {
+                "pointer": "/effects/1",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-return-requantified-heads-to-owners-hands",
+      "request": {
+        "cardName": "Probe Tide",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "Return all artifacts and all enchantments your opponents control to their owners' hands.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "returnToOwnersHand"
+              },
+              {
+                "pointer": "/effects/0/object/player",
+                "equals": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/0/object/where",
+                "equals": {
+                  "kind": "or",
+                  "operands": [
+                    {
+                      "kind": "cardTypeContains",
+                      "value": "Artifact"
+                    },
+                    {
+                      "kind": "cardTypeContains",
+                      "value": "Enchantment"
+                    }
+                  ]
+                }
+              },
+              {
+                "pointer": "/effects/1",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-separately-controlled-heads-stay-separate",
+      "request": {
+        "cardName": "Probe Purge",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Destroy all artifacts you control and all enchantments your opponents control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/permanent/player",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/0/permanent/where",
+                "equals": {
+                  "kind": "cardTypeContains",
+                  "value": "Artifact"
+                }
+              },
+              {
+                "pointer": "/effects/1/permanent/player",
+                "equals": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/1/permanent/where",
+                "equals": {
+                  "kind": "cardTypeContains",
+                  "value": "Enchantment"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-locally-qualified-head-keeps-its-own-scope",
+      "request": {
+        "cardName": "Probe Gale",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Destroy all creatures with flying and all enchantments your opponents control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/permanent/player",
+                "absent": true
+              },
+              {
+                "pointer": "/effects/1/permanent/player",
+                "equals": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/1/permanent/where",
+                "equals": {
+                  "kind": "cardTypeContains",
+                  "value": "Enchantment"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-requantified-heads-without-relation-stay-gapped",
+      "request": {
+        "cardName": "Probe Shatter",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Destroy all artifacts and all enchantments.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/permanent/where",
+                "equals": {
+                  "kind": "cardTypeContains",
+                  "value": "Artifact"
+                }
+              },
+              {
+                "pointer": "/effects/1/permanent/where",
+                "equals": {
+                  "kind": "cardTypeContains",
+                  "value": "Enchantment"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

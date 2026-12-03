@@ -506,6 +506,10 @@ fn recognize_created_destination(
         )?;
         node.shuffle = true;
         node.order = Some(CollectionOrder::Random);
+        // The written shuffle right after the destination is the one this
+        // move already performs (CR 701.24b): it is read here, once, so the
+        // sentence does not shuffle that library a second time.
+        consume_immediate_shuffle(cursor)?;
     }
     if node.zone == CardZoneName::Library
         && node.position.is_some()
@@ -533,6 +537,29 @@ fn sentence_shuffles_after(cursor: &OracleTokenCursor<'_>) -> bool {
         offset += 1;
     }
     false
+}
+
+/// `, then shuffle` / `and shuffle` directly after a library destination,
+/// ending the clause: the shuffle the shuffled-in placement states.
+fn consume_immediate_shuffle(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+    let comma = usize::from(cursor.peek() == Some(","));
+    let connector = cursor.peek_ahead(comma);
+    if !connector
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("then") || raw.eq_ignore_ascii_case("and"))
+        || !word_at(cursor, comma + 1, "shuffle")
+        || !cursor
+            .peek_ahead(comma + 2)
+            .is_none_or(|raw| raw == "." || raw == ";")
+    {
+        return Ok(());
+    }
+    cursor.enter("effect.conjure.destination.shuffle");
+    if comma == 1 {
+        cursor.consume(",")?;
+    }
+    let connector = cursor.peek().expect("a checked connector").to_string();
+    cursor.consume(&connector)?;
+    cursor.consume("shuffle")
 }
 
 /// The hand of the acting player.
