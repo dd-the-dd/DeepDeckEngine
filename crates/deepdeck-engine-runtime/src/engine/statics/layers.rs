@@ -138,7 +138,11 @@ impl GameEngine {
             .iter()
             .filter(|(source, modifier)| {
                 value_kind(modifier) == Some("modifyPowerToughness")
-                    && Self::static_selector_matches(source, &modifier["objects"], permanent)
+                    && self.static_or_related_selector_matches(
+                        source,
+                        &modifier["objects"],
+                        permanent,
+                    )
                     && modifier.get("condition").is_none_or(|condition| {
                         self.condition_value_with_source(
                             condition,

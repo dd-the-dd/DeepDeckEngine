@@ -114,7 +114,12 @@ pub(in crate::engine) fn card_choice_candidates_supported(candidates: &Value) ->
     };
     let filter_supported = match value_kind(&candidates["where"]) {
         Some("ownedBy") => player_reference_supported(&candidates["where"]["player"]),
-        _ => card_filter_supported(&candidates["where"]),
+        _ => {
+            card_filter_supported(&candidates["where"])
+                || object_predicate_eval::resolution_card_share_filter_supported(
+                    &candidates["where"],
+                )
+        }
     };
     zone_supported && filter_supported
 }

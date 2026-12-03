@@ -144,7 +144,8 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
         Some("controlledPermanentManaAbilityActivated") => {
             (event["anyPlayer"].as_bool() == Some(true)
                 || player_reference_supported(&event["player"]))
-                && card_filter_supported(&event["where"])
+                && (card_filter_supported(&event["where"])
+                    || static_related_selector::related_source_filter_supported(&event["where"]))
         }
         Some("controlledPermanentsTapped") => {
             value_kind(&event["player"]) == Some("controllerOf")

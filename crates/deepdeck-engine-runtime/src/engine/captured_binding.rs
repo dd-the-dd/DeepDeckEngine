@@ -129,6 +129,14 @@ pub(super) fn bind_captured_operands<'a>(
     }
 }
 
+/// The program a delayed or created trigger installs (`effect["effects"]`),
+/// with its captured objects read as collections (`bind_captured_operands`
+/// over the trigger's `captureReferences`). The validator and the installer
+/// read the same form.
+pub(super) fn captured_program(effect: &Value) -> std::borrow::Cow<'_, Value> {
+    bind_captured_operands(&effect["effects"], effect.get("captureReferences"))
+}
+
 impl GameEngine {
     /// The identities of the objects a binding names, captured with them.
     pub(super) fn captured_object_identities(&self, instance_ids: &[String]) -> Value {
@@ -220,9 +228,10 @@ impl GameEngine {
                 }
                 Some(TargetRef::StackObject { .. }) | None => None,
             };
-            if let Some(record) = record {
-                captured.insert(binding_id.to_string(), record);
-            }
+            // A reference that named nothing is recorded empty: its
+            // collection operands then find no object, never an unbound
+            // binding.
+            captured.insert(binding_id.to_string(), record.unwrap_or_else(|| json!({})));
         }
         Value::Object(captured)
     }
@@ -250,24 +259,25 @@ impl GameEngine {
                 );
                 continue;
             }
-            let Some(instance_id) = record["object"].as_str() else {
-                continue;
-            };
+            let instance_id = record["object"].as_str();
             // The object as captured, for a relation anchor (CR 608.2h).
             bindings.insert(
                 last_known_object_key(binding_id),
-                RuntimeBinding::Objects(vec![instance_id.to_string()]),
+                RuntimeBinding::Objects(instance_id.map(str::to_string).into_iter().collect()),
             );
-            if record["identity"].as_str().is_none()
-                || self.current_object_incarnation(instance_id).as_deref()
-                    != record["identity"].as_str()
-            {
-                continue;
-            }
+            let same_object = instance_id.filter(|instance_id| {
+                record["identity"].as_str().is_some()
+                    && self.current_object_incarnation(instance_id).as_deref()
+                        == record["identity"].as_str()
+            });
+            // The object while it is still that object; none once it left.
             bindings.insert(
                 current_object_key(binding_id),
-                RuntimeBinding::Objects(vec![instance_id.to_string()]),
+                RuntimeBinding::Objects(same_object.map(str::to_string).into_iter().collect()),
             );
+            let Some(instance_id) = same_object else {
+                continue;
+            };
             let target = if self.permanent_position(instance_id).is_some() {
                 TargetRef::Permanent {
                     instance_id: instance_id.to_string(),

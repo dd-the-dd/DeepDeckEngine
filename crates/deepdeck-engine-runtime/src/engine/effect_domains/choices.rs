@@ -791,6 +791,14 @@ impl GameEngine {
                             Some("ownedBy") => required_owner_id
                                 .as_ref()
                                 .is_some_and(|owner_id| card.owner == *owner_id),
+                            // A share prepared on the resolving ability
+                            // (`resolution_card_share_filter_supported`).
+                            _ if object_relation_eval::filter_has_relation(where_filter) => self
+                                .card_matches_prepared_share_filter(
+                                    &card.definition,
+                                    where_filter,
+                                    decisions,
+                                ),
                             _ => matches_card_filter_with_decisions(
                                 &card.definition,
                                 where_filter,

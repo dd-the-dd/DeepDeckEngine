@@ -141,7 +141,10 @@ pub(super) fn created_rule_effect_supported(effect: &Value) -> Option<bool> {
                 && value_kind(&effect["duration"]) != Some("restOfGame")
                 && lifetime_supported(&effect["duration"])
                 && created_trigger_event_published(&effect["event"])
-                && triggered_rule_supported(&created_rule(effect, effect["effects"].clone()))
+                && triggered_rule_supported(&created_rule(
+                    effect,
+                    super::captured_binding::captured_program(effect).into_owned(),
+                ))
                 && effect
                     .get("captureReferences")
                     .is_none_or(super::captured_binding::captured_references_supported),
@@ -168,6 +171,16 @@ impl GameEngine {
     ) -> Result<bool, EngineError> {
         match value_kind(effect) {
             Some("installCreatedTrigger") => {
+                // A chosen characteristic is materialized before this
+                // instruction runs; one whose choice has not been made yet
+                // has no value for the created rule to keep.
+                if super::created_trigger_matchers::created_event_reads_resolution_decision(
+                    &effect["event"],
+                ) {
+                    return Err(EngineError::new(
+                        "a created trigger's event reads a choice this resolution has not made",
+                    ));
+                }
                 self.install_created_trigger(effect, stack_object, bindings);
                 Ok(true)
             }
@@ -285,7 +298,10 @@ impl GameEngine {
                 self.capture_delayed_references(captures, stack_object, bindings),
             );
         }
-        let mut rule = created_rule(effect, effect["effects"].clone());
+        let mut rule = created_rule(
+            effect,
+            super::captured_binding::captured_program(effect).into_owned(),
+        );
         rule[CREATED_DECISIONS] = Value::Object(captured);
         let mut modifier = json!({
             "kind": CREATED_TRIGGER,

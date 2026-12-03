@@ -128,6 +128,7 @@ mod static_damage_prevention;
 mod static_modifier_site;
 mod static_object_prohibitions;
 mod static_player_permissions;
+mod static_related_selector;
 use granted_mana_program::ManaProgramOrigin;
 mod aura_entry;
 mod captured_binding;

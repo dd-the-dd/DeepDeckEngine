@@ -408,7 +408,10 @@ fn entry_pattern(event: &Value) -> Option<ZoneChangePattern<'_>> {
         });
     }
     (event_batch::event_aggregation_supported(event)
-        && event_model::event_subject_filter_supported(&event["where"]))
+        && (event_model::event_subject_filter_supported(&event["where"])
+            // `a land with the same name as the exiled card` (CR 607.2a):
+            // relation leaves the observer binds.
+            || static_related_selector::related_source_filter_supported(&event["where"])))
     .then_some(())?;
     let controller = if event["anyController"].as_bool() == Some(true) {
         ControllerRelation::Any
@@ -636,6 +639,21 @@ impl GameEngine {
         };
         related
             && pattern.filter.is_none_or(|(filter, view)| {
+                // Relation leaves are bound on the observer
+                // (`related_source_filter_supported`); one it cannot bind
+                // matches nothing.
+                let prepared;
+                let filter = if object_relation_eval::filter_has_relation(filter) {
+                    match self.prepare_relations_for_source(filter, Some(observer)) {
+                        Some(bound) => {
+                            prepared = bound;
+                            &prepared
+                        }
+                        None => return false,
+                    }
+                } else {
+                    filter
+                };
                 let established = |atom: &Value| match view {
                     ObjectView::Printed => matches_card_filter(&object.definition, atom),
                     ObjectView::PermanentState => self.permanent_state_matches(object, atom),

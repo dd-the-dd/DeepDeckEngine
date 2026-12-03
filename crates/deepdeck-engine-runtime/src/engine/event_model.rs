@@ -733,6 +733,38 @@ pub(super) fn member_event_condition_supported(event: &Value) -> bool {
     })
 }
 
+/// The filter of a `turnedFaceUp` observer without the conjuncts the event
+/// itself establishes: only a face-down permanent can be turned face up (CR
+/// 708.8), so `a face-down permanent you control is turned face up` restates
+/// the permanent's state immediately before the event, which the permanent
+/// no longer has once it is observed. A face-down leaf anywhere but a
+/// conjunct of the filter (`not`, `or`) is kept, and refuses.
+fn turned_face_up_object_filter(filter: &Value) -> Option<Value> {
+    let established = |leaf: &Value| {
+        value_kind(leaf) == Some("hasDesignation")
+            && leaf["designation"].as_str() == Some("faceDown")
+    };
+    if established(filter) {
+        return None;
+    }
+    if value_kind(filter) == Some("and")
+        && let Some(operands) = filter["operands"].as_array()
+        && operands.iter().any(established)
+    {
+        let rest = operands
+            .iter()
+            .filter(|operand| !established(operand))
+            .cloned()
+            .collect::<Vec<_>>();
+        return match rest.as_slice() {
+            [] => None,
+            [only] => Some(only.clone()),
+            _ => Some(json!({ "kind": "and", "operands": rest })),
+        };
+    }
+    Some(filter.clone())
+}
+
 /// `turnedFaceUp` observing another permanent (CR 708.8): `None` for the
 /// self form (the established arm) and for other kinds.
 pub(super) fn turned_face_up_event_supported(event: &Value) -> Option<bool> {
@@ -745,7 +777,11 @@ pub(super) fn turned_face_up_event_supported(event: &Value) -> Option<bool> {
     Some(
         has_only_fields(event, &["kind", "object", "eventCondition"])
             && has_only_fields(object, &["kind", "controller", "where", "excludeSource"])
-            && object.get("where").is_none_or(card_filter_supported)
+            && object
+                .get("where")
+                .and_then(turned_face_up_object_filter)
+                .as_ref()
+                .is_none_or(card_filter_supported)
             && object
                 .get("controller")
                 .is_none_or(player_action_events::event_player_reference_supported)
@@ -1583,9 +1619,13 @@ impl GameEngine {
                     && object.get("controller").is_none_or(|controller| {
                         self.event_player_reference_matches(controller, source, &turned.controller)
                     })
-                    && object.get("where").is_none_or(|filter| {
-                        self.permanent_matches_effective_filter(turned, filter)
-                    })
+                    && object
+                        .get("where")
+                        .and_then(turned_face_up_object_filter)
+                        .as_ref()
+                        .is_none_or(|filter| {
+                            self.permanent_matches_effective_filter(turned, filter)
+                        })
             }
             _ => false,
         };

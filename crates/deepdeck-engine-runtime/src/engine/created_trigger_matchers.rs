@@ -97,9 +97,59 @@ fn controlled_combat_damage_variant_published(event: &Value) -> bool {
         })
 }
 
+/// The event as it is installed: a characteristic chosen earlier in the
+/// creating resolution (`the chosen name`, `the chosen color`, `the chosen
+/// creature type`) is materialized into its concrete predicate before the
+/// instruction runs (`materialize_resolution_choices`, CR 608.2d), so the
+/// created rule keeps the value, not the decision. The validator reads such
+/// a leaf as the predicate it becomes; the installer refuses an event that
+/// still reads a decision (`created_event_reads_resolution_decision`).
+fn with_materialized_choice_shapes(event: &Value, depth: usize) -> Value {
+    if depth >= MAX_DEPTH {
+        return event.clone();
+    }
+    let concrete = match value_kind(event) {
+        Some("chosenCardName") => Some(json!({ "kind": "nameEquals", "value": "chosen" })),
+        Some("chosenColor") => Some(json!({ "kind": "colorContains", "value": "white" })),
+        Some("chosenCreatureType") => Some(json!({ "kind": "subtypeContains", "value": "Chosen" })),
+        _ => None,
+    };
+    if let Some(concrete) = concrete.filter(|_| event["decisionId"].is_string()) {
+        return concrete;
+    }
+    match event {
+        Value::Object(object) => Value::Object(
+            object
+                .iter()
+                .map(|(key, value)| {
+                    (
+                        key.clone(),
+                        with_materialized_choice_shapes(value, depth + 1),
+                    )
+                })
+                .collect(),
+        ),
+        Value::Array(values) => Value::Array(
+            values
+                .iter()
+                .map(|value| with_materialized_choice_shapes(value, depth + 1))
+                .collect(),
+        ),
+        _ => event.clone(),
+    }
+}
+
+/// Whether a created trigger's event, as the creating instruction is about
+/// to install it, still reads a resolution decision: its producer has not
+/// run, so the created rule has no value to keep.
+pub(super) fn created_event_reads_resolution_decision(event: &Value) -> bool {
+    reads_resolution_decision(event, 0)
+}
+
 /// Whether one alternative of a created trigger's event reaches a
 /// publication site of this module.
 pub(super) fn created_variant_published(event: &Value) -> bool {
+    let event = &with_materialized_choice_shapes(event, 0);
     !reads_resolution_decision(event, 0)
         && (entry_variant_published(event)
             || source_damage_variant_published(event)
