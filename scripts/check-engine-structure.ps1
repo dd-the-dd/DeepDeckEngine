@@ -18,6 +18,10 @@ $ErrorActionPreference = "Stop"
 # Executable-IR validators: free `fn *_supported` items belong in
 # engine/support/ (or the domain module that owns them), not in engine/mod.rs,
 # so validator batches stop colliding in the engine root.
+#
+# Engine root: engine/mod.rs only declares modules, imports and re-exports
+# (at most 400 lines). `GameEngine` methods live in split
+# `impl GameEngine` blocks of the domain modules, never in engine/mod.rs.
 
 function Get-RepoRelativePath([string]$Root, [string]$Path) {
     return [IO.Path]::GetFullPath($Path).Substring([IO.Path]::GetFullPath($Root).TrimEnd('\', '/').Length).TrimStart('\', '/').Replace('\', '/')
@@ -76,6 +80,21 @@ function Get-RootFreeValidators([string]$Root, [string]$Path) {
     }
 }
 
+# engine/mod.rs above the line limit, and every `impl GameEngine` block in it.
+function Get-EngineRootViolations([string]$Root, [string]$Path, [int]$LineLimit) {
+    $lines = [IO.File]::ReadAllLines($Path)
+    $relative = Get-RepoRelativePath $Root $Path
+    if ($lines.Length -gt $LineLimit) {
+        "${relative}: $($lines.Length) lines exceed the $LineLimit-line engine-root limit; move code into a domain module"
+    }
+    for ($index = 0; $index -lt $lines.Length; $index++) {
+        if ($lines[$index] -match '^\s*impl(?:<[^>]*>)?\s+GameEngine\b') {
+            "${relative}:$($index + 1): impl GameEngine in engine/mod.rs; put the methods in a split impl block of their domain module"
+        }
+    }
+}
+
+$engineRootLineLimit = 400
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $engineRoot = Join-Path $repoRoot "crates/deepdeck-engine-runtime/src/engine"
 
@@ -139,6 +158,10 @@ foreach ($violation in Get-CrossCrateModulePaths $repoRoot) {
 
 foreach ($validator in Get-RootFreeValidators $repoRoot (Join-Path $engineRoot 'mod.rs')) {
     $errors.Add("$($validator.Location): free validator '$($validator.Name)' in engine/mod.rs; put it in engine/support/ or the domain module that owns it")
+}
+
+foreach ($violation in Get-EngineRootViolations $repoRoot (Join-Path $engineRoot 'mod.rs') $engineRootLineLimit) {
+    $errors.Add($violation)
 }
 
 if ($errors.Count -gt 0) {

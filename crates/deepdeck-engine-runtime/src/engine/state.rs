@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-use super::{
+use super::game_engine::{
     default_max_hand_size, default_opening_hand_size, default_starting_life,
     is_default_starting_life, is_false,
 };

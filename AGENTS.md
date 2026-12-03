@@ -83,6 +83,15 @@ These rules apply to every agent working in this repository.
   `engine/simulation/`. Keep literal `Some("kind")` arms of a validator match
   in alphabetical order. `scripts/check-engine-structure.ps1` rejects a free
   `fn *_supported` in `engine/mod.rs`.
+- `GameEngine` methods live in split `impl GameEngine` blocks of their domain
+  module (`engine/setup.rs`, `players.rs`, `zones/`, `targeting.rs`,
+  `evaluation/`, `statics/`, `casting/`, `actions/`, `priority/`, `stack/`,
+  `triggers/`, `replacements/`, `references/`, `effects/`, `decisions/`,
+  `combat/`, `turn/`, `sba.rs`, or a flat rule file). Give a method the
+  narrowest visibility its callers need (private, `pub(super)`, or
+  `pub(in crate::engine)`; never `pub(crate)`). `engine/mod.rs` only declares
+  modules, imports and re-exports; `scripts/check-engine-structure.ps1` rejects
+  an `impl GameEngine` there or more than 400 lines.
 - Reuse `crates/deepdeck-engine-runtime/src/engine/mana.rs` for mana-cost parsing and transformations.
 - Engine internals take `&mut dyn DecisionProvider`. Only the public `run*` and
   canonical-execution facade stays generic, as shims over `<name>_dyn`;
