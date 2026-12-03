@@ -465,9 +465,11 @@ pub(in crate::oracle::canonical) fn fold_resolution_color_into_production(
     };
     let mut rest = production.clone();
     rest["mana"] = Value::Null;
-    let other_reader = references_resolution_color(&rest)
+    let other_reader = super::resolution_choice::references_resolution_color(&rest)
         || effects.iter().enumerate().any(|(at, effect)| {
-            at != index && at != index + 1 && references_resolution_color(effect)
+            at != index
+                && at != index + 1
+                && super::resolution_choice::references_resolution_color(effect)
         });
     if other_reader {
         return false;

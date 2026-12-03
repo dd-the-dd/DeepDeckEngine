@@ -642,7 +642,7 @@ impl AggregateProperty {
     }
 
     pub(in crate::oracle::canonical) const fn from_selector(
-        property: super::NumericObjectProperty,
+        property: super::SelectorNumericProperty,
     ) -> Self {
         match property {
             super::SelectorNumericProperty::Power => Self::Power,
@@ -744,7 +744,7 @@ impl AbilityHistoryMeasure {
 /// collection the shared readers name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct PropertyTotalNode {
-    pub property: super::NumericObjectProperty,
+    pub property: super::SelectorNumericProperty,
     pub collection: PropertyTotalCollection,
 }
 
