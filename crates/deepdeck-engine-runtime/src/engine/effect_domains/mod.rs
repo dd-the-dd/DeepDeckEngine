@@ -144,7 +144,8 @@ fn domain(effect: &Value) -> Option<Domain> {
             | "mill"
             | "recordLibrarySearch"
             | "shuffleZone"
-            | "exileFromTopUntil",
+            | "exileFromTopUntil"
+            | "lookAtCards",
         ) => Some(Domain::Library),
         Some("lookAtTopCards" | "revealFromTopUntilCount") => Some(Domain::LibraryObservation),
         Some(

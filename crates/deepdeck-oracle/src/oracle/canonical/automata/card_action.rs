@@ -1042,25 +1042,80 @@ fn recognize_look(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<CardActio
             },
         )));
     }
-    let zone = match try_recognize_card_zone_collection(cursor) {
-        CollectionOperandAttempt::Recognized(fragment) => fragment.node,
-        CollectionOperandAttempt::NotClaimed => {
-            return Err(cursor.fail("the top cards of a library or a targeted player's hand"));
+    // `[all] QUERY cards in target player's hand`, or the definite plural
+    // `the QUERY cards in ...` naming the same cards: the shared zone
+    // collection. Anything else is the shared card operand (`those cards`,
+    // `the exiled cards`, `it`): cards the program already bound.
+    let cards = match try_recognize_definite_zone_query(cursor) {
+        CollectionOperandAttempt::Recognized(fragment) => {
+            CardOperandNode::ZoneCollection(fragment.node)
         }
-        CollectionOperandAttempt::RejectedCandidate(failure)
-        | CollectionOperandAttempt::FailedCommitted(failure) => return Err(failure),
+        CollectionOperandAttempt::FailedCommitted(failure) => return Err(failure),
+        CollectionOperandAttempt::NotClaimed | CollectionOperandAttempt::RejectedCandidate(_) => {
+            cursor.enter("card-action.look.bound-cards");
+            operand(cursor)?
+        }
     };
-    cursor.require(
-        zone.zone == CardZoneName::Hand
-            && zone.additional_zones.is_empty()
-            && zone.predicate.is_none()
-            && zone.quantity.is_none()
-            && matches!(zone.owner, CardZoneOwnerNode::TargetPlayer(_)),
-        "a targeted player's whole hand (a filtered look reveals only part of it)",
-    )?;
-    Ok(CardActionNode::LookAt(CardOperandNode::ZoneCollection(
-        zone,
-    )))
+    cursor.enter("card-action.look.cards");
+    match &cards {
+        // A hand is hidden to every other player (CR 402.3): the look names
+        // another player's whole hand or the cards of it matching a query.
+        CardOperandNode::ZoneCollection(zone) => cursor.require(
+            zone.zone == CardZoneName::Hand
+                && zone.additional_zones.is_empty()
+                && zone.quantity.is_none()
+                && (matches!(zone.owner, CardZoneOwnerNode::TargetPlayer(_))
+                    || (zone.predicate.is_some()
+                        && matches!(
+                            zone.owner,
+                            CardZoneOwnerNode::Player(LocalPlayerReference::Bound(_))
+                        ))),
+            "a targeted or bound player's hand, whole or filtered by a card query",
+        )?,
+        // Cards an earlier action of the program bound (CR 608.2c).
+        CardOperandNode::Reference(reference) => cursor.require(
+            *reference != CardCollectionReferenceNode::Zone,
+            "bound cards to look at, not a zone",
+        )?,
+        CardOperandNode::ObjectAntecedent { .. }
+        | CardOperandNode::Selection(_)
+        | CardOperandNode::RestatedAntecedent { .. } => {}
+        _ => {
+            return Err(cursor
+                .fail("the top cards of a library, a player's hand, or cards the program bound"));
+        }
+    }
+    Ok(CardActionNode::LookAt(cards))
+}
+
+/// The shared zone collection, also under the definite article (`the
+/// creature cards in target opponent's hand`): the definite plural of a
+/// zone query names every matching card, the same collection as `all
+/// QUERY cards in ZONE`, read over a view of the same tokens whose article
+/// is the universal determiner (equal length, indices and spans).
+fn try_recognize_definite_zone_query(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> CollectionOperandAttempt<CardZoneCollectionNode> {
+    if !peek_word(cursor, 0, "the") || peek_word(cursor, 1, "top") {
+        return try_recognize_card_zone_collection(cursor);
+    }
+    let start = cursor.position();
+    let mut view = cursor.token_slice(0, usize::MAX).to_vec();
+    view[start].raw = "all".to_string();
+    let mut trial = cursor.with_tokens(&view);
+    match try_recognize_card_zone_collection(&mut trial) {
+        CollectionOperandAttempt::Recognized(fragment) => {
+            if let Err(failure) = cursor.advance_to(fragment.end_position) {
+                return CollectionOperandAttempt::FailedCommitted(failure);
+            }
+            CollectionOperandAttempt::Recognized(fragment)
+        }
+        CollectionOperandAttempt::FailedCommitted(failure)
+        | CollectionOperandAttempt::RejectedCandidate(failure) => {
+            CollectionOperandAttempt::RejectedCandidate(failure)
+        }
+        CollectionOperandAttempt::NotClaimed => CollectionOperandAttempt::NotClaimed,
+    }
 }
 
 /// Whether every object a predicate admits is face down: the face-down

@@ -29,6 +29,8 @@ fn supports_known_effect(effect: &Value) -> bool {
         }
 
         Some("revealCards") => object_expression_supported(&effect["cards"]),
+        // `look at CARDS` (CR 401.2, 406.3): a private look at bound cards.
+        Some("lookAtCards") => super::super::hidden_visibility::look_at_cards_supported(effect),
         Some("shuffleZone") => {
             library_zone_supported(&effect["zone"])
                 && effect
@@ -66,6 +68,9 @@ impl GameEngine {
         match value_kind(effect) {
             Some("exileFromTopUntil") => {
                 self.exile_from_top_until(effect, stack_object, bindings)?;
+            }
+            Some("lookAtCards") => {
+                self.look_at_cards(effect, stack_object, bindings, decisions)?;
             }
             Some("drawCards") => {
                 if self.numeric_amount_requires_initially_illegal_target(
