@@ -259,15 +259,20 @@ fn keyword_line_items(tokens: &[RecognizedEntity], start: usize) -> Vec<(usize, 
 /// alone, the separator joining them is what the list grammar lacks.
 fn keyword_line_failure(tokens: &[RecognizedEntity], start: usize) -> MachineFailure {
     let items = keyword_line_items(tokens, start);
+    // An item reads alone through the reader of its own keyword: the
+    // shared parameterless/ward/protection list, or the parameterized
+    // keyword reader (`toxic 1`, `annihilator 2`).
     let failing = items.iter().position(|(item_start, item_end)| {
-        let mut cursor = OracleTokenCursor::new(
-            "ability-frame-keyword-item",
-            &tokens[*item_start..*item_end],
-        );
-        !matches!(
-            try_recognize_standalone_keyword_ability(&mut cursor),
-            StandaloneKeywordRecognition::Parsed(_)
-        )
+        let item = &tokens[*item_start..*item_end];
+        let mut cursor = OracleTokenCursor::new("ability-frame-keyword-item", item);
+        let parameterized = parameterized_keyword_starts(item).is_some()
+            && recognize_parameterized_keyword(&mut cursor).is_ok();
+        let mut cursor = OracleTokenCursor::new("ability-frame-keyword-item", item);
+        !parameterized
+            && !matches!(
+                try_recognize_standalone_keyword_ability(&mut cursor),
+                StandaloneKeywordRecognition::Parsed(_)
+            )
     });
     let mut cursor = OracleTokenCursor::new("ability-frame", tokens);
     match failing {
