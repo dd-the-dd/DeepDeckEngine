@@ -4,6 +4,8 @@ mod numeric;
 mod objects;
 mod players;
 
+pub(in crate::engine) use objects::EVENT_OBJECT_LAST_KNOWN_NAME;
+
 use super::*;
 
 #[derive(Clone, Debug)]

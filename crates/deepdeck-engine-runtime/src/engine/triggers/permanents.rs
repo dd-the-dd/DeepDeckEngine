@@ -416,6 +416,12 @@ impl GameEngine {
                 "triggeringPermanentWasToken".to_string(),
                 Value::Bool(died.definition.is_token),
             ),
+            // Its name as it last existed (CR 608.2h): a characteristic
+            // relation reads it once the object is gone.
+            (
+                super::super::references::EVENT_OBJECT_LAST_KNOWN_NAME.to_string(),
+                Value::String(died.definition.name.clone()),
+            ),
             (
                 damage_preparation::DEPARTED_EVENT_OBJECT_IDENTITY.to_string(),
                 damage_preparation::departed_identity_value(died),

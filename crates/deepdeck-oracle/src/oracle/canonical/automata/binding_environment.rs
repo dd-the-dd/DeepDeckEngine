@@ -903,6 +903,60 @@ pub(in crate::oracle::canonical) fn inherit_sequence_antecedents(
     inherited
 }
 
+/// The ability's own source when the producing sentence of a reflexive
+/// outcome sacrificed it as its last action (`you may sacrifice this
+/// enchantment. When you do, it deals 7 damage to any target`, CR 603.12):
+/// the reflexive ability's source is that object, and its pronoun names it,
+/// read as last known information (CR 608.2h). An optional block is read
+/// through. Any other producer names no source subject here.
+fn reflexive_sacrificed_source(
+    effects: &[super::LocalEffectNode],
+) -> Option<PermanentEffectReference> {
+    match effects.last()? {
+        super::LocalEffectNode::Sacrifice(super::SacrificeEffectNode::Source(node)) => {
+            Some(PermanentEffectReference::Source(node.source))
+        }
+        super::LocalEffectNode::OptionalSequence(body) => {
+            reflexive_sacrificed_source(&body.effects)
+        }
+        _ => None,
+    }
+}
+
+/// The context of a reflexive outcome body (`When you do, ...`, CR 603.12)
+/// with the subject its producing sentence leaves for it: the source the
+/// producer sacrificed (`reflexive_sacrificed_source`), or the source or
+/// attached permanent its last action named in place (`you may tap this
+/// creature. When you do, it deals ...`). A reflexive ability shares no
+/// other binding of its producer: a declared target, an action result or a
+/// moved permanent stays the producer's (CR 603.12), and the program
+/// parent keeps its own diagnostic for them.
+pub(in crate::oracle::canonical) fn inherit_reflexive_source_subject(
+    context: &EffectRecognitionContext,
+    sequence: &super::EffectSequenceNode,
+) -> EffectRecognitionContext {
+    let mut inherited = context.clone();
+    let subject = reflexive_sacrificed_source(&sequence.effects).or_else(|| {
+        let last = sequence.effects.last()?;
+        match super::permanent_subject::permanent_subject_after_effect(
+            last,
+            sequence.effects.len() - 1,
+            context.permanent_subject_scope,
+        ) {
+            PermanentSubjectScope::Local(Some(
+                reference @ (PermanentEffectReference::Source(_)
+                | PermanentEffectReference::Attached(_)),
+            )) => Some(reference),
+            _ => None,
+        }
+    });
+    if let Some(reference) = subject {
+        inherited.permanent_subject_scope = PermanentSubjectScope::Local(Some(reference));
+        inherited.permanent_subject_selector = None;
+    }
+    inherited
+}
+
 /// An exile of an object other than the ability's source (a declared
 /// target, a chosen or queried permanent, a card), looking through an
 /// optional block: its lowering observes the exiled cards for a later card
@@ -2789,7 +2843,94 @@ pub(in crate::oracle::canonical) fn resolve_subtype_antecedent(
     {
         return Ok(PermanentEffectReference::Target(target.binding));
     }
+    // `Create a 1/1 black Rat creature token. ... that Rat`: the one token
+    // the preceding creation made, with the subtypes it was created with.
+    if let Some(set) = environment.objects.as_ref()
+        && set.number == GrammaticalNumber::Singular
+        && let Some(reference) = set.denotes.bound()
+        && set
+            .selector
+            .as_ref()
+            .is_some_and(|selector| selector_guarantees_subtype(selector, subtype))
+    {
+        return Ok(reference);
+    }
+    // `Choose target creature you control and target Equipment. Gain
+    // control of that Equipment`, `Gain control of target Equipment, then
+    // create a ... token and attach that Equipment to it`: the one singular
+    // permanent target the program declared whose selector guarantees the
+    // subtype (targets are declared for the whole ability, CR 601.2c); two
+    // such targets are ambiguous, never ordered (CR 608.2c).
+    let mut declared = environment
+        .declared_objects
+        .iter()
+        .filter(|declared| selector_guarantees_subtype(&declared.selector, subtype));
+    if let Some(first) = declared.next() {
+        if declared.next().is_some() {
+            return Err(DECLARED_ANTECEDENT_AMBIGUOUS);
+        }
+        return Ok(PermanentEffectReference::Target(first.binding));
+    }
+    // `you may put a +1/+1 counter on target Sliver. If you do, that Sliver
+    // ...`: the one permanent the outcome's producing instruction declared.
+    if let Some(target) = environment
+        .frame
+        .prior_step_target
+        .as_ref()
+        .filter(|target| selector_guarantees_subtype(&target.selector, subtype))
+    {
+        return Ok(PermanentEffectReference::Target(target.binding));
+    }
     Err(SUBTYPE_ANAPHOR_MISSING)
+}
+
+/// The subtype heads a predicate guarantees (`Equipment` of `another
+/// Equipment you control`, CR 205.3): every `Subtype` atom of the
+/// predicate or of one operand of its intersection.
+fn guaranteed_subtypes(predicate: &ObjectPredicate) -> Vec<String> {
+    match predicate {
+        ObjectPredicate::Subtype(name) => vec![name.clone()],
+        ObjectPredicate::Intersection(operands) => {
+            operands.iter().flat_map(guaranteed_subtypes).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The subtype a source branch written by name (`Hammer of Nazahn or
+/// another Equipment you control enters`) takes from its `another
+/// SUBTYPE` alternatives, as [`presupposed_source_nominal`] does for a card
+/// type: `another` names one more member of the same kind, so the
+/// contrasted source has the subtype every such alternative guarantees.
+/// A source without a contrasted `another` branch presupposes nothing.
+/// It is a lexical antecedent only (`attach that Equipment`); the event's
+/// object keeps its runtime identity.
+pub(in crate::oracle::canonical) fn presupposed_source_subtype(
+    alternatives: &[super::PermanentDiedEventBranchNode],
+) -> Option<String> {
+    if !alternatives
+        .iter()
+        .any(|branch| matches!(branch, super::PermanentDiedEventBranchNode::Source(_)))
+    {
+        return None;
+    }
+    let mut contrasted = alternatives.iter().filter_map(|branch| match branch {
+        super::PermanentDiedEventBranchNode::Filtered {
+            predicate,
+            exclude_source: true,
+            ..
+        } => Some(guaranteed_subtypes(predicate)),
+        _ => None,
+    });
+    let first = contrasted.next()?;
+    let rest = contrasted.collect::<Vec<_>>();
+    first.into_iter().find(|subtype| {
+        rest.iter().all(|subtypes| {
+            subtypes
+                .iter()
+                .any(|other| other.eq_ignore_ascii_case(subtype))
+        })
+    })
 }
 
 /// Resolves `it` / `he` / `she` or `that NOUN` against the environment.
@@ -2839,6 +2980,73 @@ pub(in crate::oracle::canonical) fn recognize_definite_object_reference(
     environment: &BindingEnvironment,
 ) -> MachineResult<PermanentEffectReference> {
     recognize_determined_object_reference(cursor, environment, "the", false)
+}
+
+/// `that spell` names the spell a cast event records (CR 601.2i, 603.2)
+/// when the frame binds one and no declared target of the program is a
+/// spell the demonstrative could restate instead (`counter target spell
+/// with the same name as that spell` stays ambiguous and keeps the
+/// ordinary resolver's diagnostic). Lexical lookahead plus the frame slot.
+fn event_spell_anaphor_starts(
+    cursor: &OracleTokenCursor<'_>,
+    environment: &BindingEnvironment,
+) -> bool {
+    let spell = [TargetNominal::Domain(ObjectKind::Spell)];
+    environment.frame.event_spell
+        && cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("that"))
+        && nominal_disjunction_at(cursor, 1).is_some_and(|(nominals, _)| nominals == spell)
+        && !environment
+            .declared_target
+            .as_ref()
+            .is_some_and(|target| stack_selector_names_spell(&target.selector, &spell))
+        && !environment
+            .object
+            .as_ref()
+            .is_some_and(|object| antecedent_names(object, &spell))
+}
+
+/// The anchor of a relation that compares one characteristic of its anchor
+/// (`a card with the same name as that creature`, `with the same mana value
+/// as that spell`, CR 201.2, 202.3): a read of the anchor's
+/// characteristics, never an operand on it (CR 608.2h). The one antecedent
+/// registry resolves the demonstrative as such a read, so an event object
+/// that left the battlefield (`Whenever a nontoken creature you control
+/// dies, ... the same name as that creature`) is named and read as its last
+/// known information, and `that spell` after a cast event names the cast
+/// spell (`EventSpell`). `None` when no demonstrative anchor starts at the
+/// cursor: the relation's own anchor reader continues (a pronoun, a
+/// description, a query). An unresolved demonstrative is the registry's
+/// committed diagnostic; nothing is guessed.
+pub(in crate::oracle::canonical) fn recognize_characteristic_relation_anchor(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<super::RelationAnchor>> {
+    let demonstrative = cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("that"));
+    if !demonstrative || !bound_object_reference_starts(cursor) {
+        return Ok(None);
+    }
+    let environment = installed_binding_environment(cursor);
+    if event_spell_anaphor_starts(cursor, &environment) {
+        cursor.enter("selector.relation.anchor.event-spell");
+        cursor.advance_to(cursor.position() + 2)?;
+        return Ok(Some(super::RelationAnchor::Described(
+            super::DescribedObject::EventSpell,
+        )));
+    }
+    let reference = recognize_nominal_object_read(cursor, &environment)?;
+    cursor.enter("selector.relation.anchor.characteristic-read");
+    cursor.require(
+        matches!(
+            reference,
+            PermanentEffectReference::Target(_) | PermanentEffectReference::TargetSet(_)
+        ) || crate::oracle::canonical::effects::bound_permanent_reference_value(reference, &[])
+            .is_some(),
+        "a bound anchor object the relation can name at resolution",
+    )?;
+    Ok(Some(super::RelationAnchor::Object(reference)))
 }
 
 /// The registered nominals of a disjunctive nominal phrase starting `offset`

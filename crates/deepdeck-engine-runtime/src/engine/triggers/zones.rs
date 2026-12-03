@@ -612,6 +612,12 @@ impl GameEngine {
                 "triggeringPermanentWasToken".to_string(),
                 Value::Bool(left.definition.is_token),
             ),
+            // Its name as it last existed (CR 608.2h): a characteristic
+            // relation reads it once the object is gone.
+            (
+                super::super::references::EVENT_OBJECT_LAST_KNOWN_NAME.to_string(),
+                Value::String(left.definition.name.clone()),
+            ),
             (
                 "leftBattlefieldDestination".to_string(),
                 Value::String(destination.to_string()),

@@ -58,6 +58,12 @@ pub(in crate::oracle::canonical) enum DescribedObject {
     /// The card a linked exile of the source exiled (CR 607.2a), paired by
     /// card composition with exactly one exiling ability of the face.
     LinkedExile,
+    /// The spell a cast event records (`Whenever a player casts a spell,
+    /// ... with the same name as that spell`, CR 601.2i, 603.2): a relation
+    /// that compares its characteristics reads it where it is, on the stack,
+    /// or as its last known information (CR 608.2h). Only the antecedent
+    /// registry produces it (`recognize_characteristic_relation_anchor`).
+    EventSpell,
 }
 
 /// The kind of producer a description restates (`docs`: the reader never
