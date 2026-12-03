@@ -6,7 +6,9 @@
 //! Rider     := Policy | Retention
 //! Policy    := "Spend this mana only" USE {("or" | ", or") ["to"] USE}
 //!            | "This mana" ("can't" | "cannot") "be spent to cast" SPELLS
-//! USE       := "to cast" [a|an] SPELLS
+//! USE       := "to cast" [a|an] SPELLS [ORIGIN]
+//! ORIGIN    := "from" ("your" (hand | graveyard | library) | "exile")
+//!                                                     (CR 601.2a)
 //!            | "to activate" ("abilities" | "an ability") ["of" [a|an] SOURCES]
 //! Retention := "Until end of" ("turn" | "combat") "," "you" ("don't" | "do
 //!              not") "lose this mana as steps and phases end"
@@ -157,6 +159,30 @@ fn recognize_spell_query(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Ob
         "a spell predicate preserving Boolean domain identities",
     )?;
     Ok(query.predicate)
+}
+
+/// The spells of a permitted cast use, with an optional origin read by the
+/// shared cast-origin child (`a spell from your graveyard`). The origin is
+/// one conjunct of the spell predicate; a negated origin (`from anywhere
+/// other than`) has no zone the produced mana can name, and is refused.
+fn recognize_cast_use_spells(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<ObjectPredicate> {
+    let spells = recognize_spell_query(cursor)?;
+    if !word_at(cursor, 0, "from") {
+        return Ok(spells);
+    }
+    let origin = super::recognize_cast_origin(cursor)?;
+    let predicate = ObjectPredicate::Intersection(vec![spells, origin]);
+    cursor.enter("mana.policy.cast-origin");
+    cursor.require(
+        spell_cast_origin(&predicate).is_some_and(|(_, negated)| !negated),
+        "one positive zone a spell is cast from",
+    )?;
+    Ok(predicate)
+}
+
+/// The single cast origin of a spell predicate and whether it is negated.
+fn spell_cast_origin(predicate: &ObjectPredicate) -> Option<(CastOrigin, bool)> {
+    crate::oracle::canonical::effects::split_cast_origin(predicate).and_then(|(_, origin)| origin)
 }
 
 /// `activate abilities [of SOURCES]` / `activate an ability [of a SOURCE]`.
@@ -398,7 +424,7 @@ pub(in crate::oracle::canonical) fn recognize_mana_spending_policy(
             } else {
                 cursor.enter("mana.policy.cast-use");
                 cursor.consume("cast")?;
-                ManaSpendUse::CastSpell(recognize_spell_query(cursor)?)
+                ManaSpendUse::CastSpell(recognize_cast_use_spells(cursor)?)
             });
             let Some(width) = further_use_width(cursor) else {
                 break;
@@ -409,6 +435,17 @@ pub(in crate::oracle::canonical) fn recognize_mana_spending_policy(
     }
     cursor.enter("mana.policy.runtime-union");
     let spells = validate_runtime_union(cursor, &uses)?;
+    // A cast origin restricts the zone the spell is cast from (CR 601.2a);
+    // the runtime reads it only as the single permitted cast use.
+    cursor.enter("mana.policy.cast-origin.union");
+    cursor.require(
+        uses.len() == 1
+            || !uses.iter().any(|spend_use| {
+                matches!(spend_use, ManaSpendUse::CastSpell(predicate)
+                    if spell_cast_origin(predicate).is_some())
+            }),
+        "a cast origin on the only permitted use",
+    )?;
     let spell_cant_be_countered = if !prohibited && cursor.peek() == Some(",") {
         cursor.enter("mana.policy.spent-spell-consequence");
         cursor.consume(",")?;

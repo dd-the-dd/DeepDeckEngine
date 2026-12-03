@@ -282,6 +282,27 @@ impl ManaProjectionContext<'_> {
                         .collect(),
                 ))
             }
+            // A constrained production: each group's amount is bound in this
+            // value frame, then its outputs are enumerated (CR 106.1b).
+            Some(super::super::mana_production::CHOOSE_MANA_GROUPS) => {
+                let groups = value["groups"]
+                    .as_array()
+                    .ok_or_else(|| fail("mana.projection.groups", value.to_string()))?;
+                let mut bound = value.clone();
+                for (index, group) in groups.iter().enumerate() {
+                    let amount =
+                        self.amount(&group["amount"], controller, source, mode, runtime_scalar)?;
+                    bound["groups"][index]["amount"] = json!(amount);
+                }
+                let options = super::super::mana_production::mana_group_options(&bound)
+                    .ok_or_else(|| {
+                        fail(
+                            "mana.execution.choice-cardinality",
+                            "a constrained production whose outputs are malformed or exceed the enumerable bound".to_string(),
+                        )
+                    })?;
+                exact_options(options, source)
+            }
             Some("storedColor") => {
                 let id = value["decisionId"]
                     .as_str()

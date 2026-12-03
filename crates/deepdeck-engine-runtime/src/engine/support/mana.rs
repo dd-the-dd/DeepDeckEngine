@@ -14,6 +14,9 @@ pub(in crate::engine) fn mana_value_supported(value: &Value) -> bool {
                     .get("spendRestriction")
                     .is_none_or(mana_spend_restriction_supported)
         }
+        Some(super::super::mana_production::CHOOSE_MANA_GROUPS) => {
+            super::super::mana_production::mana_groups_supported(value)
+        }
         Some("chooseCommanderColor") => value["amount"]
             .as_i64()
             .is_none_or(|amount| (1..=10).contains(&amount)),
@@ -67,11 +70,7 @@ pub(in crate::engine) fn mana_spend_use_supported(restriction: &Value) -> bool {
                     | mana_spend_prohibition::CAST_SPELL_PROHIBITED
             )
         ) && card_filter_supported(&restriction["where"]))
-        || (value_kind(restriction) == Some("castSpellFromZone")
-            && matches!(
-                restriction["zone"].as_str(),
-                Some("graveyard" | "exile" | "hand")
-            ))
+        || mana_spending_policy::cast_from_zone_supported(restriction)
 }
 
 pub(in crate::engine) fn mana_rule_supported(rule: &Value) -> bool {

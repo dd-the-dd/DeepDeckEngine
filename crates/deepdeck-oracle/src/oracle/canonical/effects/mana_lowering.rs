@@ -17,6 +17,7 @@ pub(in crate::oracle::canonical) fn lower_add_mana_effect(effect: &AddManaEffect
             "amount": lower_numeric_expression(&effect.amount)
                 .expect("counted mana is built only from engine-evaluable counts"),
         }),
+        AddManaEffectNode::Constrained(node) => lower_constrained_mana(node),
         AddManaEffectNode::Choice(effect) => json!({
             "kind": "chooseOne",
             "options": effect
@@ -99,6 +100,58 @@ pub(in crate::oracle::canonical) fn lower_add_mana_effect(effect: &AddManaEffect
         "player": controller(),
         "mana": mana,
     })
+}
+
+/// The kind of a production of one or more constrained groups (CR 106.1b).
+pub(in crate::oracle::canonical) const CHOOSE_MANA_GROUPS: &str = "chooseManaGroups";
+
+/// `{ kind: chooseManaGroups, groups: [{ amount, types, distribution }],
+/// distinctGroupTypes? }`. `types` lists the admitted mana type symbols, or
+/// reads the color chosen on resolution (`chosenColor`), which the program
+/// lowering proves and may fold into the ordinary color choice.
+fn lower_constrained_mana(node: &ConstrainedManaNode) -> Value {
+    let groups = node
+        .groups
+        .iter()
+        .map(|group| {
+            let amount = match &group.amount {
+                ManaGroupAmount::Expression(amount) => lower_numeric_expression(amount)
+                    .expect("a constrained mana amount is admitted only when it lowers"),
+                // CR 700.5: the devotion to the color this group's choice
+                // binds; the runtime evaluates it per chosen color.
+                ManaGroupAmount::DevotionToChosenColor => json!({
+                    "kind": "devotionToChosenColor",
+                    "player": controller(),
+                }),
+            };
+            let types = match &group.palette {
+                ManaPaletteNode::Types(types) => json!(
+                    types
+                        .iter()
+                        .map(|mana_type| mana_type.ir_symbol())
+                        .collect::<Vec<_>>()
+                ),
+                ManaPaletteNode::ResolutionChosenColor => json!({
+                    "kind": "chosenColor",
+                    "decisionId": crate::oracle::contextual_binding::RESOLUTION_COLOR_DECISION,
+                }),
+            };
+            json!({
+                "amount": amount,
+                "types": types,
+                "distribution": match group.distribution {
+                    ManaGroupDistribution::OneType => "oneType",
+                    ManaGroupDistribution::AnyCombination => "anyCombination",
+                    ManaGroupDistribution::PairwiseDifferent => "pairwiseDifferent",
+                },
+            })
+        })
+        .collect::<Vec<_>>();
+    let mut value = json!({ "kind": CHOOSE_MANA_GROUPS, "groups": groups });
+    if node.distinct_group_types {
+        value["distinctGroupTypes"] = json!(true);
+    }
+    value
 }
 
 #[cfg(test)]

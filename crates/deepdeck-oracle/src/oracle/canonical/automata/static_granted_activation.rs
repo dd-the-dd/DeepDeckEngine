@@ -105,6 +105,7 @@ pub(in crate::oracle::canonical) fn try_recognize_static_collection_activated_gr
                 | AddManaEffectNode::StoredColor(_)
                 | AddManaEffectNode::AnyColorAmount(_)
                 | AddManaEffectNode::Counted(_)
+                | AddManaEffectNode::Constrained(_)
                 | AddManaEffectNode::ScopedColor(_)
                 | AddManaEffectNode::Qualified { .. } => false,
             },
