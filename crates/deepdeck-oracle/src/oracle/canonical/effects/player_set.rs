@@ -15,7 +15,76 @@ pub(in crate::oracle::canonical) fn lower_player_set_reference(
             "players": {"kind":"opponentsOf", "player":controller()},
             "except": {"kind": "triggeringPlayer"},
         }),
+        // CR 102.3: the opponents of the player the triggering event records.
+        PlayerSetReferenceNode::OpponentsOfEventPlayer => json!({
+            "kind": "opponentsOf",
+            "player": {"kind": "triggeringPlayer"},
+        }),
     }
+}
+
+/// One member restriction of a player population or of a player target
+/// candidate (CR 102.1-102.3, 115.1): the fields the runtime evaluates for
+/// each member, written with the `quantifiedPlayer` reference. `where` is a
+/// condition about the member alone; `comparedWithController` compares one
+/// measure of the member with the same measure of the ability's controller
+/// (`member OPERATOR controller + margin`). Only predicates about the member
+/// are lowered here; a superlative or a recorded performance belongs to its
+/// own consumer.
+pub(in crate::oracle::canonical) fn lower_player_member_restriction(
+    predicate: &PlayerRelativePredicate,
+) -> Result<serde_json::Map<String, Value>, &'static str> {
+    let mut fields = serde_json::Map::new();
+    match predicate {
+        PlayerRelativePredicate::State {
+            proposition,
+            negated,
+        } => {
+            let (operator, value) = threshold_comparison(proposition.threshold);
+            let fact = compare(
+                operator.ir_operator(),
+                lower_player_measure(&proposition.measure, population_member()),
+                integer(value),
+            );
+            fields.insert("where".to_string(), if *negated { not(fact) } else { fact });
+        }
+        // CR 119.3, 120.3: an event of this turn whose player is the member.
+        PlayerRelativePredicate::History(history) => {
+            let events = match history {
+                MemberHistory::LostLife => {
+                    json!({"kind": "lifeLostThisTurn", "player": population_member()})
+                }
+                MemberHistory::DealtDamage { combat_only } => {
+                    let mut events = json!({
+                        "kind": "countEventsThisTurn",
+                        "event": "damageDealt",
+                        "player": population_member(),
+                    });
+                    if *combat_only {
+                        events["detail"] = json!({ "combat": true });
+                    }
+                    events
+                }
+            };
+            fields.insert("where".to_string(), compare(">=", events, integer(1)));
+        }
+        // CR 102.1: the member's measure against the controller's.
+        PlayerRelativePredicate::ComparedWithController(comparison) => {
+            fields.insert(
+                "comparedWithController".to_string(),
+                json!({
+                    "operator": comparison.operator.ir_operator(),
+                    "value": lower_player_measure(&comparison.measure, population_member()),
+                    "margin": comparison.margin,
+                }),
+            );
+        }
+        PlayerRelativePredicate::Performance { .. }
+        | PlayerRelativePredicate::Superlative { .. } => {
+            return Err("a predicate about the member alone");
+        }
+    }
+    Ok(fields)
 }
 
 /// The member of a filtered population inside its predicate: the shared
@@ -48,37 +117,15 @@ pub(in crate::oracle::canonical) fn lower_player_population_query(
     }
     match &query.predicate {
         None => {}
-        Some(PlayerRelativePredicate::State {
-            proposition,
-            negated,
-        }) => {
-            let (operator, value) = threshold_comparison(proposition.threshold);
-            let fact = compare(
-                operator.ir_operator(),
-                lower_player_measure(&proposition.measure, population_member()),
-                integer(value),
-            );
-            lowered["where"] = if *negated { not(fact) } else { fact };
-        }
-        // CR 119.3, 120.3: an event of this turn whose player is the member.
-        Some(PlayerRelativePredicate::History(history)) => {
-            let events = match history {
-                MemberHistory::LostLife => {
-                    json!({"kind": "lifeLostThisTurn", "player": population_member()})
-                }
-                MemberHistory::DealtDamage { combat_only } => {
-                    let mut events = json!({
-                        "kind": "countEventsThisTurn",
-                        "event": "damageDealt",
-                        "player": population_member(),
-                    });
-                    if *combat_only {
-                        events["detail"] = json!({ "combat": true });
-                    }
-                    events
-                }
-            };
-            lowered["where"] = compare(">=", events, integer(1));
+        // A predicate about the member alone: the shared member restriction.
+        Some(
+            predicate @ (PlayerRelativePredicate::State { .. }
+            | PlayerRelativePredicate::History(_)
+            | PlayerRelativePredicate::ComparedWithController(_)),
+        ) => {
+            for (field, value) in lower_player_member_restriction(predicate)? {
+                lowered[field.as_str()] = value;
+            }
         }
         // The members' performance of an earlier action is recorded by that
         // action's own player loop; only the performer lowering that marks

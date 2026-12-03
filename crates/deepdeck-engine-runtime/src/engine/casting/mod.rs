@@ -12,6 +12,10 @@ mod permissions;
 
 use super::*;
 
+pub(in crate::engine) use costs::{
+    SpellCastOrigin, spell_grant_origin_admits, spell_grant_origin_supported,
+};
+
 #[derive(Clone, Debug)]
 pub(in crate::engine) struct CastingDeclaration {
     pub(in crate::engine) decisions: BTreeMap<String, Value>,

@@ -11,6 +11,7 @@ fn another_target_exclusion_survives_a_union_candidate_set() {
         exclude_source: true,
         count: None,
         chooser: Default::default(),
+        player_restriction: None,
     };
     let (_, candidates) =
         lower_target_slot_candidates(&slot).expect("the complete target slot lowers");

@@ -296,15 +296,67 @@ pub(super) fn countable_population_supported(population: &Value) -> bool {
         && controller_relative_base(&population["players"])
         && population.get("except").is_none()
         && population.get("superlative").is_none()
-        && population.get("where").is_some()
+        && (population.get("where").is_some() || population.get("comparedWithController").is_some())
         && super::effect_domains::player_designations::filtered_players_supported(population)
+}
+
+/// The member restriction fields one player is checked against (CR
+/// 102.1-102.3, 115.1), shared by `filterPlayers` populations and player
+/// target candidates:
+///
+/// ```text
+/// where?:                  a condition about the member (`quantifiedPlayer`)
+/// comparedWithController?: { operator, value, margin? }
+///     value is one measure of the member (`quantifiedPlayer`); the member
+///     holds when value(member) OPERATOR value(controller) + margin
+/// ```
+pub(super) const MEMBER_COMPARISON: &str = "comparedWithController";
+
+/// `comparedWithController`: a comparison operator, one measure about the
+/// member alone (no other player, no nested quantifier) that the shared
+/// numeric evaluator supports, and an integer margin.
+pub(super) fn member_comparison_supported(comparison: &Value) -> bool {
+    let value = &comparison["value"];
+    matches!(
+        comparison["operator"].as_str(),
+        Some(">" | "<" | ">=" | "<=" | "==")
+    ) && value.is_object()
+        && value_kind(value) != Some("quantifiedPlayer")
+        && super::player_quantifier::names_only_the_quantified_player(value, 0)
+        && numeric_expression_supported(&super::player_quantifier::bind_quantified_player(value))
+        && comparison
+            .get("margin")
+            .is_none_or(|margin| integer_value(margin).is_some())
+}
+
+/// The restriction fields of a player target candidate set (`target
+/// opponent who has more life than you`): optional, and when present one
+/// of the member restrictions above, each supported.
+pub(super) fn player_candidate_restriction_supported(candidates: &Value) -> bool {
+    let Some(restriction) = candidates.get("memberRestriction") else {
+        return true;
+    };
+    let condition = restriction.get("where");
+    let comparison = restriction.get(MEMBER_COMPARISON);
+    restriction.is_object()
+        && (condition.is_some() || comparison.is_some())
+        && restriction.as_object().is_some_and(|fields| {
+            fields
+                .keys()
+                .all(|key| key == "where" || key == MEMBER_COMPARISON)
+        })
+        && condition.is_none_or(|condition| {
+            super::player_quantifier::names_only_the_quantified_player(condition, 0)
+                && condition_supported(&super::player_quantifier::bind_quantified_player(condition))
+        })
+        && comparison.is_none_or(member_comparison_supported)
 }
 
 impl GameEngine {
     /// The number of living players of a controller-relative population
-    /// satisfying its member condition, each member read as the condition's
-    /// reference player (as `playerQuantifier` reads it). `None` for a shape
-    /// outside `countable_population_supported`.
+    /// satisfying its member restriction, each member read as the
+    /// restriction's reference player (as `playerQuantifier` reads it).
+    /// `None` for a shape outside `countable_population_supported`.
     pub(super) fn population_member_count(
         &self,
         population: &Value,
@@ -314,19 +366,103 @@ impl GameEngine {
             return None;
         }
         let excludes_controller = value_kind(&population["players"]) != Some("eachPlayer");
-        let condition =
-            crate::engine::player_quantifier::bind_quantified_player(&population["where"]);
-        let count = self
-            .state
-            .players
-            .iter()
-            .filter(|player| !player.has_lost)
-            .filter(|player| !(excludes_controller && player.id == controller_id))
-            .filter(|player| {
-                self.condition_value_with_source(&condition, &player.id, &BTreeMap::new(), None)
+        let mut count = 0_i32;
+        for player in self.state.players.iter().filter(|player| !player.has_lost) {
+            if excludes_controller && player.id == controller_id {
+                continue;
+            }
+            if self.player_member_restriction_holds(
+                population,
+                &player.id,
+                controller_id,
+                &BTreeMap::new(),
+                None,
+            )? {
+                count = count.checked_add(1)?;
+            }
+        }
+        Some(count)
+    }
+
+    /// Whether `member` satisfies the member restriction fields of
+    /// `restriction` (`where`, `comparedWithController`), with
+    /// `controller_id` the ability's controller. A field absent from
+    /// `restriction` holds; a comparison whose measure has no value is
+    /// `None`, never a failed or passed restriction.
+    pub(super) fn player_member_restriction_holds(
+        &self,
+        restriction: &Value,
+        member: &str,
+        controller_id: &str,
+        decisions: &BTreeMap<String, Value>,
+        source: Option<&CardInstance>,
+    ) -> Option<bool> {
+        if let Some(condition) = restriction.get("where") {
+            let condition = super::player_quantifier::bind_quantified_player(condition);
+            if !self.condition_value_with_source(&condition, member, decisions, source) {
+                return Some(false);
+            }
+        }
+        match restriction.get(MEMBER_COMPARISON) {
+            None => Some(true),
+            Some(comparison) => {
+                self.player_compared_with_controller(comparison, member, controller_id, source)
+            }
+        }
+    }
+
+    /// CR 102.1: `value(member) OPERATOR value(controller) + margin`, both
+    /// values read by the shared numeric evaluator with the measure's
+    /// reference player bound to each player in turn.
+    fn player_compared_with_controller(
+        &self,
+        comparison: &Value,
+        member: &str,
+        controller_id: &str,
+        source: Option<&CardInstance>,
+    ) -> Option<bool> {
+        let measure = super::player_quantifier::bind_quantified_player(&comparison["value"]);
+        let member_value = self.numeric_expression_with_source(&measure, member, source)?;
+        let controller_value =
+            self.numeric_expression_with_source(&measure, controller_id, source)?;
+        let margin = match comparison.get("margin") {
+            None => 0,
+            Some(margin) => integer_value(margin)?,
+        };
+        let threshold = controller_value.checked_add(margin)?;
+        Some(match comparison["operator"].as_str()? {
+            ">" => member_value > threshold,
+            "<" => member_value < threshold,
+            ">=" => member_value >= threshold,
+            "<=" => member_value <= threshold,
+            "==" => member_value == threshold,
+            _ => return None,
+        })
+    }
+
+    /// Whether a player passes the member restriction of a player target
+    /// candidate set (CR 115.1, 601.2c): read when targets are declared and
+    /// again when the ability resolves (CR 608.2b), since both read the
+    /// declaration's candidates. A restriction without a value excludes the
+    /// player rather than admitting it.
+    pub(super) fn player_target_candidate_admitted(
+        &self,
+        candidates: &Value,
+        player_id: &str,
+        controller_id: &str,
+        decisions: &BTreeMap<String, Value>,
+    ) -> bool {
+        candidates
+            .get("memberRestriction")
+            .is_none_or(|restriction| {
+                self.player_member_restriction_holds(
+                    restriction,
+                    player_id,
+                    controller_id,
+                    decisions,
+                    None,
+                ) == Some(true)
             })
-            .count();
-        i32::try_from(count).ok()
     }
 }
 

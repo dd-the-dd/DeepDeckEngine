@@ -233,6 +233,14 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
             restricted_population(cursor, context, PlayerSetReferenceNode::EachPlayer, true)
         }));
     }
+    // `each of your opponents`, `each of that player's opponents`: the
+    // shared partitive population (`player_set.rs`).
+    if super::partitive_player_population_width(cursor).is_some() {
+        return Some(
+            super::recognize_partitive_player_population(cursor)
+                .and_then(|players| restricted_population(cursor, context, players, false)),
+        );
+    }
     if let Some(direction) = seat_neighbor_at(cursor) {
         cursor.enter("clause.performer.seat-neighbor");
         return Some(cursor.advance_to(cursor.position() + 5).map(|()| {

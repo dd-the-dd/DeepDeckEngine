@@ -331,6 +331,18 @@ impl GameEngine {
             }
             // `from your graveyard` (CR 400.3): the spell's card was in its
             // caster's own zone. An unknown casting card cannot prove it.
+            // `spells you cast but don't own` (CR 108.3): the owner of the
+            // casting card relative to the reduction's controller.
+            if let Some(relation) = modifier["spellOwner"].as_str() {
+                let Some(casting) = casting_source else {
+                    return Err(EngineError::new(
+                        "cost query: the casting card is required for its owner relation",
+                    ));
+                };
+                if (casting.owner == context.actor) != (relation == "abilityController") {
+                    continue;
+                }
+            }
             if modifier["sourceZoneOwner"].as_str() == Some("caster") {
                 let Some(casting) = casting_source else {
                     return Err(EngineError::new(

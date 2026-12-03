@@ -45,7 +45,8 @@ impl GameEngine {
         assignments = self.expand_awaken_declarations(card, controller_id, assignments);
         assignments =
             self.expand_improvise_declarations(card, controller_id, casting_source, assignments)?;
-        assignments = self.expand_convoke_declarations(card, controller_id, assignments);
+        assignments =
+            self.expand_convoke_declarations(card, controller_id, casting_source, assignments);
         assignments = self.expand_teamwork_declarations(card, controller_id, assignments);
         assignments = self.expand_offspring_declarations(card, assignments);
         assignments = self.expand_gift_declarations(card, controller_id, assignments);
@@ -61,7 +62,8 @@ impl GameEngine {
         assignments = self.expand_waterbend_declarations(card, assignments);
         assignments =
             self.expand_sacrifice_half_lands_declarations(card, controller_id, assignments);
-        assignments = self.expand_conspire_declarations(card, controller_id, assignments);
+        assignments =
+            self.expand_conspire_declarations(card, controller_id, casting_source, assignments);
         assignments = self.expand_casualty_declarations(card, controller_id, assignments);
         assignments = self.expand_enchant_target_declarations(card, controller_id, assignments)?;
         assignments = self.expand_bestow_declarations(card, controller_id, assignments)?;

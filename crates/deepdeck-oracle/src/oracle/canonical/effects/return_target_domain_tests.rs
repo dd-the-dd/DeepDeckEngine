@@ -11,6 +11,7 @@ fn effect(selector: TargetSelector) -> ZoneChangeEffectNode {
                 exclude_source: false,
                 count: None,
                 chooser: Default::default(),
+                player_restriction: None,
             }],
         },
         regeneration: ZoneChangeRegenerationPolicy::Allowed,

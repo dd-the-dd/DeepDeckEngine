@@ -1,0 +1,1097 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch14/selector-structure-players",
+  "cases": [
+    {
+      "id": "exact-keeper-of-the-light-opponent-with-more-life-than-you",
+      "request": {
+        "cardName": "Keeper of the Light",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{W}{W}",
+        "oracleText": "{W}, {T}: Choose target opponent who has more life than you do as you activate this ability. You gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/kind",
+                "equals": "chooseTargets"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/kind",
+                "equals": "players"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/operator",
+                "equals": ">"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/value",
+                "equals": {
+                  "kind": "lifeTotal",
+                  "player": {
+                    "kind": "quantifiedPlayer"
+                  }
+                }
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/margin",
+                "equals": 0
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "gainLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-keeper-of-the-flame-damage-to-the-restricted-player",
+      "request": {
+        "cardName": "Keeper of the Flame",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{R}{R}",
+        "oracleText": "{R}, {T}: Choose target opponent who has more life than you do as you activate this ability. This creature deals 2 damage to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/operator",
+                "equals": ">"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/value",
+                "equals": {
+                  "kind": "lifeTotal",
+                  "player": {
+                    "kind": "quantifiedPlayer"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-keeper-of-the-mind-margin-of-two-cards-in-hand",
+      "request": {
+        "cardName": "Keeper of the Mind",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{U}{U}",
+        "oracleText": "{U}, {T}: Choose target opponent who has at least two more cards in hand than you do as you activate this ability. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/operator",
+                "equals": ">="
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/margin",
+                "equals": 2
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/value/kind",
+                "equals": "countCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-keeper-of-the-beasts-controlled-creatures-comparison",
+      "request": {
+        "cardName": "Keeper of the Beasts",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{G}{G}",
+        "oracleText": "{G}, {T}: Choose target opponent who controls more creatures than you do as you activate this ability. Create a 2/2 green Beast creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/operator",
+                "equals": ">"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/value",
+                "equals": {
+                  "excludeSource": false,
+                  "kind": "countPermanents",
+                  "player": {
+                    "kind": "quantifiedPlayer"
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Creature"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-any-player-target-with-fewer-lands-than-you",
+      "request": {
+        "cardName": "Restricted Target Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Choose target player who controls fewer lands than you. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/candidates/kind",
+                "equals": "players"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/operator",
+                "equals": "<"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/memberRestriction/comparedWithController/value",
+                "equals": {
+                  "excludeSource": false,
+                  "kind": "countPermanents",
+                  "player": {
+                    "kind": "quantifiedPlayer"
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Land"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "combination-each-of-your-opponents-who-controls-more-lands-than-you-sacrifices-a-land",
+      "request": {
+        "cardName": "Partitive Comparison Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each of your opponents who controls more lands than you sacrifices a land.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/0/players/kind",
+                "equals": "filterPlayers"
+              },
+              {
+                "pointer": "/effects/0/players/comparedWithController/operator",
+                "equals": ">"
+              },
+              {
+                "pointer": "/effects/0/players/comparedWithController/value",
+                "equals": {
+                  "excludeSource": false,
+                  "kind": "countPermanents",
+                  "player": {
+                    "kind": "quantifiedPlayer"
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Land"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-opponent-with-more-life-than-you-loses-life",
+      "request": {
+        "cardName": "Possession Comparison Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Each opponent with more life than you loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/players/kind",
+                "equals": "filterPlayers"
+              },
+              {
+                "pointer": "/effects/0/players/comparedWithController/value",
+                "equals": {
+                  "kind": "lifeTotal",
+                  "player": {
+                    "kind": "quantifiedPlayer"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-standstill-each-of-that-players-opponents-draws",
+      "request": {
+        "cardName": "Standstill",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "When a player casts a spell, sacrifice this enchantment. If you do, each of that player's opponents draws three cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/onPerformed/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/0/onPerformed/0/players",
+                "equals": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-heartwood-storyteller-optional-draw-of-the-casters-opponents",
+      "request": {
+        "cardName": "Heartwood Storyteller",
+        "typeLine": "Creature — Treefolk",
+        "manaCost": "{1}{G}{G}",
+        "oracleText": "Whenever a player casts a noncreature spell, each of that player's opponents may draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/0/players",
+                "equals": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-of-your-opponents-discards",
+      "request": {
+        "cardName": "Partitive Discard Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Each of your opponents discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/0/players/kind",
+                "equals": "opponentsOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-target-opponent-who-without-a-predicate",
+      "request": {
+        "cardName": "Dangling Relative Probe",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{W}",
+        "oracleText": "{W}, {T}: Choose target opponent who. You gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-target-comparison-with-each-other-player-is-not-a-comparison-with-you",
+      "request": {
+        "cardName": "Other Player Comparison Probe",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{W}",
+        "oracleText": "{W}, {T}: Choose target opponent who has more life than each other player. You gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-target-superlative-names-the-whole-population",
+      "request": {
+        "cardName": "Superlative Target Probe",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{W}",
+        "oracleText": "{W}, {T}: Choose target opponent who controls the most lands. You gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-singular-partitive-noun",
+      "request": {
+        "cardName": "Singular Partitive Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Each of your opponent discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-players-opponents-without-an-event-player",
+      "request": {
+        "cardName": "Unbound Possessor Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Each of that player's opponents draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-teferi-time-raveler-opponents-cast-only-at-sorcery-timing",
+      "request": {
+        "cardName": "Teferi, Time Raveler",
+        "typeLine": "Legendary Planeswalker — Teferi",
+        "manaCost": "{1}{W}{U}",
+        "oracleText": "Each opponent can cast spells only any time they could cast a sorcery.\n+1: Until your next turn, you may cast sorcery spells as though they had flash.\n−3: Return up to one target artifact, creature, or enchantment to its owner's hand. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "castOnlyAtSorceryTiming"
+              },
+              {
+                "pointer": "/modifiers/0/players",
+                "equals": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-dosan-players-cast-only-during-their-own-turns",
+      "request": {
+        "cardName": "Dosan the Falling Leaf",
+        "typeLine": "Legendary Creature — Human Monk",
+        "manaCost": "{1}{G}{G}",
+        "oracleText": "Players can cast spells only during their own turns.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "castOnlyDuringOwnTurn"
+              },
+              {
+                "pointer": "/modifiers/0/players",
+                "equals": {
+                  "kind": "eachPlayer"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-only-during-combat-is-not-a-timing-this-frame-reads",
+      "request": {
+        "cardName": "Combat Timing Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Each opponent can cast spells only during combat.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-party-thrasher-convoke-for-noncreature-spells-cast-from-exile",
+      "request": {
+        "cardName": "Party Thrasher",
+        "typeLine": "Creature — Lizard Wizard",
+        "manaCost": "{1}{R}",
+        "oracleText": "Noncreature spells you cast from exile have convoke. (Each creature you tap while casting a noncreature spell from exile pays for {1} or one mana of that creature's color.)\nAt the beginning of your first main phase, you may discard a card. If you do, exile the top two cards of your library, then choose one of them. You may play that card this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantConvoke"
+              },
+              {
+                "pointer": "/modifiers/0/sourceZone",
+                "equals": "exile"
+              },
+              {
+                "pointer": "/modifiers/0/sourceZoneOwner",
+                "absent": true
+              },
+              {
+                "pointer": "/modifiers/0/spells/where",
+                "notContains": "castFromZone"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-hoarding-broodlord-convoke-for-spells-cast-from-exile",
+      "request": {
+        "cardName": "Hoarding Broodlord",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{5}{B}{B}{B}",
+        "oracleText": "Convoke\nFlying\nWhen this creature enters, search your library for a card, exile it face down, then shuffle. For as long as that card remains exiled, you may play it.\nSpells you cast from exile have convoke.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"sourceZone\":\"exile\""
+          },
+          {
+            "pointer": "",
+            "notContains": "castFromZone"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rassilon-conspire-for-each-noncreature-spell-cast-from-exile",
+      "request": {
+        "cardName": "Rassilon, the War President",
+        "typeLine": "Legendary Creature — Time Lord Noble",
+        "manaCost": "{3}{U}{B}",
+        "oracleText": "At the beginning of your upkeep, you lose 2 life and exile the top card of your library. You may play that card for as long as it remains exiled.\nEach noncreature spell you cast from exile has conspire. (As you cast that spell, you may tap two untapped creatures you control that share a color with it. When you do, copy it and you may choose new targets for the copy.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "grantConspire"
+          },
+          {
+            "pointer": "",
+            "contains": "\"sourceZone\":\"exile\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-wildsear-cascade-for-enchantment-spells-cast-from-your-hand",
+      "request": {
+        "cardName": "Wildsear, Scouring Maw",
+        "typeLine": "Legendary Creature — Elemental Wolf",
+        "manaCost": "{3}{R}{G}",
+        "oracleText": "Trample\nEnchantment spells you cast from your hand have cascade. (Whenever you cast an enchantment spell from your hand, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "grantCascadeToSpells"
+          },
+          {
+            "pointer": "",
+            "contains": "\"sourceZone\":\"hand\""
+          },
+          {
+            "pointer": "",
+            "notContains": "sourceZoneOwner"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-quandrix-cascade-for-instant-and-sorcery-spells-cast-from-your-hand",
+      "request": {
+        "cardName": "Quandrix, the Proof",
+        "typeLine": "Legendary Creature — Elder Dragon",
+        "manaCost": "{4}{G}{U}",
+        "oracleText": "Flying, trample\nCascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.)\nInstant and sorcery spells you cast from your hand have cascade.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "grantCascadeToSpells"
+          },
+          {
+            "pointer": "",
+            "contains": "\"sourceZone\":\"hand\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-improvise-for-artifact-spells-cast-from-your-graveyard",
+      "request": {
+        "cardName": "Graveyard Improviser Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Artifact spells you cast from your graveyard have improvise.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantImprovise"
+              },
+              {
+                "pointer": "/modifiers/0/sourceZone",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/modifiers/0/sourceZoneOwner",
+                "equals": "caster"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-convoke-for-spells-cast-from-anywhere-other-than-your-hand",
+      "request": {
+        "cardName": "Elsewhere Convoker Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Creature spells you cast from anywhere other than your hand have convoke.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantConvoke"
+              },
+              {
+                "pointer": "/modifiers/0/sourceZoneNot",
+                "equals": "hand"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-split-second-from-exile-has-no-cast-origin-grant",
+      "request": {
+        "cardName": "Exiled Split Second Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "Spells you cast from exile have split second.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-from-your-library-is-not-a-recorded-grant-zone",
+      "request": {
+        "cardName": "Library Convoker Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Spells you cast from your library have convoke.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-gonti-reduction-for-spells-you-cast-but-dont-own",
+      "request": {
+        "cardName": "Gonti, Canny Acquisitor",
+        "typeLine": "Legendary Creature — Aetherborn Rogue",
+        "manaCost": "{2}{B}{G}{U}",
+        "oracleText": "Spells you cast but don't own cost {1} less to cast.\nWhenever one or more creatures you control deal combat damage to a player, look at the top card of that player's library, then exile it face down. You may play that card for as long as it remains exiled, and mana of any type can be spent to cast that spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "reduceCastingCost"
+              },
+              {
+                "pointer": "/modifiers/0/spellOwner",
+                "equals": "notAbilityController"
+              },
+              {
+                "pointer": "/modifiers/0/where",
+                "notContains": "ownedBy"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-artifact-spells-you-cast-and-own-from-exile-cost-less",
+      "request": {
+        "cardName": "Owned Exile Discount Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Artifact spells you cast from exile but don't own cost {2} less to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/spellOwner",
+                "equals": "notAbilityController"
+              },
+              {
+                "pointer": "/modifiers/0/sourceZone",
+                "equals": "exile"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-spells-an-opponent-owns-is-not-an-ownership-of-the-reducer",
+      "request": {
+        "cardName": "Opponent Owned Discount Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Spells you cast that an opponent owns cost {1} less to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-chong-and-lily-lore-counter-on-each-of-any-number-of-target-sagas",
+      "request": {
+        "cardName": "Chong and Lily, Nomads",
+        "typeLine": "Legendary Creature — Human Bard Ally",
+        "manaCost": "{3}{R}",
+        "oracleText": "Whenever one or more Bards you control attack, choose one —\n• Put a lore counter on each of any number of target Sagas you control.\n• Creatures you control get +1/+0 until end of turn for each lore counter among Sagas you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"counter\":\"lore\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-counter-on-each-of-any-number-of-target-creatures",
+      "request": {
+        "cardName": "Distributed Blessing Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Put a +1/+1 counter on each of any number of target creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/kind",
+                "equals": "chooseTargets"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/kind",
+                "equals": "permanents"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-each-of-any-number-of-untargeted-creatures-is-not-a-target-list",
+      "request": {
+        "cardName": "Untargeted Distribution Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Put a +1/+1 counter on each of any number of creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-impatience-that-player-didnt-cast-a-spell-this-turn",
+      "request": {
+        "cardName": "Impatience",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "At the beginning of each player's end step, if that player didn't cast a spell this turn, this enchantment deals 2 damage to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "countEventsThisTurn"
+          },
+          {
+            "pointer": "",
+            "contains": "\"event\":\"spellCast\""
+          },
+          {
+            "pointer": "",
+            "contains": "triggeringPlayer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-predatory-advantage-that-player-didnt-cast-a-creature-spell",
+      "request": {
+        "cardName": "Predatory Advantage",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{R}{G}",
+        "oracleText": "At the beginning of each opponent's end step, if that player didn't cast a creature spell this turn, create a 2/2 green Lizard creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "countEventsThisTurn"
+          },
+          {
+            "pointer": "",
+            "contains": "Creature"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-that-player-cast-two-or-more-spells-this-turn",
+      "request": {
+        "cardName": "Busy Caster Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "At the beginning of each player's end step, if that player cast two or more spells this turn, this enchantment deals 1 damage to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "countEventsThisTurn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-player-didnt-cast-exactly-one-spell-has-no-bounded-negation",
+      "request": {
+        "cardName": "Exact Negation Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "At the beginning of each player's end step, if that player didn't cast exactly one spell this turn, this enchantment deals 1 damage to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

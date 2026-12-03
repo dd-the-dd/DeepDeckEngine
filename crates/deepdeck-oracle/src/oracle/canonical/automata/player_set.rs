@@ -10,6 +10,61 @@ pub(in crate::oracle::canonical) enum PlayerSetReferenceNode {
     /// opponent`): the ability controller's opponents but the event's player
     /// (CR 102.3). Read only by `recognize_other_opponents_of_event_player`.
     OpponentsOtherThanEventPlayer,
+    /// `each of that player's opponents` (CR 102.3): the opponents of the
+    /// player the triggering event records, not the ability controller's.
+    /// Read only by the partitive population reader, which proves the event
+    /// player is the nearest player antecedent.
+    OpponentsOfEventPlayer,
+}
+
+/// The width of a partitive player population at the cursor: `each of your
+/// opponents` (4) or `each of that player's opponents` (5), with the
+/// population it names. Lexical lookahead only; the possessor of the
+/// second form is proved by [`recognize_partitive_player_population`].
+/// `each of those players` (an anaphor of a declared or produced set) and
+/// any other partitive are not this reader's.
+pub(in crate::oracle::canonical) fn partitive_player_population_width(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<(PlayerSetReferenceNode, usize)> {
+    if !(word_at(cursor, 0, "each") && word_at(cursor, 1, "of")) {
+        return None;
+    }
+    if word_at(cursor, 2, "your") && word_at(cursor, 3, "opponents") {
+        return Some((PlayerSetReferenceNode::OpponentsOfAbilityController, 4));
+    }
+    let possessor = cursor
+        .peek_ahead(3)
+        .is_some_and(|raw| is_possessive_of(&raw.to_ascii_lowercase(), "player"));
+    (word_at(cursor, 2, "that") && possessor && word_at(cursor, 4, "opponents"))
+        .then_some((PlayerSetReferenceNode::OpponentsOfEventPlayer, 5))
+}
+
+/// `each of your opponents`, `each of that player's opponents` (CR 102.3):
+/// the distributive partitive of a plural player population names every
+/// member of the population, as `each opponent` does; the verb that follows
+/// agrees with `each` (third person singular). `that player` must name the
+/// player the triggering event records with no nearer player of the
+/// program; otherwise the possessive has no antecedent and fails here.
+pub(in crate::oracle::canonical) fn recognize_partitive_player_population(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<PlayerSetReferenceNode> {
+    cursor.enter("player-set.partitive");
+    let (players, width) = partitive_player_population_width(cursor).ok_or_else(|| {
+        cursor.fail("`each of your opponents` or `each of that player's opponents`")
+    })?;
+    if players == PlayerSetReferenceNode::OpponentsOfEventPlayer {
+        cursor.enter("player-set.partitive.possessor");
+        let environment = super::installed_binding_environment(cursor);
+        cursor.require(
+            environment.frame.event_player
+                && environment.player.is_none()
+                && environment.player_target.is_none(),
+            "the player the triggering event records as the possessor `that player's` names",
+        )?;
+    }
+    cursor.advance_to(cursor.position() + width)?;
+    cursor.enter("player-set.complete");
+    Ok(players)
 }
 
 /// `each other opponent`. Lexical lookahead only.
@@ -38,6 +93,9 @@ pub(in crate::oracle::canonical) fn recognize_other_opponents_of_event_player(
 pub(in crate::oracle::canonical) fn recognize_player_set_reference(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<PlayerSetReferenceNode> {
+    if partitive_player_population_width(cursor).is_some() {
+        return recognize_partitive_player_population(cursor);
+    }
     if cursor
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("each"))
@@ -442,6 +500,25 @@ pub(in crate::oracle::canonical) enum PlayerRelativePredicate {
     /// `producer`, which every member of this population was given. The
     /// runtime records each member's measured performance of that action.
     Performance { producer: usize, performed: bool },
+    /// `who controls more lands than you`, `who has at least two more cards
+    /// in hand than you do`, `with more life than you` (CR 102.1): one
+    /// measure of the member compared with the same measure of the ability's
+    /// controller, read when the restriction is evaluated.
+    ComparedWithController(super::ControllerComparison),
+}
+
+impl PlayerRelativePredicate {
+    /// Whether the predicate is about the member alone (or the member and
+    /// the ability controller), so that it can restrict any player the
+    /// reader names: a declared target candidate, a population member. A
+    /// superlative compares the member with the whole population and a
+    /// performance restates an earlier action; neither is such a predicate.
+    pub(in crate::oracle::canonical) fn is_member_predicate(&self) -> bool {
+        matches!(
+            self,
+            Self::State { .. } | Self::History(_) | Self::ComparedWithController(_)
+        )
+    }
 }
 
 /// An event of this turn a population member took part in (CR 119.3 life
@@ -683,6 +760,13 @@ fn recognize_player_relative_predicate(
     if word_at(cursor, 0, "with") {
         cursor.enter("player-set.relative.with");
         cursor.consume("with")?;
+        if super::controller_comparison_body_starts(cursor, 0) {
+            // `opponents with more life than you`: a possession compared
+            // with the ability controller's.
+            cursor.enter("player-set.relative.with.comparison");
+            return super::recognize_controller_comparison_body(cursor, true)
+                .map(PlayerRelativePredicate::ComparedWithController);
+        }
         if superlative_starts(cursor) {
             return recognize_superlative(
                 cursor,
@@ -716,6 +800,22 @@ fn recognize_player_relative_predicate(
     };
     if !negated && let Some(history) = recognize_member_history(cursor, plural)? {
         return Ok(PlayerRelativePredicate::History(history));
+    }
+    if !negated && super::controller_comparison_starts(cursor, 0) {
+        // `who controls more lands than you`, `who has at least two more
+        // cards in hand than you do`: the verb agrees with the member noun.
+        cursor.enter("player-set.relative.who.comparison");
+        let agreeing = if plural {
+            word_at(cursor, 0, "control") || word_at(cursor, 0, "have")
+        } else {
+            word_at(cursor, 0, "controls") || word_at(cursor, 0, "has")
+        };
+        cursor.require(
+            agreeing,
+            "a relative verb that agrees in number with the player noun",
+        )?;
+        return super::recognize_controller_comparison(cursor)
+            .map(PlayerRelativePredicate::ComparedWithController);
     }
     cursor.enter("player-set.relative.who.verb");
     // `who doesn't control`, `opponents who control`: the base form after

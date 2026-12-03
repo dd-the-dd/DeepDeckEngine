@@ -81,6 +81,14 @@ pub(in crate::oracle::canonical) fn lower_static_player_predicate(
         StaticPlayerPredicateNode::SkipUntapStep => {
             vec![json!({ "kind": "skipUntapStep", "player": players.clone() })]
         }
+        // CR 307.1: the affected players cast spells only at sorcery timing.
+        StaticPlayerPredicateNode::CastOnly(CastTimingNode::SorceryTiming) => {
+            vec![json!({ "kind": "castOnlyAtSorceryTiming", "players": players.clone() })]
+        }
+        // CR 500: the affected players cast spells only during their turns.
+        StaticPlayerPredicateNode::CastOnly(CastTimingNode::OwnTurns) => {
+            vec![json!({ "kind": "castOnlyDuringOwnTurn", "players": players.clone() })]
+        }
     })
 }
 

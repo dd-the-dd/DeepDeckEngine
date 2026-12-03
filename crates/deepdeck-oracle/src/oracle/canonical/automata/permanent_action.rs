@@ -762,6 +762,7 @@ fn recognize_possessed_permanent(
                 exclude_source: false,
                 count: None,
                 chooser: Default::default(),
+                player_restriction: None,
             }],
         }),
         _ => PermanentOperandNode::Collection {

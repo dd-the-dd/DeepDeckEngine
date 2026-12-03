@@ -187,7 +187,8 @@ pub(in crate::engine) fn target_candidates_supported(candidates: &Value) -> bool
                     .get("uniqueNameAmongController")
                     .is_none_or(Value::is_boolean)
         }
-        Some("players" | "anyTarget") => true,
+        Some("players") => player_query::player_candidate_restriction_supported(candidates),
+        Some("anyTarget") => true,
         Some("spells") => {
             candidates
                 .get("where")

@@ -92,6 +92,9 @@ pub(in crate::oracle::canonical) fn quantified_player_action_starts(
         2
     } else if is(1, "other") && is(2, "player") {
         3
+    } else if let Some((_, width)) = super::partitive_player_population_width(cursor) {
+        // `each of your opponents`, `each of that player's opponents`.
+        width
     } else {
         return false;
     };

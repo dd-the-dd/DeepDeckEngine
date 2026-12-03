@@ -209,11 +209,15 @@ pub(in crate::engine) fn filtered_players_supported(reference: &Value) -> bool {
         && filtered_population_supported(&reference["players"])
         && (reference.get("except").is_some()
             || reference.get("where").is_some()
-            || reference.get("superlative").is_some())
+            || reference.get("superlative").is_some()
+            || reference.get("comparedWithController").is_some())
         && reference
             .get("except")
             .is_none_or(singular_player_reference_supported)
         && reference.get("where").is_none_or(member_condition)
+        && reference
+            .get("comparedWithController")
+            .is_none_or(crate::engine::player_query::member_comparison_supported)
         && reference.get("superlative").is_none_or(|superlative| {
             matches!(superlative["extremum"].as_str(), Some("greatest" | "least"))
                 && superlative.get("unique").is_none_or(Value::is_boolean)
@@ -330,6 +334,24 @@ impl GameEngine {
                 })
             })
             .collect::<Vec<_>>();
+        // `opponents who control more lands than you` (CR 102.1): the
+        // member's measure against the ability controller's, read when the
+        // population is read; a measure without a value is unresolved.
+        if let Some(comparison) = reference.get("comparedWithController") {
+            let mut compared = Vec::with_capacity(members.len());
+            for member in members {
+                if self.player_member_restriction_holds(
+                    &json!({ "comparedWithController": comparison }),
+                    &member,
+                    &stack_object.controller,
+                    &stack_object.decisions,
+                    source,
+                )? {
+                    compared.push(member);
+                }
+            }
+            members = compared;
+        }
         if let Some(superlative) = reference.get("superlative") {
             let measure =
                 crate::engine::player_quantifier::bind_quantified_player(&superlative["value"]);

@@ -1278,6 +1278,7 @@ pub(super) fn spell_target_modifier_supported(modifier: &Value) -> bool {
                         && modifier.get("castOrdinal").is_none()
                         && modifier.get("sourceZone").is_none()
                         && modifier.get("sourceZoneNot").is_none()
+                        && modifier.get("spellOwner").is_none()
                 }
                 Some("additionalCastingCost") => value_kind(&modifier["cost"]) == Some("payMana"),
                 _ => false,
