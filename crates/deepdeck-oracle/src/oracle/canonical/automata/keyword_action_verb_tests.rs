@@ -81,9 +81,16 @@ fn doubling_reuses_the_counter_name_and_target_children_without_new_code() {
 
 #[test]
 fn doubling_near_misses_fail_explicitly() {
+    // A collection doubles each member's own value: one temporary stat
+    // change cannot express it, so the numeric-characteristic reader refuses.
     assert_eq!(
-        failure_state("Double target creature's power until end of turn."),
-        "effect.double.quantity"
+        failure_state("Double the power of each creature you control until end of turn."),
+        "effect.double-characteristic.reference"
+    );
+    // `double the amount of mana` has no typed expansion yet.
+    assert_eq!(
+        failure_state("Double the amount of each type of unspent mana you have."),
+        "effect.double-characteristic.operand"
     );
     let collection = parse(
         "Near Miss",

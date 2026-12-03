@@ -156,6 +156,7 @@ mod modal_color_guard;
 mod modal_spell;
 mod named_token_coordination;
 mod numeric;
+mod numeric_characteristic_verb;
 mod numeric_object_property;
 mod object_action_event;
 mod object_argument;
@@ -442,6 +443,7 @@ pub(super) use modal_color_guard::*;
 pub(super) use modal_spell::*;
 pub(super) use named_token_coordination::*;
 pub(super) use numeric::*;
+pub(super) use numeric_characteristic_verb::*;
 pub(super) use numeric_object_property::*;
 pub(super) use object_action_event::*;
 pub(super) use object_argument::*;
@@ -2815,7 +2817,7 @@ pub(in crate::oracle::canonical) use digital_card_action::{
 };
 pub(in crate::oracle::canonical) use permanent_action::{
     PermanentActionAttempt, ordinary_keyword_subject, permanent_operand_is_plural,
-    try_recognize_permanent_action,
+    recognize_possessed_permanent, try_recognize_permanent_action,
 };
 pub(in crate::oracle::canonical) use permanent_subject::{
     ObservedSourceRelationship, PermanentSubjectScope, SourceAnaphorBinding, action_result_object,

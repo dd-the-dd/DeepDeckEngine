@@ -45,7 +45,9 @@ fn rejected_candidate_rolls_back_after_a_successful_first_effect() {
 
 #[test]
 fn punctuation_and_supported_draw_qualifier_remain_tentative() {
-    for text in ["draw two additional cards."] {
+    // `additional` reads only a literal integer count: an `X` count before
+    // it stays a rejected candidate that consumes nothing.
+    for text in ["draw X additional cards."] {
         let tokens = recognize_entities(text);
         let (outcome, cursor) = try_sequence(&tokens);
 

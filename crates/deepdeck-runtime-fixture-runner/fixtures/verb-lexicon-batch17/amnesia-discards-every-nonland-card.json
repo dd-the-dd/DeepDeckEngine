@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "verb-lexicon-batch17/amnesia-discards-every-nonland-card",
+  "seed": 17002,
+  "rule": {
+    "kind": "spellAbility",
+    "source": { "kind": "self" },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": [{
+        "id": "targetPlayer",
+        "kind": "chooseTargets",
+        "minimum": 1,
+        "maximum": 1,
+        "candidates": { "kind": "players" }
+      }]
+    },
+    "effects": [{
+      "kind": "discardCards",
+      "player": { "kind": "chosenTarget", "id": "targetPlayer" },
+      "cards": {
+        "kind": "cardsInZone",
+        "zone": { "kind": "hand", "player": { "kind": "chosenTarget", "id": "targetPlayer" } },
+        "where": { "kind": "not", "operand": { "kind": "cardTypeContains", "value": "Land" } }
+      }
+    }]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Amnesia controller",
+        "hand": [{ "id": "amnesia", "name": "Amnesia", "typeLine": "Sorcery", "manaCost": "{0}" }]
+      },
+      {
+        "id": "player-1",
+        "name": "Discarding player",
+        "hand": [
+          { "id": "kept-land", "name": "Kept Land", "typeLine": "Land" },
+          { "id": "lost-creature", "name": "Lost Creature", "typeLine": "Creature", "power": "2", "toughness": "2" },
+          { "id": "lost-instant", "name": "Lost Instant", "typeLine": "Instant" }
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "amnesia",
+    "targets": { "targetPlayer": { "player": { "playerId": "player-1" } } }
+  },
+  "assertions": [
+    { "kind": "zoneCount", "playerId": "player-1", "zone": "hand", "equals": 1 },
+    { "kind": "zoneCount", "playerId": "player-1", "zone": "graveyard", "equals": 2 },
+    { "kind": "eventCount", "eventKind": "cardDiscarded", "playerId": "player-1", "equals": 2 },
+    { "kind": "decisionCount", "equals": 0 },
+    { "kind": "stackDepth", "equals": 0 }
+  ]
+}
