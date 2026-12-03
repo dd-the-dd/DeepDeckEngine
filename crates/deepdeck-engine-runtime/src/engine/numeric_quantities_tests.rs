@@ -361,3 +361,217 @@ fn every_counter_kind_on_the_source_is_read_by_static_and_resolution_paths() {
         Some(3)
     );
 }
+
+#[test]
+fn object_quantities_are_owned_and_need_a_resolving_object() {
+    for expression in [
+        json!({
+            "kind": "countObjectCounters",
+            "object": { "kind": "chosenTarget", "id": "targetCreature" },
+            "counter": "+1/+1",
+        }),
+        json!({ "kind": "countDieResults", "binding": "randomOutcome:dieRoll", "parity": "odd" }),
+        json!({ "kind": "sourceAttackCount", "object": { "kind": "self" }, "scope": "game" }),
+        json!({ "kind": "triggeringSpellKickCount" }),
+    ] {
+        assert_eq!(numeric_quantity_supported(&expression), Some(true));
+        assert!(numeric_expression_supported(&expression));
+        // The controller-relative path has no object: undefined, not zero.
+        assert_eq!(engine().numeric_expression(&expression, "player-0"), None);
+    }
+    for refused in [
+        json!({ "kind": "countObjectCounters", "object": { "kind": "abilityController" } }),
+        json!({ "kind": "countDieResults", "binding": "randomOutcome:dieRoll", "parity": "prime" }),
+        json!({ "kind": "sourceAttackCount", "object": { "kind": "self" }, "scope": "combat" }),
+        json!({
+            "kind": "sourceAttackCount",
+            "object": { "kind": "triggeringPermanent" },
+            "scope": "game",
+        }),
+    ] {
+        assert_eq!(
+            numeric_quantity_supported(&refused),
+            Some(false),
+            "{refused}"
+        );
+    }
+}
+
+#[test]
+fn counters_on_a_target_are_read_live_then_from_its_last_known_state() {
+    let mut engine = engine();
+    let mut creature = card_instance(
+        "player-1",
+        &definition("counter-holder", "Creature - Bear", "{1}{G}"),
+        700,
+    );
+    creature.counters = BTreeMap::from([("+1/+1".to_string(), 2), ("shield".to_string(), 1)]);
+    let instance_id = creature.instance_id.clone();
+    engine.state.players[1].battlefield.push(creature.clone());
+    let mut stack_object = spell_targeting("player-1");
+    // The source has counters of its own: they are never read for `it`.
+    stack_object.card.counters = BTreeMap::from([("+1/+1".to_string(), 5)]);
+    stack_object.targets = BTreeMap::from([(
+        "targetCreature".to_string(),
+        TargetRef::Permanent {
+            instance_id: instance_id.clone(),
+        },
+    )]);
+    let plus_one = json!({
+        "kind": "countObjectCounters",
+        "object": { "kind": "chosenTarget", "id": "targetCreature" },
+        "counter": "+1/+1",
+    });
+    let every = json!({
+        "kind": "countObjectCounters",
+        "object": { "kind": "chosenTarget", "id": "targetCreature" },
+    });
+    let read = |engine: &GameEngine, expression: &Value| {
+        engine.runtime_numeric_expression(
+            expression,
+            &stack_object,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+        )
+    };
+    assert_eq!(read(&engine, &plus_one), Some(2));
+    assert_eq!(read(&engine, &every), Some(3));
+    // Exiled: the departure record keeps the counters it had (CR 608.2h).
+    engine.state.players[1].battlefield.clear();
+    engine.record_permanent_left_battlefield(&creature, "exile", true);
+    assert_eq!(read(&engine, &plus_one), Some(2));
+    assert_eq!(read(&engine, &every), Some(3));
+    // A target with neither a permanent nor a departure record is undefined.
+    let mut unknown = stack_object.clone();
+    unknown.targets.insert(
+        "targetCreature".to_string(),
+        TargetRef::Permanent {
+            instance_id: "never-on-the-battlefield".to_string(),
+        },
+    );
+    assert_eq!(
+        engine.runtime_numeric_expression(&plus_one, &unknown, &BTreeMap::new(), &BTreeMap::new()),
+        None
+    );
+}
+
+#[test]
+fn die_results_of_one_parity_count_the_latest_roll() {
+    let engine = engine();
+    let stack_object = spell_targeting("player-1");
+    let parity = |parity: &str| json!({ "kind": "countDieResults", "binding": "randomOutcome:dieRoll", "parity": parity });
+    // Clown Car rolled 1, 4 and 5: two odd results, one even.
+    let bindings = BTreeMap::from([
+        (
+            "randomOutcome:dieRoll".to_string(),
+            RuntimeBinding::Integer(10),
+        ),
+        (
+            "randomOutcome:dieRoll:count".to_string(),
+            RuntimeBinding::Integer(3),
+        ),
+        (
+            "randomOutcome:dieRoll:1".to_string(),
+            RuntimeBinding::Integer(1),
+        ),
+        (
+            "randomOutcome:dieRoll:2".to_string(),
+            RuntimeBinding::Integer(4),
+        ),
+        (
+            "randomOutcome:dieRoll:3".to_string(),
+            RuntimeBinding::Integer(5),
+        ),
+    ]);
+    let read = |expression: &Value, bindings: &BTreeMap<String, RuntimeBinding>| {
+        engine.runtime_numeric_expression(expression, &stack_object, bindings, &BTreeMap::new())
+    };
+    assert_eq!(read(&parity("odd"), &bindings), Some(2));
+    assert_eq!(read(&parity("even"), &bindings), Some(1));
+    // X = 0 rolled no die: no result of either parity.
+    assert_eq!(read(&parity("odd"), &BTreeMap::new()), Some(0));
+}
+
+#[test]
+fn source_attack_count_reads_this_objects_declarations_by_scope() {
+    let mut engine = engine();
+    let source = card_instance(
+        "player-0",
+        &definition("ursaguana", "Creature - Bear Lizard Mutant", "{4}{G}{G}"),
+        800,
+    );
+    let declare = |engine: &mut GameEngine, attacker: &str| {
+        engine.record_event(
+            "attackerDeclared",
+            Some("player-0".to_string()),
+            Some(attacker.to_string()),
+            json!({ "objectIdentity": null }),
+        );
+    };
+    declare(&mut engine, &source.instance_id);
+    declare(&mut engine, "another-attacker");
+    let turn = engine.state.turn_number;
+    engine.state.turn_number = turn + 1;
+    declare(&mut engine, &source.instance_id);
+    let scope = |scope: &str| json!({ "kind": "sourceAttackCount", "object": { "kind": "self" }, "scope": scope });
+    // The static path (Rampaging Ursaguana's +2/+2 per attack) reads its source.
+    assert_eq!(
+        engine.numeric_expression_with_source(&scope("game"), "player-0", Some(&source)),
+        Some(2)
+    );
+    assert_eq!(
+        engine.numeric_expression_with_source(&scope("turn"), "player-0", Some(&source)),
+        Some(1)
+    );
+    assert_eq!(
+        engine.numeric_expression_with_source(&scope("game"), "player-0", None),
+        None
+    );
+    let mut stack_object = spell_targeting("player-1");
+    stack_object.card = source;
+    assert_eq!(
+        engine.runtime_numeric_expression(
+            &scope("game"),
+            &stack_object,
+            &BTreeMap::new(),
+            &BTreeMap::new()
+        ),
+        Some(2)
+    );
+}
+
+#[test]
+fn the_triggering_spells_kick_count_is_the_cast_record() {
+    let engine = engine();
+    // Multikicker paid three times, and a kicked spell with two kicker costs.
+    let multikicked = BTreeMap::from([("kickCount".to_string(), json!(3))]);
+    assert_eq!(
+        crate::engine::casting_cost::KickRecord::of(&multikicked).count,
+        3
+    );
+    let both_costs = BTreeMap::from([
+        ("kickerPaid:{1}{R}".to_string(), json!(true)),
+        ("kickerPaid:{3}".to_string(), json!(true)),
+    ]);
+    assert_eq!(
+        crate::engine::casting_cost::KickRecord::of(&both_costs).count,
+        2
+    );
+    let mut trigger = spell_targeting("player-1");
+    trigger.decisions = BTreeMap::from([("triggeringSpellKickCount".to_string(), json!(3))]);
+    let kicks = json!({ "kind": "triggeringSpellKickCount" });
+    assert_eq!(
+        engine.runtime_numeric_expression(&kicks, &trigger, &BTreeMap::new(), &BTreeMap::new()),
+        Some(3)
+    );
+    // Without a cast event the record is undefined, not zero.
+    assert_eq!(
+        engine.runtime_numeric_expression(
+            &kicks,
+            &spell_targeting("player-1"),
+            &BTreeMap::new(),
+            &BTreeMap::new()
+        ),
+        None
+    );
+}

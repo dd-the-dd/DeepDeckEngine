@@ -259,8 +259,20 @@ pub(in crate::oracle::canonical) fn recognize_environment_possessive_property(
             // discard cards equal to its power`: the one object a cost of
             // this activation paid with, the farthest producer.
             Err(expected) => {
+                // A spell's additional cost is not installed in the frame:
+                // the same sentence's one `the sacrificed NOUN's` read names
+                // that object for the possessive.
                 return super::cost_paid_antecedent(environment, &[], expected)
                     .map(|slot| slot.property(property))
+                    .or_else(|| {
+                        // Only when nothing else is installed: a subject or
+                        // an object set keeps its own diagnostic.
+                        (environment.subject.is_none()
+                            && environment.object.is_none()
+                            && environment.result_object.is_none())
+                        .then(|| super::sentence_cost_paid_possessive(cursor, property))
+                        .flatten()
+                    })
                     .ok_or_else(|| cursor.fail(expected));
             }
         },
@@ -601,16 +613,22 @@ pub(in crate::oracle::canonical) fn recognize_source_counter_operand(
         .iter()
         .any(|pronoun| word_at(cursor, 0, pronoun))
     {
+        // `+1/+1 counters on it`: the one antecedent the binding
+        // environment resolves. The source keeps its established read;
+        // another singular object (a target, the triggering permanent, the
+        // object an earlier action affected) reads its own counters, or its
+        // last known counters once it left (CR 608.2h). A player or a set
+        // fails in the resolver.
         cursor.enter("numeric.source-counter.pronoun");
-        let environment = super::installed_binding_environment(cursor);
-        let antecedent = super::resolve_possessive_antecedent(&environment)
-            .map_err(|expected| cursor.fail(expected))?;
-        cursor.require(
-            antecedent == super::PermanentEffectReference::Source(LocalObjectReference::SourceSelf),
-            "a pronoun whose antecedent is the ability's source",
-        )?;
-        let pronoun = cursor.peek().unwrap_or_default().to_owned();
-        cursor.consume(&pronoun)?;
+        let antecedent = super::recognize_counter_holder_pronoun(cursor)?;
+        if antecedent != super::PermanentEffectReference::Source(LocalObjectReference::SourceSelf) {
+            return Ok(NumericExpression::Quantity(Box::new(
+                super::NumericQuantity::Counters {
+                    counter: Some(counter),
+                    holder: super::CounterHolder::Object(antecedent),
+                },
+            )));
+        }
     } else {
         cursor.enter("numeric.source-counter.name");
         let names = cursor.source_names().to_vec();

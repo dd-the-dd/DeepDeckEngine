@@ -510,6 +510,35 @@ pub(in crate::oracle::canonical) enum NumericQuantity {
     /// composition pairs the reader with the face's exiling abilities and
     /// refuses a reader without one (`binding.linked-exile.producer`).
     LinkedExileCards { predicate: super::ObjectPredicate },
+    /// `for each odd|even result` (CR 706.2): the dice of the latest roll
+    /// of the program whose result has that parity, read from the roll's
+    /// recorded results (`BIND:1..BIND:count`), never from their total.
+    DieResultsOfParity { even: bool },
+    /// `time(s) SOURCE attacked this game|this turn` (CR 508.1a): the
+    /// attack declarations of the ability's own source as the object it is
+    /// now (CR 400.7), counted from the attack records.
+    SourceAttackCount { scope: AttackCountScope },
+    /// `times that spell was kicked` (CR 702.33e): the kick record of the
+    /// spell a cast event observed, as it was cast.
+    EventSpellKickCount,
+}
+
+/// The period an attack count reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum AttackCountScope {
+    /// `this game`: every attack of the object since it is that object.
+    Game,
+    /// `this turn`.
+    Turn,
+}
+
+impl AttackCountScope {
+    pub(in crate::oracle::canonical) const fn ir_name(self) -> &'static str {
+        match self {
+            Self::Game => "game",
+            Self::Turn => "turn",
+        }
+    }
 }
 
 /// `FUNCTION PROPERTY among|of OBJECTS` (CR 107.1, 202.3, 105.2, 205.2a,
@@ -613,7 +642,7 @@ impl AggregateProperty {
     }
 
     pub(in crate::oracle::canonical) const fn from_selector(
-        property: super::SelectorNumericProperty,
+        property: super::NumericObjectProperty,
     ) -> Self {
         match property {
             super::SelectorNumericProperty::Power => Self::Power,
@@ -715,7 +744,7 @@ impl AbilityHistoryMeasure {
 /// collection the shared readers name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct PropertyTotalNode {
-    pub property: super::SelectorNumericProperty,
+    pub property: super::NumericObjectProperty,
     pub collection: PropertyTotalCollection,
 }
 
@@ -739,6 +768,11 @@ pub(in crate::oracle::canonical) enum CounterHolder {
     Source,
     /// Each permanent of a battlefield collection (`lands you control`).
     Permanents(super::ObjectQueryNode),
+    /// The one object the binding environment names with `it` (`the
+    /// number of counters on it` after `Exile target creature`, `for each
+    /// counter on it` of a dying creature): read live while it is the same
+    /// permanent, else from its last known information (CR 608.2h).
+    Object(super::PermanentEffectReference),
 }
 
 /// The objects an aggregate reads: cards in a zone of the shared scoped
@@ -799,8 +833,11 @@ impl NumericQuantity {
             | Self::CostChosenAmount
             | Self::KickCount { .. }
             | Self::AdditionalCostPaymentCount
+            | Self::DieResultsOfParity { .. }
+            | Self::SourceAttackCount { .. }
+            | Self::EventSpellKickCount
             | Self::Counters {
-                holder: CounterHolder::Source,
+                holder: CounterHolder::Source | CounterHolder::Object(_),
                 ..
             } => false,
         }
@@ -819,6 +856,18 @@ impl NumericQuantity {
             Self::Difference(left, right) => {
                 left.requires_target_binding() || right.requires_target_binding()
             }
+            // `counters on it` naming a declared target reads its slot.
+            Self::Counters {
+                holder: CounterHolder::Object(reference),
+                ..
+            } => matches!(
+                reference,
+                super::PermanentEffectReference::Target(_)
+                    | super::PermanentEffectReference::TargetSet(_)
+            ),
+            Self::DieResultsOfParity { .. }
+            | Self::SourceAttackCount { .. }
+            | Self::EventSpellKickCount => false,
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone
             | Self::ActingPlayerCards { .. }
@@ -852,9 +901,12 @@ impl NumericQuantity {
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone
             | Self::Counters {
-                holder: CounterHolder::Source,
+                holder: CounterHolder::Source | CounterHolder::Object(_),
                 ..
             }
+            | Self::DieResultsOfParity { .. }
+            | Self::SourceAttackCount { .. }
+            | Self::EventSpellKickCount
             | Self::DistinctCardValues { .. }
             | Self::ManaSymbolsAmongCards { .. }
             | Self::ActingPlayerCards { .. }
@@ -1165,19 +1217,48 @@ pub(in crate::oracle::canonical) fn recognize_counter_query_holder(
             .any(|pronoun| word_is(cursor, 0, pronoun))
     {
         cursor.enter("numeric.counter-holder.pronoun");
-        let environment = super::installed_binding_environment(cursor);
-        let antecedent = super::resolve_possessive_antecedent(&environment)
-            .map_err(|expected| cursor.fail(expected))?;
-        cursor.require(
-            antecedent
-                == super::PermanentEffectReference::Source(super::LocalObjectReference::SourceSelf),
-            "a pronoun whose antecedent is the ability's source",
-        )?;
-        let pronoun = cursor.peek().unwrap_or_default().to_owned();
-        cursor.consume(&pronoun)?;
-        return Ok(CounterHolder::Source);
+        let antecedent = recognize_counter_holder_pronoun(cursor)?;
+        return Ok(
+            if antecedent
+                == super::PermanentEffectReference::Source(super::LocalObjectReference::SourceSelf)
+            {
+                CounterHolder::Source
+            } else {
+                CounterHolder::Object(antecedent)
+            },
+        );
     }
     recognize_counter_query_holder_collection(cursor)
+}
+
+/// The object a counter holder pronoun (`on it`, `on him|her`) names: the
+/// one antecedent the binding environment resolves for a possessive, read
+/// only, so the counted holder is the same object `its power` would read
+/// (the clause subject, the program's singular object, the object an
+/// earlier action selected or moved, the event's subject). A gendered
+/// pronoun names a character, the ability's own source (CR 201.5). A
+/// missing antecedent or a set keeps the resolver's diagnostic; the
+/// pronoun never mints a reference.
+pub(in crate::oracle::canonical) fn recognize_counter_holder_pronoun(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<super::PermanentEffectReference> {
+    let pronoun = cursor.peek().unwrap_or_default().to_owned();
+    cursor.require(
+        ["it", "him", "her"]
+            .iter()
+            .any(|expected| pronoun.eq_ignore_ascii_case(expected)),
+        "`it`, `him` or `her` naming the counters' holder",
+    )?;
+    let environment = super::installed_binding_environment(cursor);
+    let antecedent = super::resolve_possessive_antecedent(&environment)
+        .map_err(|expected| cursor.fail(expected))?;
+    let source = super::PermanentEffectReference::Source(super::LocalObjectReference::SourceSelf);
+    cursor.require(
+        pronoun.eq_ignore_ascii_case("it") || antecedent == source,
+        "a gendered pronoun whose antecedent is the ability's named source",
+    )?;
+    cursor.consume(&pronoun)?;
+    Ok(antecedent)
 }
 
 /// A battlefield collection holding counters (`lands you control`): the
@@ -1704,6 +1785,381 @@ pub(in crate::oracle::canonical) fn count_names_its_cards(count: &NumericExpress
         }
         _ => false,
     }
+}
+
+/// The mana a cast record distinguishes, named by its braced symbol
+/// (`{U}`, `{C}`, CR 107.4): the five colors and colorless. A snow or a
+/// generic symbol names no recorded mana type.
+fn spent_braced_symbol(raw: &str) -> Option<&'static str> {
+    match raw.to_ascii_uppercase().as_str() {
+        "{W}" => Some("W"),
+        "{U}" => Some("U"),
+        "{B}" => Some("B"),
+        "{R}" => Some("R"),
+        "{G}" => Some("G"),
+        "{C}" => Some("C"),
+        _ => None,
+    }
+}
+
+fn braced(raw: &str) -> bool {
+    raw.starts_with('{') && raw.ends_with('}')
+}
+
+/// The counted unit of mana a `for each` names before `spent to cast`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SpentManaUnit {
+    /// `mana`: one per mana spent.
+    Any,
+    /// `COLOR mana`, `colorless mana`: one per mana of that type.
+    Typed(&'static str),
+    /// `{U}{U}`: one per group of that many mana of that type.
+    Symbols { symbol: &'static str, width: i64 },
+    /// `{S}`, `{W}{U}`: a group the cast record does not count.
+    UnrecordedSymbols,
+    /// `mana from a Treasure|Cave|artifact source`: the source of each mana.
+    Provenance,
+}
+
+/// The unit of a `for each UNIT spent to cast` countable at the cursor and
+/// the offset of `spent` (the provenance form may put `that was` before it).
+fn spent_mana_unit(cursor: &OracleTokenCursor<'_>) -> Option<(SpentManaUnit, usize)> {
+    let spent = |offset: usize| {
+        word_is(cursor, offset, "spent")
+            && word_is(cursor, offset + 1, "to")
+            && word_is(cursor, offset + 2, "cast")
+    };
+    if word_is(cursor, 0, "mana") {
+        if spent(1) {
+            return Some((SpentManaUnit::Any, 1));
+        }
+        // `mana from a Treasure [that was] spent to cast`: the provenance
+        // the clause names lies within a few words of `spent`.
+        if word_is(cursor, 1, "from") {
+            return (3..9)
+                .find(|offset| spent(*offset))
+                .map(|offset| (SpentManaUnit::Provenance, offset));
+        }
+        return None;
+    }
+    if let Some(symbol) = cursor.peek().and_then(spent_mana_symbol)
+        && word_is(cursor, 1, "mana")
+        && spent(2)
+    {
+        return Some((SpentManaUnit::Typed(symbol), 2));
+    }
+    let width = (0..8)
+        .take_while(|offset| cursor.peek_ahead(*offset).is_some_and(braced))
+        .count();
+    if width == 0 || !spent(width) {
+        return None;
+    }
+    let first = cursor.peek().and_then(spent_braced_symbol);
+    let uniform =
+        (0..width).all(|offset| cursor.peek_ahead(offset).and_then(spent_braced_symbol) == first);
+    Some(match first {
+        Some(symbol) if uniform => (
+            SpentManaUnit::Symbols {
+                symbol,
+                width: i64::try_from(width).unwrap_or(i64::MAX),
+            },
+            width,
+        ),
+        _ => (SpentManaUnit::UnrecordedSymbols, width),
+    })
+}
+
+/// Lexical lookahead for a `for each` unit of spent mana: `mana spent to
+/// cast`, `{G}{G} spent to cast`, `black mana spent to cast`, `mana from a
+/// Treasure spent to cast`.
+pub(in crate::oracle::canonical) fn spent_mana_unit_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    spent_mana_unit(cursor).is_some()
+}
+
+/// `for each UNIT spent to cast SPELL` (CR 601.2h, 107.4): the cast record
+/// of the spell, counted per mana (`mana`), per mana of one type (`black
+/// mana`), or per group of identical symbols (`{U}{U}`: the mana of that
+/// type spent, halved and rounded down). The spell is the shared cast
+/// record reference (`this spell`, its name, `it` naming the source,
+/// `that spell` of a cast event). The record keeps no source of each mana
+/// and no snow mana: `mana from a Treasure` and `{S}` fail explicitly.
+pub(in crate::oracle::canonical) fn recognize_spent_mana_unit_count(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.mana-spent.unit");
+    let (unit, spent) =
+        cursor.require_value(spent_mana_unit(cursor), "a unit of mana spent to cast")?;
+    match unit {
+        SpentManaUnit::Provenance => {
+            cursor.enter("numeric.mana-spent.provenance");
+            return Err(
+                cursor.fail("mana the cast record counts; it records no source of each mana spent")
+            );
+        }
+        SpentManaUnit::UnrecordedSymbols => {
+            cursor.enter("numeric.mana-spent.symbols");
+            return Err(
+                cursor.fail("a group of one colored or colorless symbol the cast record counts")
+            );
+        }
+        SpentManaUnit::Any | SpentManaUnit::Typed(_) | SpentManaUnit::Symbols { .. } => {}
+    }
+    let at = cursor.position() + spent;
+    cursor.advance_to(at)?;
+    cursor.consume_phrase(&["spent", "to", "cast"])?;
+    let spell = recognize_cast_record_spell(cursor)?;
+    let amount = |symbol| {
+        NumericExpression::Quantity(Box::new(NumericQuantity::ManaSpentToCast { spell, symbol }))
+    };
+    Ok(match unit {
+        SpentManaUnit::Typed(symbol) => amount(Some(symbol)),
+        SpentManaUnit::Symbols { symbol, width } if width > 1 => {
+            cursor.enter("numeric.mana-spent.group");
+            NumericExpression::divide_rounded_down(amount(Some(symbol)), width)
+                .ok_or_else(|| cursor.fail("a positive group of spent symbols"))?
+        }
+        SpentManaUnit::Symbols { symbol, .. } => amount(Some(symbol)),
+        _ => amount(None),
+    })
+}
+
+/// The outcome a `for each` names among the latest random action's
+/// outcomes: a die's parity, a flip the flipping player won or lost, a coin
+/// that came up heads or tails.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RandomOutcomeUnit {
+    DieParity { even: bool },
+    Random(super::RandomResultQuantity),
+}
+
+/// The outcome unit at the cursor and its width.
+fn random_outcome_unit(cursor: &OracleTokenCursor<'_>) -> Option<(RandomOutcomeUnit, usize)> {
+    let result =
+        |offset: usize| word_is(cursor, offset, "result") || word_is(cursor, offset, "results");
+    if (word_is(cursor, 0, "odd") || word_is(cursor, 0, "even")) && result(1) {
+        return Some((
+            RandomOutcomeUnit::DieParity {
+                even: word_is(cursor, 0, "even"),
+            },
+            2,
+        ));
+    }
+    // `flip you win|lose`, `flips you won|lost`.
+    if (word_is(cursor, 0, "flip") || word_is(cursor, 0, "flips")) && word_is(cursor, 1, "you") {
+        let quantity = if word_is(cursor, 2, "win") || word_is(cursor, 2, "won") {
+            super::RandomResultQuantity::CoinFlipsWon
+        } else if word_is(cursor, 2, "lose") || word_is(cursor, 2, "lost") {
+            super::RandomResultQuantity::CoinFlipsLost
+        } else {
+            return None;
+        };
+        return Some((RandomOutcomeUnit::Random(quantity), 3));
+    }
+    // `coin that comes up heads`, `coins that came up tails`.
+    if (word_is(cursor, 0, "coin") || word_is(cursor, 0, "coins"))
+        && word_is(cursor, 1, "that")
+        && (word_is(cursor, 2, "comes") || word_is(cursor, 2, "came") || word_is(cursor, 2, "come"))
+        && word_is(cursor, 3, "up")
+    {
+        let quantity = if word_is(cursor, 4, "heads") {
+            super::RandomResultQuantity::CoinsHeads
+        } else if word_is(cursor, 4, "tails") {
+            super::RandomResultQuantity::CoinsTails
+        } else {
+            return None;
+        };
+        return Some((RandomOutcomeUnit::Random(quantity), 5));
+    }
+    None
+}
+
+/// Lexical lookahead for a `for each` outcome of a random action.
+pub(in crate::oracle::canonical) fn random_outcome_unit_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    random_outcome_unit(cursor).is_some()
+}
+
+/// `for each odd|even result`, `for each flip you win`, `for each coin that
+/// comes up heads` (CR 705.2-705.3, 706.2): the outcomes of the latest
+/// random action of the program that have that property. The reader is an
+/// action after that random action; the first action of a program has no
+/// outcome to count and fails.
+pub(in crate::oracle::canonical) fn recognize_random_outcome_count(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.random-outcome.unit");
+    let (unit, width) =
+        cursor.require_value(random_outcome_unit(cursor), "an outcome of a random action")?;
+    for _ in 0..width {
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+    }
+    cursor.enter("numeric.random-outcome.reader");
+    let reader = cursor
+        .binding_environment()
+        .and_then(|environment| environment.effect_index)
+        .filter(|index| *index > 0);
+    let reader = cursor.require_value(
+        reader,
+        "an earlier random action of this program whose outcomes the phrase counts",
+    )?;
+    Ok(match unit {
+        RandomOutcomeUnit::DieParity { even } => {
+            NumericExpression::Quantity(Box::new(NumericQuantity::DieResultsOfParity { even }))
+        }
+        RandomOutcomeUnit::Random(quantity) => NumericExpression::ActionResultQuantity {
+            reader_effect: reader,
+            quantity: super::ActionResultQuantity::RandomResult(quantity),
+        },
+    })
+}
+
+/// The width of a subject naming the ability's source at `offset`: `this
+/// NOUN`, `it`, or the source's own name (a name link to the current card
+/// or face).
+fn source_subject_width(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize> {
+    if word_is(cursor, offset, "it") {
+        return Some(1);
+    }
+    if word_is(cursor, offset, "this") && cursor.peek_ahead(offset + 1).is_some() {
+        return Some(2);
+    }
+    let position = cursor.position() + offset;
+    cursor
+        .source_names()
+        .iter()
+        .find(|link| {
+            link.token_start == position
+                && matches!(
+                    link.kind,
+                    crate::oracle::syntax::NameLinkKind::CurrentCard
+                        | crate::oracle::syntax::NameLinkKind::CurrentFace
+                )
+        })
+        .map(|link| link.token_end - link.token_start)
+}
+
+/// The offset of `attacked` in `time(s) SUBJECT [has|have] attacked`.
+fn attack_count_verb(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    if !(word_is(cursor, 0, "time") || word_is(cursor, 0, "times")) {
+        return None;
+    }
+    let subject = source_subject_width(cursor, 1)?;
+    let mut verb = 1 + subject;
+    if word_is(cursor, verb, "has") || word_is(cursor, verb, "had") {
+        verb += 1;
+    }
+    (word_is(cursor, verb, "attacked")
+        && word_is(cursor, verb + 1, "this")
+        && (word_is(cursor, verb + 2, "game") || word_is(cursor, verb + 2, "turn")))
+    .then_some(verb)
+}
+
+/// Lexical lookahead for `time(s) SUBJECT [has] attacked this game|turn`.
+pub(in crate::oracle::canonical) fn source_attack_count_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    attack_count_verb(cursor).is_some()
+}
+
+/// `time(s) SUBJECT [has] attacked this game|this turn` (CR 508.1a): the
+/// attack declarations of the object the subject names. The subject is the
+/// ability's own source (`this creature`, its name, or `it` whose one
+/// antecedent the binding environment resolves to the source); another
+/// object has no attack record here and fails.
+pub(in crate::oracle::canonical) fn recognize_source_attack_count(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.attack-count.noun");
+    cursor.require(
+        attack_count_verb(cursor).is_some(),
+        "`time(s) SUBJECT attacked this game|turn`",
+    )?;
+    let noun = cursor.peek().unwrap_or_default().to_owned();
+    cursor.consume(&noun)?;
+    cursor.enter("numeric.attack-count.subject");
+    if word_is(cursor, 0, "it") {
+        let environment = super::installed_binding_environment(cursor);
+        let antecedent = super::resolve_possessive_antecedent(&environment)
+            .map_err(|expected| cursor.fail(expected))?;
+        cursor.require(
+            antecedent
+                == super::PermanentEffectReference::Source(super::LocalObjectReference::SourceSelf),
+            "a pronoun whose antecedent is the ability's own source",
+        )?;
+        cursor.consume("it")?;
+    } else {
+        let names = cursor.source_names().to_vec();
+        let reference = super::recognize_source_reference(cursor, &names, None)?;
+        cursor.require(
+            reference == super::LocalObjectReference::SourceSelf,
+            "the ability's own source as the attacking object",
+        )?;
+    }
+    cursor.enter("numeric.attack-count.verb");
+    if word_is(cursor, 0, "has") || word_is(cursor, 0, "had") {
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+    }
+    cursor.consume_phrase(&["attacked", "this"])?;
+    cursor.enter("numeric.attack-count.scope");
+    let scope = if word_is(cursor, 0, "game") {
+        cursor.consume("game")?;
+        AttackCountScope::Game
+    } else {
+        cursor.consume("turn")?;
+        AttackCountScope::Turn
+    };
+    Ok(NumericExpression::Quantity(Box::new(
+        NumericQuantity::SourceAttackCount { scope },
+    )))
+}
+
+/// The singular object a possessive `its` names by the nearest lexical
+/// antecedent of its own sentence when the binding environment resolves
+/// none: the object a cost of this spell or ability paid with, which an
+/// earlier `the sacrificed NOUN's PROPERTY` of the same sentence named
+/// (`You draw cards equal to the sacrificed creature's power, then you gain
+/// life equal to its toughness`, CR 608.2h). Exactly one such phrase must
+/// precede the possessive in the sentence; the read is the same cost-paid
+/// object with the possessive's property, resolved after card composition
+/// against the same-face cost. Without one the possessive keeps its
+/// diagnostic.
+pub(in crate::oracle::canonical) fn sentence_cost_paid_possessive(
+    cursor: &OracleTokenCursor<'_>,
+    property: super::SelectorNumericProperty,
+) -> Option<NumericExpression> {
+    // The possessive and its property were read: the sentence precedes them.
+    let earlier = cursor.token_slice(0, cursor.position());
+    let start = earlier
+        .iter()
+        .rposition(|token| matches!(token.raw.as_str(), "." | ";" | ":"))
+        .map_or(0, |index| index + 1);
+    let mut found = Vec::new();
+    for index in start..earlier.len() {
+        let mut reader = OracleTokenCursor::new("sentence-cost-antecedent", earlier);
+        if reader.advance_to(index).is_err() || !super::cost_paid_object_property_starts(&reader) {
+            continue;
+        }
+        if let Ok(NumericExpression::SacrificedCostObjectProperty(read)) =
+            super::recognize_cost_paid_object_property(&mut reader)
+        {
+            found.push(read.action);
+        }
+    }
+    let [action] = found.as_slice() else {
+        return None;
+    };
+    let property = super::CostPaidObjectProperty {
+        action: *action,
+        property: match property {
+            super::SelectorNumericProperty::Power => super::NumericObjectProperty::Power,
+            super::SelectorNumericProperty::Toughness => super::NumericObjectProperty::Toughness,
+            super::SelectorNumericProperty::ManaValue => super::NumericObjectProperty::ManaValue,
+        },
+    };
+    Some(NumericExpression::SacrificedCostObjectProperty(property))
 }
 
 #[cfg(test)]
