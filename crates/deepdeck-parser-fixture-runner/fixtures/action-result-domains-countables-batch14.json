@@ -518,6 +518,203 @@
         "cardStatus": "canonical",
         "abilityCount": 1
       }
+    },
+    {
+      "id": "exact-windfall-greatest-number-a-player-discarded-this-way",
+      "request": {
+        "cardName": "Windfall",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Each player discards their hand, then draws cards equal to the greatest number of cards a player discarded this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-jace-s-archivist-greatest-member-result-in-an-activated-ability",
+      "request": {
+        "cardName": "Jace's Archivist",
+        "typeLine": "Creature — Vedalken Wizard",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "{U}, {T}: Each player discards their hand, then draws cards equal to the greatest number of cards a player discarded this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-flux-each-player-draws-that-many-after-their-own-discard",
+      "request": {
+        "cardName": "Flux",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Each player discards any number of cards, then draws that many cards.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-incendiary-command-member-that-many-in-a-mode",
+      "request": {
+        "cardName": "Incendiary Command",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Choose two —\n• Incendiary Command deals 4 damage to target player or planeswalker.\n• Incendiary Command deals 2 damage to each creature.\n• Destroy target nonbasic land.\n• Each player discards all the cards in their hand, then draws that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-lumbering-battlement-until-it-leaves-and-cards-exiled-with-it",
+      "request": {
+        "cardName": "Lumbering Battlement",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{4}{W}",
+        "oracleText": "Vigilance\nWhen this creature enters, exile any number of other nontoken creatures you control until it leaves the battlefield.\nThis creature gets +2/+2 for each card exiled with it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3
+      }
+    },
+    {
+      "id": "sibling-each-player-discards-a-counted-number-then-draws-that-many",
+      "request": {
+        "cardName": "Member Count Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Each player discards two cards, then draws that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-combination-greatest-number-of-creature-cards-a-player-milled-before-a-simultaneous-loss",
+      "request": {
+        "cardName": "Member Greatest Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each opponent mills three cards, then loses life equal to the greatest number of creature cards a player milled this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-member-that-many-after-a-sacrifice-procedure",
+      "request": {
+        "cardName": "Member Procedure Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each player sacrifices a creature, then draws that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-member-that-much-read-by-a-simultaneous-loss",
+      "request": {
+        "cardName": "Member Batch Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each player discards their hand, then loses that much life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-greatest-number-a-player-discarded-outside-a-population-list",
+      "request": {
+        "cardName": "Member Frame Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Discard your hand, then draw cards equal to the greatest number of cards a player discarded this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0
+          }
+        ],
+        "abilityCount": 1
+      }
     }
   ]
 }

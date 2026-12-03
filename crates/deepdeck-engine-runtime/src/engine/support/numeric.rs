@@ -7,6 +7,9 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
     if let Some(supported) = random_outcome::random_outcome_value_supported(expression) {
         return supported;
     }
+    if let Some(supported) = player_iteration::member_record_value_supported(expression) {
+        return supported;
+    }
     if let Some(supported) = object_relation_eval::related_count_supported(expression) {
         return supported;
     }

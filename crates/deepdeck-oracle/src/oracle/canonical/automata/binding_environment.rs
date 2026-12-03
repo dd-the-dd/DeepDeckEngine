@@ -127,6 +127,15 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// outcome parent sets it (`with_prior_step_amount`); the outcome
     /// lowering binds the reader or fails (`resolve_prior_step_quantity_readers`).
     pub prior_step_amount: bool,
+    /// A later action of a population's coordinated action list is being
+    /// read (`Each player discards any number of cards, then draws that many
+    /// cards`): its `that many` / `that much` and `the greatest number of
+    /// NOUN a player VERBed this way` restate what each member's earlier
+    /// action produced (CR 608.2c, 101.4), not an action of the enclosing
+    /// program. Only the quantified-player parent sets it
+    /// (`read_member_step_action`); its lowering binds the reader to the
+    /// preceding member action or fails (`bind_member_step_quantities`).
+    pub member_step_amount: bool,
 }
 
 /// The index space of a producer result read across an outcome connector:

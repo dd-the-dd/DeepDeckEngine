@@ -368,3 +368,140 @@ fn a_discarded_hand_is_the_restated_set_of_discarded_cards() {
     assert!(engine.state.players[0].hand.is_empty(), "{rule:#}");
     assert_eq!(engine.state.players[0].life, life + hand, "{rule:#}");
 }
+
+/// Leaves `hand` cards in player 1's hand and gives both players a library
+/// deep enough for every draw of a population's restated result.
+fn population_hands(engine: &mut GameEngine, hand: usize) {
+    let removed = engine.state.players[1].hand.split_off(hand);
+    engine.state.players[1].library.extend(removed);
+    for player in 0..engine.state.players.len() {
+        for index in 0..10 {
+            let id = format!("deep-{player}-{index}");
+            engine.state.players[player].library.push(instance(
+                &id,
+                player,
+                definition(&id, "Basic Land - Plains"),
+            ));
+        }
+    }
+}
+
+#[test]
+fn windfall_draws_the_greatest_number_any_player_discarded() {
+    // Every player draws the maximum across players, not their own count
+    // (CR 608.2c, 101.4): player 1 discards 3 cards and still draws 7.
+    let rule = compile(
+        "Sorcery",
+        "Each player discards their hand, then draws cards equal to the greatest number of cards a player discarded this way.",
+    );
+    assert!(
+        rule.to_string().contains("\"greatestRecordedMemberValue\""),
+        "{rule:#}"
+    );
+    let mut engine = engine();
+    population_hands(&mut engine, 3);
+    let most = engine.state.players[0].hand.len();
+    assert_eq!(most, 7);
+    let graveyards = [
+        engine.state.players[0].graveyard.len(),
+        engine.state.players[1].graveyard.len(),
+    ];
+    resolve(
+        &mut engine,
+        &rule,
+        &mut Chooser {
+            accepting: vec!["player-0", "player-1"],
+            amount: 0,
+        },
+    );
+    assert_eq!(engine.state.players[0].graveyard.len(), graveyards[0] + 7);
+    assert_eq!(engine.state.players[1].graveyard.len(), graveyards[1] + 3);
+    assert_eq!(engine.state.players[0].hand.len(), most, "{rule:#}");
+    assert_eq!(engine.state.players[1].hand.len(), most, "{rule:#}");
+}
+
+#[test]
+fn each_player_draws_that_many_of_their_own_discard() {
+    // Each member's `that many` is its own result (Flux, Incendiary
+    // Command): player 1 can discard only one of two requested cards.
+    for text in [
+        "Each player discards two cards, then draws that many cards.",
+        "Each player discards all the cards in their hand, then draws that many cards.",
+    ] {
+        let rule = compile("Sorcery", text);
+        assert!(
+            rule.to_string().contains("\"recordedMemberValue\""),
+            "{text}: {rule:#}"
+        );
+        let mut engine = engine();
+        population_hands(&mut engine, 1);
+        let hands = [
+            engine.state.players[0].hand.len(),
+            engine.state.players[1].hand.len(),
+        ];
+        resolve(
+            &mut engine,
+            &rule,
+            &mut Chooser {
+                accepting: vec!["player-0", "player-1"],
+                amount: 0,
+            },
+        );
+        assert_eq!(
+            engine.state.players[0].hand.len(),
+            hands[0],
+            "{text}: {rule:#}"
+        );
+        assert_eq!(
+            engine.state.players[1].hand.len(),
+            hands[1],
+            "{text}: {rule:#}"
+        );
+        assert_eq!(hands[1], 1);
+    }
+}
+
+#[test]
+fn a_member_record_reader_without_its_record_has_no_value() {
+    // A reader never counts zero for a loop that did not record (the
+    // record is absent), but a recorded member without a value is 0.
+    let engine = engine();
+    let stack_object = StackObject {
+        id: "stack:member-record".to_string(),
+        controller: "player-0".to_string(),
+        card: instance("record-source", 0, definition("record-source", "Sorcery")),
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: Some("spellAbility".to_string()),
+        ability_rule: None,
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::new(),
+    };
+    let greatest = json!({"kind": "greatestRecordedMemberValue", "record": "r"});
+    let own = json!({
+        "kind": "recordedMemberValue", "record": "r",
+        "player": {"kind": "boundValue", "id": "member"},
+    });
+    let mut bindings = BTreeMap::new();
+    bindings.insert(
+        "member".to_string(),
+        RuntimeBinding::Player("player-1".to_string()),
+    );
+    assert_eq!(
+        engine.member_record_numeric(&greatest, &stack_object, &bindings),
+        Some(None)
+    );
+    bindings.insert(
+        "r".to_string(),
+        RuntimeBinding::Objects(vec!["player-0".to_string()]),
+    );
+    bindings.insert("r@player-0".to_string(), RuntimeBinding::Integer(4));
+    assert_eq!(
+        engine.member_record_numeric(&greatest, &stack_object, &bindings),
+        Some(Some(4))
+    );
+    assert_eq!(
+        engine.member_record_numeric(&own, &stack_object, &bindings),
+        Some(Some(0))
+    );
+}

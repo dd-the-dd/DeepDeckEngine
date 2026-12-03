@@ -178,3 +178,98 @@ fn a_result_condition_without_a_preceding_optional_fails() {
     })];
     assert!(absorb_optional_result_conditions(&mut effects).is_err());
 }
+
+fn member_loop(effects: Vec<Value>) -> Value {
+    json!({
+        "kind": "forEachPlayer",
+        "players": {"kind": "eachPlayer"},
+        "bind": "quantifiedPlayer",
+        "effects": effects,
+    })
+}
+
+fn member() -> Value {
+    json!({ "kind": "boundValue", "id": "quantifiedPlayer" })
+}
+
+#[test]
+fn a_member_step_that_many_reads_each_members_own_record() {
+    // `Each player discards their hand, then draws that many cards.`
+    let mut actions = vec![
+        vec![member_loop(vec![
+            json!({ "kind": "discardHand", "player": member() }),
+        ])],
+        vec![member_loop(vec![draw(pending_that_many())])],
+    ];
+    bind_member_step_quantities(&mut actions, None).expect("member record");
+    let record = "quantified:memberResult1.0";
+    assert_eq!(
+        actions[0][0]["recordMemberValues"],
+        json!([{ "as": record, "value": {
+            "kind": "boundValue", "id": "outcomeProducerAmount:0",
+        }}])
+    );
+    assert_eq!(
+        actions[0][0]["effects"][0]["bindCountAs"],
+        json!("outcomeProducerAmount:0")
+    );
+    assert_eq!(
+        actions[1][0]["effects"][0]["count"],
+        json!({ "kind": "recordedMemberValue", "record": record, "player": member() })
+    );
+}
+
+#[test]
+fn a_greatest_member_result_reads_the_restated_verb_of_every_member() {
+    // `... then draws cards equal to the greatest number of cards a player
+    // discarded this way.`
+    let greatest = json!({
+        "kind": ACTION_RESULT_QUANTITY,
+        "reader": PRIOR_STEP_RESULT_OFFSET,
+        "quantity": "greatestPerPlayer",
+        "verb": "discarded",
+        "where": null,
+    });
+    let mut actions = vec![
+        vec![member_loop(vec![
+            json!({ "kind": "discardHand", "player": member() }),
+        ])],
+        vec![member_loop(vec![draw(greatest)])],
+    ];
+    bind_member_step_quantities(&mut actions, Some("s")).expect("member record");
+    assert_eq!(
+        actions[0][0]["recordMemberValues"][0]["value"],
+        json!({ "kind": "countObjects", "objects": {
+            "kind": "boundObjects", "binding": "outcomeProducerAmount:0",
+        }})
+    );
+    assert_eq!(
+        actions[1][0]["effects"][0]["count"],
+        json!({ "kind": "greatestRecordedMemberValue", "record": "s:memberResult1.0" })
+    );
+}
+
+#[test]
+fn a_member_step_reader_refuses_a_procedure_or_a_simultaneous_consumer() {
+    // A sacrifice procedure (choices, then one batch) has no member result.
+    let mut procedure = vec![
+        vec![
+            member_loop(vec![json!({ "kind": "chooseObjects", "player": member() })]),
+            json!({ "kind": "sacrificePermanents", "player": {"kind": "eachPlayer"} }),
+        ],
+        vec![member_loop(vec![draw(pending_that_many())])],
+    ];
+    assert!(bind_member_step_quantities(&mut procedure, None).is_err());
+    // A simultaneous loss names no member whose own result it restates.
+    let mut batch = vec![
+        vec![member_loop(vec![
+            json!({ "kind": "discardHand", "player": member() }),
+        ])],
+        vec![json!({
+            "kind": "loseLife",
+            "player": {"kind": "eachPlayer"},
+            "amount": pending_that_many(),
+        })],
+    ];
+    assert!(bind_member_step_quantities(&mut batch, None).is_err());
+}

@@ -512,6 +512,27 @@ fn lower_numeric_expression_in_context(
             pending["reader"] = json!(reader_effect);
             Some(pending)
         }
+        // `the greatest number of OBJECTS a player VERBed this way`: bound
+        // by the population lowering to the preceding member action
+        // (`bind_member_step_quantities`). Its noun is re-read on the bound
+        // objects as a restated count's is; last known information of
+        // departed permanents is not read per member.
+        NumericExpression::ActionResultQuantity {
+            reader_effect,
+            quantity: quantity @ ActionResultQuantity::GreatestPerPlayer(reference),
+        } => {
+            let restated = lower_action_result_objects(reference).ok()?;
+            if restated.get(LAST_KNOWN_FIELD).is_some() {
+                return None;
+            }
+            Some(json!({
+                "kind": ACTION_RESULT_QUANTITY,
+                "reader": reader_effect,
+                "quantity": quantity.ir_name(),
+                "verb": restated["verb"].clone(),
+                "where": restated["where"].clone(),
+            }))
+        }
         // The latest random or contested outcome: its definite binding.
         NumericExpression::ActionResultQuantity {
             quantity: ActionResultQuantity::RandomResult(outcome),

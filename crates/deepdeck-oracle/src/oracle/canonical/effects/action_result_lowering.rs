@@ -505,6 +505,141 @@ fn absorb_nested(effect: &mut Value) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Every pending member-step reader under `value` (`read_member_step_action`
+/// keys it in the producer index space), each once.
+fn collect_member_step_readers(value: &Value, found: &mut Vec<Value>) {
+    match value {
+        Value::Object(map) => {
+            if map.get("kind").and_then(Value::as_str) == Some(ACTION_RESULT_QUANTITY)
+                && map
+                    .get("reader")
+                    .and_then(Value::as_u64)
+                    .is_some_and(|reader| reader as usize >= PRIOR_STEP_RESULT_OFFSET)
+            {
+                if !found.contains(value) {
+                    found.push(value.clone());
+                }
+                return;
+            }
+            map.values()
+                .for_each(|child| collect_member_step_readers(child, found));
+        }
+        Value::Array(items) => items
+            .iter()
+            .for_each(|child| collect_member_step_readers(child, found)),
+        _ => {}
+    }
+}
+
+/// The one per-member loop a lowered population action is, if it is one: a
+/// sacrifice procedure (choices, then one batch) or a simultaneous life
+/// loss has no per-member result.
+fn single_member_loop(lowered: &[Value]) -> Option<&Value> {
+    match lowered {
+        [effect] if effect["kind"] == "forEachPlayer" && effect["bind"].is_string() => Some(effect),
+        _ => None,
+    }
+}
+
+/// The objects the preceding member action of the restated verb affected,
+/// as the count a member-step reader of `pending` takes: the member body's
+/// latest action recording that verb, bound under a compiler-assigned id
+/// unless it already has one, then filtered by the restated noun.
+fn member_restated_count(body: &mut [Value], pending: &Value) -> Result<Value, &'static str> {
+    let verb = pending["verb"]
+        .as_str()
+        .and_then(ActionResultVerb::from_ir_name)
+        .ok_or("a restated verb of the preceding member action")?;
+    let position = producer_positions(body)
+        .into_iter()
+        .rev()
+        .find(|position| verb.records_result(producer_member(body, *position)))
+        .ok_or("a preceding member action that the restated verb names")?;
+    let member = producer_member_mut(body, position);
+    let binding = match member.get("bind").and_then(Value::as_str) {
+        Some(existing) => existing.to_owned(),
+        None => {
+            let binding = producer_amount_binding(position);
+            member["bind"] = json!(binding);
+            binding
+        }
+    };
+    let objects = json!({ "kind": "boundObjects", "binding": binding });
+    let restated = match pending.get("where") {
+        None | Some(Value::Null) => objects,
+        Some(filter) => json!({ "kind": "filterObjects", "objects": objects, "where": filter }),
+    };
+    Ok(json!({ "kind": "countObjects", "objects": restated }))
+}
+
+/// Binds the member-step readers of a population's coordinated action list
+/// (`Each player discards any number of cards, then draws that many cards`,
+/// `... then draws cards equal to the greatest number of cards a player
+/// discarded this way`, CR 608.2c, 101.4). Each action is its own loop that
+/// finishes for every member before the next one starts, so a later
+/// action reads what each member's preceding action produced through a
+/// per-member record: the producer loop evaluates the restated quantity in
+/// each member's own scope (`recordMemberValues`), and the reader reads the
+/// value of the member the consumer loop is at, or the greatest value of
+/// all members. A producer that is no single member loop, a consumer
+/// `that many` outside a member loop, or no recorded quantity fails.
+pub(in crate::oracle::canonical) fn bind_member_step_quantities(
+    actions: &mut [Vec<Value>],
+    scope: Option<&str>,
+) -> Result<(), &'static str> {
+    for consumer in 1..actions.len() {
+        let mut pending = Vec::new();
+        actions[consumer]
+            .iter()
+            .for_each(|effect| collect_member_step_readers(effect, &mut pending));
+        if pending.is_empty() {
+            continue;
+        }
+        let member_player = single_member_loop(&actions[consumer])
+            .map(|effect| json!({ "kind": "boundValue", "id": effect["bind"].clone() }));
+        let (before, after) = actions.split_at_mut(consumer);
+        let producer = before.last_mut().expect("a consumer follows its producer");
+        if single_member_loop(producer.as_slice()).is_none() {
+            return Err("a preceding population action performed by each member in turn");
+        }
+        let producer = &mut producer[0];
+        let mut records = Vec::new();
+        for (ordinal, reader) in pending.iter().enumerate() {
+            let record = format!(
+                "{}:memberResult{consumer}.{ordinal}",
+                scope.unwrap_or("quantified")
+            );
+            let body = producer["effects"]
+                .as_array_mut()
+                .ok_or("a member loop body")?;
+            let quantity = reader["quantity"].as_str().unwrap_or_default();
+            let (value, bound) = if quantity == "greatestPerPlayer" {
+                (
+                    member_restated_count(body, reader)?,
+                    json!({ "kind": "greatestRecordedMemberValue", "record": record }),
+                )
+            } else {
+                let kind = ActionResultQuantity::from_ir_name(quantity)
+                    .filter(ActionResultQuantity::is_anaphor)
+                    .ok_or("`that many` or `that much` of the preceding member action")?;
+                let player = member_player
+                    .clone()
+                    .ok_or("a member loop that names the member whose result it restates")?;
+                (
+                    producer_amount(body, &kind)?,
+                    json!({ "kind": "recordedMemberValue", "record": record, "player": player }),
+                )
+            };
+            records.push(json!({ "as": record, "value": value }));
+            after[0]
+                .iter_mut()
+                .for_each(|effect| rewrite_pending_result(effect, reader, &bound));
+        }
+        producer["recordMemberValues"] = Value::Array(records);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 #[path = "action_result_lowering_tests.rs"]
 mod tests;

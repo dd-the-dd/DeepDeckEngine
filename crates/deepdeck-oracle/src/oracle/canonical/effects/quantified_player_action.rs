@@ -37,7 +37,7 @@ pub(in crate::oracle::canonical) fn lower_quantified_player_actions(
         } else {
             Some(format!("{}:a{ordinal}", scope.unwrap_or("quantified")))
         };
-        lowered.extend(lower_quantified_action(
+        lowered.push(lower_quantified_action(
             node,
             action,
             declarations,
@@ -45,7 +45,11 @@ pub(in crate::oracle::canonical) fn lower_quantified_player_actions(
             ordinal,
         )?);
     }
-    Ok(lowered)
+    // A later action restating each member's preceding result (`then draws
+    // that many cards`) reads it through a per-member record.
+    super::action_result_lowering::bind_member_step_quantities(&mut lowered, scope)
+        .map_err(|_| TargetlessLoweringError::UnsupportedEffect)?;
+    Ok(lowered.into_iter().flatten().collect())
 }
 
 fn lower_quantified_action(

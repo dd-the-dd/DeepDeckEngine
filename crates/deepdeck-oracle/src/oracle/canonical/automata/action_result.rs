@@ -444,6 +444,11 @@ pub(in crate::oracle::canonical) enum ActionResultQuantity {
     /// latest random or contested outcome (`keyword_action.rs`), read from
     /// that outcome's definite binding rather than a producer search.
     RandomResult(super::RandomResultQuantity),
+    /// `the greatest number of OBJECTS a player VERBed this way`: the
+    /// largest count of the restated objects one member of the population
+    /// produced with the preceding action of its coordinated list (CR
+    /// 608.2c, 101.4). Read only in that list (`member_step_amount`).
+    GreatestPerPlayer(ActionResultReferenceNode),
 }
 
 /// Where one runtime action records the quantity a reader restates.
@@ -499,6 +504,7 @@ impl ActionResultQuantity {
             Self::Objects(_) => "objects",
             Self::ExcessDamage => "excessDamage",
             Self::RandomResult(_) => "randomResult",
+            Self::GreatestPerPlayer(_) => "greatestPerPlayer",
         }
     }
 
@@ -576,16 +582,21 @@ pub(in crate::oracle::canonical) fn action_result_anaphor(
     much: bool,
 ) -> MachineResult<super::NumericExpression> {
     // The failure keeps the anaphor's resolve state: no antecedent at all.
-    let (index, prior_step) = cursor
+    let (index, prior_step, member_step) = cursor
         .binding_environment()
         .map(|environment| {
             (
                 environment.effect_index,
                 environment.frame.prior_step_amount,
+                environment.frame.member_step_amount,
             )
         })
-        .unwrap_or((None, false));
+        .unwrap_or((None, false, false));
     let reader = match index {
+        // A later action of a population's list restates the preceding
+        // member action (`read_member_step_action`), nearer than any
+        // earlier action of the enclosing program.
+        _ if member_step => Some(super::PRIOR_STEP_RESULT_OFFSET),
         Some(index) if index > 0 => Some(index),
         _ if prior_step => Some(super::PRIOR_STEP_RESULT_OFFSET),
         _ => None,
@@ -614,6 +625,96 @@ pub(in crate::oracle::canonical) fn with_prior_step_amount(
 ) -> super::EffectRecognitionContext {
     context.frame.prior_step_amount = true;
     context
+}
+
+/// Reads one later action of a population's coordinated list (`Each player
+/// discards their hand, then draws ...`) with the member-step frame: a
+/// `that many` / `that much` or `the greatest number of OBJECTS a player
+/// VERBed this way` in it restates the preceding member action (CR 608.2c,
+/// 101.4). The enclosing environment is restored on every outcome.
+pub(in crate::oracle::canonical) fn read_member_step_action<T>(
+    cursor: &mut OracleTokenCursor<'_>,
+    read: impl FnOnce(&mut OracleTokenCursor<'_>) -> T,
+) -> T {
+    let mut environment = super::installed_binding_environment(cursor);
+    environment.frame.member_step_amount = true;
+    let enclosing = cursor.replace_binding_environment(Some(std::sync::Arc::new(environment)));
+    let result = read(cursor);
+    cursor.replace_binding_environment(enclosing);
+    result
+}
+
+/// The offset of `a player` in `number of OBJECTS a player PARTICIPLE this
+/// way` at the cursor, before the end of the clause. Lexical lookahead only.
+fn member_result_subject_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    if !(word_is(cursor, 0, "number") && word_is(cursor, 1, "of")) {
+        return None;
+    }
+    (3..14)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(offset - 1)
+                .is_some_and(|raw| !matches!(raw, "." | "," | ";" | ":"))
+        })
+        .find(|offset| {
+            word_is(cursor, *offset, "a")
+                && word_is(cursor, offset + 1, "player")
+                && action_result_participle_at(cursor, offset + 2)
+                    .is_some_and(|(_, width)| this_way_at(cursor, offset + 2 + width))
+        })
+}
+
+/// Whether the cursor stands on `number of OBJECTS a player VERBed this way`.
+pub(in crate::oracle::canonical) fn member_result_count_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    member_result_subject_offset(cursor).is_some()
+}
+
+/// `number of OBJECTS a player VERBed this way` after `the greatest`: the
+/// largest per-member count of the objects the preceding action of a
+/// population's list affected (Windfall, CR 608.2c, 101.4). The noun is the
+/// shared object collection bounded before `a player`; it names no
+/// controller. Outside a population's later action there is no member
+/// producer, and the reader fails explicitly.
+pub(in crate::oracle::canonical) fn recognize_greatest_member_result_count(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<super::NumericExpression> {
+    cursor.enter("action-result.member.objects");
+    let offset = member_result_subject_offset(cursor)
+        .ok_or_else(|| cursor.fail("`number of OBJECTS a player VERBed this way`"))?;
+    let end = cursor.position() + offset;
+    cursor.consume_phrase(&["number", "of"])?;
+    let query = cursor.bounded(end, recognize_object_collection)?;
+    cursor.require(
+        !query.exclude_source && query.controller.is_none() && query.predicate.has_nominal_head(),
+        "a nominal object phrase without a controller relation",
+    )?;
+    cursor.enter("action-result.member.subject");
+    cursor.consume_phrase(&["a", "player"])?;
+    cursor.enter("action-result.verb");
+    let (verb, width) = action_result_participle_at(cursor, 0)
+        .ok_or_else(|| cursor.fail("the past participle of an object-producing action"))?;
+    for _ in 0..width {
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+    }
+    cursor.consume_phrase(&["this", "way"])?;
+    cursor.enter("action-result.member.reader");
+    let member_step = cursor
+        .binding_environment()
+        .is_some_and(|environment| environment.frame.member_step_amount);
+    cursor.require(
+        member_step,
+        "a later action of a population's list whose preceding member action the phrase restates",
+    )?;
+    Ok(super::NumericExpression::ActionResultQuantity {
+        reader_effect: super::PRIOR_STEP_RESULT_OFFSET,
+        quantity: ActionResultQuantity::GreatestPerPlayer(ActionResultReferenceNode {
+            predicate: query.predicate,
+            verb,
+        }),
+    })
 }
 
 /// `OBJECTS VERBed this way` as a count read inside an action's arguments

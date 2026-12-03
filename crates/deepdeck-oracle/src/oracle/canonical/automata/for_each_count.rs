@@ -991,6 +991,11 @@ pub(in crate::oracle::canonical) fn recognize_greatest_property_among(
     cursor.consume(&superlative)?;
     // `the greatest number of PERMANENTS that have a creature type in
     // common`: the members sharing the most common creature type.
+    // `the greatest number of cards a player discarded this way`: the
+    // largest per-member result of a population's preceding action.
+    if function == AggregateFunction::Greatest && super::member_result_count_starts(cursor) {
+        return super::recognize_greatest_member_result_count(cursor);
+    }
     if function == AggregateFunction::Greatest
         && word_at(cursor, 0, "number")
         && word_at(cursor, 1, "of")
