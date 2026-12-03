@@ -45,6 +45,24 @@
 //! - `payCost`: the payer paid the whole resolution cost (CR 118.3, 608.2c).
 //! - `chooseOneEffect` (`sacrifice an artifact or discard a card`): the
 //!   option the performer chose was performed, as its own instruction group.
+//! - `transformPermanent`: every referenced permanent transformed (CR
+//!   701.27a); one that can't transform doesn't.
+//! - `addPlayerCounters` (`you may get {E}{E}`): the player got at least the
+//!   stated number of counters (CR 122.1).
+//! - `lookAtTopCards` / `lookAtHand`: the viewer looked at least one card;
+//!   an empty zone has nothing to look at.
+//! - `revealFromTopUntilCount`: the reveal found the requested number of
+//!   matching cards (CR 701.20a); revealing the whole library without one
+//!   did not reveal `that card`.
+//! - `addCardType`, `setBasePowerToughness`, `becomeCreature` on one
+//!   object: the object was a permanent the effect applied to (CR 611.2c).
+//! - `emitAbilitySignal`: the keyword action published its completion
+//!   (`it connives`, CR 701.50f; `earthbend`).
+//!
+//! A keyword action spelled out as steps that end with its completion
+//! signal (`signalled_keyword_group_supported`) is performed when the signal
+//! was published, whatever its own steps did: a conniving creature that
+//! left the battlefield still connives (CR 701.50f).
 //!
 //! An instruction group (`actions`: `reveal a Dinosaur card from your hand`,
 //! `exile two cards from your graveyard`, `discard your hand and draw two
@@ -112,7 +130,49 @@ pub(super) fn optional_action_witness_supported(action: &Value) -> bool {
         Some("createCardCopy") => single_player(&action["player"]),
         // The payer actually paid the resolution cost (`payments.rs`).
         Some("payCost") => single_player(&action["player"]),
+        Some("transformPermanent") => action["object"].is_object(),
+        Some("addPlayerCounters") => {
+            single_player(&action["player"])
+                && action["counter"].is_string()
+                && action.get("count").is_some()
+        }
+        Some("lookAtTopCards") => {
+            value_kind(&action["zone"]) == Some("library")
+                && single_player(&action["zone"]["player"])
+                && action
+                    .get("player")
+                    .is_none_or(|viewer| single_player(viewer))
+        }
+        Some("lookAtHand") => single_player(&action["player"]) && single_player(&action["viewer"]),
+        Some("revealFromTopUntilCount") => {
+            value_kind(&action["zone"]) == Some("library")
+                && single_player(&action["zone"]["player"])
+        }
+        Some("addCardType" | "setBasePowerToughness" | "becomeCreature") => {
+            action["object"].is_object()
+        }
+        Some("emitAbilitySignal") => single_player(&action["player"]),
         _ => false,
+    }
+}
+
+/// A keyword action spelled out as its steps followed by its completion
+/// signal (`it connives`, `earthbend 2`): the parser's
+/// `signalled_keyword_group`. The steps are the keyword's own and decide
+/// nothing; the signal is the performance (CR 701.50f).
+fn signalled_keyword_group(members: &[Value]) -> bool {
+    match members.split_last() {
+        Some((signal, steps)) => {
+            !steps.is_empty()
+                && value_kind(signal) == Some("emitAbilitySignal")
+                && signal["abilityId"]
+                    .as_str()
+                    .is_some_and(|id| !id.is_empty())
+                && steps
+                    .iter()
+                    .all(|step| value_kind(step).is_some_and(|kind| kind != "emitAbilitySignal"))
+        }
+        None => false,
     }
 }
 
@@ -232,6 +292,12 @@ pub(super) fn measured_group_supported(actions: &Value) -> bool {
     let Some(members) = actions.as_array() else {
         return false;
     };
+    if signalled_keyword_group(members) {
+        return members.iter().all(effect_supported)
+            && members
+                .last()
+                .is_some_and(optional_action_witness_supported);
+    }
     let mut measured = false;
     for member in members {
         if !effect_supported(member) {
@@ -393,7 +459,21 @@ impl GameEngine {
     ) -> GroupMeasure {
         let mut produced = BTreeSet::new();
         let mut members = Vec::new();
-        for member in actions.as_array().into_iter().flatten() {
+        let keyword_group = actions
+            .as_array()
+            .is_some_and(|members| signalled_keyword_group(members));
+        let last_index = actions.as_array().map_or(0, Vec::len).saturating_sub(1);
+        for (index, member) in actions.as_array().into_iter().flatten().enumerate() {
+            if keyword_group {
+                // The keyword's own steps decide nothing; its signal, read
+                // after the steps bound its player, is the performance.
+                members.push(if index == last_index {
+                    MemberMeasure::Deferred(member.clone())
+                } else {
+                    MemberMeasure::Neutral
+                });
+                continue;
+            }
             let measure = match group_role(member) {
                 Some(GroupRole::Selection) => MemberMeasure::Selection(member.clone()),
                 Some(GroupRole::ValueChoice) => MemberMeasure::ValueChoice,
@@ -738,6 +818,76 @@ impl GameEngine {
                     required,
                 }
             }
+            // CR 701.27a: every referenced permanent transformed.
+            Some("transformPermanent") => {
+                let objects = match value_kind(&action["object"]) {
+                    Some("self" | "abilitySource") => vec![stack_object.card.instance_id.clone()],
+                    _ => self.optional_action_objects(
+                        &action["object"],
+                        stack_object,
+                        bindings,
+                        decisions,
+                    ),
+                };
+                let required = objects.len() as i64;
+                PerformanceWitness::Events {
+                    kinds: &["permanentTransformed"],
+                    player: None,
+                    objects: Some(objects),
+                    measure: EventMeasure::Count,
+                    required,
+                }
+            }
+            // CR 122.1: the player got at least the stated counters.
+            Some("addPlayerCounters") => events(
+                &["playerCountersAdded"],
+                player(&action["player"]),
+                EventMeasure::Sum("count"),
+                amount("count").max(1),
+            ),
+            // The viewer looked at least one card of the library.
+            Some("lookAtTopCards") => events(
+                &["cardsLookedAt"],
+                match action.get("player") {
+                    Some(viewer) => player(viewer),
+                    None => Some(stack_object.controller.clone()),
+                },
+                EventMeasure::Sum("count"),
+                1,
+            ),
+            Some("lookAtHand") => {
+                // Looking at an empty hand looks at no card.
+                let held = player(&action["player"])
+                    .and_then(|owner| self.player_index(&owner).ok())
+                    .map_or(0, |index| self.state.players[index].hand.len() as i64);
+                if held == 0 {
+                    PerformanceWitness::ZoneChange {
+                        objects: Vec::new(),
+                    }
+                } else {
+                    events(
+                        &["handLookedAt"],
+                        player(&action["viewer"]),
+                        EventMeasure::Count,
+                        1,
+                    )
+                }
+            }
+            // CR 701.20a: the requested number of matching cards was
+            // revealed.
+            Some("revealFromTopUntilCount") => events(
+                &["cardsRevealed"],
+                player(&action["zone"]["player"]),
+                EventMeasure::Sum("matchingCount"),
+                amount("count").max(1),
+            ),
+            // The keyword action published its completion.
+            Some("emitAbilitySignal") => events(
+                &["abilityPerformed"],
+                player(&action["player"]),
+                EventMeasure::Count,
+                1,
+            ),
             // CR 707.12: the copy of the card was created.
             Some("createCardCopy") => events(
                 &["cardCopyCreated"],
@@ -807,7 +957,13 @@ impl GameEngine {
                     decisions,
                 ),
             },
-            Some("modifyPowerToughness" | "grantKeyword") => {
+            Some(
+                "modifyPowerToughness"
+                | "grantKeyword"
+                | "addCardType"
+                | "setBasePowerToughness"
+                | "becomeCreature",
+            ) => {
                 let objects = match value_kind(&action["object"]) {
                     Some("self" | "abilitySource") => vec![stack_object.card.instance_id.clone()],
                     _ => self.optional_action_objects(

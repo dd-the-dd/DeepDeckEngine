@@ -617,6 +617,13 @@ fn measured_instruction_of(effects: &[Value]) -> Option<MeasuredInstruction> {
     {
         return Some(MeasuredInstruction::Single(instruction.clone()));
     }
+    // A keyword action that publishes its completion signal (`it connives`,
+    // `earthbend 2`): the signal is its performance (CR 701.50f), whatever
+    // its own steps did. The runtime mirrors this in
+    // `signalled_keyword_group_supported`.
+    if signalled_keyword_group(effects) {
+        return Some(MeasuredInstruction::Group(effects.to_vec()));
+    }
     let roles = effects
         .iter()
         .map(group_member_role)
@@ -634,6 +641,24 @@ fn measured_instruction_of(effects: &[Value]) -> Option<MeasuredInstruction> {
             )
         })
         .then(|| MeasuredInstruction::Group(effects.to_vec()))
+}
+
+/// A group whose last member is the completion signal of the keyword action
+/// the other members spell out.
+pub(in crate::oracle::canonical) fn signalled_keyword_group(effects: &[Value]) -> bool {
+    match effects.split_last() {
+        Some((signal, steps)) => {
+            !steps.is_empty()
+                && signal["kind"] == "emitAbilitySignal"
+                && signal["abilityId"]
+                    .as_str()
+                    .is_some_and(|id| !id.is_empty())
+                && steps
+                    .iter()
+                    .all(|step| step["kind"].is_string() && step["kind"] != "emitAbilitySignal")
+        }
+        None => false,
+    }
 }
 
 /// `sacrifice an artifact or discard a card` (`chooseOneEffect`): the
@@ -1203,6 +1228,27 @@ fn optional_action_measured(instruction: &Value) -> bool {
         Some("modifyPowerToughness" | "grantKeyword") => instruction["object"].is_object(),
         // The card copy was created in exile (CR 707.12).
         Some("createCardCopy") => single_player(&instruction["player"]),
+        // The object transformed (CR 701.27a); one that can't doesn't.
+        Some("transformPermanent") => instruction["object"].is_object(),
+        // The player got the counters (`you may get {E}{E}`, CR 122.1).
+        Some("addPlayerCounters") => {
+            single_player(&instruction["player"])
+                && instruction["counter"].is_string()
+                && instruction.get("count").is_some()
+        }
+        // The viewer looked at least one card (CR 701.16a has no card to
+        // look at in an empty zone).
+        Some("lookAtTopCards") => instruction["zone"]["kind"] == "library",
+        Some("lookAtHand") => {
+            single_player(&instruction["player"]) && single_player(&instruction["viewer"])
+        }
+        // The reveal found the requested number of matching cards.
+        Some("revealFromTopUntilCount") => instruction["zone"]["kind"] == "library",
+        // The object was still the permanent a characteristic change
+        // applied to (CR 611.2c, 400.7).
+        Some("addCardType" | "setBasePowerToughness" | "becomeCreature") => {
+            instruction["object"].is_object()
+        }
         _ => false,
     }
 }

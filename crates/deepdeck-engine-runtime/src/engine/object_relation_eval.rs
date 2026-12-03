@@ -142,6 +142,9 @@ fn anchor_supported(anchor: &Value) -> bool {
         Some("chosenTarget" | "chosenTargets") => anchor["id"].is_string(),
         Some("singleBoundObject" | "boundObjects") => anchor["binding"].is_string(),
         Some("observedEventObject") => anchor["event"].is_string(),
+        // The cards an earlier choice of the resolving ability chose
+        // (`reveal a card from your hand ... with the same name`, CR 608.2c).
+        Some("decisionResult") => anchor["decisionId"].is_string(),
         Some("attachedPermanent") => value_kind(&anchor["attachment"]) == Some("self"),
         Some("eachPermanent") => {
             anchor.get("player").is_none_or(player_reference_supported)
@@ -590,6 +593,20 @@ impl GameEngine {
                     _ => None,
                 })
                 .ok_or_else(|| EngineError::new("relation anchor binding is not bound"))?,
+            // An earlier choice of this resolution: the objects it chose,
+            // none when it chose none. A choice never made is an error.
+            Some("decisionResult") => anchor["decisionId"]
+                .as_str()
+                .and_then(|id| decisions.get(id))
+                .and_then(Value::as_array)
+                .map(|chosen| {
+                    chosen
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(ToOwned::to_owned)
+                        .collect()
+                })
+                .ok_or_else(|| EngineError::new("relation anchor choice was not made"))?,
             Some("eachPermanent") => {
                 let filter = match anchor.get("where") {
                     Some(filter) if !filter.is_null() => {
@@ -715,7 +732,11 @@ impl GameEngine {
             // A query anchor may name no permanent: then nothing shares with
             // it. A bound anchor with no object and no last known
             // information is not read as an empty set.
-            if !read && value_kind(anchor) != Some("eachPermanent") {
+            // A choice that chose nothing (an empty hand revealed nothing)
+            // names no object either.
+            let chose_nothing =
+                value_kind(anchor) == Some("decisionResult") && anchor_ids.is_empty();
+            if !read && value_kind(anchor) != Some("eachPermanent") && !chose_nothing {
                 return Err(EngineError::new(
                     "the shared characteristic's anchor has no object or last known information",
                 ));

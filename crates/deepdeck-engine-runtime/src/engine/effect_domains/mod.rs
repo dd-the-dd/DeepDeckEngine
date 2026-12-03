@@ -47,6 +47,7 @@ pub(super) use characteristic_layers::{
     marker_base_power_toughness, marker_card_types, marker_colors,
 };
 pub(super) use face_status::TURNED_FACE_DOWN_BY_EFFECT;
+pub(super) use keyword_modification::{chosen_keyword, chosen_keyword_operand_supported};
 
 pub(super) fn node_requires_checkpoint(value: &Value) -> bool {
     super::card_zone_transition::node_requires_checkpoint(value)

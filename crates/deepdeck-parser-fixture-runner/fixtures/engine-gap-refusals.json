@@ -108,7 +108,7 @@
       }
     },
     {
-      "id": "near-miss-moment-of-reckoning-zero-modes",
+      "id": "exact-moment-of-reckoning-zero-modes",
       "request": {
         "cardName": "Moment of Reckoning",
         "typeLine": "Sorcery",
@@ -118,20 +118,27 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "engine.gap.zero-mode-choice"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/kind",
+                "equals": "chooseModes"
+              },
+              {
+                "pointer": "/declaration/decisions/0/minimum",
+                "equals": 0
+              },
+              {
+                "pointer": "/declaration/decisions/0/allowRepeated",
+                "equals": true
+              }
+            ]
           }
         ]
       }

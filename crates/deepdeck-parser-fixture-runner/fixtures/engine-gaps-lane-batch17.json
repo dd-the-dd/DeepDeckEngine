@@ -1,0 +1,287 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "engine-gaps/batch17-lane",
+  "cases": [
+    {
+      "id": "exact-kami-of-transmutation-perpetual-type",
+      "request": {
+        "cardName": "Kami of Transmutation",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{W}",
+        "oracleText": "When Kami of Transmutation enters or leaves the battlefield, choose one —\n• Each permanent card in your hand perpetually becomes an artifact in addition to its other types.\n• Each permanent card in your hand perpetually becomes an enchantment in addition to its other types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/then/2/kind",
+                "equals": "addCardType"
+              },
+              {
+                "pointer": "/effects/0/then/2/retainExistingTypes",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-patriars-humiliation-perpetual-ability-loss",
+      "request": {
+        "cardName": "Patriar's Humiliation",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Target creature perpetually loses all abilities, then Patriar's Humiliation deals damage to it equal to the number of creatures you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "installLoseAllAbilities"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-grand-goatnapper-perpetual-subtype",
+      "request": {
+        "cardName": "The Grand Goatnapper",
+        "typeLine": "Legendary Creature — Goblin Rogue",
+        "manaCost": "{2}{B}{R}",
+        "oracleText": "Spells you cast have affinity for Goats.\n{T}: Another target non-Goat creature perpetually becomes a Goat in addition to its other types. Then conjure a card named Goatnap into your hand. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "modifySubtypeSet"
+              },
+              {
+                "pointer": "/effects/0/mode",
+                "equals": "add"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-nita-cast-spell-not-owned",
+      "request": {
+        "cardName": "Nita, Forum Conciliator",
+        "typeLine": "Legendary Creature — Human Advisor",
+        "manaCost": "{1}{W}{B}",
+        "oracleText": "Whenever you cast a spell you don't own, put a +1/+1 counter on each creature you control.\n{2}, Sacrifice another creature: Exile target instant or sorcery card from an opponent's graveyard. You may cast it this turn, and mana of any type can be spent to cast that spell. If that spell would be put into a graveyard, exile it instead. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/where/operand/kind",
+                "equals": "ownedBy"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-don-andres-noncreature-spell-not-owned",
+      "request": {
+        "cardName": "Don Andres, the Renegade",
+        "typeLine": "Legendary Creature — Vampire Pirate",
+        "manaCost": "{1}{U}{B}{R}",
+        "oracleText": "Each creature you control but don't own gets +2/+2, has menace and deathtouch, and is a Pirate in addition to its other types.\nWhenever you cast a noncreature spell you don't own, create two tapped Treasure tokens.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/where/operands/1/operand/kind",
+                "equals": "ownedBy"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-infernal-tutor-same-name-search",
+      "request": {
+        "cardName": "Infernal Tutor",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Reveal a card from your hand. Search your library for a card with the same name as that card, reveal it, put it into your hand, then shuffle.\nHellbent — If you have no cards in hand, instead search your library for a card, put it into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/2/else/0/candidates/where/kind",
+                "equals": "sharesCharacteristic"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-assembly-hall-same-name-search",
+      "request": {
+        "cardName": "Assembly Hall",
+        "typeLine": "Artifact",
+        "manaCost": "{5}",
+        "oracleText": "{4}, {T}: Reveal a creature card in your hand. Search your library for a card with the same name as that card, reveal it, put it into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/2/candidates/where/kind",
+                "equals": "sharesCharacteristic"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-satsuki-up-to-one-mode",
+      "request": {
+        "cardName": "Satsuki, the Living Lore",
+        "typeLine": "Legendary Creature — Human Druid",
+        "manaCost": "{G}{W}",
+        "oracleText": "{T}: Put a lore counter on each Saga you control. Activate only as a sorcery.\nWhen Satsuki dies, choose up to one —\n• Return target Saga or enchantment creature you control to its owner's hand.\n• Return target Saga card from your graveyard to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/kind",
+                "equals": "chooseModes"
+              },
+              {
+                "pointer": "/declaration/decisions/0/minimum",
+                "equals": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-sawblade-slinger-up-to-one-mode",
+      "request": {
+        "cardName": "Sawblade Slinger",
+        "typeLine": "Creature — Human Archer",
+        "manaCost": "{3}{G}",
+        "oracleText": "When this creature enters, choose up to one —\n• Destroy target artifact an opponent controls.\n• This creature fights target Zombie an opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/kind",
+                "equals": "chooseModes"
+              },
+              {
+                "pointer": "/declaration/decisions/0/minimum",
+                "equals": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-unmeasured-scry-stays-a-gap",
+      "request": {
+        "cardName": "Outcome Probe",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, you may scry 2. If you do, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.measured-performance"
+          }
+        ]
+      }
+    }
+  ]
+}
