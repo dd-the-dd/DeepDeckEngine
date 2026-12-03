@@ -110,19 +110,49 @@ fn combat_scope_prevents_only_combat_damage_to_matching_permanents() {
     let shields = install(&mut engine, &effect);
     assert_eq!(shields.len(), 1, "a scope is one shield");
     let shield = &shields[0];
-    assert!(engine.damage_prevention_shield_applies(shield, &permanent("bear"), "wolf", true));
+    assert!(engine.damage_prevention_shield_applies(
+        shield,
+        &permanent("bear"),
+        "wolf",
+        None,
+        true
+    ));
     // Noncombat damage is left alone.
-    assert!(!engine.damage_prevention_shield_applies(shield, &permanent("bear"), "wolf", false));
-    assert!(!engine.damage_prevention_shield_applies(shield, &permanent("wolf"), "bear", true));
-    assert!(!engine.damage_prevention_shield_applies(shield, &permanent("forest"), "wolf", true));
+    assert!(!engine.damage_prevention_shield_applies(
+        shield,
+        &permanent("bear"),
+        "wolf",
+        None,
+        false
+    ));
+    assert!(!engine.damage_prevention_shield_applies(
+        shield,
+        &permanent("wolf"),
+        "bear",
+        None,
+        true
+    ));
+    assert!(!engine.damage_prevention_shield_applies(
+        shield,
+        &permanent("forest"),
+        "wolf",
+        None,
+        true
+    ));
     let you = TargetRef::Player {
         player_id: "player-0".to_string(),
     };
-    assert!(!engine.damage_prevention_shield_applies(shield, &you, "wolf", true));
+    assert!(!engine.damage_prevention_shield_applies(shield, &you, "wolf", None, true));
     // The scope is tested as the damage would be dealt: a creature that
     // arrives later is protected.
     put_permanent(&mut engine, 0, "late-bear", "Creature - Bear");
-    assert!(engine.damage_prevention_shield_applies(shield, &permanent("late-bear"), "wolf", true));
+    assert!(engine.damage_prevention_shield_applies(
+        shield,
+        &permanent("late-bear"),
+        "wolf",
+        None,
+        true
+    ));
 }
 
 #[test]
@@ -146,16 +176,35 @@ fn source_scope_prevents_damage_only_from_matching_sources() {
     });
     let shields = install(&mut engine, &effect);
     let shield = &shields[0];
-    assert!(engine.damage_prevention_shield_applies(shield, &permanent("bear"), "wolf", false));
-    assert!(!engine.damage_prevention_shield_applies(shield, &permanent("wolf"), "bear", false));
+    assert!(engine.damage_prevention_shield_applies(
+        shield,
+        &permanent("bear"),
+        "wolf",
+        None,
+        false
+    ));
+    assert!(!engine.damage_prevention_shield_applies(
+        shield,
+        &permanent("wolf"),
+        "bear",
+        None,
+        false
+    ));
     assert!(!engine.damage_prevention_shield_applies(
         shield,
         &permanent("bear"),
         "mountain",
+        None,
         false
     ));
     // An unknown source is outside every scope.
-    assert!(!engine.damage_prevention_shield_applies(shield, &permanent("bear"), "ghost", false));
+    assert!(!engine.damage_prevention_shield_applies(
+        shield,
+        &permanent("bear"),
+        "ghost",
+        None,
+        false
+    ));
 }
 
 #[test]
@@ -200,6 +249,7 @@ fn population_installs_one_counted_shield_per_member() {
                 shield,
                 &permanent("late-bear"),
                 "wolf",
+                None,
                 false
             ))
     );
@@ -234,10 +284,22 @@ fn group_scope_admits_the_player_and_the_collection() {
     let opponent = TargetRef::Player {
         player_id: "player-1".to_string(),
     };
-    assert!(engine.damage_prevention_shield_applies(shield, &you, "wolf", false));
-    assert!(engine.damage_prevention_shield_applies(shield, &permanent("bear"), "wolf", false));
-    assert!(!engine.damage_prevention_shield_applies(shield, &opponent, "bear", false));
-    assert!(!engine.damage_prevention_shield_applies(shield, &permanent("wolf"), "bear", false));
+    assert!(engine.damage_prevention_shield_applies(shield, &you, "wolf", None, false));
+    assert!(engine.damage_prevention_shield_applies(
+        shield,
+        &permanent("bear"),
+        "wolf",
+        None,
+        false
+    ));
+    assert!(!engine.damage_prevention_shield_applies(shield, &opponent, "bear", None, false));
+    assert!(!engine.damage_prevention_shield_applies(
+        shield,
+        &permanent("wolf"),
+        "bear",
+        None,
+        false
+    ));
 }
 
 #[test]
@@ -325,4 +387,62 @@ fn divided_shield_gives_each_legal_target_its_announced_share() {
             .divided_prevention_shields(&effect, &stack, &short)
             .is_err()
     );
+}
+
+fn departed_source(
+    engine: &mut GameEngine,
+    player: usize,
+    id: &str,
+) -> super::source_lki::ResolvedDamageSource {
+    let index = engine.state.players[player]
+        .battlefield
+        .iter()
+        .position(|card| card.instance_id == id)
+        .expect("departing source is on the battlefield");
+    let card = engine.state.players[player].battlefield.remove(index);
+    let properties = engine.source_damage_properties(&card);
+    engine.state.players[player].graveyard.push(card.clone());
+    super::source_lki::ResolvedDamageSource {
+        card,
+        properties,
+        last_known: true,
+    }
+}
+
+#[test]
+fn source_scope_reads_a_departed_source_as_it_last_existed() {
+    // `Prevent all damage that would be dealt by creatures this turn.`, then
+    // a creature deals damage after it left the battlefield (CR 608.2h, 609.7).
+    let mut engine = engine();
+    put_permanent(&mut engine, 0, "bear", "Creature - Bear");
+    put_permanent(&mut engine, 1, "wolf", "Creature - Wolf");
+    put_permanent(&mut engine, 1, "myr", "Artifact");
+    let effect = json!({
+        "kind": "preventDamage",
+        "amount": { "kind": "all" },
+        "combatOnly": false,
+        "duration": { "kind": "untilEndOfCurrentTurn" },
+        "source": { "kind": "permanents", "where": creatures() },
+    });
+    let shields = install(&mut engine, &effect);
+    let shield = shields[0].clone();
+    let wolf = departed_source(&mut engine, 1, "wolf");
+    let myr = departed_source(&mut engine, 1, "myr");
+    let bear = permanent("bear");
+    // Without its last-known profile, a departed source is not guessed.
+    assert!(!engine.damage_prevention_shield_applies(&shield, &bear, "wolf", None, false));
+    assert!(engine.damage_prevention_shield_applies(&shield, &bear, "wolf", Some(&wolf), false));
+    // A noncreature source as it last existed stays outside the scope.
+    assert!(!engine.damage_prevention_shield_applies(&shield, &bear, "myr", Some(&myr), false));
+    // A profile of another object never stands in for the source.
+    assert!(!engine.damage_prevention_shield_applies(&shield, &bear, "ghost", Some(&wolf), false));
+
+    // A scoped redirection shield uses the same source matcher (CR 614.9).
+    let mut redirection = shield;
+    redirection["kind"] = json!("damageRedirectionShield");
+    redirection["redirectTo"] = json!({ "playerId": "player-1" });
+    engine.state.rule_modifiers.push(redirection);
+    assert!(engine.damage_redirection_shield_applies(&bear, 2, "wolf", Some(&wolf), false));
+    assert!(!engine.damage_redirection_shield_applies(&bear, 2, "wolf", None, false));
+    assert!(!engine.damage_redirection_shield_applies(&bear, 2, "myr", Some(&myr), false));
 }

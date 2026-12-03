@@ -477,12 +477,14 @@ impl GameEngine {
     }
 
     /// True when a stored scope contains the source of a damage event: a
-    /// permanent, else a spell on the stack. An unknown source is outside
-    /// every scope, never a guessed match.
+    /// permanent, else a spell on the stack, else the source as it last
+    /// existed (CR 608.2h, 609.7) from its identity-bound damage profile. A
+    /// source with none of these is outside every scope, never a guessed match.
     pub(in crate::engine) fn shield_scope_admits_source(
         &self,
         scope: &Value,
         source: &str,
+        source_snapshot: Option<&super::source_lki::ResolvedDamageSource>,
     ) -> bool {
         if Self::shield_scope_lists(scope, "permanentIds", source) {
             return true;
@@ -491,13 +493,23 @@ impl GameEngine {
             let permanent = &self.state.players[player_index].battlefield[card_index];
             return self.shield_selectors_admit(scope, permanent, &permanent.controller, true);
         }
-        self.state
+        if let Some(spell) = self
+            .state
             .stack
             .iter()
             .find(|spell| spell.card.instance_id == source)
-            .is_some_and(|spell| {
-                self.shield_selectors_admit(scope, &spell.card, &spell.controller, false)
-            })
+        {
+            return self.shield_selectors_admit(scope, &spell.card, &spell.controller, false);
+        }
+        source_snapshot.is_some_and(|profile| {
+            profile.card.instance_id == source
+                && self.shield_selectors_admit(
+                    scope,
+                    &profile.card,
+                    &profile.properties.controller_id,
+                    profile.last_known,
+                )
+        })
     }
 }
 

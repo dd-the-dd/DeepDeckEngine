@@ -517,7 +517,13 @@ impl GameEngine {
             // damage in turn; a finite shield is reduced by what it prevented.
             for shield in self.state.rule_modifiers.iter().filter(|modifier| {
                 value_kind(modifier) == Some("damagePreventionShield")
-                    && self.damage_prevention_shield_applies(modifier, &target, source, combat)
+                    && self.damage_prevention_shield_applies(
+                        modifier,
+                        &target,
+                        source,
+                        source_snapshot,
+                        combat,
+                    )
             }) {
                 if amount <= 0 {
                     break;
@@ -702,6 +708,7 @@ impl GameEngine {
         target: &TargetRef,
         amount: i32,
         source: &str,
+        source_snapshot: Option<&super::source_lki::ResolvedDamageSource>,
         combat: bool,
         applied: &[u64],
     ) -> Option<DamageRedirectionSplit> {
@@ -715,7 +722,13 @@ impl GameEngine {
             .find_map(|shield| {
                 let shield_id = shield["shieldId"].as_u64()?;
                 if applied.contains(&shield_id)
-                    || !self.damage_prevention_shield_applies(shield, target, source, combat)
+                    || !self.damage_prevention_shield_applies(
+                        shield,
+                        target,
+                        source,
+                        source_snapshot,
+                        combat,
+                    )
                 {
                     return None;
                 }
@@ -770,19 +783,22 @@ impl GameEngine {
         target: &TargetRef,
         amount: i32,
         source: &str,
+        source_snapshot: Option<&super::source_lki::ResolvedDamageSource>,
         combat: bool,
     ) -> bool {
-        self.select_damage_redirection(target, amount, source, combat, &[])
+        self.select_damage_redirection(target, amount, source, source_snapshot, combat, &[])
             .is_some()
     }
     /// A `damagePreventionShield` (CR 615) applies to one damage event when it
     /// is live this turn, has amount left, and its optional combat-only,
-    /// recipient and source restrictions all match.
+    /// recipient and source restrictions all match. A source scope reads the
+    /// source as it exists, else as it last existed (CR 608.2h, 609.7).
     fn damage_prevention_shield_applies(
         &self,
         shield: &Value,
         target: &TargetRef,
         source: &str,
+        source_snapshot: Option<&super::source_lki::ResolvedDamageSource>,
         combat: bool,
     ) -> bool {
         shield["expiresAfterTurn"].as_u64() == Some(u64::from(self.state.turn_number))
@@ -809,7 +825,7 @@ impl GameEngine {
                 .is_none_or(|expected| expected == source)
             && shield
                 .get("sourceScope")
-                .is_none_or(|scope| self.shield_scope_admits_source(scope, source))
+                .is_none_or(|scope| self.shield_scope_admits_source(scope, source, source_snapshot))
     }
     pub(super) fn publish_prepared_damage_events(
         &mut self,

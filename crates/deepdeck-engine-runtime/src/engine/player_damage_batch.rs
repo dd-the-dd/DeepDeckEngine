@@ -103,7 +103,13 @@ impl GameEngine {
                 != (TargetRef::Player {
                     player_id: player.clone(),
                 })
-                || self.damage_redirection_shield_applies(&target, amount, source, false)
+                || self.damage_redirection_shield_applies(
+                    &target,
+                    amount,
+                    source,
+                    source_profile,
+                    false,
+                )
             {
                 return Err(EngineError::new(
                     "simultaneous damage redirection requires ordered replacement choices",

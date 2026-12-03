@@ -135,13 +135,16 @@ impl GameEngine {
 
     /// The ability's own source. A resolving spell has left the stack; its
     /// characteristics remain those of the spell for replacement effects that
-    /// examine the damage source (CR 120.3, 609.7).
+    /// examine the damage source (CR 120.3, 609.7). An ability whose source
+    /// left the battlefield deals damage as that source last existed (CR
+    /// 608.2h), from its authenticated departure capture only.
     fn ability_damage_source(&self, stack_object: &StackObject) -> EffectDamageSource {
         EffectDamageSource {
             instance_id: stack_object.card.instance_id.clone(),
-            profile: stack_object_is_spell(stack_object)
-                .then(|| self.resolve_damage_source_lki(stack_object).ok())
-                .flatten(),
+            profile: (stack_object_is_spell(stack_object)
+                || super::super::source_lki::source_has_departed(stack_object))
+            .then(|| self.resolve_damage_source_lki(stack_object).ok())
+            .flatten(),
         }
     }
 
