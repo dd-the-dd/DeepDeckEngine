@@ -20692,6 +20692,8 @@ mod choose_instruction_runtime;
 mod clause_subject_cells_runtime;
 #[path = "tests/combat_restriction_family_runtime.rs"]
 mod combat_restriction_family_runtime;
+#[path = "tests/command_zone_face_statics_runtime.rs"]
+mod command_zone_face_statics_runtime;
 #[path = "tests/command_zone_variants_runtime.rs"]
 mod command_zone_variants_runtime;
 #[path = "tests/damage_prevention_runtime.rs"]

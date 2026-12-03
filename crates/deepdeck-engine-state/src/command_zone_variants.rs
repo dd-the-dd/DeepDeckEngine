@@ -1,6 +1,7 @@
 //! State of the command-zone variants (CR 901 Planechase, CR 904
-//! Archenemy): the planar and scheme decks and the face-up planar cards and
-//! schemes. These cards are no player's library, hand or command-zone
+//! Archenemy, CR 902 Vanguard, CR 905 Conspiracy Draft): the planar and
+//! scheme decks, the face-up planar cards and schemes, and the vanguards and
+//! conspiracies their owners keep in the command zone for the game. These cards are no player's library, hand or command-zone
 //! object a player can cast (CR 901.3, 904.3); they keep their own typed
 //! state instead of joining `EnginePlayer::command_zone`.
 
@@ -43,6 +44,12 @@ pub struct CommandZoneVariants {
     pub face_up_schemes: Vec<CardInstance>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub planar_die_rolls: Option<PlanarDieRolls>,
+    /// Vanguards and face-up conspiracies (CR 902.5, 905.4): each stays in
+    /// its owner's command zone for the whole game, face up, and its
+    /// abilities are controlled by its owner (CR 902.6). They are no card a
+    /// player may cast from the command zone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub owned_command_cards: Vec<CardInstance>,
 }
 
 impl CommandZoneVariants {
@@ -53,6 +60,7 @@ impl CommandZoneVariants {
             && self.scheme_decks.is_empty()
             && self.face_up_schemes.is_empty()
             && self.planar_die_rolls.is_none()
+            && self.owned_command_cards.is_empty()
     }
 
     /// The planar die rolls made this turn (CR 901.9).
@@ -63,11 +71,13 @@ impl CommandZoneVariants {
             .map_or(0, |rolls| rolls.count)
     }
 
-    /// Face-up planar cards and schemes, the objects whose abilities
-    /// function from the command zone (CR 311.4, 314.4).
+    /// Face-up planar cards, schemes, vanguards and conspiracies, the
+    /// objects whose abilities function from the command zone (CR 311.4,
+    /// 314.4, 902.6).
     pub fn face_up_cards(&self) -> impl Iterator<Item = &CardInstance> {
         self.face_up_planar_cards
             .iter()
             .chain(self.face_up_schemes.iter())
+            .chain(self.owned_command_cards.iter())
     }
 }

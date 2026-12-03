@@ -1,5 +1,5 @@
 use super::super::*;
-use crate::oracle::characteristic_vocabulary::type_line_has_permanent_card_type;
+use crate::oracle::card_structure::static_ability_source_face;
 use crate::oracle::syntax::AbilityInput;
 
 pub(in crate::oracle::canonical) enum StaticGrantedActivationParseAttempt {
@@ -11,7 +11,7 @@ pub(in crate::oracle::canonical) enum StaticGrantedActivationParseAttempt {
 pub(in crate::oracle::canonical) fn try_parse_static_granted_activation(
     input: &AbilityInput<'_>,
 ) -> StaticGrantedActivationParseAttempt {
-    if !type_line_has_permanent_card_type(input.face_type_line) {
+    if !static_ability_source_face(input.face_type_line) {
         return StaticGrantedActivationParseAttempt::NotClaimed;
     }
     let mut cursor = OracleTokenCursor::new("static-granted-activation", input.tokens);

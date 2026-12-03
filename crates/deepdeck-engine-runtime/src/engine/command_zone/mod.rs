@@ -16,6 +16,7 @@ use super::*;
 use deepdeck_engine_state::VariantDeck;
 
 mod actions;
+mod owned_cards;
 mod planar;
 mod schemes;
 
@@ -87,7 +88,7 @@ pub(super) fn variant_card_class(definition: &CardDefinition) -> Option<VariantC
 /// A planar or scheme card belongs to its variant deck, never to the
 /// library (CR 901.3, 904.3).
 pub(in crate::engine) fn is_variant_deck_card(definition: &CardDefinition) -> bool {
-    variant_card_class(definition).is_some()
+    variant_card_class(definition).is_some() || owned_cards::is_owned_command_card(definition)
 }
 
 /// `controllerOf(self)`: the ability's controller, the only acting player
@@ -199,6 +200,7 @@ impl GameEngine {
         }
         self.state.command_zone_variants.planar_decks = planar_decks;
         self.state.command_zone_variants.scheme_decks = scheme_decks;
+        self.setup_owned_command_cards(players);
         self.turn_up_starting_plane();
     }
 

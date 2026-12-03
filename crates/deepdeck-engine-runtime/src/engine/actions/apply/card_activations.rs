@@ -293,14 +293,19 @@ impl GameEngine {
             "hand" => self.state.players[player_index]
                 .hand
                 .iter()
-                .find(|card| card.instance_id == instance_id),
+                .find(|card| card.instance_id == instance_id)
+                .cloned(),
             "graveyard" => self.state.players[player_index]
                 .graveyard
                 .iter()
+                .find(|card| card.instance_id == instance_id)
+                .cloned(),
+            "command" => self
+                .owned_command_cards_of(&self.state.players[player_index].id)
+                .into_iter()
                 .find(|card| card.instance_id == instance_id),
             _ => None,
         }
-        .cloned()
         .ok_or_else(|| EngineError::new("activation source is no longer in its declared zone"))?;
         let rule_index = action
             .decisions

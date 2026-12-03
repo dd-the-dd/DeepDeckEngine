@@ -27,7 +27,7 @@
 //! outcome is always an explicit failure.
 use super::super::*;
 use crate::oracle::ability_catalog::match_catalog_mechanic;
-use crate::oracle::characteristic_vocabulary::type_line_has_permanent_card_type;
+use crate::oracle::card_structure::static_ability_source_face;
 use crate::oracle::model::RecognizedEntity;
 use crate::oracle::syntax::AbilityInput;
 
@@ -50,7 +50,8 @@ pub(in crate::oracle::canonical) enum AbilityFrame {
     ConditionalStatic,
     StaticContinuous,
     SpellEffect,
-    /// Rules text of a face that has neither a permanent nor a spell type.
+    /// Rules text of a face that has neither a permanent, a spell nor a
+    /// command-zone face type (a rules hint, a sticker sheet).
     RulesText,
 }
 
@@ -398,7 +399,10 @@ pub(in crate::oracle::canonical) fn recognize_ability_frame(
     if spell_face(input.face_type_line) {
         return AbilityFrame::SpellEffect;
     }
-    if type_line_has_permanent_card_type(input.face_type_line) {
+    // A permanent face, or a plane, phenomenon, scheme, vanguard or
+    // conspiracy: their static abilities share the static frame and
+    // function from the command zone (CR 113.6, 311.4, 314.4, 902.6).
+    if static_ability_source_face(input.face_type_line) {
         return AbilityFrame::StaticContinuous;
     }
     AbilityFrame::RulesText
