@@ -65,6 +65,7 @@ pub(super) fn is_relation_kind(kind: &str) -> bool {
             | "convoked"
             | "sharesCharacteristic"
             | IS_ANCHOR
+            | COULD_ENCHANT
             | ENTERED_UNDER_CONTROL
             | ATTACKING_PLAYER
             | BLOCKED_ANCHOR_THIS_TURN
@@ -80,6 +81,11 @@ pub(super) fn is_relation_kind(kind: &str) -> bool {
 /// it negated for `other` before a collection related to a bound object
 /// (`all other creatures with the same name as that creature`).
 const IS_ANCHOR: &str = "isAnchor";
+
+/// `an Aura card that could enchant it` (CR 303.4a, 303.4f): the candidate's
+/// enchant ability allows an anchor permanent and the anchor is not
+/// protected from it (CR 702.16c), as an entering Aura's host is checked.
+pub(super) const COULD_ENCHANT: &str = "couldEnchant";
 
 /// `that dealt damage to that creature this turn` (CR 120.1): one of this
 /// turn's damage records names the candidate as the source and an anchor
@@ -167,6 +173,7 @@ pub(super) fn relation_atom_supported(atom: &Value) -> bool {
             | "blockedBy"
             | "convoked"
             | IS_ANCHOR
+            | COULD_ENCHANT
             | BLOCKED_ANCHOR_THIS_TURN
             | BLOCKED_BY_ANCHOR_THIS_TURN
             | DEALT_DAMAGE_TO_ANCHOR_THIS_TURN
@@ -1077,6 +1084,21 @@ impl GameEngine {
             (Some(IS_ANCHOR), ObjectFilterView::Permanent(permanent)) => {
                 anchored(&permanent.instance_id)
             }
+            // The candidate's printed enchant ability against each anchor
+            // still on the battlefield; a departed anchor has nothing to
+            // enchant.
+            (Some(COULD_ENCHANT), view) => {
+                anchor_ids.iter().filter_map(Value::as_str).any(|anchor| {
+                    self.permanent_position(anchor)
+                        .is_some_and(|(player_index, card_index)| {
+                            self.aura_could_enchant(
+                                view.definition(),
+                                &self.state.players[player_index].battlefield[card_index],
+                            )
+                        })
+                })
+            }
+
             (Some("blocking"), ObjectFilterView::Permanent(permanent)) => {
                 self.state.combat.blockers.iter().any(|block| {
                     block.blocker_id == permanent.instance_id && anchored(&block.attacker_id)

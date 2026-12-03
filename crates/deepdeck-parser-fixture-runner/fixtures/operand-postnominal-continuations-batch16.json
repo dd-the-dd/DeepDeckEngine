@@ -1,0 +1,311 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "operand-postnominal-continuations-batch16",
+  "cases": [
+    {
+      "id": "iridian-maelstrom-isnt-all-colors",
+      "request": {
+        "cardName": "Iridian Maelstrom",
+        "typeLine": "Sorcery",
+        "manaCost": "{W}{U}{B}{R}{G}",
+        "oracleText": "Destroy each creature that isn't all colors.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"colorContains\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Green\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"not\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-one-or-more-colors-and-possessed-mana-value",
+      "request": {
+        "cardName": "Probe Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}",
+        "oracleText": "Destroy each artifact that is one or more colors and that has mana value 2 or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "colorCountOf"
+              },
+              {
+                "pointer": "",
+                "contains": "manaValueOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "aku-djinn-each-opponent-controls",
+      "request": {
+        "cardName": "Aku Djinn",
+        "typeLine": "Creature — Djinn",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Trample\nAt the beginning of your upkeep, put a +1/+1 counter on each creature each opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"opponent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-destroy-each-land-each-opponent-controls",
+      "request": {
+        "cardName": "Probe Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}",
+        "oracleText": "Destroy each land each opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"opponent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "erithizon-defending-player-chooser",
+      "request": {
+        "cardName": "Erithizon",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "Whenever this creature attacks, put a +1/+1 counter on target creature of defending player's choice.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ringsight-search-card-shares-color-continuation",
+      "request": {
+        "cardName": "Ringsight",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}{B}",
+        "oracleText": "The Ring tempts you. Search your library for a card that shares a color with a legendary creature you control, reveal it, put it into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sharesCharacteristic"
+              },
+              {
+                "pointer": "",
+                "contains": "\"characteristic\":\"color\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "uncage-the-menagerie-distributive-possessed-mana-value",
+      "request": {
+        "cardName": "Uncage the Menagerie",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{G}{G}",
+        "oracleText": "Search your library for up to X creature cards with different names that each have mana value X, reveal them, put them into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "manaValueOf"
+              },
+              {
+                "pointer": "",
+                "contains": "xValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-search-aura-card-that-could-enchant-it",
+      "request": {
+        "cardName": "Probe Sibling",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this creature enters, search your library for an Aura card that could enchant it, reveal it, put it into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "couldEnchant"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "chandras-fury-target-player-or-planeswalker-controller",
+      "request": {
+        "cardName": "Chandra's Fury",
+        "typeLine": "Instant",
+        "manaCost": "{4}{R}",
+        "oracleText": "Chandra's Fury deals 4 damage to target player or planeswalker and 1 damage to each creature that player or that planeswalker's controller controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-distributive-each-on-singular-head",
+      "request": {
+        "cardName": "Probe Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}",
+        "oracleText": "Destroy each creature that each have mana value 2 or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-could-enchant-without-definite-anchor",
+      "request": {
+        "cardName": "Probe Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Search your library for an Aura card that could enchant a creature, reveal it, put it into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

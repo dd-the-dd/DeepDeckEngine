@@ -378,6 +378,10 @@ pub(in crate::oracle::canonical) struct ObjectQueryContext {
     /// checks it (a trigger event's object filter, CR 603.2): comparisons
     /// may read the amounts the engine binds for that source.
     source_bound: bool,
+    /// The query continues a card phrase chosen at resolution from a zone
+    /// (a library search, CR 701.23): its comparisons are prepared with the
+    /// resolving ability and read printed characteristics (CR 109.3).
+    card_resolution: bool,
 }
 
 impl ObjectQueryContext {
@@ -387,6 +391,19 @@ impl ObjectQueryContext {
         source_available: None,
         stack_targets: false,
         source_bound: false,
+        card_resolution: false,
+    };
+
+    /// The continuation of a card phrase chosen at resolution from a zone
+    /// (`a card that shares a color with ...`, `creature cards with
+    /// different names that each have mana value X`): the comparisons admit
+    /// what the zone search's own card phrase admits.
+    pub(in crate::oracle::canonical) const CARD_RESOLUTION: Self = Self {
+        quota: QueryQuota::ExistingQuery,
+        source_available: None,
+        stack_targets: false,
+        source_bound: false,
+        card_resolution: true,
     };
 
     /// The objects of a trigger event, matched for the ability's source each
@@ -399,6 +416,7 @@ impl ObjectQueryContext {
         source_available: None,
         stack_targets: false,
         source_bound: true,
+        card_resolution: false,
     };
 
     /// The candidates of a declared target slot (CR 115.1): an ordinary
@@ -408,6 +426,7 @@ impl ObjectQueryContext {
         source_available: None,
         stack_targets: true,
         source_bound: false,
+        card_resolution: false,
     };
 
     /// A resolution-owned query. Source proof is distinct from implicit
@@ -418,6 +437,7 @@ impl ObjectQueryContext {
             source_available: Some(source_available),
             stack_targets: false,
             source_bound: false,
+            card_resolution: false,
         }
     }
 
@@ -434,6 +454,7 @@ impl ObjectQueryContext {
             source_available: None,
             stack_targets: false,
             source_bound: false,
+            card_resolution: false,
         }
     }
 }
@@ -1367,6 +1388,14 @@ fn recognize_object_query_frame_from(
                     )?;
                     frame.relations.source_exclusion = Some(site);
                     ObjectQueryState::ReadPostnominalQualifier
+                } else if bound_object_exclusion_starts(cursor) {
+                    // `other than that creature`, `other than it`, `other
+                    // than that creature or this Equipment`: the candidate is
+                    // none of the named bound objects, the negated identity
+                    // relation of each anchor; a source member is the
+                    // query's source exclusion (CR 109.5).
+                    recognize_bound_object_exclusion(cursor, &mut frame)?;
+                    ObjectQueryState::ReadPostnominalQualifier
                 } else if except_for_starts(cursor) && frame.relations.exclusion.is_none() {
                     // `except for commanders`: a transactional child. A
                     // tail it cannot read (`except for its name` of a copy)
@@ -1388,6 +1417,73 @@ fn recognize_object_query_frame_from(
                                 cursor.fail("one source exclusion for one object query"),
                             );
                             ObjectQueryState::Complete
+                        }
+                        Err(failure) => {
+                            cursor.defer_failure(failure);
+                            ObjectQueryState::Complete
+                        }
+                    }
+                } else if let Some((width, negated, complement)) = copular_color_count_at(cursor) {
+                    // `that are one or more colors`, `that isn't all colors`,
+                    // `that's one or more colors` (CR 105.2): the size of the
+                    // object's color set, negated by the copula.
+                    cursor.enter("selector.relative-clause.color-count");
+                    cursor.advance_to(cursor.position() + width)?;
+                    let predicate = complement.predicate();
+                    frame.postnominal_qualifiers.push(PostnominalQualifier {
+                        predicate: if negated {
+                            SelectorPredicate::Not(Box::new(predicate))
+                        } else {
+                            predicate
+                        },
+                        scope: PostnominalQualifierScope::WholeQuery,
+                    });
+                    ObjectQueryState::ReadPostnominalQualifier
+                } else if let Some((width, distributive)) = possessed_property_relative_at(cursor) {
+                    // `that has power 2 or less`, `that each have mana value
+                    // X or less`, `that each have a basic land type`: a
+                    // property the candidate itself has (CR 202.3, 205.3i,
+                    // 208.1). A distributive `each` states the same
+                    // per-member predicate of a plural head.
+                    cursor.enter("selector.relative-clause.property-possession");
+                    cursor.require(
+                        !distributive || frame.branch_has_plural_surface.last() == Some(&true),
+                        "a plural head before a distributive `each`",
+                    )?;
+                    cursor.advance_to(cursor.position() + width)?;
+                    let predicate = recognize_possessed_property(cursor, context)?;
+                    frame.postnominal_qualifiers.push(PostnominalQualifier {
+                        predicate,
+                        scope: PostnominalQualifierScope::WholeQuery,
+                    });
+                    ObjectQueryState::ReadPostnominalQualifier
+                } else if distributive_relative_starts(cursor) {
+                    // `cards that each share a color with ...`: the
+                    // distributive `each` of a plural head before a verb
+                    // phrase of the shared relative slot; the predicate holds
+                    // for every member. A transactional child: a phrase the
+                    // slot cannot read leaves the query complete here, with
+                    // its reason recorded for the parent.
+                    let mut trial = cursor.clone();
+                    let read = (|| {
+                        trial.enter("selector.relative-clause.distributive");
+                        trial.require(
+                            frame.branch_has_plural_surface.last() == Some(&true),
+                            "a plural head before a distributive `each`",
+                        )?;
+                        let pronoun = trial.peek().unwrap_or_default().to_string();
+                        trial.consume(&pronoun)?;
+                        trial.consume("each")?;
+                        super::recognize_relative_predicate(&mut trial)
+                    })();
+                    match read {
+                        Ok(predicate) => {
+                            *cursor = trial;
+                            frame.postnominal_qualifiers.push(PostnominalQualifier {
+                                predicate,
+                                scope: PostnominalQualifierScope::WholeQuery,
+                            });
+                            ObjectQueryState::ReadPostnominalQualifier
                         }
                         Err(failure) => {
                             cursor.defer_failure(failure);
@@ -1425,6 +1521,7 @@ fn recognize_object_query_frame_from(
                                     source_available: query_source_available,
                                     stack_targets: context.stack_targets,
                                     source_bound: context.source_bound,
+                                    card_resolution: context.card_resolution,
                                 },
                                 true,
                             )?
@@ -1522,21 +1619,8 @@ fn recognize_object_query_frame_from(
                 }) {
                     let relative_word = cursor.peek().expect("checked relative word").to_string();
                     cursor.consume(&relative_word)?;
-                    if let Some(width) = color_count_complement_at(cursor) {
-                        // `a permanent that's one or more colors` (CR
-                        // 105.2): the object is not colorless, the negation
-                        // of the shared color-quantity atom.
-                        cursor.enter("selector.relative-clause.color-count");
-                        cursor.advance_to(cursor.position() + width)?;
-                        frame.postnominal_qualifiers.push(PostnominalQualifier {
-                            predicate: SelectorPredicate::Not(Box::new(
-                                SelectorPredicate::ColorQuantity(super::ColorQuantity::Colorless),
-                            )),
-                            scope: PostnominalQualifierScope::WholeQuery,
-                        });
-                        state = ObjectQueryState::ReadPostnominalQualifier;
-                        continue;
-                    }
+                    // A color-count complement (`that's one or more colors`)
+                    // was read by `copular_color_count_at` above.
                     // `that's both green and blue`: `both` announces the
                     // conjunction of exactly two complements (CR 105.2: an
                     // object with each of the colors).
@@ -1559,6 +1643,7 @@ fn recognize_object_query_frame_from(
                             source_available: query_source_available,
                             stack_targets: context.stack_targets,
                             source_bound: context.source_bound,
+                            card_resolution: context.card_resolution,
                         },
                         true,
                     )?
@@ -1578,6 +1663,16 @@ fn recognize_object_query_frame_from(
                         predicate: relative.predicate,
                         scope: PostnominalQualifierScope::WholeQuery,
                     });
+                    ObjectQueryState::ReadPostnominalQualifier
+                } else if !frame.postnominal_qualifiers.is_empty()
+                    && relative_conjunction_starts(cursor, context.stack_targets)
+                {
+                    // `each artifact that isn't all colors and that has mana
+                    // value 2 or less`: two relative clauses of one head,
+                    // coordinated by `and`; each is a member of the
+                    // query's conjunction.
+                    cursor.enter("selector.relative-clause.conjunction");
+                    cursor.consume("and")?;
                     ObjectQueryState::ReadPostnominalQualifier
                 } else {
                     ObjectQueryState::Complete
@@ -2428,6 +2523,21 @@ fn player_relation_subject_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     }) || bound_player_relation_starts(cursor)
         || declared_player_relation_starts(cursor)
         || they_relation_scope(cursor).is_some()
+        || distributive_opponent_relation_starts(cursor)
+}
+
+/// `each opponent controls|owns` after an object noun (`each creature each
+/// opponent controls`): the distributive subject names every opponent of
+/// the ability controller, so the objects are those an opponent controls
+/// (CR 102.2, 108.4), the same relation `an opponent controls` states.
+/// Lexical lookahead only.
+fn distributive_opponent_relation_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    word(0, "each") && word(1, "opponent") && (word(2, "controls") || word(2, "owns"))
 }
 
 /// `they control|own|cast` after an object noun: the plural pronoun of the
@@ -2526,8 +2636,20 @@ fn recognize_player_relation(
                             // (`resolve_bound_player_anchors`); any other
                             // player that needs a declaration stays refused.
                             cursor.enter("selector.controller-qualifier.bound-player.lowering");
+                            // `that player or that planeswalker's controller`
+                            // names a declared target's controller (the
+                            // player itself when the target is a player, CR
+                            // 109.4); the program lowering resolves the
+                            // declared target as it does a relation anchor.
                             cursor.require(
                                 matches!(other, super::BoundPlayerReference::Bound(_))
+                                    || matches!(
+                                        other,
+                                        super::BoundPlayerReference::ObjectRelation {
+                                            object: super::PermanentEffectReference::Target(_),
+                                            ..
+                                        }
+                                    )
                                     || crate::oracle::canonical::effects::bound_player_reference_value(
                                         other,
                                         &[],
@@ -2563,6 +2685,12 @@ fn recognize_player_relation(
                     }));
                     third_person = true;
                     PlayerRelationState::Verb
+                } else if distributive_opponent_relation_starts(cursor) {
+                    // `each creature each opponent controls`: every
+                    // opponent, the third-person subject of `an opponent`.
+                    cursor.enter("selector.controller-qualifier.each-opponent");
+                    cursor.consume("each")?;
+                    PlayerRelationState::Opponent
                 } else if cursor
                     .peek()
                     .is_some_and(|raw| raw.eq_ignore_ascii_case("you"))
@@ -2680,7 +2808,21 @@ fn bound_player_relation_starts(cursor: &OracleTokenCursor<'_>) -> bool {
             .peek_ahead(offset)
             .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
     };
-    let head = if (word(0, "defending") || word(0, "that")) && word(1, "player") {
+    // `that player or that planeswalker's controller controls`: the
+    // disjunctive head naming a declared target that may be a player or a
+    // permanent; the binding environment validates the nominal.
+    let disjunctive = word(0, "that")
+        && word(1, "player")
+        && word(2, "or")
+        && word(3, "that")
+        && cursor
+            .token_slice(cursor.position() + 4, cursor.position() + 5)
+            .first()
+            .is_some_and(|token| token.token_type == "possessiveTypeWord")
+        && word(5, "controller");
+    let head = if disjunctive {
+        6
+    } else if (word(0, "defending") || word(0, "that")) && word(1, "player") {
         2
     } else if let Some(length) = super::object_related_player_head_length(cursor) {
         length
@@ -2893,6 +3035,7 @@ fn recognize_except_for_list(
                 source_available: context.source_available,
                 stack_targets: false,
                 source_bound: context.source_bound,
+                card_resolution: context.card_resolution,
             },
             false,
         )?;
@@ -2958,8 +3101,271 @@ fn copular_characteristic_starts(cursor: &OracleTokenCursor<'_>) -> Option<bool>
     object_selector_phrase_starts(&lookahead).then_some(negated)
 }
 
+/// The color-count complement of a relative copula (CR 105.2): `one or more
+/// colors` (the object is not colorless, CR 105.2c) or `all colors` (it has
+/// each of the five colors, CR 105.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ColorCountComplement {
+    OneOrMore,
+    All,
+}
+
+impl ColorCountComplement {
+    /// The complement as the shared color atoms: no new color-count atom.
+    fn predicate(self) -> SelectorPredicate {
+        match self {
+            Self::OneOrMore => SelectorPredicate::Not(Box::new(SelectorPredicate::ColorQuantity(
+                super::ColorQuantity::Colorless,
+            ))),
+            Self::All => SelectorPredicate::Intersection(
+                [
+                    super::CardColor::White,
+                    super::CardColor::Blue,
+                    super::CardColor::Black,
+                    super::CardColor::Red,
+                    super::CardColor::Green,
+                ]
+                .into_iter()
+                .map(SelectorPredicate::Color)
+                .collect(),
+            ),
+        }
+    }
+}
+
+/// `that|which is|are|isn't|aren't [not] COMPLEMENT` or `that's [not]
+/// COMPLEMENT` with a color-count complement: the width through the
+/// complement, whether the copula negates it, and the complement. Pure
+/// lookahead.
+fn copular_color_count_at(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<(usize, bool, ColorCountComplement)> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    let (mut at, mut negated) = if word(0, "that's") || word(0, "that\u{2019}s") {
+        (1, false)
+    } else {
+        if !(word(0, "that") || word(0, "which")) {
+            return None;
+        }
+        let copula = cursor
+            .peek_ahead(1)?
+            .to_ascii_lowercase()
+            .replace('\u{2019}', "'");
+        let negated = match copula.as_str() {
+            "is" | "are" => false,
+            "isn't" | "aren't" => true,
+            _ => return None,
+        };
+        (2, negated)
+    };
+    if word(at, "not") {
+        negated = !negated;
+        at += 1;
+    }
+    let mut lookahead = cursor.clone();
+    lookahead.advance_to(cursor.position() + at).ok()?;
+    if let Some(width) = color_count_complement_at(&lookahead) {
+        return Some((at + width, negated, ColorCountComplement::OneOrMore));
+    }
+    (word(at, "all") && word(at + 1, "colors")).then_some((
+        at + 2,
+        negated,
+        ColorCountComplement::All,
+    ))
+}
+
+/// `that|which [each] has|have` before a property the candidate has: a
+/// numeric property (`mana value`, `power`, `toughness`) or `a basic land
+/// type`. Returns the width through the verb and whether the distributive
+/// `each` was written. Counter possession (`that has a +1/+1 counter on
+/// it`) is the relative slot's. Pure lookahead.
+fn possessed_property_relative_at(cursor: &OracleTokenCursor<'_>) -> Option<(usize, bool)> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if !(word(0, "that") || word(0, "which")) {
+        return None;
+    }
+    let distributive = word(1, "each");
+    let verb = 1 + usize::from(distributive);
+    if !(word(verb, "has") || word(verb, "have")) {
+        return None;
+    }
+    let property = verb + 1;
+    (numeric_property_starts_at(cursor, property) || basic_land_type_phrase_at(cursor, property))
+        .then_some((property, distributive))
+}
+
+/// `and` before another relative clause of the same head (`that isn't all
+/// colors and that has mana value 2 or less`). Lexical lookahead only: an
+/// `and` before anything else belongs to the parent.
+fn relative_conjunction_starts(cursor: &OracleTokenCursor<'_>, stack_targets: bool) -> bool {
+    if !cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("and"))
+    {
+        return false;
+    }
+    let mut lookahead = cursor.clone();
+    if lookahead.advance_to(cursor.position() + 1).is_err() {
+        return false;
+    }
+    let pronoun = lookahead.peek().is_some_and(|raw| {
+        ["that", "which", "that's", "that\u{2019}s"]
+            .iter()
+            .any(|pronoun| raw.eq_ignore_ascii_case(pronoun))
+    });
+    pronoun
+        && (copular_color_count_at(&lookahead).is_some()
+            || possessed_property_relative_at(&lookahead).is_some()
+            || distributive_relative_starts(&lookahead)
+            || copular_characteristic_starts(&lookahead).is_some()
+            || super::relative_clause_starts_in(&lookahead, stack_targets))
+}
+
+/// `a basic land type` at `offset`. Lexical lookahead only.
+
+fn basic_land_type_phrase_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    ["a", "basic", "land", "type"]
+        .iter()
+        .enumerate()
+        .all(|(index, expected)| {
+            cursor
+                .peek_ahead(offset + index)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+        })
+}
+
+/// The property after `has|have` (see [`possessed_property_relative_at`]):
+/// the shared numeric comparison under the query's admission, or `a basic
+/// land type`, the union of the five basic land subtypes (CR 205.3i).
+fn recognize_possessed_property(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: ObjectQueryContext,
+) -> MachineResult<SelectorPredicate> {
+    if basic_land_type_phrase_at(cursor, 0) {
+        cursor.consume_phrase(&["a", "basic", "land", "type"])?;
+        return Ok(SelectorPredicate::Union(
+            ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+                .into_iter()
+                .map(|subtype| SelectorPredicate::Subtype(subtype.to_string()))
+                .collect(),
+        ));
+    }
+    recognize_numeric_comparison_from(
+        cursor,
+        context.comparison_admission(),
+        NumericComparisonState::Property,
+        None,
+    )
+}
+
+/// `that|which each VERB ...` where the verb phrase is one the shared
+/// relative slot reads after its pronoun (`share`, a past fact, a
+/// participle). Lexical lookahead only.
+fn distributive_relative_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if !((word(0, "that") || word(0, "which")) && word(1, "each")) {
+        return false;
+    }
+    let mut lookahead = cursor.clone();
+    lookahead.advance_to(cursor.position() + 2).is_ok()
+        && super::relative_predicate_starts(&lookahead)
+}
+
+/// `other than` before a bound object other than the source (`that
+/// creature`, `it`). The source alone (`other than this creature`) is the
+/// source exclusion's. Lexical lookahead only.
+fn bound_object_exclusion_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if !(word(0, "other") && word(1, "than")) || source_exclusion_clause_starts(cursor) {
+        return false;
+    }
+    let mut lookahead = cursor.clone();
+    lookahead.advance_to(cursor.position() + 2).is_ok()
+        && super::bound_object_reference_starts(&lookahead)
+}
+
+/// Whether `or` and another exclusion member (a bound object or the source)
+/// follow. Lexical lookahead only.
+fn exclusion_member_follows_or(cursor: &OracleTokenCursor<'_>) -> bool {
+    if !cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))
+    {
+        return false;
+    }
+    let mut lookahead = cursor.clone();
+    if lookahead.advance_to(cursor.position() + 1).is_err() {
+        return false;
+    }
+    if super::bound_object_reference_starts(&lookahead) {
+        return true;
+    }
+    let names = lookahead.source_names().to_vec();
+    super::recognize_source_reference(&mut lookahead, &names, None).is_ok()
+}
+
+/// `other than ANCHOR [or ANCHOR]`: each bound anchor is excluded by the
+/// negated identity relation of the shared query (`isAnchor`), resolved by
+/// the binding environment (an absent antecedent is a committed binding
+/// failure); a source member is the query's one source exclusion.
+fn recognize_bound_object_exclusion(
+    cursor: &mut OracleTokenCursor<'_>,
+    frame: &mut ObjectQueryFrame,
+) -> MachineResult<()> {
+    cursor.enter("selector.exclusion.bound-object");
+    cursor.consume_phrase(&["other", "than"])?;
+    loop {
+        let names = cursor.source_names().to_vec();
+        let mut trial = cursor.clone();
+        if super::recognize_source_reference(&mut trial, &names, None).is_ok() {
+            cursor.enter("selector.exclusion.bound-object.source");
+            let site = relation_site_at(cursor, 0)?;
+            cursor.require(
+                frame.relations.source_exclusion.is_none(),
+                "one source exclusion for one object query",
+            )?;
+            *cursor = trial;
+            frame.relations.source_exclusion = Some(site);
+        } else {
+            cursor.enter("selector.exclusion.bound-object.anchor");
+            let anchor = super::recognize_relation_anchor(cursor, true)?;
+            frame.postnominal_qualifiers.push(PostnominalQualifier {
+                predicate: SelectorPredicate::Not(Box::new(SelectorPredicate::Relation(
+                    super::ObjectRelation::Related(super::RelatedObject {
+                        kind: super::ObjectRelationKind::IsAnchor,
+                        anchor,
+                    }),
+                ))),
+                scope: PostnominalQualifierScope::WholeQuery,
+            });
+        }
+        if !exclusion_member_follows_or(cursor) {
+            return Ok(());
+        }
+        cursor.enter("selector.exclusion.bound-object.connector");
+        cursor.consume("or")?;
+    }
+}
+
 /// `one or more colors` after a copula, with its width: the object has at
 /// least one color (CR 105.2). Pure lookahead.
+
 fn color_count_complement_at(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
     let phrase = ["one", "or", "more", "colors"];
     phrase
@@ -3035,7 +3441,9 @@ impl ObjectQueryContext {
     fn comparison_admission(self) -> ComparisonRhsAdmission {
         match self.source_available {
             Some(source_available) => ComparisonRhsAdmission::Resolution { source_available },
+            None if self.card_resolution => ComparisonRhsAdmission::CardResolution,
             None if self.stack_targets => ComparisonRhsAdmission::DeclaredTarget,
+
             None if self.source_bound => ComparisonRhsAdmission::SourceBound,
             None => ComparisonRhsAdmission::Literal,
         }
@@ -4376,10 +4784,7 @@ pub(in crate::oracle::canonical) fn recognize_search_card_alternatives(
     cursor: &mut OracleTokenCursor<'_>,
     plural: bool,
 ) -> MachineResult<ObjectPredicate> {
-    let admission = ComparisonRhsAdmission::CardResolution;
-    let mut alternatives = vec![recognize_search_card_selector_with(
-        cursor, plural, admission,
-    )?];
+    let mut alternatives = vec![recognize_continued_search_card(cursor, plural)?];
     loop {
         cursor.enter("selector.search-card.alternative");
         let Some(connector) = cursor.peek().map(str::to_string) else {
@@ -4395,7 +4800,7 @@ pub(in crate::oracle::canonical) fn recognize_search_card_alternatives(
         if consume_optional_selector_article(&mut trial).is_err() {
             break;
         }
-        match recognize_search_card_selector_with(&mut trial, plural, admission) {
+        match recognize_continued_search_card(&mut trial, plural) {
             Ok(alternative) => {
                 *cursor = trial;
                 alternatives.push(alternative);
@@ -4407,6 +4812,25 @@ pub(in crate::oracle::canonical) fn recognize_search_card_alternatives(
         1 => alternatives.pop().expect("one card phrase"),
         _ => ObjectPredicate::Union(alternatives),
     })
+}
+
+/// One card phrase of a zone search with its postnominal continuation: the
+/// card selector's own qualifiers, then every further item the shared object
+/// query reads after a parent's head (`a card that shares a color with a
+/// legendary creature you control`, `creature cards with different names
+/// that each have mana value X`, `a legendary artifact card that isn't a
+/// creature`). The items stay local to this phrase, as its own qualifiers
+/// do; a player relation of the found card fails at its verb.
+fn recognize_continued_search_card(
+    cursor: &mut OracleTokenCursor<'_>,
+    plural: bool,
+) -> MachineResult<ObjectPredicate> {
+    let head = recognize_search_card_selector_with(
+        cursor,
+        plural,
+        ComparisonRhsAdmission::CardResolution,
+    )?;
+    continue_unrelated_predicate(cursor, ObjectQueryContext::CARD_RESOLUTION, head, plural)
 }
 
 #[cfg(test)]
