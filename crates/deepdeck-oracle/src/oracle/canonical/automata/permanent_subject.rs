@@ -438,7 +438,8 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
             | super::SingularPlayerAction::Prohibition(_)
             | super::SingularPlayerAction::Status(_)
             | super::SingularPlayerAction::SetLifeTotal(_)
-            | super::SingularPlayerAction::Pay(_) => previous,
+            | super::SingularPlayerAction::Pay(_)
+            | super::SingularPlayerAction::RuleObject(_) => previous,
         },
         // A list that only changes life totals leaves the permanent subject
         // alone; any other action replaces the antecedent.

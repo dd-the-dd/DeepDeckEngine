@@ -202,6 +202,24 @@ pub(in crate::oracle::canonical) struct CreatedReplacementNode {
     pub instead: bool,
 }
 
+impl EffectCreatedRuleNode {
+    /// The created trigger of the controller's next cast of a spell
+    /// matching `predicate` this turn (`copy the next instant or sorcery
+    /// spell you cast this turn`, CR 603.7c): one-shot, consumed by that
+    /// cast, with the cast spell as `that spell` of its actions. A parent
+    /// that composes another action with that occurrence builds the same
+    /// node the written `When you next cast ...` form reads.
+    pub(in crate::oracle::canonical) fn next_spell_cast_this_turn(
+        predicate: ObjectPredicate,
+    ) -> Self {
+        Self::Trigger(EmbeddedDelayedTriggerNode {
+            event: DelayedTriggerEventNode::NextSpellCast { predicate },
+            lifetime: CreatedRuleLifetime::ThisTurn,
+            repeats: false,
+        })
+    }
+}
+
 fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, word: &str) -> bool {
     cursor
         .peek_ahead(offset)

@@ -94,6 +94,9 @@ pub(in crate::oracle::canonical) enum SingularPlayerAction {
     /// `pay(s) RESOURCE` (CR 608.2c, 119.4): the acting player pays if able;
     /// the shared payment instruction child (`resource_payment.rs`).
     Pay(super::PaymentInstructionNode),
+    /// `get(s) an emblem|a [N-time] boon with "..."` (CR 114.1): the acting
+    /// player gets a rule object in the command zone (`emblem/rule_object.rs`).
+    RuleObject(Box<super::RuleObjectGrantNode>),
 }
 
 /// A player's own game-status change (`player_action.rs` cell of the
@@ -700,6 +703,8 @@ pub(in crate::oracle::canonical) fn try_recognize_player_action_with_object_ante
             && referenced_card_operand_follows(cursor);
     let is_proliferate = verb == "proliferate" || (!plural && verb == "proliferates");
     let is_counters = lemma == Some(VerbLemma::Get) && player_counters_follow(cursor);
+    // `get(s) an emblem|a boon with "..."`: every player subject.
+    let is_rule_object = super::rule_object_grant_follows(cursor);
     // `target player creates TOKENS` (CR 111.2): the declared player is the
     // creator. Other creating subjects keep their established readers.
     let is_create =
@@ -723,6 +728,7 @@ pub(in crate::oracle::canonical) fn try_recognize_player_action_with_object_ante
     let is_pay = super::payment_instruction_starts(cursor, VerbAgreement::Base)
         || super::payment_instruction_starts(cursor, VerbAgreement::ThirdPersonSingular);
     let claimed = is_counters
+        || is_rule_object
         || is_pay
         || is_status
         || is_extra_turn
@@ -764,6 +770,7 @@ pub(in crate::oracle::canonical) fn try_recognize_player_action_with_object_ante
         || (is_scry && !matches!(&player, Ok(subject) if *subject != PlayerEffectSubject::Controller))
         // An unresolved subject leaves the performer reader in charge.
         || ((is_extra_turn
+            || is_rule_object
             || is_designation
             || is_skip
             || is_prohibition
@@ -797,7 +804,11 @@ pub(in crate::oracle::canonical) fn try_recognize_player_action_with_object_ante
     } else {
         "their"
     };
-    let action = if is_pay {
+    let action = if is_rule_object {
+        SingularPlayerAction::RuleObject(Box::new(super::recognize_rule_object_grant_fragment(
+            cursor, form,
+        )?))
+    } else if is_pay {
         SingularPlayerAction::Pay(super::recognize_payment_instruction_fragment(
             cursor, form, None,
         )?)

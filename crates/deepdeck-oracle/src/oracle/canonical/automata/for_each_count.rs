@@ -1657,6 +1657,7 @@ pub(in crate::oracle::canonical) fn apply_for_each_multiplier(
             | SingularPlayerAction::Status(_)
             | SingularPlayerAction::SetLifeTotal(_)
             | SingularPlayerAction::Pay(_)
+            | SingularPlayerAction::RuleObject(_)
             | SingularPlayerAction::ReferencedCards { .. } => return false,
         },
         _ => return false,

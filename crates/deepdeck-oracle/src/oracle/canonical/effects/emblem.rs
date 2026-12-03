@@ -51,3 +51,25 @@ pub(in crate::oracle::canonical) fn lower_create_emblem_effect(
             .collect::<Vec<_>>(),
     })
 }
+
+/// `PLAYER get(s) an emblem|a [N-time] boon with "..."` (CR 114.1): one
+/// `createEmblem` whose abilities are the compiled quoted rules, already
+/// re-homed in the command zone. A counted boon carries its use count.
+pub(in crate::oracle::canonical) fn lower_rule_object_grant(
+    grant: &RuleObjectGrantNode,
+    player: Value,
+) -> Value {
+    let mut effect = json!({
+        "kind": "createEmblem",
+        "player": player,
+        "object": match grant.object {
+            RuleObjectKind::Emblem => "emblem",
+            RuleObjectKind::Boon { .. } => "boon",
+        },
+        "abilities": grant.abilities,
+    });
+    if let RuleObjectKind::Boon { uses: Some(uses) } = grant.object {
+        effect["uses"] = json!(uses);
+    }
+    effect
+}

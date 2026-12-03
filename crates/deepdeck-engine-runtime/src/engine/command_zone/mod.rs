@@ -16,6 +16,7 @@ use super::*;
 use deepdeck_engine_state::VariantDeck;
 
 mod actions;
+pub(super) mod emblems;
 mod planar;
 mod schemes;
 
@@ -224,6 +225,9 @@ impl GameEngine {
                 source.controller = source.owner.clone();
                 source
             }))
+            // Emblems observe the same families from the command zone
+            // (CR 114.4); `emblems.rs` keeps only their rules of this route.
+            .chain(self.emblem_command_trigger_sources())
             .filter(|source| {
                 source
                     .definition
