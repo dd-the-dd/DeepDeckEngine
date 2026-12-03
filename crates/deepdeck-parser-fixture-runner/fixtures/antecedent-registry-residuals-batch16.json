@@ -414,6 +414,113 @@
           }
         ]
       }
+    },
+    {
+      "id": "mutiny-exact-clause-subject-controller",
+      "request": {
+        "cardName": "Mutiny",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Target creature an opponent controls deals damage equal to its power to another target creature that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "dong-zhou-exact-clause-subject-controller",
+      "request": {
+        "cardName": "Dong Zhou, the Tyrant",
+        "typeLine": "Legendary Creature — Human Soldier",
+        "manaCost": "{4}{R}",
+        "oracleText": "When Dong Zhou enters, target creature an opponent controls deals damage equal to its power to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-artifact-you-dont-control-subject-damages-its-controller",
+      "request": {
+        "cardName": "Clause Subject Sibling",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "Target artifact creature you don't control deals damage equal to its toughness to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-clause-subject-you-control-names-no-other-player",
+      "request": {
+        "cardName": "Clause Subject Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Target creature you control deals damage equal to its power to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "player-subject.bound.resolve",
+            "found": "that"
+          }
+        ]
+      }
     }
   ]
 }

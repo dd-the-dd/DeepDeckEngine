@@ -394,6 +394,12 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// their power`, CR 608.2c): the plural possessive `their` names that
     /// member. Installed only by [`with_distributive_member_subject`].
     pub distributive_subject: bool,
+    /// The selector that declared the clause subject, when this action's
+    /// own single target is that subject (`Target creature an opponent
+    /// controls deals damage ...`). It is read only while its reference is
+    /// still `subject`, so an inner clause that replaces the subject never
+    /// inherits it. Installed by [`with_damage_source_subject`].
+    pub subject_declaration: Option<ObjectSubjectAntecedent>,
     /// The index of the action being read in the enclosing program; a
     /// target declared by this action binds to it.
     pub effect_index: Option<usize>,
@@ -2234,7 +2240,16 @@ pub(in crate::oracle::canonical) fn recognize_that_player(
     // `Destroy target creature an opponent controls. That player loses 3
     // life.` / `Whenever a creature an opponent controls dies, that player
     // ...`: the other player the object's controller relation named.
-    if let Some(object) = controlled_object_player(environment) {
+    if let Some(object) = controlled_object_player(environment).or_else(|| {
+        // `Target creature an opponent controls deals damage equal to its
+        // power to that player.`: the clause subject this action declared
+        // among another player's permanents names its controller.
+        environment
+            .subject_declaration
+            .as_ref()
+            .filter(|declared| environment.subject == Some(declared.reference))
+            .and_then(other_player_controlled_antecedent)
+    }) {
         cursor.enter("player-subject.object-controller");
         cursor.enter("player-subject.complete");
         return Ok(BoundPlayerReference::ObjectRelation {
@@ -4761,6 +4776,33 @@ pub(in crate::oracle::canonical) fn with_object_antecedent<T>(
     {
         environment.object = Some(antecedent);
     }
+    with_installed_environment(cursor, environment, read)
+}
+
+/// Reads a damage clause with the subject its source operand denotes
+/// ([`damage_source_subject`]). When that subject is the single target the
+/// action itself declares, its selector is registered with it, so `that
+/// player` after `target creature an opponent controls deals ...` names
+/// that creature's controller (CR 109.4) without a new declaration.
+pub(in crate::oracle::canonical) fn with_damage_source_subject<T>(
+    cursor: &mut OracleTokenCursor<'_>,
+    source: &super::PermanentOperandNode,
+    read: impl FnOnce(&mut OracleTokenCursor<'_>) -> T,
+) -> T {
+    let subject = damage_source_subject(cursor, source);
+    let declaration = match (source, subject) {
+        (
+            super::PermanentOperandNode::Targets(targets),
+            Some(reference @ PermanentEffectReference::Target(_)),
+        ) => targets.slots.first().map(|slot| ObjectSubjectAntecedent {
+            reference,
+            selector: Some(slot.selector.clone()),
+        }),
+        _ => None,
+    };
+    let mut environment = installed_binding_environment(cursor);
+    environment.subject = subject;
+    environment.subject_declaration = declaration;
     with_installed_environment(cursor, environment, read)
 }
 

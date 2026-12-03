@@ -232,8 +232,7 @@ pub(in crate::oracle::canonical) fn recognize_damage_predicate(
 ) -> MachineResult<DamageEffectNode> {
     cursor.enter("effect.damage.action");
     let frame = super::damage_effect_clause_frame(agreement);
-    let subject = super::damage_source_subject(cursor, &source);
-    let clause = super::with_clause_subject(cursor, subject, |cursor| {
+    let clause = super::with_damage_source_subject(cursor, &source, |cursor| {
         super::recognize_clause(cursor, &frame).into_result()
     })?
     .ok_or_else(|| cursor.fail("a damage clause (`deals` AMOUNT `damage to` RECIPIENT)"))?;
@@ -301,8 +300,7 @@ pub(in crate::oracle::canonical) fn recognize_gapped_damage_predicate(
             }),
         "an amount followed by `damage`",
     )?;
-    let subject = super::damage_source_subject(cursor, &source);
-    let arguments = super::with_clause_subject(cursor, subject, recognize_damage_frame)?;
+    let arguments = super::with_damage_source_subject(cursor, &source, recognize_damage_frame)?;
     Ok(DamageEffectNode {
         source,
         amount: arguments.amount,
