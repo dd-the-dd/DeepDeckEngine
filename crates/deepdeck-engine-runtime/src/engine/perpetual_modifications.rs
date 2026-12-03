@@ -5,7 +5,11 @@
 //! `duration` is `{"kind":"perpetual"}` (`modifyPowerToughness`,
 //! `setBasePowerToughness`, `setPower`, `grantKeyword`, `grantAbility`), or
 //! `incorporateManaCost`, which adds mana symbols to the card's mana cost
-//! (so also its colors and mana value). The affected cards are locked in
+//! (so also its colors and mana value). Type changes (`addCardType`,
+//! `setCardTypes`, an added creature subtype of `modifySubtypeSet`) rewrite
+//! the card's type line, and `installLoseAllAbilities` removes every ability
+//! the card had when the change began (later perpetual grants still apply,
+//! CR 613.7 timestamp order). The affected cards are locked in
 //! when the effect begins (CR 611.2c) and may be in any zone: hand,
 //! library, graveyard, exile, the command zone or the battlefield.
 //!
@@ -52,8 +56,72 @@ fn granted_rule_supported(rule: &Value) -> bool {
         || (value_kind(rule) == Some("staticAbility") && rule_supported(rule))
 }
 
+/// The card types a perpetual type change may write (CR 205.2a).
+const PERPETUAL_CARD_TYPES: [&str; 7] = [
+    "Artifact",
+    "Battle",
+    "Creature",
+    "Enchantment",
+    "Kindred",
+    "Land",
+    "Planeswalker",
+];
+
+/// The supertypes a rewritten type line keeps in front of its card types
+/// (CR 205.4a).
+const SUPERTYPES: [&str; 7] = [
+    "Basic",
+    "Elite",
+    "Host",
+    "Legendary",
+    "Ongoing",
+    "Snow",
+    "World",
+];
+
+fn perpetual_card_type(value: &Value) -> bool {
+    value
+        .as_str()
+        .is_some_and(|card_type| PERPETUAL_CARD_TYPES.contains(&card_type))
+}
+
+/// The rule kinds that are abilities (CR 113.1): the rules a perpetual
+/// ability loss removes. Characteristic markers, frame markers and the
+/// perpetual marker itself are not abilities and stay.
+fn is_ability_rule(rule: &Value) -> bool {
+    matches!(
+        value_kind(rule),
+        Some(
+            "spellAbility"
+                | "activatedAbility"
+                | "triggeredAbility"
+                | "staticAbility"
+                | "manaAbility"
+                | "replacementEffect"
+                | "keywordAbility"
+                | "keywordAbilityGroup"
+                | "cantBlock"
+                | "deathtouch"
+                | "defender"
+                | "doubleStrike"
+                | "firstStrike"
+                | "flying"
+                | "haste"
+                | "hexproof"
+                | "lifelink"
+                | "menace"
+                | "prowess"
+                | "reach"
+                | "trample"
+                | "shroud"
+                | "vigilance"
+                | "firebending"
+        )
+    )
+}
+
 /// Whether a perpetual change can execute. Every other primitive kind with
-/// a perpetual lifetime (a type, color or subtype change, an ability loss)
+/// a perpetual lifetime (a color change, a subtype removal or replacement)
 /// stays explicitly unsupported.
 pub(in crate::engine) fn supports_effect(effect: &Value) -> bool {
     value_kind(&effect["duration"]) == Some("perpetual")
@@ -64,9 +132,37 @@ pub(in crate::engine) fn supports_effect(effect: &Value) -> bool {
                     && numeric_expression_supported(&effect["toughness"])
             }
             Some("setPower") => numeric_expression_supported(&effect["power"]),
-            Some("grantKeyword") => effect["keyword"]
-                .as_str()
-                .is_some_and(|keyword| keyword_kind_supported(&json!({ "kind": keyword }))),
+            Some("grantKeyword") => {
+                effect["keyword"]
+                    .as_str()
+                    .is_some_and(|keyword| keyword_kind_supported(&json!({ "kind": keyword })))
+                    || (value_kind(&effect["keyword"]) == Some("chosenOption")
+                        && effect_domains::chosen_keyword_operand_supported(&effect["keyword"]))
+            }
+            // CR 205.1b: the card keeps its other types.
+            Some("addCardType") => {
+                perpetual_card_type(&effect["cardType"])
+                    && effect["retainExistingTypes"].as_bool() == Some(true)
+            }
+            // CR 205.1a: the new card types replace the old ones.
+            Some("setCardTypes") => effect["cardTypes"]
+                .as_array()
+                .is_some_and(|types| !types.is_empty() && types.iter().all(perpetual_card_type)),
+            // `becomes a Goat in addition to its other types`: only an added
+            // creature subtype is a perpetual type-line change.
+            Some("modifySubtypeSet") => {
+                effect["subtypeClass"].as_str() == Some("creature")
+                    && effect["mode"].as_str() == Some("add")
+                    && effect["subtypes"].as_array().is_some_and(|subtypes| {
+                        !subtypes.is_empty()
+                            && subtypes.iter().all(|subtype| {
+                                subtype.as_str().is_some_and(|name| {
+                                    super::object_predicate::is_creature_subtype(name)
+                                })
+                            })
+                    })
+            }
+            Some("installLoseAllAbilities") => true,
             Some("grantAbility") => granted_rule_supported(&effect["ability"]),
             Some("incorporateManaCost") => effect["manaCost"]
                 .as_str()
@@ -88,7 +184,10 @@ fn initial_marker(definition: &CardDefinition) -> Value {
         "toughness": 0,
         "basePower": null,
         "baseToughness": null,
+        "printedTypeLine": definition.type_line,
         "incorporated": [],
+        "typeChanges": [],
+        "abilitiesLost": false,
         "rules": [],
     })
 }
@@ -124,6 +223,80 @@ fn rebuilds_faces(definition: &CardDefinition) -> bool {
         .printed_rules()
         .iter()
         .any(|rule| value_kind(rule) == Some("rulesMarker") && rule.get("transformFaces").is_some())
+}
+
+fn push_unique(words: &mut Vec<String>, word: &str) {
+    if !words
+        .iter()
+        .any(|existing| existing.eq_ignore_ascii_case(word))
+    {
+        words.push(word.to_string());
+    }
+}
+
+/// The type line a sequence of perpetual type changes produces from the
+/// printed one, applied in timestamp order (CR 613.7). Supertypes stay in
+/// front; an added card type follows the existing ones.
+fn rewritten_type_line(printed: &str, changes: &[Value]) -> Result<String, EngineError> {
+    let (left, right) = split_type_line(printed).unwrap_or((printed, ""));
+    let mut supertypes = Vec::new();
+    let mut card_types = Vec::new();
+    for word in left.split_whitespace() {
+        if SUPERTYPES
+            .iter()
+            .any(|supertype| supertype.eq_ignore_ascii_case(word))
+        {
+            supertypes.push(word.to_string());
+        } else {
+            card_types.push(word.to_string());
+        }
+    }
+    let mut subtypes = right
+        .split_whitespace()
+        .map(ToOwned::to_owned)
+        .collect::<Vec<_>>();
+    for change in changes {
+        match value_kind(change) {
+            Some("addCardType") => {
+                let card_type = change["cardType"].as_str().ok_or_else(|| {
+                    EngineError::new("a perpetual card type addition names a type")
+                })?;
+                push_unique(&mut card_types, card_type);
+            }
+            Some("setCardTypes") => {
+                card_types.clear();
+                for card_type in change["cardTypes"].as_array().into_iter().flatten() {
+                    let card_type = card_type
+                        .as_str()
+                        .ok_or_else(|| EngineError::new("a perpetual card type set names types"))?;
+                    push_unique(&mut card_types, card_type);
+                }
+            }
+            Some("addSubtypes") => {
+                for subtype in change["subtypes"].as_array().into_iter().flatten() {
+                    let subtype = subtype.as_str().ok_or_else(|| {
+                        EngineError::new("a perpetual subtype addition names subtypes")
+                    })?;
+                    push_unique(&mut subtypes, subtype);
+                }
+            }
+            _ => {
+                return Err(EngineError::new(
+                    "an unknown perpetual type change reached rendering",
+                ));
+            }
+        }
+    }
+    let left = supertypes
+        .into_iter()
+        .chain(card_types)
+        .collect::<Vec<_>>()
+        .join(" ");
+    Ok(if subtypes.is_empty() {
+        left
+    } else {
+        format!("{left} \u{2014} {}", subtypes.join(" "))
+    })
 }
 
 fn stat_component(
@@ -194,6 +367,16 @@ fn render(definition: &mut CardDefinition) -> Result<(), EngineError> {
         }
         definition.mana_cost = cost.as_mana_cost();
     }
+    let type_changes = marker["typeChanges"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    if !type_changes.is_empty() {
+        let printed = marker["printedTypeLine"].as_str().ok_or_else(|| {
+            EngineError::new("a perpetual type change without a printed type line")
+        })?;
+        definition.type_line = rewritten_type_line(printed, &type_changes)?;
+    }
     for rule in marker["rules"].as_array().into_iter().flatten() {
         if !definition.printed_rules().contains(rule) {
             definition.printed_rules_mut().push(rule.clone());
@@ -202,8 +385,25 @@ fn render(definition: &mut CardDefinition) -> Result<(), EngineError> {
     Ok(())
 }
 
+/// Removes every ability of a card whose marker records a perpetual loss
+/// (the perpetual grants recorded after it are rendered again). Run when
+/// the loss begins and after a zone change rebuilt the definition, never on
+/// a later render: an effect of the current object that granted an ability
+/// after the loss keeps it until the object changes zones.
+fn strip_lost_abilities(definition: &mut CardDefinition) {
+    let lost = marker_index(definition).is_some_and(|index| {
+        definition.printed_rules()[index]["abilitiesLost"].as_bool() == Some(true)
+    });
+    if lost {
+        definition
+            .printed_rules_mut()
+            .retain(|rule| !is_ability_rule(rule));
+    }
+}
+
 /// Records one resolved change on a definition and renders it.
 fn apply_to_definition(definition: &mut CardDefinition, change: &Value) -> Result<(), EngineError> {
+    let printed_type_line = definition.type_line.clone();
     let index = match marker_index(definition) {
         Some(index) => index,
         None => {
@@ -240,12 +440,34 @@ fn apply_to_definition(definition: &mut CardDefinition, change: &Value) -> Resul
                 incorporated.push(change["manaCost"].clone());
             }
         }
+        Some("addCardType" | "setCardTypes" | "addSubtypes") => {
+            // A marker written before type changes existed starts its type
+            // history from the current type line.
+            if marker["printedTypeLine"].is_null() {
+                marker["printedTypeLine"] = Value::from(printed_type_line.clone());
+            }
+            if !marker["typeChanges"].is_array() {
+                marker["typeChanges"] = json!([]);
+            }
+            if let Some(changes) = marker["typeChanges"].as_array_mut() {
+                changes.push(change.clone());
+            }
+        }
+        Some("loseAllAbilities") => {
+            // CR 613.7: the loss removes every ability the card has now,
+            // perpetual grants included; a later grant is kept.
+            marker["abilitiesLost"] = Value::Bool(true);
+            marker["rules"] = json!([]);
+        }
         _ => {
             return Err(EngineError::new(format!(
                 "unsupported perpetual change reached execution: {}",
                 value_kind(change).unwrap_or("missingKind")
             )));
         }
+    }
+    if value_kind(change) == Some("loseAllAbilities") {
+        strip_lost_abilities(definition);
     }
     render(definition)
 }
@@ -256,11 +478,20 @@ fn apply_to_definition(definition: &mut CardDefinition, change: &Value) -> Resul
 fn apply_to_card(card: &mut CardInstance, change: &Value) -> Result<(), EngineError> {
     let changes_values = matches!(
         value_kind(change),
-        Some("modifyPowerToughness" | "setBasePowerToughness" | "setPower" | "incorporateManaCost")
+        Some(
+            "modifyPowerToughness"
+                | "setBasePowerToughness"
+                | "setPower"
+                | "incorporateManaCost"
+                | "addCardType"
+                | "setCardTypes"
+                | "addSubtypes"
+                | "loseAllAbilities"
+        )
     );
     if changes_values && rebuilds_faces(&card.definition) {
         return Err(EngineError::new(
-            "a perpetual stat or mana-cost change of a card whose faces are rebuilt",
+            "a perpetual stat, type, ability-loss or mana-cost change of a card whose faces are rebuilt",
         ));
     }
     apply_to_definition(&mut card.definition, change)?;
@@ -285,6 +516,7 @@ pub(in crate::engine) fn retain_after_zone_change(
         };
         card.definition.printed_rules_mut().push(marker);
     }
+    strip_lost_abilities(&mut card.definition);
     render(&mut card.definition)
 }
 
@@ -383,14 +615,35 @@ impl GameEngine {
                 "kind": "setPower",
                 "power": amount("power", "perpetual.setPower.power")?,
             }),
-            Some("grantKeyword") => json!({
-                "kind": "grantKeyword",
-                "rule": {
-                    "kind": "keywordAbility",
-                    "source": { "kind": "self" },
-                    "ability": { "kind": effect["keyword"] },
-                },
+            Some("grantKeyword") => {
+                // CR 608.2d: a `your choice of` keyword is the one chosen
+                // when the effect resolved.
+                let keyword = match effect_domains::chosen_keyword(&effect["keyword"], decisions)? {
+                    Some(chosen) => Value::from(chosen),
+                    None => effect["keyword"].clone(),
+                };
+                json!({
+                    "kind": "grantKeyword",
+                    "rule": {
+                        "kind": "keywordAbility",
+                        "source": { "kind": "self" },
+                        "ability": { "kind": keyword },
+                    },
+                })
+            }
+            Some("addCardType") => json!({
+                "kind": "addCardType",
+                "cardType": effect["cardType"],
             }),
+            Some("setCardTypes") => json!({
+                "kind": "setCardTypes",
+                "cardTypes": effect["cardTypes"],
+            }),
+            Some("modifySubtypeSet") => json!({
+                "kind": "addSubtypes",
+                "subtypes": effect["subtypes"],
+            }),
+            Some("installLoseAllAbilities") => json!({ "kind": "loseAllAbilities" }),
             Some("grantAbility") => json!({
                 "kind": "grantAbility",
                 "rule": effect["ability"],
