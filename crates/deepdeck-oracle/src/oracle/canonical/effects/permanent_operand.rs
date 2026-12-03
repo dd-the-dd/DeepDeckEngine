@@ -102,6 +102,25 @@ pub(in crate::oracle::canonical) fn lower_related_player(player: RelatedPlayer) 
         // `that player` after an earlier player declaration: resolved by the
         // program lowering (`resolve_bound_player_anchors`).
         RelatedPlayer::Bound(BoundPlayerReference::Bound(binding)) => bound_player_anchor(binding),
+        // `that player or that planeswalker's controller`: the controller of
+        // a declared target of the program, the player itself when it is a
+        // player (CR 109.4). The declared target is a symbolic anchor the
+        // program lowering resolves (`resolve_relation_target_anchors`).
+        RelatedPlayer::Bound(BoundPlayerReference::ObjectRelation {
+            relation,
+            object: PermanentEffectReference::Target(binding),
+        }) => json!({
+            "kind": match relation {
+                ObjectPlayerRelation::Controller => "controllerOf",
+                ObjectPlayerRelation::Owner => "ownerOf",
+            },
+            "object": {
+                "kind": DECLARED_TARGET_ANCHOR,
+                "effectIndex": binding.effect_index,
+                "slotIndex": binding.slot_index,
+            },
+        }),
+
         // The selector admits only references with a context-free value.
         RelatedPlayer::Bound(reference) => bound_player_reference_value(reference, &[], &[])
             .unwrap_or_else(|| json!({ "kind": "unresolvedRelatedPlayer" })),

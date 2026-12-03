@@ -24,9 +24,11 @@ pub(in crate::oracle::canonical) fn lower_target_chooser(chooser: TargetChooser)
         TargetChooser::DelegatedTo(TargetChooserPlayer::AnOpponent) => {
             Some(json!({ "kind": "anOpponent" }))
         }
-        TargetChooser::DelegatedTo(TargetChooserPlayer::EventPlayer) => {
-            Some(json!({ "kind": "triggeringPlayer" }))
-        }
+        // The defending player of an attack trigger is the player its event
+        // records (CR 506.2), as a `defending player` subject lowers.
+        TargetChooser::DelegatedTo(
+            TargetChooserPlayer::EventPlayer | TargetChooserPlayer::DefendingPlayer,
+        ) => Some(json!({ "kind": "triggeringPlayer" })),
     }
 }
 
