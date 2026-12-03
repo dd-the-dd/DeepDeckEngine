@@ -428,6 +428,10 @@ struct CastPaymentProducers {
     kicker: bool,
     kicker_costs: Vec<String>,
     repeated_additional_cost: bool,
+    /// The bargain keyword (CR 702.166a-b).
+    bargain: bool,
+    /// The foretell keyword (CR 702.143a, 702.143d).
+    foretell: bool,
 }
 
 /// Collects the payment producers a rule (or a keyword expansion's rules)
@@ -456,6 +460,18 @@ fn collect_cast_payment_producers(value: &Value, producers: &mut CastPaymentProd
             }
             if map.get("kind").and_then(Value::as_str) == Some("repeat") {
                 producers.repeated_additional_cost = true;
+            }
+            let template_keyword = match map.get("kind").and_then(Value::as_str) {
+                Some("keywordExpansion") => map.get("keyword").and_then(Value::as_str),
+                _ => map
+                    .get("keywordProvenance")
+                    .and_then(|provenance| provenance["keyword"].as_str()),
+            };
+            if template_keyword == Some("bargain") {
+                producers.bargain = true;
+            }
+            if map.get("kind").and_then(Value::as_str) == Some("foretell") {
+                producers.foretell = true;
             }
             for child in map.values() {
                 collect_cast_payment_producers(child, producers);
@@ -502,6 +518,23 @@ fn unproduced_cast_payment_reader(
                         "a repeatable additional cost on the same face (CR 702.157a)",
                     ));
                 }
+                // `this spell was bargained|foretold`: a cast record only the
+                // face's own bargain or foretell keyword produces.
+                Some("castChoiceMade") => match map.get("choice").and_then(Value::as_str) {
+                    Some("bargain") if !producers.bargain => {
+                        return Some((
+                            "composition.bargain-record.producer",
+                            "a bargain keyword on the same face (CR 702.166b)",
+                        ));
+                    }
+                    Some("foretell") if !producers.foretell => {
+                        return Some((
+                            "composition.foretell-record.producer",
+                            "a foretell keyword on the same face (CR 702.143d)",
+                        ));
+                    }
+                    _ => {}
+                },
                 _ => {}
             }
             map.values()

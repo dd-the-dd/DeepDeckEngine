@@ -57,6 +57,7 @@ fn supports_known_effect(effect: &Value) -> bool {
                 ))
                 && effect["flag"].is_string()
                 && effect["value"].is_boolean()
+                && turn_designations::permanent_flag_duration_supported(effect)
         }
         Some("suspectPermanent") => {
             target_reference_supported(&effect["object"])
@@ -345,6 +346,11 @@ impl GameEngine {
                     let previous = self.state.players[player_index].battlefield[card_index]
                         .flags
                         .insert(flag.to_string(), value);
+                    // CR 702.171b: a saddled permanent stays saddled only
+                    // until end of turn.
+                    if value && turn_designations::permanent_flag_until_end_of_turn(effect) {
+                        self.record_permanent_flag_until_end_of_turn(&instance_id, flag);
+                    }
                     if value && previous != Some(true) {
                         self.publish_designation_gained_observers(&instance_id, flag);
                     }

@@ -536,6 +536,7 @@ impl GameEngine {
                 );
             }
         }
+        self.clear_permanent_flags_until_end_of_turn();
         self.state.rule_modifiers.retain(|modifier| {
             (modifier["expiresAfterTurn"]
                 .as_u64()

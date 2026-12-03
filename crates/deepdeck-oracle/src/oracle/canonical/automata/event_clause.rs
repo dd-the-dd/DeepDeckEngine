@@ -216,6 +216,7 @@ fn close_occurrence(
         )?;
         time.condition = Some(super::recognize_while_condition(
             cursor,
+            &event,
             name_links,
             name_failure,
         )?);

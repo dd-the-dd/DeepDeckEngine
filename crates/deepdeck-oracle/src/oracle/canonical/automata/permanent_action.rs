@@ -291,7 +291,25 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
         trial.enter("permanent-action.designation");
         let consumed = trial
             .consume("becomes")
-            .and_then(|_| trial.consume(designation.flag()));
+            .and_then(|_| trial.consume(designation.flag()))
+            .and_then(|_| {
+                // CR 702.171b: `becomes saddled until end of turn` restates
+                // the designation's own lifetime; it is no second duration.
+                let until_end_of_turn =
+                    ["until", "end", "of", "turn"]
+                        .iter()
+                        .enumerate()
+                        .all(|(offset, word)| {
+                            trial
+                                .peek_ahead(offset)
+                                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+                        });
+                if designation.lasts_until_end_of_turn() && until_end_of_turn {
+                    trial.consume_phrase(&["until", "end", "of", "turn"])
+                } else {
+                    Ok(())
+                }
+            });
         return match consumed {
             Ok(_) => {
                 *cursor = trial;
