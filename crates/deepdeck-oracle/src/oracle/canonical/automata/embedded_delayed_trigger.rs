@@ -82,8 +82,13 @@ impl EffectCreatedRuleNode {
                     ..FrameBindings::default()
                 },
                 // The references the created trigger's own event binds: the
-                // frame a printed trigger of the same event has.
-                DelayedTriggerEventNode::Event { event, .. } => super::event_frame(event),
+                // frame a printed trigger of the same event has. The created
+                // trigger matchers record no batch object set, so a plural
+                // `those creatures` keeps its antecedent diagnostic.
+                DelayedTriggerEventNode::Event { event, .. } => FrameBindings {
+                    event_objects: None,
+                    ..super::event_frame(event)
+                },
             }),
         }
     }
