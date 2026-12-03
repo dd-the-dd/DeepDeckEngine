@@ -32,6 +32,9 @@ pub(super) const EXERT_AS_ATTACKS: &str = "exertAsAttacks";
 /// The assignment key of a blocked attacker that assigns its combat damage
 /// as though it weren't blocked. It is not an object id.
 pub(super) const AS_THOUGH_UNBLOCKED: &str = "asThoughUnblocked";
+/// The temporary marker of `assigns its combat damage as though it weren't
+/// blocked` (CR 510.1c): the assignment is required, not offered.
+pub(super) const ASSIGNS_AS_THOUGH_UNBLOCKED: &str = "assignsCombatDamageAsThoughUnblocked";
 /// The decision carrying a timing permission's cost increase.
 pub(super) const FLASH_TIMING_MANA_COST: &str = "flashTimingManaCost";
 /// The pending reflexive ability of an exerted attacker.
@@ -301,6 +304,17 @@ impl GameEngine {
         attacker: &CardInstance,
         power: i32,
     ) -> Result<Option<BTreeMap<String, i32>>, EngineError> {
+        if self.permanent_has_keyword(attacker, ASSIGNS_AS_THOUGH_UNBLOCKED) {
+            // An effect requires the manner (CR 510.1c): no choice is offered.
+            let assignments = BTreeMap::from([(AS_THOUGH_UNBLOCKED.to_string(), power.max(0))]);
+            self.record_event(
+                "combatDamageAssigned",
+                Some(attacker.controller.clone()),
+                Some(attacker.instance_id.clone()),
+                json!({ "assignments": assignments, "asThoughUnblocked": true }),
+            );
+            return Ok(Some(assignments));
+        }
         if self
             .own_static_permission(&attacker.instance_id, "assignCombatDamageAsThoughUnblocked")
             .is_none()

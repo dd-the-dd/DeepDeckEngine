@@ -118,6 +118,9 @@ pub(in crate::oracle::canonical) fn recognize_temporary_power_toughness_subject<
                         .peek()
                         .is_some_and(|raw| raw.eq_ignore_ascii_case("and"))
                     && gain_verb_at(cursor, 1)
+                    // `and gain all creature types` is a subtype change of
+                    // the same subject: the verb chain reads it.
+                    && !super::become_types::creature_types_gain_at(cursor, 1)
                 {
                     cursor.consume("and")?;
                     let action = cursor.consume_type("actionWord")?;

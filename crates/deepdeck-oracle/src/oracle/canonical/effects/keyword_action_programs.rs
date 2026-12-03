@@ -290,6 +290,11 @@ pub(in crate::oracle::canonical) fn lower_permanent_keyword_action(
         PermanentKeywordAction::RemoveFromCombat => for_each_object(object, scope, |object| {
             vec![json!({ "kind": "removeFromCombat", "permanent": object })]
         }),
+        // CR 509.1h: each attacking creature becomes blocked; it remains
+        // blocked although no creature blocks it.
+        PermanentKeywordAction::BecomeBlocked => for_each_object(object, scope, |object| {
+            vec![json!({ "kind": "becomeBlocked", "permanent": object })]
+        }),
         // CR 122.1, 608.2h: each recipient gets as many counters of each
         // kind as the source object has, or had as it last existed.
         PermanentKeywordAction::PutCountersOf(reference) => {

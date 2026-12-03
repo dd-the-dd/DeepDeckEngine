@@ -2,15 +2,20 @@
 //! attacking or blocking creature. A removed attacker deals and is dealt no
 //! combat damage; a creature it was blocked by stays blocking nothing. An
 //! attacker whose blocker is removed remains blocked (CR 509.1h).
+//! `OBJECT becomes blocked` (CR 509.1h) makes a declared attacker a blocked
+//! creature without a blocker: it assigns combat damage to no one unless a
+//! rule lets it assign that damage otherwise.
 //! `None`/`Ok(false)` means not handled; `Some(false)` means recognized but invalid.
 use super::super::*;
 
 /// The rules-state kind recording a removal for the rest of the turn.
 const REMOVED_FROM_COMBAT: &str = "removedFromCombat";
+/// The rules-state kind recording an attacker an effect made blocked.
+const BECAME_BLOCKED: &str = "becameBlockedByEffect";
 
 pub(super) fn supports_effect(effect: &Value) -> Option<bool> {
     Some(match value_kind(effect) {
-        Some("removeFromCombat") => {
+        Some("removeFromCombat" | "becomeBlocked") => {
             target_reference_supported(&effect["permanent"])
                 || object_expression_supported(&effect["permanent"])
         }
@@ -28,12 +33,16 @@ impl GameEngine {
         decisions: &mut BTreeMap<String, Value>,
         _provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
-        if value_kind(effect) != Some("removeFromCombat") {
-            return Err(EngineError::new(format!(
-                "unsupported effect reached execution: {}",
-                value_kind(effect).unwrap_or("missingKind")
-            )));
-        }
+        let block = match value_kind(effect) {
+            Some("removeFromCombat") => false,
+            Some("becomeBlocked") => true,
+            _ => {
+                return Err(EngineError::new(format!(
+                    "unsupported effect reached execution: {}",
+                    value_kind(effect).unwrap_or("missingKind")
+                )));
+            }
+        };
         let mut instance_ids = self
             .resolve_runtime_object_ids(&effect["permanent"], stack_object, bindings, decisions)
             .unwrap_or_default();
@@ -44,9 +53,55 @@ impl GameEngine {
             instance_ids.push(instance_id);
         }
         for instance_id in instance_ids {
-            self.remove_permanent_from_combat(&instance_id);
+            if block {
+                self.make_attacker_blocked(&instance_id);
+            } else {
+                self.remove_permanent_from_combat(&instance_id);
+            }
         }
         Ok(true)
+    }
+
+    /// CR 509.1h: a declared attacker becomes blocked although no creature
+    /// blocks it. A permanent that is not attacking is unchanged.
+    fn make_attacker_blocked(&mut self, instance_id: &str) {
+        let Some((player_index, card_index)) = self.permanent_position(instance_id) else {
+            return;
+        };
+        let attacking = self
+            .state
+            .combat
+            .attackers
+            .iter()
+            .any(|attacker| attacker.attacker_id == instance_id);
+        if !attacking || self.became_blocked_by_effect(instance_id) {
+            return;
+        }
+        self.state.rule_modifiers.push(json!({
+            "kind": BECAME_BLOCKED,
+            "cardInstanceId": instance_id,
+            "turn": self.state.turn_number,
+        }));
+        let controller = self.state.players[player_index].battlefield[card_index]
+            .controller
+            .clone();
+        self.record_event(
+            "attackerBecameBlocked",
+            Some(controller),
+            Some(instance_id.to_string()),
+            json!({}),
+        );
+    }
+
+    /// Whether an effect made this attacker blocked during this turn's
+    /// combat (CR 509.1h); it stays blocked for the rest of the combat.
+    pub(in crate::engine) fn became_blocked_by_effect(&self, instance_id: &str) -> bool {
+        let turn = u64::from(self.state.turn_number);
+        self.state.rule_modifiers.iter().any(|modifier| {
+            value_kind(modifier) == Some(BECAME_BLOCKED)
+                && modifier["turn"].as_u64() == Some(turn)
+                && modifier["cardInstanceId"].as_str() == Some(instance_id)
+        })
     }
 
     /// CR 506.4: the permanent is no longer an attacking or blocking
@@ -99,12 +154,21 @@ impl GameEngine {
     /// The combat damage step reads the declared attacks and blocks: the
     /// permanents removed from combat this turn leave them. A removed
     /// attacker leaves the attacks and its blocks; a removed blocker leaves
-    /// the blocks of its attacker, which stays blocked.
+    /// the blocks of its attacker, which stays blocked. An attacker an
+    /// effect made blocked enters the blocks with no blocker.
     pub(in crate::engine) fn prune_removed_from_combat(
         &mut self,
         attacks: &mut BTreeMap<String, AttackAssignment>,
         blocks: &mut BTreeMap<String, Vec<String>>,
     ) {
+        let made_blocked = attacks
+            .keys()
+            .filter(|attacker_id| self.became_blocked_by_effect(attacker_id))
+            .cloned()
+            .collect::<Vec<_>>();
+        for attacker_id in made_blocked {
+            blocks.entry(attacker_id).or_default();
+        }
         let turn = u64::from(self.state.turn_number);
         let removed = self
             .state

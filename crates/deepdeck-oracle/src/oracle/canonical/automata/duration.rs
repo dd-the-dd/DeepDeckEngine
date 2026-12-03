@@ -214,6 +214,12 @@ pub(in crate::oracle::canonical) fn chained_predicate_follows(
             .peek()
             .is_some_and(|raw| raw.eq_ignore_ascii_case("and"))
             && super::stative_grant_window_follows(cursor, 1))
+        // `get +2/+0 and gain all creature types until end of turn`: the
+        // chained subtype change (CR 205.3m) states the chain's duration.
+        || (cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("and"))
+            && super::become_types::creature_types_gain_at(cursor, 1))
 }
 
 /// Whether the cursor stands on a written duration introducer that excludes

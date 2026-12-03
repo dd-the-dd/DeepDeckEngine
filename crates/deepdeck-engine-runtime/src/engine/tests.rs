@@ -20662,6 +20662,9 @@ mod extra_turn_runtime;
 #[path = "tests/player_designations_runtime.rs"]
 mod player_designations_runtime;
 
+#[path = "tests/combat_status_rules_runtime.rs"]
+mod combat_status_rules_runtime;
+
 #[path = "tests/verb_lexicon_rows_runtime.rs"]
 mod verb_lexicon_rows_runtime;
 

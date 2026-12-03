@@ -1,0 +1,713 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "clause-object-subject-verbs-batch15",
+  "cases": [
+    {
+      "id": "exact-fog-patch-attacking-creatures-become-blocked",
+      "request": {
+        "cardName": "Fog Patch",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Cast this spell only during the declare blockers step.\nAttacking creatures become blocked. (This spell works on creatures that can't be blocked.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"becomeBlocked\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-choking-vines-targets-become-blocked",
+      "request": {
+        "cardName": "Choking Vines",
+        "typeLine": "Instant",
+        "manaCost": "{X}{G}",
+        "oracleText": "Cast this spell only during the declare blockers step.\nX target attacking creatures become blocked. Choking Vines deals 1 damage to each of those creatures. (This spell works on creatures that can't be blocked.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "becomeBlocked"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"dealDamage\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-predatory-focus-assign-as-though-unblocked",
+      "request": {
+        "cardName": "Predatory Focus",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{G}{G}",
+        "oracleText": "You may have creatures you control assign their combat damage this turn as though they weren't blocked.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"assignsCombatDamageAsThoughUnblocked\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"untilEndOfCurrentTurn\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-outmaneuver-blocked-targets-assign-as-though-unblocked",
+      "request": {
+        "cardName": "Outmaneuver",
+        "typeLine": "Instant",
+        "manaCost": "{X}{R}",
+        "oracleText": "X target blocked creatures assign their combat damage this turn as though they weren't blocked.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"assignsCombatDamageAsThoughUnblocked\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"untilEndOfCurrentTurn\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-plagon-assigns-damage-equal-to-toughness",
+      "request": {
+        "cardName": "Plagon, Lord of the Beach",
+        "typeLine": "Legendary Creature — Starfish Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "When Plagon enters, draw a card for each creature you control with toughness greater than its power.\n{W/U}: Target creature you control assigns combat damage equal to its toughness rather than its power this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"assignsCombatDamageUsingToughness\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"untilEndOfCurrentTurn\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-kingpin-collection-assigns-damage-equal-to-toughness",
+      "request": {
+        "cardName": "The Kingpin of Crime",
+        "typeLine": "Legendary Creature — Human Villain",
+        "manaCost": "{1}{W}{B}",
+        "oracleText": "Extort (Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much life.)\nWhenever you attack, you may pay 2 life. If you do, until end of turn, creatures you control with toughness greater than their power assign combat damage equal to their toughness rather than their power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"assignsCombatDamageUsingToughness\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-amoeboid-changeling-gains-and-loses-all-creature-types",
+      "request": {
+        "cardName": "Amoeboid Changeling",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{1}{U}",
+        "oracleText": "Changeling (This card is every creature type.)\n{T}: Target creature gains all creature types until end of turn.\n{T}: Target creature loses all creature types until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"subtypeClass\":\"creature\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"mode\":\"all\""
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"subtypeClass\":\"creature\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"mode\":\"none\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-nameless-inversion-chain-loses-all-creature-types",
+      "request": {
+        "cardName": "Nameless Inversion",
+        "typeLine": "Kindred Instant — Shapeshifter",
+        "manaCost": "{1}{B}",
+        "oracleText": "Changeling (This card is every creature type.)\nTarget creature gets +3/-3 and loses all creature types until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"mode\":\"none\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"untilEndOfCurrentTurn\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mirror-entity-base-stats-and-all-creature-types",
+      "request": {
+        "cardName": "Mirror Entity",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{2}{W}",
+        "oracleText": "Changeling (This card is every creature type.)\n{X}: Until end of turn, creatures you control have base power and toughness X/X and gain all creature types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"mode\":\"all\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"setBasePowerToughness\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-wind-shear-collection-chain-loses-flying",
+      "request": {
+        "cardName": "Wind Shear",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Attacking creatures with flying get -2/-2 and lose flying until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"flying\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"untilEndOfCurrentTurn\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-agility-bobblehead-target-set-chain-cant-be-blocked-except",
+      "request": {
+        "cardName": "Agility Bobblehead",
+        "typeLine": "Artifact — Bobblehead",
+        "manaCost": "{3}",
+        "oracleText": "{T}: Add one mana of any color.\n{3}, {T}: Up to X target creatures you control each gain haste until end of turn and can't be blocked this turn except by creatures with haste, where X is the number of Bobbleheads you control as you activate this ability.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"haste\""
+              },
+              {
+                "pointer": "",
+                "contains": "cantBeBlocked"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ellie-damage-source-chain-gains-indestructible",
+      "request": {
+        "cardName": "Ellie, Vengeful Hunter",
+        "typeLine": "Legendary Creature — Human Survivor",
+        "manaCost": "{1}{B}{R}",
+        "oracleText": "Pay 2 life, Sacrifice another creature: Ellie deals 2 damage to target player and gains indestructible until end of turn.\nPartner—Survivors (You can have two commanders if both have this ability.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"dealDamage\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"indestructible\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-target-set-chain-cant-be-blocked",
+      "request": {
+        "cardName": "Object Clause Witness",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Up to two target creatures each get +1/+0 until end of turn and can't be blocked this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "cantBeBlocked"
+              },
+              {
+                "pointer": "",
+                "contains": "\"untilEndOfCurrentTurn\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-single-target-becomes-blocked",
+      "request": {
+        "cardName": "Object Clause Witness",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "Target attacking creature becomes blocked.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "becomeBlocked"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-distributive-each-assigns-toughness",
+      "request": {
+        "cardName": "Object Clause Witness",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Each creature you control assigns combat damage equal to its toughness rather than its power this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"assignsCombatDamageUsingToughness\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-causative-singular-assigns-no-combat-damage",
+      "request": {
+        "cardName": "Object Clause Witness",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "You may have target creature assign no combat damage this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"assignsNoCombatDamage\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-stats-then-gain-all-creature-types",
+      "request": {
+        "cardName": "Object Clause Witness",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Target creature gets +1/+1 and gains all creature types until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"mode\":\"all\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"untilEndOfCurrentTurn\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-chain-assigns-as-though-unblocked",
+      "request": {
+        "cardName": "Object Clause Witness",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "Target creature gets +2/+2 until end of turn and assigns its combat damage this turn as though it weren't blocked.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"assignsCombatDamageAsThoughUnblocked\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-and-it-deals-without-antecedent",
+      "request": {
+        "cardName": "Object Clause Witness",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Sacrifice a creature and it deals 3 damage to target player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "reference.source-or-anaphor.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-loses-all-abilities-and-is-named",
+      "request": {
+        "cardName": "Object Clause Witness",
+        "typeLine": "Instant",
+        "manaCost": "{1}",
+        "oracleText": "Target creature loses all abilities and is named Bob until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "effect.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-becomes-blocked-by-a-blocker",
+      "request": {
+        "cardName": "Object Clause Witness",
+        "typeLine": "Instant",
+        "manaCost": "{1}",
+        "oracleText": "Target creature becomes blocked by target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "clause.verb.unsupported"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-as-though-unblocked-without-duration",
+      "request": {
+        "cardName": "Object Clause Witness",
+        "typeLine": "Instant",
+        "manaCost": "{1}",
+        "oracleText": "Target creature assigns its combat damage as though it weren't blocked.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "expectedContains": "a duration for the combat-damage rule"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-as-though-unblocked-possessive-number",
+      "request": {
+        "cardName": "Object Clause Witness",
+        "typeLine": "Instant",
+        "manaCost": "{1}",
+        "oracleText": "Two target creatures assign its combat damage this turn as though they weren't blocked.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "object-rule.as-though-unblocked",
+            "expectedContains": "`their` agreeing"
+          }
+        ]
+      }
+    }
+  ]
+}

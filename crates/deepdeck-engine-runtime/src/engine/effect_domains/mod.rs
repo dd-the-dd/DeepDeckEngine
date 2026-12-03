@@ -321,7 +321,7 @@ fn domain(effect: &Value) -> Option<Domain> {
         Some("becomeMonarch" | "takeInitiative" | "temptWithRing" | "skipTurnPart") => {
             Some(Domain::PlayerDesignations)
         }
-        Some("removeFromCombat") => Some(Domain::CombatRemoval),
+        Some("removeFromCombat" | "becomeBlocked") => Some(Domain::CombatRemoval),
         Some("turnPermanentFaceUp" | "turnPermanentFaceDown") => Some(Domain::FaceStatus),
         Some("unattachPermanent") => Some(Domain::Attachment),
         Some("changeRoomDoor") => Some(Domain::RoomDoors),

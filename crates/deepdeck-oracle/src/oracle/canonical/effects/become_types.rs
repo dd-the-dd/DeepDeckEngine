@@ -154,6 +154,7 @@ pub(in crate::oracle::canonical) fn lower_copiable_characteristic_changes<Subjec
         || node.characteristics.loses_all_abilities
         || !node.characteristics.lost_keywords.is_empty()
         || node.characteristics.all_creature_types
+        || node.characteristics.loses_all_creature_types
         || node.characteristics.base_power.is_some()
         || node.characteristics.switches_power_toughness
     {
@@ -450,6 +451,17 @@ pub(in crate::oracle::canonical) fn lower_become_types_to_object_in_scope(
             "object": object,
             "subtypeClass": "creature",
             "mode": "all",
+            "duration": duration,
+        }));
+    }
+    if node.characteristics.loses_all_creature_types {
+        // CR 205.3m, 613.1d: the creature subtype set becomes empty in layer
+        // 4, after characteristic-defining abilities such as changeling.
+        effects.push(json!({
+            "kind": "modifySubtypeSet",
+            "object": object,
+            "subtypeClass": "creature",
+            "mode": "none",
             "duration": duration,
         }));
     }

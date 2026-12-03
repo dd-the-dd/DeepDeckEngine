@@ -483,7 +483,14 @@ impl GameEngine {
                 .filter(|blocker_id| self.permanent_position(blocker_id).is_some())
                 .cloned()
                 .collect::<Vec<_>>();
-            if blocker_ids.is_empty() {
+            // A blocked attacker without a blocker assigns no combat damage
+            // (CR 509.1h), unless it assigns it as though it weren't blocked.
+            if blocker_ids.is_empty()
+                && !self.permanent_has_keyword(
+                    &attacker,
+                    static_player_permissions::ASSIGNS_AS_THOUGH_UNBLOCKED,
+                )
+            {
                 continue;
             }
             if let Some(unblocked) =

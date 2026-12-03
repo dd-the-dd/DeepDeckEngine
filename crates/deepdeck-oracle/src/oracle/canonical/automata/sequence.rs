@@ -832,7 +832,19 @@ fn recognize_effect_sequence_attempt_scoped(
                     ) => Some(reference),
                     _ => None,
                 };
-                if action_context.verb_chain_subject.is_some()
+                // A declared target set or a stable collection subject
+                // (`connector::verb_chain_operand`).
+                action_context.verb_chain_operand = match action_context.verb_chain_subject {
+                    Some(_) => None,
+                    None => effect_index.checked_sub(1).and_then(|previous_index| {
+                        super::verb_chain_operand(
+                            memory.connectors.last(),
+                            memory.effects.last(),
+                            previous_index,
+                        )
+                    }),
+                };
+                if super::verb_chain_active(&action_context)
                     && memory.causative_effect == effect_index.checked_sub(1)
                 {
                     action_context.subject_verb_agreement =
@@ -2546,7 +2558,7 @@ fn recognize_effect_sequence_attempt_scoped(
                 // `X becomes TYPES and gets +N/+N until end of turn`: one
                 // trailing duration scopes the whole verb chain (CR 611.2a).
                 // The type change before it stated none and waited for it.
-                if base_action_context.verb_chain_subject.is_some()
+                if super::verb_chain_active(&base_action_context)
                     && let LocalEffectNode::ModifyStats(stats) = &effect
                     && stats.duration != super::EffectDurationNode::Indefinite
                     && let Some(LocalEffectNode::BecomeTypes(change)) = memory.effects.last_mut()
@@ -2559,7 +2571,7 @@ fn recognize_effect_sequence_attempt_scoped(
                 // (`recognize_chainable_trailing_duration`) and receives the
                 // one the chain states; a chain ending without one leaves it
                 // indefinite (CR 611.2a).
-                if base_action_context.verb_chain_subject.is_some()
+                if super::verb_chain_active(&base_action_context)
                     && matches!(memory.connectors.last(), Some(EffectConnector::And))
                     && let Some(chained) = verb_chain_trailing_duration(&effect)
                     && let Some(LocalEffectNode::ModifyStats(stats)) = memory.effects.last_mut()
