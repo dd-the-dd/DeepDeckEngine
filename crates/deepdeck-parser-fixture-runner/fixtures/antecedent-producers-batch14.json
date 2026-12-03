@@ -461,6 +461,91 @@
           }
         ]
       }
+    },
+    {
+      "id": "second-harvest-exact-collection-member-token-copy",
+      "request": {
+        "cardName": "Second Harvest",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "For each token you control, create a token that's a copy of that permanent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "rhys-the-redeemed-exact-collection-member-token-copy",
+      "request": {
+        "cardName": "Rhys the Redeemed",
+        "typeLine": "Legendary Creature — Elf Warrior",
+        "manaCost": "{G/W}",
+        "oracleText": "{2}{G/W}, {T}: Create a 1/1 green and white Elf Warrior creature token.\n{4}{G/W}{G/W}, {T}: For each creature token you control, create a token that's a copy of that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "clone-legion-exact-collection-member-token-copy",
+      "request": {
+        "cardName": "Clone Legion",
+        "typeLine": "Sorcery",
+        "manaCost": "{7}{U}{U}",
+        "oracleText": "For each creature target player controls, create a token that's a copy of that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-collection-member-counter-placement",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "For each artifact creature you control, put a +1/+1 counter on that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-collection-member-leaks-out-of-loop",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "For each creature you control, create a token that's a copy of that creature. That creature gains haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }

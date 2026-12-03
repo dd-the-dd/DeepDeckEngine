@@ -428,13 +428,18 @@ impl SequenceMemory {
     /// refused by the caller before the sentence closes.
     fn close_iteration(&mut self) {
         if let Some(open) = self.open_iteration.take() {
+            let object_member = matches!(
+                open.domain,
+                super::IterationDomain::DeclaredObjects(_)
+                    | super::IterationDomain::Collection { .. }
+            );
             self.iterations.push(super::IterationFrameNode {
                 first_effect: open.first_effect,
                 end_effect: self.effects.len(),
                 domain: open.domain,
             });
             self.last_player_target = open.shadowed_player_target;
-            if let super::IterationDomain::DeclaredObjects(_) = open.domain {
+            if object_member {
                 // The member named by the body is no antecedent after it.
                 self.permanent_subject_scope = open.shadowed_scope;
                 self.last_target = open.shadowed_target;
@@ -946,7 +951,7 @@ fn recognize_effect_sequence_attempt_scoped(
                 super::publish_installed_program_antecedents(cursor, &memory.effects);
                 super::publish_installed_unless_payer(cursor, &memory.unless);
                 if let Some(open) = &memory.open_iteration {
-                    install_iteration_environment(cursor, open.domain);
+                    install_iteration_environment(cursor, &open.domain);
                 }
                 let base_action_context = action_context;
                 let mut preposed_duration = memory.sentence_duration.clone();
@@ -2342,6 +2347,24 @@ fn recognize_effect_sequence_attempt_scoped(
                                         performer,
                                         effect: Box::new(action),
                                     });
+                                }
+                                // `For each creature you control, create a
+                                // token that's a copy of that creature.`: a
+                                // body that names the member is performed
+                                // once per permanent (CR 608.2c), not scaled.
+                                if context.sentence_conditionals
+                                    && memory.open_iteration.is_none()
+                                    && let PreposedForEach::Count(amount) = &count
+                                    && let Some(domain) = super::collection_iteration_domain(
+                                        cursor,
+                                        amount,
+                                        memory.effects.len(),
+                                    )
+                                {
+                                    attempt_frame.commit();
+                                    open_iteration(&mut memory, domain);
+                                    attempt_frame.clear();
+                                    continue 'sequence;
                                 }
                                 preposed_for_each = Some(count);
                                 continue;
@@ -4767,18 +4790,30 @@ fn performed_agreement_of_player(
 /// declared objects makes its member the singular object antecedent of the
 /// body (`that creature`, `it`).
 fn open_iteration(memory: &mut SequenceMemory, domain: super::IterationDomain) {
+    let shadowed_scope = memory.permanent_subject_scope;
+    match &domain {
+        super::IterationDomain::DeclaredObjects(binding) => {
+            memory.permanent_subject_scope = super::PermanentSubjectScope::Local(Some(
+                super::PermanentEffectReference::Target(*binding),
+            ));
+        }
+        // The loop variable of `For each OBJECTS,` (CR 608.2c).
+        super::IterationDomain::Collection { member, .. } => {
+            memory.permanent_subject_scope = super::PermanentSubjectScope::Local(Some(
+                super::collection_member_reference(*member),
+            ));
+        }
+        super::IterationDomain::Players(_) => {}
+    }
     let open = OpenIteration {
         first_effect: memory.effects.len(),
-        domain,
         shadowed_player_target: memory.last_player_target.take(),
-        shadowed_scope: memory.permanent_subject_scope,
+        shadowed_scope,
         shadowed_target: memory.last_target,
+        domain,
     };
-    if let super::IterationDomain::DeclaredObjects(binding) = domain {
-        memory.permanent_subject_scope = super::PermanentSubjectScope::Local(Some(
-            super::PermanentEffectReference::Target(binding),
-        ));
-        memory.last_target = Some(binding);
+    if let super::IterationDomain::DeclaredObjects(binding) = &open.domain {
+        memory.last_target = Some(*binding);
     }
     memory.open_iteration = Some(open);
 }
@@ -4789,8 +4824,11 @@ fn open_iteration(memory: &mut SequenceMemory, domain: super::IterationDomain) {
 /// declaration, unless payer or event player is a nearer antecedent.
 fn install_iteration_environment(
     cursor: &mut OracleTokenCursor<'_>,
-    domain: super::IterationDomain,
+    domain: &super::IterationDomain,
 ) {
+    // `For each OBJECTS, ... that NOUN`: the member is the body's nearest
+    // singular object antecedent.
+    super::install_collection_member(cursor, domain);
     let super::IterationDomain::Players(_) = domain else {
         return;
     };

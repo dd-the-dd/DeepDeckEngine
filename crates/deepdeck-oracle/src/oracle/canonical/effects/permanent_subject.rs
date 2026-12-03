@@ -75,6 +75,17 @@ pub(in crate::oracle::canonical) fn bound_permanent_reference_value(
         PermanentEffectReference::Attached(_) => {
             Some(json!({"kind":"attachedPermanent","attachment":self_ref()}))
         }
+        // The member of the enclosing collection iteration (`For each
+        // creature you control, ... that creature`): the loop rebinds it to
+        // each permanent in turn (`forEachObject.bind`).
+        PermanentEffectReference::ActionResult(result)
+            if result.effect_index >= ITERATION_MEMBER_OFFSET =>
+        {
+            Some(json!({
+                "kind": "boundValue",
+                "id": iteration_member_binding(result.effect_index - ITERATION_MEMBER_OFFSET),
+            }))
+        }
         // The one object an earlier action of the program selected or moved;
         // the program lowering binds that action's result under this id
         // (`resolve_action_result_objects`).
@@ -127,6 +138,8 @@ pub(super) fn single_object_reference(value: Value) -> Option<Value> {
         })),
         "self"
         | "chosenTarget"
+        // The member of a collection iteration (`iteration_member_binding`).
+        | "boundValue"
         | "attachedPermanent"
         | "triggeringPermanent"
         | "observedEventObject"

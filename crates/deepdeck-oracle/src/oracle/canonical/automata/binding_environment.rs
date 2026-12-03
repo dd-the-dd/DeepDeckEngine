@@ -481,6 +481,11 @@ pub(in crate::oracle::canonical) enum ObjectProducer {
     /// object of that noun: the spell satisfies no such nominal, so this
     /// producer never replaces the singular object antecedent.
     CastFactSpell(super::LocalObjectReference),
+    /// `For each creature you control, create a token that's a copy of that
+    /// creature.`: the loop variable of a collection iteration, the nearest
+    /// singular antecedent of its body (CR 608.2c), registered with the
+    /// iterated query as its selector (`install_collection_member`).
+    IterationMember,
 }
 
 /// The payer of an `unless` frame as a later reference to that player: the
@@ -1821,6 +1826,21 @@ fn registered_nominal(surface: &str) -> Option<TargetNominal> {
     }
 }
 
+/// Whether the demonstrative nominal `raw` (`creature`, `creature's`,
+/// `permanent`) names a member of a collection of `predicate`: a nominal the
+/// predicate guarantees, or `permanent` for any battlefield collection.
+pub(in crate::oracle::canonical) fn member_nominal_names(
+    raw: &str,
+    predicate: &ObjectPredicate,
+) -> bool {
+    registered_nominal(raw)
+        .or_else(|| possessive_nominal(raw))
+        .is_some_and(|nominal| {
+            nominal == TargetNominal::Domain(ObjectKind::Permanent)
+                || predicate_names_nominal(predicate, nominal)
+        })
+}
+
 /// The registered nominal of a `this NOUN` source surface at the cursor
 /// (`this creature`), before it is read. Lexical lookahead only.
 pub(in crate::oracle::canonical) fn this_object_nominal_at(
@@ -3131,6 +3151,18 @@ pub(in crate::oracle::canonical) fn resolve_nominal_antecedent(
     departed_readable: bool,
 ) -> Result<PermanentEffectReference, &'static str> {
     let creature = TargetNominal::CardType(ObjectCardType::Creature);
+    // `For each creature you control, ... that creature`: the loop variable
+    // of the enclosing collection iteration is the nearest antecedent with a
+    // nominal its query guarantees (a battlefield permanent: `permanent`
+    // names it whatever the query is), before the program's results and the
+    // event's object (CR 608.2c).
+    if let Some(member) = environment.object.as_ref().filter(|member| {
+        super::iteration_member_of(member.reference).is_some()
+            && (antecedent_names(member, nominals)
+                || nominals.contains(&TargetNominal::Domain(ObjectKind::Permanent)))
+    }) {
+        return Ok(member.reference);
+    }
     if environment.frame.combat_counterpart
         && !environment.local_object_scope
         && nominals == [creature]

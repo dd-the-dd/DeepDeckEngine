@@ -4,6 +4,8 @@
 //! PlayerIteration := "for" "each" Population ","            BODY "."
 //! Population      := "player" | "opponent" | "other" "player"
 //! MemberIteration := "for" "each" "of" SetAnaphor ","       BODY "."
+//! CollectionIteration := "for" "each" ObjectQuery ","       BODY "."
+//!                        (BODY names the member: `that NOUN`)
 //! SetAnaphor      := "them" | "those" NOUN-PHRASE
 //! RepeatProcess   := "repeat" "this" "process" [Bound]
 //!                  | "repeat" "the" "following" "process" Amount "times"
@@ -19,7 +21,11 @@
 //! performance asks the runtime to perform the process again; the process
 //! itself is the program read before it, never guessed from the text.
 use super::super::{MachineResult, OracleTokenCursor};
-use super::{NumericExpression, TargetBinding};
+use super::{
+    ActionResultReference, NumericExpression, ObjectPredicate, ObjectQueryNode,
+    ObjectSubjectAntecedent, PermanentCountMeasure, PermanentEffectReference, TargetBinding,
+    TargetSelector,
+};
 
 /// The population a `For each PLAYER,` frame iterates in turn order
 /// (CR 101.4, 102.2, 102.3).
@@ -34,7 +40,7 @@ pub(in crate::oracle::canonical) enum IterationPopulation {
 }
 
 /// What one iteration frame ranges over.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum IterationDomain {
     /// `For each opponent, ...`: the body names the member as `that
     /// player`, `that opponent` or `they`.
@@ -43,11 +49,22 @@ pub(in crate::oracle::canonical) enum IterationDomain {
     /// objects one plural target slot of the program declared (CR 115.1).
     /// The body names the member as `that creature` or `it`.
     DeclaredObjects(TargetBinding),
+    /// `For each creature token you control, create a token that's a copy
+    /// of that creature.`: the battlefield permanents a query denotes as
+    /// the frame begins (CR 608.2c). The body names the member as `that
+    /// NOUN`, read through the loop variable `member` (the program position
+    /// the frame was opened at, kept when the frame is shifted so the
+    /// member's binding stays the one its readers were given).
+    Collection {
+        member: usize,
+        objects: super::ObjectQueryNode,
+        exclude_source: bool,
+    },
 }
 
 /// One distributive frame over the actions `first_effect..end_effect` of a
 /// program: the body sentence is performed once per member, in turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct IterationFrameNode {
     pub first_effect: usize,
     pub end_effect: usize,
@@ -72,6 +89,126 @@ impl IterationFrameNode {
             domain,
         }
     }
+}
+
+/// The index space of a collection iteration's loop variable: the member
+/// of `For each OBJECTS,` is read as the one object of the frame, keyed
+/// `ITERATION_MEMBER_OFFSET + member`, disjoint from every action index and
+/// from the outcome producer space (`PRIOR_STEP_RESULT_OFFSET`). It is
+/// lowered directly to the loop's binding (`iteration_member_binding`).
+pub(in crate::oracle::canonical) const ITERATION_MEMBER_OFFSET: usize = 1 << 22;
+
+/// The singular reference the body of a collection iteration reads for its
+/// member: a battlefield permanent while the pass is performed.
+pub(in crate::oracle::canonical) fn collection_member_reference(
+    member: usize,
+) -> PermanentEffectReference {
+    PermanentEffectReference::ActionResult(ActionResultReference {
+        effect_index: ITERATION_MEMBER_OFFSET + member,
+        permanent: true,
+    })
+}
+
+/// The loop variable a reference names, when it is the member of a
+/// collection iteration.
+pub(in crate::oracle::canonical) fn iteration_member_of(
+    reference: PermanentEffectReference,
+) -> Option<usize> {
+    match reference {
+        PermanentEffectReference::ActionResult(result) => {
+            result.effect_index.checked_sub(ITERATION_MEMBER_OFFSET)
+        }
+        _ => None,
+    }
+}
+
+/// The runtime binding a collection iteration rebinds to each member in
+/// turn (`forEachObject.bind`).
+pub(in crate::oracle::canonical) fn iteration_member_binding(member: usize) -> String {
+    format!("iteratedMember{member}")
+}
+
+/// Whether the sentence at the cursor names the member of an iteration
+/// over objects of `predicate` with a demonstrative nominal (`that
+/// creature`, `that creature's toughness`, `that permanent`). Lexical
+/// lookahead over the one sentence (outside quoted abilities); it proves no
+/// binding: the body's reference resolver binds the member.
+fn sentence_names_member(cursor: &OracleTokenCursor<'_>, predicate: &ObjectPredicate) -> bool {
+    let mut quoted = false;
+    let mut offset = 0;
+    while let Some(raw) = cursor.peek_ahead(offset) {
+        match raw {
+            "\"" => quoted = !quoted,
+            "\u{201C}" => quoted = true,
+            "\u{201D}" => quoted = false,
+            "." if !quoted => return false,
+            _ if !quoted && raw.eq_ignore_ascii_case("that") => {
+                if cursor
+                    .peek_ahead(offset + 1)
+                    .is_some_and(|noun| super::member_nominal_names(noun, predicate))
+                {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+        offset += 1;
+    }
+    false
+}
+
+/// The frame of a preposed `For each OBJECTS,` whose sentence names its
+/// member (CR 608.2c): the count it read is a count of battlefield
+/// permanents, iterated one pass per object instead of scaling the
+/// sentence's action. Any other count, or a sentence that never names the
+/// member, stays the preposed multiplier.
+pub(in crate::oracle::canonical) fn collection_iteration_domain(
+    cursor: &OracleTokenCursor<'_>,
+    count: &NumericExpression,
+    member: usize,
+) -> Option<IterationDomain> {
+    let NumericExpression::PermanentCount(count) = count else {
+        return None;
+    };
+    if count.measure != PermanentCountMeasure::Objects {
+        return None;
+    }
+    let objects = ObjectQueryNode {
+        predicate: count.predicate.clone(),
+        controller: count.controller,
+        exclude_source: count.exclude_source,
+    };
+    (objects.denotes_battlefield_permanents() && sentence_names_member(cursor, &objects.predicate))
+        .then(|| IterationDomain::Collection {
+            member,
+            objects,
+            exclude_source: count.exclude_source,
+        })
+}
+
+/// The binding environment of an action inside `For each OBJECTS, ...`:
+/// the member is the nearest singular object antecedent of the body (`that
+/// creature`, `it`, `its power`), registered with the iterated query as its
+/// selector; no object an earlier action selected or moved is nearer.
+pub(in crate::oracle::canonical) fn install_collection_member(
+    cursor: &mut OracleTokenCursor<'_>,
+    domain: &IterationDomain,
+) {
+    let IterationDomain::Collection {
+        member, objects, ..
+    } = domain
+    else {
+        return;
+    };
+    let mut environment = super::installed_binding_environment(cursor);
+    environment.object = Some(ObjectSubjectAntecedent {
+        reference: collection_member_reference(*member),
+        selector: Some(TargetSelector::Object(objects.predicate.clone())),
+    });
+    environment.object_producer = Some(super::ObjectProducer::IterationMember);
+    environment.local_object_scope = true;
+    environment.result_object = None;
+    cursor.replace_binding_environment(Some(std::sync::Arc::new(environment)));
 }
 
 /// Which process a repetition names.
