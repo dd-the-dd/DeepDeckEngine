@@ -85,6 +85,12 @@ impl CatalogPrinting {
 struct StoredCardCatalog {
     cards: HashMap<String, Vec<CatalogPrinting>>,
     sets: BTreeMap<String, String>,
+    /// Alchemy spellbooks (digital-only): the normalized name of a card to
+    /// the exact names of the cards of its spellbook, in catalog order.
+    /// Optional: a catalog without spellbook data has no entry here, and an
+    /// effect that reads a spellbook is then not executable.
+    #[serde(default)]
+    spellbooks: HashMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -254,12 +260,86 @@ pub fn named_token_printing(name: &str) -> Result<Option<&'static CatalogPrintin
 pub fn named_card_printing(name: &str) -> Result<Option<&'static CatalogPrinting>, String> {
     let normalized = name.trim().to_lowercase();
     Ok(catalog()?.cards.get(&normalized).and_then(|printings| {
-        printings.iter().find(|printing| {
-            !printing.is_token.unwrap_or(false)
-                && !printing.is_game_piece.unwrap_or(false)
-                && printing.type_line.is_some()
-        })
+        printings
+            .iter()
+            .find(|printing| is_ordinary_printing(printing))
     }))
+}
+
+/// What the card catalog knows of an ordinary card name (CR 201.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CatalogCardIdentity {
+    /// An ordinary-card printing has exactly this name.
+    Known,
+    /// The catalog holds ordinary cards and none has this name.
+    Unknown,
+    /// No catalog of ordinary cards is available (no catalog file, or a
+    /// catalog of game pieces only): the identity cannot be decided here.
+    Unavailable,
+}
+
+fn is_ordinary_printing(printing: &CatalogPrinting) -> bool {
+    !printing.is_token.unwrap_or(false)
+        && !printing.is_game_piece.unwrap_or(false)
+        && printing.type_line.is_some()
+}
+
+fn ordinary_card_identity_in(
+    catalog: &StoredCardCatalog,
+    holds_ordinary_cards: bool,
+    name: &str,
+) -> CatalogCardIdentity {
+    if !holds_ordinary_cards {
+        return CatalogCardIdentity::Unavailable;
+    }
+    let normalized = name.trim().to_lowercase();
+    let known = catalog
+        .cards
+        .get(&normalized)
+        .is_some_and(|printings| printings.iter().any(is_ordinary_printing));
+    if known {
+        CatalogCardIdentity::Known
+    } else {
+        CatalogCardIdentity::Unknown
+    }
+}
+
+fn holds_ordinary_cards(catalog: &StoredCardCatalog) -> bool {
+    catalog
+        .cards
+        .values()
+        .any(|printings| printings.iter().any(is_ordinary_printing))
+}
+
+/// The identity of an ordinary card name in the local catalog, for readers
+/// that must not accept a card the catalog does not know (conjure). The
+/// answer never guesses: without a catalog of ordinary cards it is
+/// `Unavailable`, and the consumer decides how to fail.
+pub fn ordinary_card_identity(name: &str) -> CatalogCardIdentity {
+    static HOLDS_ORDINARY: OnceLock<bool> = OnceLock::new();
+    match catalog() {
+        Ok(catalog) => {
+            let holds = *HOLDS_ORDINARY.get_or_init(|| holds_ordinary_cards(catalog));
+            ordinary_card_identity_in(catalog, holds, name)
+        }
+        Err(_) => CatalogCardIdentity::Unavailable,
+    }
+}
+
+fn spellbook_in<'a>(catalog: &'a StoredCardCatalog, name: &str) -> Option<&'a [String]> {
+    catalog
+        .spellbooks
+        .get(&name.trim().to_lowercase())
+        .map(Vec::as_slice)
+        .filter(|cards| !cards.is_empty())
+}
+
+/// The exact names of the cards of `name`'s Alchemy spellbook, when the
+/// local catalog carries that spellbook (imported by
+/// `scripts/import-alchemy-spellbooks.py`). `None` when the catalog or the
+/// spellbook is absent: a reader of the spellbook is then not executable.
+pub fn spellbook_card_names(name: &str) -> Option<&'static [String]> {
+    spellbook_in(catalog().ok()?, name)
 }
 
 /// Returns the exact normalized names backed by at least one ordinary-card
@@ -488,3 +568,7 @@ mod tests {
         fs::remove_dir_all(directory).expect("catalog fixture cleanup");
     }
 }
+
+#[cfg(test)]
+#[path = "spellbook_tests.rs"]
+mod spellbook_tests;

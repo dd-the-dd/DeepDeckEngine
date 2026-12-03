@@ -267,7 +267,9 @@ fn recognize_effect_reminder(
                 cursor, keywords, plural,
             ))
         }
-        _ => None,
+        // A seek's reminder (`digital_card_action.rs`).
+        effect => super::recognize_digital_card_action_reminder(cursor, effect)
+            .map(|result| result.map(|()| AbilityReminderOwner::Mechanic)),
     }
 }
 

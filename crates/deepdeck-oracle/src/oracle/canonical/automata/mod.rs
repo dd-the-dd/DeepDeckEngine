@@ -2760,9 +2760,14 @@ pub(in crate::oracle::canonical) use untap_restriction::{
     SubjectNumber, UntapRestrictionDuration, UntapRestrictionNode, UntapStepOwner,
     recognize_untap_restriction, untap_restriction_starts,
 };
+mod digital_card_action;
 mod permanent_subject;
 mod token_window;
 mod unsupported_word;
+pub(in crate::oracle::canonical) use digital_card_action::{
+    CreatedCardSourceNode, DRAFT_OFFERED_CARDS, SpellbookNode, SpellbookSelection,
+    recognize_digital_card_action, recognize_digital_card_action_reminder,
+};
 pub(in crate::oracle::canonical) use permanent_action::{
     PermanentActionAttempt, ordinary_keyword_subject, permanent_operand_is_plural,
     try_recognize_permanent_action,

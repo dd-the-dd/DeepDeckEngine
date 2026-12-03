@@ -136,7 +136,7 @@ fn payload_risk(value: &Value, source: Option<&CardDefinition>, depth: usize) ->
         }
         // This existing primitive imports a definition from outside the
         // current typed game data. No name lookup or parsing is done here.
-        Some("conjureNamedCard") => return true,
+        Some("conjureNamedCard" | "conjureCards") => return true,
         _ => {}
     }
     match value {
