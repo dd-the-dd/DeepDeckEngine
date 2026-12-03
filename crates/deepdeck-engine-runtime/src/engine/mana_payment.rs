@@ -863,3 +863,286 @@ mod tests;
 #[cfg(test)]
 #[path = "mana_payment_ordered_tests.rs"]
 mod ordered_tests;
+
+#[derive(Clone, Debug)]
+pub(in crate::engine) struct ManaActivation {
+    /// Full declaration for an ordered world-sensitive activation. Legacy pure
+    /// projections carry no shadow execution or invented decision.
+    pub(in crate::engine) declaration: Option<Box<LegalAction>>,
+    pub(in crate::engine) source_id: String,
+    pub(in crate::engine) origin: Option<ManaProgramOrigin>,
+    pub(in crate::engine) symbols: Vec<String>,
+    pub(in crate::engine) life_cost: i32,
+    pub(in crate::engine) activation_requirement: ManaRequirement,
+    pub(in crate::engine) sacrifices_source: bool,
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::engine) struct ManaChoice {
+    /// Intrinsic/granted base production before event transformations.
+    /// Printed rule producers retain their rule-index program instead.
+    pub(in crate::engine) intrinsic_symbols: Option<Vec<String>>,
+    pub(in crate::engine) origin: Option<ManaProgramOrigin>,
+    pub(in crate::engine) symbols: Vec<String>,
+    pub(in crate::engine) snow: bool,
+    pub(in crate::engine) life_cost: i32,
+    pub(in crate::engine) spend_restriction: Option<Value>,
+    pub(in crate::engine) activation_requirement: ManaRequirement,
+    pub(in crate::engine) sacrifices_source: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(in crate::engine) struct ManaPayment {
+    pub(in crate::engine) ordered: bool,
+    pub(in crate::engine) activations: Vec<ManaActivation>,
+    pub(in crate::engine) phyrexian_life_paid: i32,
+    pub(in crate::engine) pool_indices: Vec<usize>,
+    pub(in crate::engine) pool_symbols: Vec<String>,
+    pub(in crate::engine) cant_be_countered: bool,
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(in crate::engine) struct ManaPaymentSearchState {
+    pub(in crate::engine) requirement_colored: BTreeMap<String, i32>,
+    pub(in crate::engine) requirement_generic: i32,
+    pub(in crate::engine) requirement_hybrid: Vec<Vec<String>>,
+    pub(in crate::engine) requirement_phyrexian: BTreeMap<String, i32>,
+    pub(in crate::engine) requirement_snow: i32,
+    pub(in crate::engine) remaining_life: i32,
+    pub(in crate::engine) symbols: BTreeMap<String, usize>,
+    pub(in crate::engine) snow_mana: usize,
+    pub(in crate::engine) used_pool: Vec<bool>,
+    pub(in crate::engine) used_sources: Vec<bool>,
+}
+
+pub(in crate::engine) fn mana_payment_decision(payment: &ManaPayment) -> Value {
+    let mut decisions = payment
+        .activations
+        .iter()
+        .map(|activation| {
+            let mut receipt = json!({
+                "lifePaid": activation.life_cost,
+                "mana": activation.symbols,
+                "ruleIndex": activation.origin.as_ref().and_then(ManaProgramOrigin::native_index),
+                "sacrificesSource": activation.sacrifices_source,
+                "sourceId": activation.source_id,
+            });
+            if let Some(origin @ ManaProgramOrigin::Granted { .. }) = &activation.origin {
+                receipt["grantedManaProgram"] = json!(origin);
+            }
+            if let Some(declaration) = &activation.declaration {
+                receipt["activationDeclaration"] = json!(declaration);
+            }
+            receipt
+        })
+        .collect::<Vec<_>>();
+    if payment.phyrexian_life_paid > 0 {
+        decisions.push(json!({
+            "kind": "phyrexianManaPayment",
+            "lifePaid": payment.phyrexian_life_paid,
+            "mana": [],
+            "ruleIndex": null,
+            "sourceId": null,
+        }));
+    }
+    if payment.cant_be_countered || !payment.pool_symbols.is_empty() || payment.ordered {
+        let mut metadata = json!({
+            "kind": "manaPaymentMetadata",
+            "cantBeCountered": payment.cant_be_countered,
+            "manaPoolSymbols": payment.pool_symbols,
+        });
+        if payment.ordered {
+            metadata["orderedManaPayment"] = Value::Bool(true);
+        }
+        decisions.push(metadata);
+    }
+    Value::Array(decisions)
+}
+
+pub(in crate::engine) fn mana_spent_from_cast_decisions(
+    decisions: &BTreeMap<String, Value>,
+) -> i32 {
+    if mana_postcost_ordered::is_ordered_payment(decisions) {
+        return decisions
+            .get("manaPoolPayment")
+            .and_then(Value::as_array)
+            .and_then(|indices| i32::try_from(indices.len()).ok())
+            .unwrap_or(0);
+    }
+    let activated_mana = decisions
+        .get("manaPayment")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|payment| value_kind(payment) != Some("phyrexianManaPayment"))
+        .map(|payment| {
+            payment["mana"]
+                .as_array()
+                .map(|symbols| symbols.len())
+                .unwrap_or(0)
+        })
+        .sum::<usize>();
+    let pooled_mana = decisions
+        .get("manaPoolPayment")
+        .and_then(Value::as_array)
+        .map(|indices| indices.len())
+        .unwrap_or(0);
+    i32::try_from(activated_mana.saturating_add(pooled_mana)).unwrap_or(i32::MAX)
+}
+
+pub(in crate::engine) fn mana_colors_spent_from_cast_decisions(
+    decisions: &BTreeMap<String, Value>,
+) -> i32 {
+    if mana_postcost_ordered::is_ordered_payment(decisions) {
+        return decisions
+            .get("manaPayment")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|entry| value_kind(entry) == Some("manaPaymentMetadata"))
+            .flat_map(|entry| entry["manaPoolSymbols"].as_array().into_iter().flatten())
+            .filter_map(Value::as_str)
+            .filter(|symbol| matches!(*symbol, "W" | "U" | "B" | "R" | "G"))
+            .collect::<BTreeSet<_>>()
+            .len() as i32;
+    }
+    let colors = decisions
+        .get("manaPayment")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .flat_map(|payment| {
+            payment["mana"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .chain(payment["manaPoolSymbols"].as_array().into_iter().flatten())
+        })
+        .filter_map(Value::as_str)
+        .filter(|symbol| matches!(*symbol, "W" | "U" | "B" | "R" | "G"))
+        .collect::<BTreeSet<_>>()
+        .len();
+    i32::try_from(colors).unwrap_or(5)
+}
+
+pub(in crate::engine) fn mana_symbol_spent_count(
+    decisions: &BTreeMap<String, Value>,
+    wanted: &str,
+) -> usize {
+    decisions
+        .get("manaPayment")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .flat_map(|payment| {
+            payment["mana"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .chain(payment["manaPoolSymbols"].as_array().into_iter().flatten())
+        })
+        .filter_map(Value::as_str)
+        .filter(|symbol| symbol.eq_ignore_ascii_case(wanted))
+        .count()
+}
+
+pub(in crate::engine) fn phyrexian_life_payment(
+    mana: &[(String, bool)],
+    requirement: &ManaRequirement,
+    remaining_life: i32,
+) -> Option<i32> {
+    #[derive(Clone)]
+    enum Obligation {
+        Symbol(String),
+        Hybrid(Vec<String>),
+        Snow,
+        Any,
+        Phyrexian(String),
+    }
+
+    let mut obligations = Vec::new();
+    for (symbol, required) in &requirement.colored {
+        for _ in 0..(*required).max(0) {
+            obligations.push(Obligation::Symbol(symbol.clone()));
+        }
+    }
+    for _ in 0..requirement.snow.max(0) {
+        obligations.push(Obligation::Snow);
+    }
+    obligations.extend(requirement.hybrid.iter().cloned().map(Obligation::Hybrid));
+    for _ in 0..requirement.generic.max(0) {
+        obligations.push(Obligation::Any);
+    }
+    for (symbol, required) in &requirement.phyrexian {
+        for _ in 0..(*required).max(0) {
+            obligations.push(Obligation::Phyrexian(symbol.clone()));
+        }
+    }
+
+    fn search(
+        obligations: &[Obligation],
+        obligation_index: usize,
+        mana: &[(String, bool)],
+        used: &mut [bool],
+        life_paid: i32,
+        remaining_life: i32,
+    ) -> Option<i32> {
+        if life_paid > remaining_life {
+            return None;
+        }
+        let Some(obligation) = obligations.get(obligation_index) else {
+            return Some(life_paid);
+        };
+        let mut best = None;
+        let mut examined = BTreeSet::new();
+        for (index, (symbol, snow)) in mana.iter().enumerate() {
+            if used[index] || !examined.insert((symbol.clone(), *snow)) {
+                continue;
+            }
+            let matches = match obligation {
+                Obligation::Symbol(required) => symbol == required,
+                Obligation::Hybrid(options) => options.contains(symbol),
+                Obligation::Snow => *snow,
+                Obligation::Any => true,
+                Obligation::Phyrexian(required) => symbol == required,
+            };
+            if !matches {
+                continue;
+            }
+            used[index] = true;
+            if let Some(payment) = search(
+                obligations,
+                obligation_index + 1,
+                mana,
+                used,
+                life_paid,
+                remaining_life,
+            ) {
+                best = Some(best.map_or(payment, |current: i32| current.min(payment)));
+            }
+            used[index] = false;
+        }
+        if matches!(obligation, Obligation::Phyrexian(_))
+            && let Some(payment) = search(
+                obligations,
+                obligation_index + 1,
+                mana,
+                used,
+                life_paid.saturating_add(2),
+                remaining_life,
+            )
+        {
+            best = Some(best.map_or(payment, |current| current.min(payment)));
+        }
+        best
+    }
+
+    search(
+        &obligations,
+        0,
+        mana,
+        &mut vec![false; mana.len()],
+        0,
+        remaining_life,
+    )
+}
