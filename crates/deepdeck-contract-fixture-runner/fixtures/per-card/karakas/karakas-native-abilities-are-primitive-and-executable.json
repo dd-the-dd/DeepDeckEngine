@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/karakas/karakas-native-abilities-are-primitive-and-executable",
+  "cardName": "Karakas",
+  "expectedExecutable": true,
+  "input": {
+    "id": "karakas-karakas-native-abilities-are-primitive-and-executable",
+    "oracle": {
+      "cardName": "Karakas",
+      "typeLine": "Legendary Land",
+      "manaCost": "",
+      "oracleText": "{T}: Add {W}.\n{T}: Return target legendary creature to its owner's hand.",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

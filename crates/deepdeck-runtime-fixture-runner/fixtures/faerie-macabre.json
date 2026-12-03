@@ -2,39 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "faerie-macabre-discards-from-hand-and-exiles-two-cards-across-graveyards",
   "seed": 121,
-  "rule": {
-    "kind": "activatedAbility",
-    "source": { "kind": "self" },
-    "activationZone": "hand",
-    "costs": [
-      { "kind": "discardCard", "card": { "kind": "self" } }
-    ],
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [
-        {
-          "id": "targetGraveyardCard",
-          "kind": "chooseTargets",
-          "minimum": 0,
-          "maximum": 2,
-          "candidates": {
-            "kind": "cards",
-            "zone": { "kind": "anyGraveyard" },
-            "where": null
-          }
-        }
-      ]
-    },
-    "effects": [
-      {
-        "kind": "exileTargetCards",
-        "cards": {
-          "kind": "chosenTargets",
-          "id": "targetGraveyardCard"
-        }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/faerie_macabre.json", "case": "discard-self-to-exile-up-to-two-graveyard-cards-is-native-and-executable", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

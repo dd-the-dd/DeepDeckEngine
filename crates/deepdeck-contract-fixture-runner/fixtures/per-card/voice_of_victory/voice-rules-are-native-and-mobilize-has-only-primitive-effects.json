@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/voice_of_victory/voice-rules-are-native-and-mobilize-has-only-primitive-effects",
+  "cardName": "Voice of Victory",
+  "expectedExecutable": true,
+  "input": {
+    "id": "voice-of-victory-voice-rules-are-native-and-mobilize-has-only-primitive-effects",
+    "oracle": {
+      "cardName": "Voice of Victory",
+      "typeLine": "Creature - Human Bard",
+      "manaCost": "{1}{W}",
+      "oracleText": "Mobilize 2 (Whenever this creature attacks, create two tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)\nYour opponents can't cast spells during your turn.",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

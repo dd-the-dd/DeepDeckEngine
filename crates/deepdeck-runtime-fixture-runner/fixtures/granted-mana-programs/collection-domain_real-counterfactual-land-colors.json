@@ -2,77 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "collection-domain/real-counterfactual-land-colors",
   "seed": 492512,
-  "rule": {
-    "activeWhile": {
-      "kind": "inZone",
-      "object": {
-        "kind": "self"
-      },
-      "zone": {
-        "kind": "battlefield"
-      }
-    },
-    "kind": "staticAbility",
-    "modifiers": [
-      {
-        "ability": {
-          "costs": [
-            {
-              "kind": "tap",
-              "object": {
-                "kind": "self"
-              }
-            }
-          ],
-          "effects": [
-            {
-              "kind": "addMana",
-              "mana": {
-                "amount": 1,
-                "kind": "chooseColor"
-              },
-              "player": {
-                "kind": "controllerOf",
-                "object": {
-                  "kind": "self"
-                }
-              }
-            }
-          ],
-          "kind": "manaAbility",
-          "source": {
-            "kind": "self"
-          }
-        },
-        "kind": "grantActivatedAbility",
-        "objects": {
-          "controller": {
-            "kind": "controllerOf",
-            "object": {
-              "kind": "self"
-            }
-          },
-          "kind": "permanents",
-          "where": {
-            "kind": "or",
-            "operands": [
-              {
-                "kind": "cardTypeContains",
-                "value": "Land"
-              },
-              {
-                "kind": "subtypeContains",
-                "value": "Ally"
-              }
-            ]
-          }
-        }
-      }
-    ],
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/audits/oracle-ground-truth.json", "case": "great-divide-guide", "ability": 0},
   "initialState": {
     "activePlayerId": "p0",
     "turnNumber": 2,

@@ -2,36 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "source-tapped/actual-source-controller",
   "seed": 50119,
-  "rule": {
-    "kind": "triggeredAbility",
-    "source": {
-      "kind": "self"
-    },
-    "event": {
-      "kind": "permanentTapped",
-      "object": {
-        "kind": "self"
-      }
-    },
-    "effects": [
-      {
-        "kind": "dealDamage",
-        "source": {
-          "kind": "self"
-        },
-        "amount": {
-          "kind": "integer",
-          "value": 1
-        },
-        "recipient": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/audits/oracle-ground-truth.json", "case": "city-of-brass", "ability": 1},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

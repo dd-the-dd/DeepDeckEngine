@@ -1,0 +1,452 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/arcane_denial_fsm",
+  "cases": [
+    {
+      "id": "counter-and-both-next-upkeep-draws-are-native-primitives",
+      "request": {
+        "cardName": "Arcane Denial",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's upkeep.\nYou draw a card at the beginning of the next turn's upkeep.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "spells"
+                    },
+                    "id": "targetSpell",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "counteredSpellController",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetSpell",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "kind": "counterSpell",
+                  "spell": {
+                    "id": "targetSpell",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "captureBindings": [
+                    "counteredSpellController"
+                  ],
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "effects": [
+                    {
+                      "id": "delayedDrawCount",
+                      "kind": "chooseNumber",
+                      "maximum": {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      "minimum": {
+                        "kind": "integer",
+                        "value": 0
+                      },
+                      "player": {
+                        "id": "counteredSpellController",
+                        "kind": "boundValue"
+                      }
+                    },
+                    {
+                      "count": {
+                        "decisionId": "delayedDrawCount",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "drawCards",
+                      "player": {
+                        "id": "counteredSpellController",
+                        "kind": "boundValue"
+                      }
+                    }
+                  ],
+                  "kind": "installDelayedStepTrigger",
+                  "step": "upkeep"
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "effects": [
+                    {
+                      "count": {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      "kind": "drawCards",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ],
+                  "kind": "installDelayedStepTrigger",
+                  "step": "upkeep"
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "missing-optional-draw-count-is-a-committed-native-failure",
+      "request": {
+        "cardName": "Arcane Denial",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target spell. Its controller may draw up to cards at the beginning of the next turn's upkeep.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "counter-delayed-draw",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "cards",
+            "tokenIndex": 10
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "counter-delayed-draw",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "cards",
+            "tokenIndex": 10
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "selector-counts-and-delayed-steps-generalize-without-card-identity",
+      "request": {
+        "cardName": "Arcane Denial",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target noncreature spell. Its controller may draw up to three cards at the beginning of the next turn's end step.\nYou draw two cards at the beginning of the next turn's end step.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "spells",
+                      "where": {
+                        "kind": "not",
+                        "operand": {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        }
+                      }
+                    },
+                    "id": "targetSpell",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "counteredSpellController",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetSpell",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "kind": "counterSpell",
+                  "spell": {
+                    "id": "targetSpell",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "captureBindings": [
+                    "counteredSpellController"
+                  ],
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "effects": [
+                    {
+                      "id": "delayedDrawCount",
+                      "kind": "chooseNumber",
+                      "maximum": {
+                        "kind": "integer",
+                        "value": 3
+                      },
+                      "minimum": {
+                        "kind": "integer",
+                        "value": 0
+                      },
+                      "player": {
+                        "id": "counteredSpellController",
+                        "kind": "boundValue"
+                      }
+                    },
+                    {
+                      "count": {
+                        "decisionId": "delayedDrawCount",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "drawCards",
+                      "player": {
+                        "id": "counteredSpellController",
+                        "kind": "boundValue"
+                      }
+                    }
+                  ],
+                  "kind": "installDelayedStepTrigger",
+                  "step": "endStep"
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "effects": [
+                    {
+                      "count": {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      "kind": "drawCards",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ],
+                  "kind": "installDelayedStepTrigger",
+                  "step": "endStep"
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unsupported-delayed-step-is-reported-by-the-shared-temporal-child",
+      "request": {
+        "cardName": "Arcane Denial",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's draw step.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "counter-delayed-draw",
+            "state": "effect.delayed-step.step",
+            "expected": "`upkeep` or `end step`",
+            "found": "draw",
+            "tokenIndex": 19
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "counter-delayed-draw",
+            "state": "effect.delayed-step.step",
+            "expected": "`upkeep` or `end step`",
+            "found": "draw",
+            "tokenIndex": 19
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unsupported-delayed-step-is-reported-by-the-shared-temporal-child-2",
+      "request": {
+        "cardName": "Arcane Denial",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's upkeep. Draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "counter-delayed-draw",
+            "state": "sequence.counter-delayed-draw.complete",
+            "expected": "end of input",
+            "found": "Draw",
+            "tokenIndex": 21
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "counter-delayed-draw",
+            "state": "sequence.counter-delayed-draw.complete",
+            "expected": "end of input",
+            "found": "Draw",
+            "tokenIndex": 21
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,416 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/city_of_traitors_fsm",
+  "cases": [
+    {
+      "id": "city-of-traitors-is-fully-native-with-primitive-land-event-and-sacrifice",
+      "request": {
+        "cardName": "City of Traitors",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "When you play another land, sacrifice this land.\n{T}: Add {C}{C}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "kind": "sacrificePermanent",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "event": {
+                "excludeSource": true,
+                "kind": "landPlayed",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": "{C}{C}",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "indefinite-land-is-not-source-excluding-and-other-types-fail-locally",
+      "request": {
+        "cardName": "Patient City",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "Whenever you play a land, sacrifice this land.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "kind": "sacrificePermanent",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "landPlayed",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "indefinite-land-is-not-source-excluding-and-other-types-fail-locally-2",
+      "request": {
+        "cardName": "Patient City",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "When you play another creature, sacrifice this land.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "event.land-played.object-type",
+            "expected": "the `land` object type",
+            "found": "creature",
+            "tokenIndex": 4
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "land-play-trigger",
+            "state": "event.land-played.object-type",
+            "expected": "the `land` object type",
+            "found": "creature",
+            "tokenIndex": 4
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "event.land-played.object-type",
+            "expected": "the `land` object type",
+            "found": "creature",
+            "tokenIndex": 4
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "land-play-trigger",
+            "state": "event.land-played.object-type",
+            "expected": "the `land` object type",
+            "found": "creature",
+            "tokenIndex": 4
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "indefinite-land-is-not-source-excluding-and-other-types-fail-locally-3",
+      "request": {
+        "cardName": "Patient City",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "When you plays another land, sacrifice this land.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "event.player-attack.verb",
+            "expected": "attack",
+            "found": "plays",
+            "tokenIndex": 2
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "land-play-trigger",
+            "state": "event.land-played.action",
+            "expected": "the second-person `play` action",
+            "found": "plays",
+            "tokenIndex": 2
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "event.player-attack.verb",
+            "expected": "attack",
+            "found": "plays",
+            "tokenIndex": 2
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "land-play-trigger",
+            "state": "event.land-played.action",
+            "expected": "the second-person `play` action",
+            "found": "plays",
+            "tokenIndex": 2
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "siblings-reuse-named-and-typed-source-references-and-both-trigger-words",
+      "request": {
+        "cardName": "Patient City",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "Whenever you play another land, sacrifice Patient City.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "kind": "sacrificePermanent",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "event": {
+                "excludeSource": true,
+                "kind": "landPlayed",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "siblings-reuse-named-and-typed-source-references-and-both-trigger-words-2",
+      "request": {
+        "cardName": "Patient Relic",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "Whenever you play another land, sacrifice this artifact.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "kind": "sacrificePermanent",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "event": {
+                "excludeSource": true,
+                "kind": "landPlayed",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "siblings-reuse-named-and-typed-source-references-and-both-trigger-words-3",
+      "request": {
+        "cardName": "Patient Archive",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "When you play another land, draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "excludeSource": true,
+                "kind": "landPlayed",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,1487 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/object_qualifier_fsm",
+  "cases": [
+    {
+      "id": "a-controller-relation-can-name-the-player-the-event-records",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Dinosaur",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever this creature deals combat damage to a player, destroy target artifact that player controls.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "triggeringPlayer"
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Artifact"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "combatDamageToPlayer",
+                "source": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-controller-relation-can-name-the-player-the-event-records-2",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Lizard",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever a creature you control with a +1/+1 counter on it attacks, tap target creature defending player controls.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "triggeringPlayer"
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "tapPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "eventPattern",
+                "lemma": "attack",
+                "subject": {
+                  "object": {
+                    "controller": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "kind": "permanents",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        },
+                        {
+                          "counter": "+1/+1",
+                          "kind": "hasCounter"
+                        }
+                      ]
+                    }
+                  },
+                  "role": "attacker"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-controller-relation-can-name-the-player-the-event-records-3",
+      "request": {
+        "cardName": "Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Destroy target creature that player controls.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "atomic-targeted-zone-change",
+            "state": "player-subject.bound.resolve",
+            "expected": "a prior player binding for `that player`",
+            "found": "that",
+            "tokenIndex": 3
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "atomic-targeted-zone-change",
+            "state": "player-subject.bound.resolve",
+            "expected": "a prior player binding for `that player`",
+            "found": "that",
+            "tokenIndex": 3
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-controller-relation-can-name-the-player-the-event-records-4",
+      "request": {
+        "cardName": "Near Miss",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "Creatures defending player controls get -1/-0.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-continuous-effect",
+            "state": "player-subject.defending-player",
+            "expected": "an attack trigger event that records the defending player",
+            "found": "defending",
+            "tokenIndex": 1
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "static-continuous-effect",
+            "state": "player-subject.defending-player",
+            "expected": "an attack trigger event that records the defending player",
+            "found": "defending",
+            "tokenIndex": 1
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "ownership-relations-and-distributive-target-lists",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{1}{W}",
+        "oracleText": "{T}: Destroy target permanent you own.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "ownership": "owned",
+                      "where": null
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "ownership-relations-and-distributive-target-lists-2",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Exile target creature you own, then return it to the battlefield under your control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "ownership": "owned",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "bind": "exiledObject",
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "bind": "movedOntoBattlefield",
+                  "cards": {
+                    "binding": "exiledObject",
+                    "kind": "boundObjects"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "battlefield",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "tapped": false
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "ownership-relations-and-distributive-target-lists-3",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Human",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this creature enters, put a +1/+1 counter on each of up to two other target creatures you control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "excludeSource": true,
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 2,
+                    "minimum": 0
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTargets"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "ownership-relations-and-distributive-target-lists-4",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Tap each of two target creatures.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 2,
+                    "minimum": 2
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "tapPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTargets"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "ownership-relations-and-distributive-target-lists-5",
+      "request": {
+        "cardName": "Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Destroy target creature you own and you don't own.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "atomic-targeted-zone-change",
+            "state": "effect.zone-change.terminator",
+            "expected": ".",
+            "found": "and",
+            "tokenIndex": 5
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "atomic-targeted-zone-change",
+            "state": "effect.zone-change.terminator",
+            "expected": ".",
+            "found": "and",
+            "tokenIndex": 5
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "ownership-relations-and-distributive-target-lists-6",
+      "request": {
+        "cardName": "Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Put a +1/+1 counter on each of them.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "permanent.subject.object-set-anaphor.antecedent",
+            "expected": "an object set the preceding action declared or produced",
+            "found": "each",
+            "tokenIndex": 5
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "permanent.subject.object-set-anaphor.antecedent",
+            "expected": "an object set the preceding action declared or produced",
+            "found": "each",
+            "tokenIndex": 5
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "relative-clauses-fill-the-shared-object-query-slot",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Destroy target creature that was dealt damage this turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          },
+                          {
+                            "kind": "wasDealtDamageThisTurn"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "relative-clauses-fill-the-shared-object-query-slot-2",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Destroy target creature that has a -1/-1 counter on it.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          },
+                          {
+                            "counter": "-1/-1",
+                            "kind": "hasCounter"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "relative-clauses-fill-the-shared-object-query-slot-3",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Destroy all creatures that aren't enchanted.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "kind": "eachPermanent",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        },
+                        {
+                          "kind": "not",
+                          "operand": {
+                            "kind": "hasAttachedAura"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "relative-clauses-fill-the-shared-object-query-slot-4",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Put a +1/+1 counter on each creature you control that didn't attack or enter this turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        },
+                        {
+                          "kind": "and",
+                          "operands": [
+                            {
+                              "kind": "not",
+                              "operand": {
+                                "kind": "attackedThisTurn"
+                              }
+                            },
+                            {
+                              "kind": "not",
+                              "operand": {
+                                "kind": "enteredThisTurn"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "relative-clauses-fill-the-shared-object-query-slot-5",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "You gain 1 life for each creature that attacked this turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "amount": {
+                    "allPlayers": true,
+                    "kind": "countPermanents",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        },
+                        {
+                          "kind": "attackedThisTurn"
+                        }
+                      ]
+                    }
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "relative-clauses-fill-the-shared-object-query-slot-6",
+      "request": {
+        "cardName": "Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice a creature that dealt damage this turn.\nDraw two cards.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "additionalCosts": [
+                  {
+                    "kind": "sacrificePermanent",
+                    "permanent": {
+                      "id": "additionalCostPermanent",
+                      "kind": "chosenObject"
+                    }
+                  }
+                ],
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          },
+                          {
+                            "kind": "dealtDamageThisTurn"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "additionalCostPermanent",
+                    "kind": "chooseObjects",
+                    "quantity": {
+                      "kind": "exactly",
+                      "value": {
+                        "kind": "integer",
+                        "value": 1
+                      }
+                    }
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "relative-clauses-fill-the-shared-object-query-slot-7",
+      "request": {
+        "cardName": "Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Destroy target creature that was dealt damage.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "atomic-targeted-zone-change",
+            "state": "selector.relative-clause.period",
+            "expected": "this",
+            "found": ".",
+            "tokenIndex": 7
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "atomic-targeted-zone-change",
+            "state": "selector.relative-clause.period",
+            "expected": "this",
+            "found": ".",
+            "tokenIndex": 7
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "relative-clauses-fill-the-shared-object-query-slot-8",
+      "request": {
+        "cardName": "Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Destroy target creature that targets a creature.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "atomic-targeted-zone-change",
+            "state": "effect.zone-change.target.validation",
+            "expected": "a permanent target selector",
+            "found": ".",
+            "tokenIndex": 7
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "atomic-targeted-zone-change",
+            "state": "effect.zone-change.target.validation",
+            "expected": "a permanent target selector",
+            "found": ".",
+            "tokenIndex": 7
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "status-adjectives-come-from-one-registry-for-selectors-and-conditions",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Human",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this creature enters, if it was kicked, draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "condition": {
+                "kind": "objectMatchesFilter",
+                "object": {
+                  "kind": "self"
+                },
+                "where": {
+                  "designation": "kicked",
+                  "kind": "hasDesignation"
+                }
+              },
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "status-adjectives-come-from-one-registry-for-selectors-and-conditions-2",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Human Knight",
+        "manaCost": "{1}{W}",
+        "oracleText": "As long as this creature is enchanted or equipped, this creature has flying.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "condition": {
+                "kind": "objectMatchesFilter",
+                "object": {
+                  "kind": "self"
+                },
+                "where": {
+                  "kind": "or",
+                  "operands": [
+                    {
+                      "kind": "hasAttachedAura"
+                    },
+                    {
+                      "kind": "isEquipped"
+                    }
+                  ]
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "keyword": "flying",
+                  "kind": "grantKeyword",
+                  "objects": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "status-adjectives-come-from-one-registry-for-selectors-and-conditions-3",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Return target enchanted permanent to its owner's hand.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "hasAttachedAura"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "returnToOwnersHand",
+                  "object": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "status-adjectives-come-from-one-registry-for-selectors-and-conditions-4",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{1}{W}",
+        "oracleText": "{T}: You gain 1 life for each modified creature you control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "amount": {
+                    "kind": "countPermanents",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "isModified"
+                        },
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        }
+                      ]
+                    }
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "status-adjectives-come-from-one-registry-for-selectors-and-conditions-5",
+      "request": {
+        "cardName": "Near Miss",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{1}{W}",
+        "oracleText": "As long as this creature is shiny, this creature has flying.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-source-combat-restriction",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": "shiny",
+            "tokenIndex": 6
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "static-source-combat-restriction",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": "shiny",
+            "tokenIndex": 6
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "status-adjectives-come-from-one-registry-for-selectors-and-conditions-6",
+      "request": {
+        "cardName": "Near Miss",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{1}{W}",
+        "oracleText": "As long as this creature is enchanted or equipped and tapped, this creature has flying.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-source-combat-restriction",
+            "state": "condition.sentence.object.status",
+            "expected": "one connector in a status list",
+            "found": "and",
+            "tokenIndex": 9
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "static-source-combat-restriction",
+            "state": "condition.sentence.object.status",
+            "expected": "one connector in a status list",
+            "found": "and",
+            "tokenIndex": 9
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

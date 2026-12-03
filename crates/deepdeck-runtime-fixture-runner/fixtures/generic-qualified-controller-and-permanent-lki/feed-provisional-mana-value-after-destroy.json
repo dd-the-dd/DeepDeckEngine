@@ -2,73 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "target-numeric/provisional-feed-the-swarm-after-destroy",
   "seed": 16301,
-  "rule": {
-    "declaration": {
-      "decisions": [
-        {
-          "candidates": {
-            "controller": {
-              "kind": "opponentsOf",
-              "player": {
-                "kind": "controllerOf",
-                "object": {
-                  "kind": "self"
-                }
-              }
-            },
-            "kind": "permanents",
-            "where": {
-              "kind": "or",
-              "operands": [
-                {
-                  "kind": "cardTypeContains",
-                  "value": "Creature"
-                },
-                {
-                  "kind": "cardTypeContains",
-                  "value": "Enchantment"
-                }
-              ]
-            }
-          },
-          "id": "targetPermanent",
-          "kind": "chooseTargets",
-          "maximum": 1,
-          "minimum": 1
-        }
-      ],
-      "kind": "castingDeclaration"
-    },
-    "effects": [
-      {
-        "kind": "destroyPermanent",
-        "permanent": {
-          "id": "targetPermanent",
-          "kind": "chosenTarget"
-        }
-      },
-      {
-        "amount": {
-          "kind": "manaValueOf",
-          "object": {
-            "id": "targetPermanent",
-            "kind": "chosenTarget"
-          }
-        },
-        "kind": "loseLife",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      }
-    ],
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/generic-qualified-target-numerics.json", "case": "real-feed-the-swarm-permanent-lki", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

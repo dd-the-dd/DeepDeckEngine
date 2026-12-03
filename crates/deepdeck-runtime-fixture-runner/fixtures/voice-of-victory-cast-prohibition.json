@@ -2,23 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "voice-of-victory-prohibits-only-opponents-during-controller-turn",
   "seed": 113,
-  "rule": {
-    "kind": "staticAbility",
-    "source": { "kind": "self" },
-    "activeWhile": {
-      "kind": "inZone",
-      "object": { "kind": "self" },
-      "zone": { "kind": "battlefield" }
-    },
-    "modifiers": [{
-      "kind": "prohibitCast",
-      "players": {
-        "kind": "opponentsOf",
-        "player": { "kind": "controllerOf", "object": { "kind": "self" } }
-      },
-      "duringTurnOf": { "kind": "controllerOf", "object": { "kind": "self" } }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/voice_of_victory.json", "case": "voice-rules-are-native-and-mobilize-has-only-primitive-effects", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 1,

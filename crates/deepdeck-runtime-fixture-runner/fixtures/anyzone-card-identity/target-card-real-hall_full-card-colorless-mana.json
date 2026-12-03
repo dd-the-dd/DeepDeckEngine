@@ -2,32 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "target-card-real-hall/full-card-colorless-mana",
   "seed": 261115,
-  "rule": {
-    "costs": [
-      {
-        "kind": "tap",
-        "object": {
-          "kind": "self"
-        }
-      }
-    ],
-    "effects": [
-      {
-        "kind": "addMana",
-        "mana": "{C}",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      }
-    ],
-    "kind": "manaAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/card-target-operands/target-card-move.json", "case": "real-hall-full-source", "ability": 0},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

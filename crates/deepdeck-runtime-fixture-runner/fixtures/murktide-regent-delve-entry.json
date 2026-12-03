@@ -2,26 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "murktide-regent-delve-filters-entering-counters-and-preserves-colored-cost",
   "seed": 98,
-  "rule": {
-    "kind": "replacementEffect",
-    "source": { "kind": "self" },
-    "event": { "kind": "wouldEnterBattlefield", "object": { "kind": "self" } },
-    "replacement": [{
-      "kind": "putEnteringCounters",
-      "counter": "+1/+1",
-      "count": {
-        "kind": "countDecisionCardsMatching",
-        "decisionId": "delveCards",
-        "where": {
-          "kind": "or",
-          "operands": [
-            { "kind": "cardTypeContains", "value": "Instant" },
-            { "kind": "cardTypeContains", "value": "Sorcery" }
-          ]
-        }
-      }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/murktide_regent_fsm.json", "case": "murktide-regent-is-fully-native-and-primitive", "ability": 2},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

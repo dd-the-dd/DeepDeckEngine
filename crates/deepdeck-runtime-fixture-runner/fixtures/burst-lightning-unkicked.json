@@ -2,39 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "burst-lightning-unkicked-deals-base-damage",
   "seed": 51,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [{
-        "id": "targetDamageable",
-        "kind": "chooseTargets",
-        "minimum": 1,
-        "maximum": 1,
-        "candidates": { "kind": "anyTarget" }
-      }]
-    },
-    "effects": [{
-      "kind": "conditionalEffect",
-      "condition": {
-        "kind": "wasKicked",
-        "spell": { "kind": "self" }
-      },
-      "then": [{
-        "kind": "dealDamage",
-        "source": { "kind": "self" },
-        "amount": { "kind": "integer", "value": 4 },
-        "recipient": { "kind": "chosenTarget", "id": "targetDamageable" }
-      }],
-      "else": [{
-        "kind": "dealDamage",
-        "source": { "kind": "self" },
-        "amount": { "kind": "integer", "value": 2 },
-        "recipient": { "kind": "chosenTarget", "id": "targetDamageable" }
-      }]
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/kicked_damage_replacement.json", "case": "burst-lightning-is-executable-without-a-card-specific-operation", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

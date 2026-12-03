@@ -1,0 +1,370 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/top_cards_reorder_fsm",
+  "cases": [
+    {
+      "id": "claimed-near-misses-fail-at-the-binding-or-modality-state",
+      "request": {
+        "cardName": "Test Top Reorder",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "Look at the top three cards of your library, then put it back in any order. You may shuffle."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "top-cards-reorder",
+            "state": "reference.collection.bound",
+            "expected": "them",
+            "found": "it",
+            "tokenIndex": 12
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "top-cards-reorder",
+            "state": "reference.collection.bound",
+            "expected": "them",
+            "found": "it",
+            "tokenIndex": 12
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-at-the-binding-or-modality-state-2",
+      "request": {
+        "cardName": "Test Top Reorder",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "Look at the top three cards of your library, then put them back in any order. You can shuffle."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "top-cards-reorder",
+            "state": "effect.optional-shuffle.modality",
+            "expected": "may",
+            "found": "can",
+            "tokenIndex": 19
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "top-cards-reorder",
+            "state": "effect.optional-shuffle.modality",
+            "expected": "may",
+            "found": "can",
+            "tokenIndex": 19
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-reorder-optional-shuffle-and-draw-are-native-primitive-rules",
+      "request": {
+        "cardName": "Test Top Reorder",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "Look at the top three cards of your library, then put them back in any order. You may shuffle.\nDraw a card."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "bind": "lookedCards",
+                  "count": {
+                    "kind": "integer",
+                    "value": 3
+                  },
+                  "kind": "lookAtTopCards",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "remainderOrder",
+                  "kind": "chooseOrder",
+                  "objects": {
+                    "binding": "lookedCards",
+                    "kind": "boundObjects"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionOrder"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "ownerOf",
+                      "object": {
+                        "kind": "candidate"
+                      }
+                    },
+                    "position": "top"
+                  }
+                },
+                {
+                  "effects": [
+                    {
+                      "kind": "shuffleZone",
+                      "zone": {
+                        "kind": "library",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "kind": "optionalEffects",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "singular-collection-reference-and-draw-count-are-generic-children",
+      "request": {
+        "cardName": "Test Top Reorder",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "Look at the top one card of your library, then put it back in any order. You may shuffle.\nDraw three cards."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "bind": "lookedCards",
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "lookAtTopCards",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "remainderOrder",
+                  "kind": "chooseOrder",
+                  "objects": {
+                    "binding": "lookedCards",
+                    "kind": "boundObjects"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionOrder"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "ownerOf",
+                      "object": {
+                        "kind": "candidate"
+                      }
+                    },
+                    "position": "top"
+                  }
+                },
+                {
+                  "effects": [
+                    {
+                      "kind": "shuffleZone",
+                      "zone": {
+                        "kind": "library",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "kind": "optionalEffects",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 3
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

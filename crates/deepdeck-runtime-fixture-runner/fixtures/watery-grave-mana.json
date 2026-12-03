@@ -2,16 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "watery-grave-chooses-blue-mana",
   "seed": 45,
-  "rule": {
-    "kind": "manaAbility",
-    "source": { "kind": "self" },
-    "costs": [{ "kind": "tap", "object": { "kind": "self" } }],
-    "effects": [{
-      "kind": "addMana",
-      "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-      "mana": { "kind": "chooseOne", "options": ["{U}", "{B}"] }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/watery_grave_fsm.json", "case": "watery-grave-composes-parenthetical-mana-and-optional-entry-automata", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

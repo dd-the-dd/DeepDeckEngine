@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/assassins_trophy/opponent-controlled-target-and-optional-search-are-executable",
+  "cardName": "Assassin's Trophy",
+  "expectedExecutable": true,
+  "input": {
+    "id": "assassins-trophy-opponent-controlled-target-and-optional-search-are-executable",
+    "oracle": {
+      "cardName": "Assassin's Trophy",
+      "typeLine": "Instant",
+      "manaCost": "{B}{G}",
+      "oracleText": "Destroy target permanent an opponent controls. Its controller may search their library for a basic land card, put it onto the battlefield, then shuffle."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

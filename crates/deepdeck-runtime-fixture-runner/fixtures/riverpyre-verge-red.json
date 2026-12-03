@@ -2,16 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "riverpyre-verge-adds-red-unconditionally",
   "seed": 77,
-  "rule": {
-    "kind": "manaAbility",
-    "source": { "kind": "self" },
-    "costs": [{ "kind": "tap", "object": { "kind": "self" } }],
-    "effects": [{
-      "kind": "addMana",
-      "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-      "mana": "{R}"
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/audits/oracle-ground-truth.json", "case": "riverpyre-verge", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

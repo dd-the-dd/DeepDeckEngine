@@ -2,20 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "blasphemous-act-reduces-for-all-creatures-and-damages-each-creature",
   "seed": 26,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "declaration": { "kind": "castingDeclaration", "decisions": [] },
-    "effects": [{
-      "kind": "dealDamage",
-      "source": { "kind": "self" },
-      "amount": { "kind": "integer", "value": 13 },
-      "recipient": {
-        "kind": "eachPermanent",
-        "where": { "kind": "cardTypeContains", "value": "Creature" }
-      }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/blasphemous_act_fsm.json", "case": "blasphemous-act-is-fully-native-and-primitive", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

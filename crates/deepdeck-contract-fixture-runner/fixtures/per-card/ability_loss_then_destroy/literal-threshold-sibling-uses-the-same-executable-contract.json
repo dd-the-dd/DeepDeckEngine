@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/ability_loss_then_destroy/literal-threshold-sibling-uses-the-same-executable-contract",
+  "cardName": "Test Eclipse",
+  "expectedExecutable": true,
+  "input": {
+    "id": "ability-loss-then-destroy-literal-threshold-sibling-uses-the-same-executable-contract",
+    "oracle": {
+      "cardName": "Test Eclipse",
+      "typeLine": "Sorcery",
+      "manaCost": "{2}{B}",
+      "oracleText": "Each artifact with mana value three or less loses all abilities until end of turn. Destroy those artifacts."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

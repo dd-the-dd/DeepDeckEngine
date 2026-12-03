@@ -2,66 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "target-numeric/provisional-artifact-mana-value-after-dormant-modifier",
   "seed": 16302,
-  "rule": {
-    "declaration": {
-      "decisions": [
-        {
-          "candidates": {
-            "kind": "permanents",
-            "where": {
-              "kind": "cardTypeContains",
-              "value": "Artifact"
-            }
-          },
-          "id": "targetPermanent",
-          "kind": "chooseTargets",
-          "maximum": 1,
-          "minimum": 1
-        }
-      ],
-      "kind": "castingDeclaration"
-    },
-    "effects": [
-      {
-        "duration": {
-          "kind": "untilEndOfCurrentTurn"
-        },
-        "kind": "modifyPowerToughness",
-        "object": {
-          "id": "targetPermanent",
-          "kind": "chosenTarget"
-        },
-        "power": {
-          "kind": "integer",
-          "value": 2
-        },
-        "toughness": {
-          "kind": "integer",
-          "value": 2
-        }
-      },
-      {
-        "amount": {
-          "kind": "manaValueOf",
-          "object": {
-            "id": "targetPermanent",
-            "kind": "chosenTarget"
-          }
-        },
-        "kind": "gainLife",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      }
-    ],
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/generic-qualified-target-numerics.json", "case": "artifact-mana-value-remains-defined", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

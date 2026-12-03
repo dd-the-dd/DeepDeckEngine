@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/mana_value_counter_fsm",
+  "cases": [
+    {
+      "id": "disdainful-stroke-is-native-primitive-and-executable",
+      "request": {
+        "cardName": "Disdainful Stroke",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target spell with mana value 4 or greater.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/disdainful-stroke.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

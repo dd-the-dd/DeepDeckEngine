@@ -2,63 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "complete-card-pending-parser-link/exile-land-anycolor-p0",
   "seed": 10943,
-  "rule": {
-    "costs": [
-      {
-        "kind": "tap",
-        "object": {
-          "kind": "self"
-        }
-      }
-    ],
-    "declaration": {
-      "decisions": [
-        {
-          "candidates": {
-            "kind": "cards",
-            "where": {
-              "kind": "cardTypeContains",
-              "value": "Land"
-            },
-            "zone": {
-              "kind": "anyGraveyard"
-            }
-          },
-          "id": "targetCard",
-          "kind": "chooseTargets",
-          "maximum": 1,
-          "minimum": 1
-        }
-      ],
-      "kind": "castingDeclaration"
-    },
-    "effects": [
-      {
-        "cards": {
-          "id": "targetCard",
-          "kind": "chosenTargets"
-        },
-        "kind": "exileTargetCards"
-      },
-      {
-        "kind": "addMana",
-        "mana": {
-          "amount": 1,
-          "kind": "chooseColor"
-        },
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      }
-    ],
-    "kind": "activatedAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/generic-graveyard-card-sequences/target-card-exile-sequence.json", "case": "exact-complete-source-pending-runtime", "ability": 0},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

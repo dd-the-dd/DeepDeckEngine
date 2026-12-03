@@ -1,0 +1,260 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/dimir_signet_fsm",
+  "cases": [
+    {
+      "id": "compound-payment-and-fixed-output-sequences-are-generic",
+      "request": {
+        "cardName": "Test Mana Artifact",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{2}{W}, {T}: Add {R}{G}{C}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{2}{W}"
+                },
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": "{R}{G}{C}",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "dimir-signet-promoted-vocabulary-has-no-unknown-tokens",
+      "request": {
+        "cardName": "Test Mana Artifact",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{1}, {T}: Add {U}{B}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{1}"
+                },
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": "{U}{B}",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "trailing-unconsumed-text-is-reported-by-the-native-envelope",
+      "request": {
+        "cardName": "Test Mana Artifact",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{1}, {T}: Add {U}{B}. Abracadabra.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "activated-mana-ability",
+            "state": "reference.source.unresolved-name",
+            "expected": "a name linked to the current card or current face",
+            "found": "Abracadabra",
+            "tokenIndex": 8
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "activated-mana-ability",
+            "state": "reference.source.unresolved-name",
+            "expected": "a name linked to the current card or current face",
+            "found": "Abracadabra",
+            "tokenIndex": 8
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unsupported-fixed-output-symbol-fails-in-the-shared-mana-child",
+      "request": {
+        "cardName": "Test Mana Artifact",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{1}, {T}: Add {U}{X}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "activated-mana-ability",
+            "state": "mana.fixed.symbol",
+            "expected": "a fixed producible mana symbol ({W}, {U}, {B}, {R}, {G}, or {C})",
+            "found": "{X}",
+            "tokenIndex": 6
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "activated-mana-ability",
+            "state": "mana.fixed.symbol",
+            "expected": "a fixed producible mana symbol ({W}, {U}, {B}, {R}, {G}, or {C})",
+            "found": "{X}",
+            "tokenIndex": 6
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unsupported-fixed-output-symbol-fails-in-the-shared-mana-child-2",
+      "request": {
+        "cardName": "Test Mana Artifact",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{1}, {T}, : Add {U}{B}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "activated-mana-ability",
+            "state": "cost.payment.verb",
+            "expected": "a payment action: mana, `{T}`, or a lexicon action valid as a cost (pay, tap, untap, sacrifice, discard, exile, return, put, reveal, mill, exert, remove, blight)",
+            "found": ":",
+            "tokenIndex": 4
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "activated-mana-ability",
+            "state": "cost.payment.verb",
+            "expected": "a payment action: mana, `{T}`, or a lexicon action valid as a cost (pay, tap, untap, sacrifice, discard, exile, return, put, reveal, mill, exert, remove, blight)",
+            "found": ":",
+            "tokenIndex": 4
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

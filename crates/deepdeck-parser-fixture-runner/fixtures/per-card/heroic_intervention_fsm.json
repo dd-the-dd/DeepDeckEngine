@@ -1,0 +1,481 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/heroic_intervention_fsm",
+  "cases": [
+    {
+      "id": "controlled-keyword-grant-composes-with-the-shared-next-turn-duration",
+      "request": {
+        "cardName": "Test Intervention",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Permanents you control gain hexproof until your next turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilNextTurn",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "keyword": "hexproof",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": null
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "controlled-sets-keyword-lists-and-duration-generalize-independently",
+      "request": {
+        "cardName": "Test Intervention",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Creatures you control gain flying, vigilance, and lifelink until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "keyword": "flying",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  }
+                },
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "keyword": "vigilance",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  }
+                },
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "keyword": "lifelink",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "controlled-sets-keyword-lists-and-duration-generalize-independently-2",
+      "request": {
+        "cardName": "Test Intervention",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Artifacts and creatures you control gain hexproof until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "keyword": "hexproof",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": {
+                      "kind": "or",
+                      "operands": [
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Artifact"
+                        },
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "controlled-sets-keyword-lists-and-duration-generalize-independently-3",
+      "request": {
+        "cardName": "Test Intervention",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Nonland permanents you control also gain indestructible until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "keyword": "indestructible",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": {
+                      "kind": "not",
+                      "operand": {
+                        "kind": "cardTypeContains",
+                        "value": "Land"
+                      }
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "heroic-intervention-is-native-and-lowers-each-keyword-atom-independently",
+      "request": {
+        "cardName": "Test Intervention",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Permanents you control gain hexproof and indestructible until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "keyword": "hexproof",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": null
+                  }
+                },
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "keyword": "indestructible",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": null
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-members-fail-at-the-responsible-child-without-legacy-fallback",
+      "request": {
+        "cardName": "Test Intervention",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Permanents you control gain hexproof and until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "keyword-list.item",
+            "expected": "a supported parameterless keyword",
+            "found": "until",
+            "tokenIndex": 6
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "keyword-list.item",
+            "expected": "a supported parameterless keyword",
+            "found": "until",
+            "tokenIndex": 6
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-members-fail-at-the-responsible-child-without-legacy-fallback-2",
+      "request": {
+        "cardName": "Test Intervention",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Permanents you control gain ward until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "keyword.ward.cost",
+            "expected": "a mana cost for Ward",
+            "found": "until",
+            "tokenIndex": 5
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "keyword.ward.cost",
+            "expected": "a mana cost for Ward",
+            "found": "until",
+            "tokenIndex": 5
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-members-fail-at-the-responsible-child-without-legacy-fallback-3",
+      "request": {
+        "cardName": "Test Intervention",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Permanents you control gain hexproof until end of turn unexpectedly.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "sequence.connector-or-end",
+            "expected": "`and`, `then`, or sentence terminator",
+            "found": "unexpectedly",
+            "tokenIndex": 9
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "sequence.connector-or-end",
+            "expected": "`and`, `then`, or sentence terminator",
+            "found": "unexpectedly",
+            "tokenIndex": 9
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

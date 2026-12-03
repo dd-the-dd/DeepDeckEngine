@@ -1,0 +1,60 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/emeritus_of_ideation/emeritus-rules-are-executable-and-prepare-layout-links-the-spell-face",
+  "cardName": "Emeritus of Ideation // Ancestral Recall",
+  "expectedExecutable": true,
+  "input": {
+    "id": "emeritus-of-ideation",
+    "faceId": "emeritus-of-ideation",
+    "power": "5",
+    "toughness": "5",
+    "oracle": {
+      "cardName": "Emeritus of Ideation // Ancestral Recall",
+      "typeLine": "Creature — Human Wizard // Instant",
+      "manaCost": "{3}{U}{U} // {U}",
+      "oracleText": null,
+      "layout": "prepare",
+      "faces": [
+        {
+          "id": "emeritus-of-ideation",
+          "name": "Emeritus of Ideation",
+          "typeLine": "Creature — Human Wizard",
+          "manaCost": "{3}{U}{U}",
+          "oracleText": "Flying, ward {2}\nThis creature enters prepared.\nWhenever this creature attacks, you may exile eight cards from your graveyard. If you do, this creature becomes prepared.",
+          "power": "5",
+          "toughness": "5",
+          "loyalty": null
+        },
+        {
+          "id": "ancestral-recall",
+          "name": "Ancestral Recall",
+          "typeLine": "Instant",
+          "manaCost": "{U}",
+          "oracleText": "Target player draws three cards.",
+          "power": null,
+          "toughness": null,
+          "loyalty": null
+        }
+      ]
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable",
+  "compiledRuleAssertions": [
+    {
+      "ruleKind": "prepareSpell",
+      "pointer": "/spell/id",
+      "equals": "ancestral-recall"
+    },
+    {
+      "ruleKind": "prepareSpell",
+      "pointer": "/spell/rules/0/kind",
+      "equals": "spellAbility"
+    },
+    {
+      "ruleKind": "prepareSpell",
+      "pointer": "/spell/rules/0/effects/0/kind",
+      "equals": "drawCards"
+    }
+  ]
+}

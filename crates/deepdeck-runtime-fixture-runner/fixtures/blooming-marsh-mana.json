@@ -2,20 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "blooming-marsh-chooses-black-and-green-mana",
   "seed": 13704,
-  "rule": {
-    "kind": "manaAbility",
-    "source": { "kind": "self" },
-    "costs": [
-      { "kind": "tap", "object": { "kind": "self" } }
-    ],
-    "effects": [
-      {
-        "kind": "addMana",
-        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "mana": { "kind": "chooseOne", "options": ["{B}", "{G}"] }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/blooming-marsh.json", "case": "exact-blooming-marsh", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

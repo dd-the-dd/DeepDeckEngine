@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/plan_counter_reflexive/controlled-tap-and-ordinal-reflexive-rules-are-executable",
+  "cardName": "Test Plan",
+  "expectedExecutable": true,
+  "input": {
+    "id": "plan-counter-reflexive-controlled-tap-and-ordinal-reflexive-rules-are-executable",
+    "oracle": {
+      "cardName": "Test Plan",
+      "typeLine": "Enchantment — Plan",
+      "manaCost": "{2}{U}",
+      "oracleText": "Whenever one or more creatures you control become tapped, draw a card, then discard a card and put a plan counter on this enchantment.\nWhen the fourth plan counter is put on this enchantment, sacrifice it. When you do, return up to two target instant and/or sorcery cards from your graveyard to your hand."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

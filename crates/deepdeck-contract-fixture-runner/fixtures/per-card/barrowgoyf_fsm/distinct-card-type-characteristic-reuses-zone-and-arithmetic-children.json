@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/barrowgoyf_fsm/distinct-card-type-characteristic-reuses-zone-and-arithmetic-children",
+  "cardName": "Test Goyf",
+  "expectedExecutable": true,
+  "input": {
+    "id": "barrowgoyf-fsm-distinct-card-type-characteristic-reuses-zone-and-arithmetic-children",
+    "oracle": {
+      "cardName": "Test Goyf",
+      "typeLine": "Creature — Lhurgoyf",
+      "manaCost": "{2}{B}",
+      "oracleText": "Test Goyf's power is equal to the number of card types among cards in your graveyard and its toughness is equal to that number plus 2."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

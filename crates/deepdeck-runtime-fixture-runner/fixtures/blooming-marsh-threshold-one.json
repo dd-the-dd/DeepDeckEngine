@@ -2,27 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "blooming-marsh-enters-untapped-with-one-other-land",
   "seed": 13701,
-  "rule": {
-    "kind": "replacementEffect",
-    "source": { "kind": "self" },
-    "event": { "kind": "wouldEnterBattlefield", "object": { "kind": "self" } },
-    "condition": {
-      "kind": "not",
-      "operand": {
-        "kind": "compare",
-        "operator": "<=",
-        "left": {
-          "kind": "countPermanents",
-          "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-          "where": { "kind": "cardTypeContains", "value": "Land" }
-        },
-        "right": { "kind": "integer", "value": 2 }
-      }
-    },
-    "replacement": [
-      { "kind": "setEnteringState", "object": { "kind": "self" }, "tapped": true }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/blooming-marsh.json", "case": "exact-blooming-marsh", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 1,

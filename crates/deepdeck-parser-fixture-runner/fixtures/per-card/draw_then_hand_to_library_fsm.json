@@ -1,0 +1,615 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/draw_then_hand_to_library_fsm",
+  "cases": [
+    {
+      "id": "brainstorm-is-native-and-lowers-to-independent-primitives",
+      "request": {
+        "cardName": "Brainstorm",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Draw three cards, then put two cards from your hand on top of your library in any order.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 3
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "minimum",
+                    "operands": [
+                      {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      {
+                        "kind": "countObjects",
+                        "objects": {
+                          "kind": "cardsInZone",
+                          "where": null,
+                          "zone": {
+                            "kind": "hand",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "kind": "self"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "from": {
+                    "kind": "cardsInZone",
+                    "where": null,
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  },
+                  "id": "chosenZoneCards",
+                  "kind": "chooseCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "id": "remainderOrder",
+                  "kind": "chooseOrder",
+                  "objects": {
+                    "decisionId": "chosenZoneCards",
+                    "kind": "decisionResult"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionOrder"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "top"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "fixed-and-variable-counts-reuse-numeric-and-collection-automata",
+      "request": {
+        "cardName": "Brainstorm",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Draw two cards, then put one card from your hand on top of your library in any order.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "minimum",
+                    "operands": [
+                      {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      {
+                        "kind": "countObjects",
+                        "objects": {
+                          "kind": "cardsInZone",
+                          "where": null,
+                          "zone": {
+                            "kind": "hand",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "kind": "self"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "from": {
+                    "kind": "cardsInZone",
+                    "where": null,
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  },
+                  "id": "chosenZoneCards",
+                  "kind": "chooseCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "id": "remainderOrder",
+                  "kind": "chooseOrder",
+                  "objects": {
+                    "decisionId": "chosenZoneCards",
+                    "kind": "decisionResult"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionOrder"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "top"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "fixed-and-variable-counts-reuse-numeric-and-collection-automata-2",
+      "request": {
+        "cardName": "Brainstorm",
+        "typeLine": "Instant",
+        "manaCost": "{X}{U}",
+        "oracleText": "Draw X cards, then put X cards from your hand on top of your library in any order.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "decisionId": "xValue",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "minimum",
+                    "operands": [
+                      {
+                        "decisionId": "xValue",
+                        "kind": "decisionResult"
+                      },
+                      {
+                        "kind": "countObjects",
+                        "objects": {
+                          "kind": "cardsInZone",
+                          "where": null,
+                          "zone": {
+                            "kind": "hand",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "kind": "self"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "from": {
+                    "kind": "cardsInZone",
+                    "where": null,
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  },
+                  "id": "chosenZoneCards",
+                  "kind": "chooseCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "id": "remainderOrder",
+                  "kind": "chooseOrder",
+                  "objects": {
+                    "decisionId": "chosenZoneCards",
+                    "kind": "decisionResult"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionOrder"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "top"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-near-misses-fail-in-the-responsible-child-automaton",
+      "request": {
+        "cardName": "Brainstorm",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Draw three cards, then put two cards from your sideboard on top of your library in any order.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "effect-sequence",
+            "state": "zone.possessive.kind",
+            "expected": "`hand` or `library`",
+            "found": "sideboard",
+            "tokenIndex": 10
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "effect-sequence",
+            "state": "zone.possessive.kind",
+            "expected": "`hand` or `library`",
+            "found": "sideboard",
+            "tokenIndex": 10
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-near-misses-fail-in-the-responsible-child-automaton-2",
+      "request": {
+        "cardName": "Brainstorm",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Draw one cards, then put one card from your hand on top of your library in any order.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "effect-sequence",
+            "state": "collection.card-noun",
+            "expected": "card",
+            "found": "cards",
+            "tokenIndex": 2
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "effect-sequence",
+            "state": "collection.card-noun",
+            "expected": "card",
+            "found": "cards",
+            "tokenIndex": 2
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-near-misses-fail-in-the-responsible-child-automaton-3",
+      "request": {
+        "cardName": "Brainstorm",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Draw three cards, then put two cards from your graveyard on top of your library in any order.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 3
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "minimum",
+                    "operands": [
+                      {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      {
+                        "kind": "countObjects",
+                        "objects": {
+                          "kind": "cardsInZone",
+                          "where": null,
+                          "zone": {
+                            "kind": "graveyard",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "kind": "self"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "from": {
+                    "kind": "cardsInZone",
+                    "where": null,
+                    "zone": {
+                      "kind": "graveyard",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  },
+                  "id": "chosenZoneCards",
+                  "kind": "chooseCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "id": "remainderOrder",
+                  "kind": "chooseOrder",
+                  "objects": {
+                    "decisionId": "chosenZoneCards",
+                    "kind": "decisionResult"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionOrder"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "top"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

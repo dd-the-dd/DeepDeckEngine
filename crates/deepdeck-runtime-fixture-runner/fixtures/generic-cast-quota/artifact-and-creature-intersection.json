@@ -2,46 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "cast-quota/artifact-and-creature-intersection",
   "seed": 10944,
-  "rule": {
-    "kind": "staticAbility",
-    "source": {
-      "kind": "self"
-    },
-    "activeWhile": {
-      "kind": "inZone",
-      "object": {
-        "kind": "self"
-      },
-      "zone": {
-        "kind": "battlefield"
-      }
-    },
-    "modifiers": [
-      {
-        "kind": "castLimitPerTurn",
-        "players": {
-          "kind": "eachPlayer"
-        },
-        "where": {
-          "kind": "and",
-          "operands": [
-            {
-              "kind": "cardTypeContains",
-              "value": "Artifact"
-            },
-            {
-              "kind": "cardTypeContains",
-              "value": "Creature"
-            }
-          ]
-        },
-        "maximum": {
-          "kind": "integer",
-          "value": 1
-        }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/generic-cast-quota.json", "case": "intersection-sibling", "ability": 0},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

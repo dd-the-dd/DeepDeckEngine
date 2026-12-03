@@ -2,38 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "ghost-vacuum-return-is-unavailable-outside-sorcery-timing",
   "seed": 84,
-  "rule": {
-    "kind": "activatedAbility",
-    "source": { "kind": "self" },
-    "costs": [
-      { "kind": "payMana", "manaCost": "{6}" },
-      { "kind": "tap", "object": { "kind": "self" } },
-      { "kind": "sacrificePermanent", "permanent": { "kind": "self" } }
-    ],
-    "activationCondition": { "kind": "sorceryTiming" },
-    "effects": [{
-      "kind": "moveCards",
-      "cards": {
-        "kind": "filterObjects",
-        "objects": { "kind": "cardsExiledWithSource" },
-        "where": { "kind": "cardTypeContains", "value": "Creature" }
-      },
-      "to": {
-        "kind": "battlefield",
-        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "tapped": false,
-        "enterWithCounters": [{
-          "counter": "flying",
-          "count": { "kind": "integer", "value": 1 }
-        }],
-        "addTypes": ["Creature"],
-        "addSubtypes": ["Spirit"],
-        "basePower": { "kind": "integer", "value": 1 },
-        "baseToughness": { "kind": "integer", "value": 1 },
-        "retainExistingTypes": true
-      }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/audits/mill-deck-parser.json", "case": "ghost-vacuum", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "step": "endStep",

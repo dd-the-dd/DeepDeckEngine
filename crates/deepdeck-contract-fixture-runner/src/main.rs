@@ -39,6 +39,21 @@ struct ContractFixture {
     expected_parser_status: Option<String>,
     #[serde(default, rename = "expectedEngineStatus")]
     expected_engine_status: Option<String>,
+    /// Input mode only: checks of the compiled card's rules, such as the
+    /// linkage the compiler adds between card faces.
+    #[serde(default, rename = "compiledRuleAssertions")]
+    compiled_rule_assertions: Vec<CompiledRuleAssertion>,
+}
+
+/// `equals` is compared with the value at `pointer` inside the first
+/// compiled rule whose `kind` is `ruleKind`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CompiledRuleAssertion {
+    #[serde(rename = "ruleKind")]
+    rule_kind: String,
+    pointer: String,
+    equals: Value,
 }
 
 fn deserialize_present_rules<'de, D>(deserializer: D) -> Result<Option<Vec<Value>>, D::Error>
@@ -330,6 +345,7 @@ struct ContractEvaluation {
     executable: bool,
     parser_status: Option<String>,
     engine_status: Option<String>,
+    compiled_rules: Vec<Value>,
     error: Option<String>,
 }
 
@@ -364,6 +380,30 @@ impl ContractEvaluation {
                 }
             }
         }
+        for assertion in &fixture.compiled_rule_assertions {
+            let Some(rule) = self
+                .compiled_rules
+                .iter()
+                .find(|rule| rule["kind"].as_str() == Some(assertion.rule_kind.as_str()))
+            else {
+                return Some(format!(
+                    "compiled card has no {:?} rule",
+                    assertion.rule_kind
+                ));
+            };
+            let found = rule.pointer(&assertion.pointer);
+            if found != Some(&assertion.equals) {
+                return Some(format!(
+                    "compiled {:?} rule pointer {:?} mismatch: expected {}, actual {}",
+                    assertion.rule_kind,
+                    assertion.pointer,
+                    assertion.equals,
+                    found
+                        .map(Value::to_string)
+                        .unwrap_or_else(|| "absent".to_string())
+                ));
+            }
+        }
         None
     }
 }
@@ -377,12 +417,14 @@ fn evaluate_fixture(fixture: &ContractFixture) -> ContractEvaluation {
                 executable: compiled.engine_status == "executable",
                 parser_status: Some(compiled.parser_status),
                 engine_status: Some(compiled.engine_status),
+                compiled_rules: compiled.card.rules,
                 error: None,
             },
             Err(error) => ContractEvaluation {
                 executable: false,
                 parser_status: None,
                 engine_status: None,
+                compiled_rules: Vec::new(),
                 error: Some(format!("card compilation failed: {error}")),
             },
         };
@@ -395,6 +437,7 @@ fn evaluate_fixture(fixture: &ContractFixture) -> ContractEvaluation {
             .all(rule_is_executable),
         parser_status: None,
         engine_status: None,
+        compiled_rules: Vec::new(),
         error: None,
     }
 }
@@ -415,8 +458,14 @@ fn validate_fixture_metadata(fixture: &ContractFixture) -> Result<(), String> {
         }
         return Ok(());
     }
-    if fixture.expected_parser_status.is_some() || fixture.expected_engine_status.is_some() {
-        return Err("expectedParserStatus/expectedEngineStatus require input".to_string());
+    if fixture.expected_parser_status.is_some()
+        || fixture.expected_engine_status.is_some()
+        || !fixture.compiled_rule_assertions.is_empty()
+    {
+        return Err(
+            "expectedParserStatus/expectedEngineStatus/compiledRuleAssertions require input"
+                .to_string(),
+        );
     }
     match (
         fixture.rule.is_some(),

@@ -2,47 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "return-domain/unsubstantiate-own-spell",
   "seed": 19701,
-  "rule": {
-    "declaration": {
-      "decisions": [
-        {
-          "candidates": {
-            "kind": "union",
-            "sets": [
-              {
-                "kind": "spells"
-              },
-              {
-                "kind": "permanents",
-                "where": {
-                  "kind": "cardTypeContains",
-                  "value": "Creature"
-                }
-              }
-            ]
-          },
-          "id": "targetObject",
-          "kind": "chooseTargets",
-          "maximum": 1,
-          "minimum": 1
-        }
-      ],
-      "kind": "castingDeclaration"
-    },
-    "effects": [
-      {
-        "kind": "returnToOwnersHand",
-        "object": {
-          "id": "targetObject",
-          "kind": "chosenTarget"
-        }
-      }
-    ],
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/return-domain.json", "case": "Unsubstantiate", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "step": "precombatMain",

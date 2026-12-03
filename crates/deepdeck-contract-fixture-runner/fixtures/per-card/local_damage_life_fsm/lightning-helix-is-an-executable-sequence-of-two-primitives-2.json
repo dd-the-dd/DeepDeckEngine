@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/local_damage_life_fsm/lightning-helix-is-an-executable-sequence-of-two-primitives-2",
+  "cardName": "Example Source",
+  "expectedExecutable": true,
+  "input": {
+    "id": "local-damage-life-fsm-lightning-helix-is-an-executable-sequence-of-two-primitives-2",
+    "oracle": {
+      "cardName": "Example Source",
+      "typeLine": "Instant",
+      "manaCost": "{R}{W}",
+      "oracleText": "This spell deals 4 damage to target player then you gain two life."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

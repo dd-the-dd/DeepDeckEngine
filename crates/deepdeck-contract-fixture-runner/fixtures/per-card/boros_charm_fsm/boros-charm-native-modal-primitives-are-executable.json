@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/boros_charm_fsm/boros-charm-native-modal-primitives-are-executable",
+  "cardName": "Boros Charm",
+  "expectedExecutable": true,
+  "input": {
+    "id": "boros-charm-fsm-boros-charm-native-modal-primitives-are-executable",
+    "oracle": {
+      "cardName": "Boros Charm",
+      "typeLine": "Instant",
+      "manaCost": "{R}{W}",
+      "oracleText": "Choose one —\n• Boros Charm deals 4 damage to target player or planeswalker.\n• Permanents you control gain indestructible until end of turn.\n• Target creature gains double strike until end of turn.",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

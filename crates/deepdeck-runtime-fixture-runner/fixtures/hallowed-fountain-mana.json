@@ -2,16 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "hallowed-fountain-chooses-blue-mana",
   "seed": 95,
-  "rule": {
-    "kind": "manaAbility",
-    "source": { "kind": "self" },
-    "costs": [{ "kind": "tap", "object": { "kind": "self" } }],
-    "effects": [{
-      "kind": "addMana",
-      "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-      "mana": { "kind": "chooseOne", "options": ["{W}", "{U}"] }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/hallowed_fountain_fsm.json", "case": "hallowed-fountain-is-fully-native-and-lowers-to-primitive-rules", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

@@ -2,49 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "day-of-black-sun-loses-abilities-before-destroying-the-bound-set",
   "seed": 61,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [{ "id": "xValue", "kind": "chooseNumber", "minimum": 0 }]
-    },
-    "effects": [
-      {
-        "kind": "bind",
-        "id": "affectedPermanents",
-        "value": {
-          "kind": "eachPermanent",
-          "where": {
-            "kind": "and",
-            "operands": [
-              { "kind": "cardTypeContains", "value": "Creature" },
-              {
-                "kind": "compare",
-                "operator": "<=",
-                "left": { "kind": "manaValueOf", "object": { "kind": "candidate" } },
-                "right": { "kind": "decisionResult", "decisionId": "xValue" }
-              }
-            ]
-          }
-        }
-      },
-      {
-        "kind": "forEachObject",
-        "objects": { "kind": "boundObjects", "binding": "affectedPermanents" },
-        "bind": "affectedPermanent",
-        "effects": [{
-          "kind": "installLoseAllAbilities",
-          "object": { "kind": "boundValue", "id": "affectedPermanent" },
-          "duration": { "kind": "untilEndOfCurrentTurn" }
-        }]
-      },
-      {
-        "kind": "destroyPermanent",
-        "permanent": { "kind": "boundObjects", "binding": "affectedPermanents" }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/ability_loss_then_destroy.json", "case": "variable-threshold-sequence-is-executable-and-primitive", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

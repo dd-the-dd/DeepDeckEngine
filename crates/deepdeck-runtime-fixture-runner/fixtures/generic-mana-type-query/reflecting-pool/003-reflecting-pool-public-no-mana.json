@@ -2,35 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "reflecting-pool-public-no-mana",
   "seed": 651,
-  "rule": {
-    "costs": [
-      {
-        "kind": "tap",
-        "object": {
-          "kind": "self"
-        }
-      }
-    ],
-    "effects": [
-      {
-        "kind": "addMana",
-        "mana": {
-          "amount": 1,
-          "kind": "manaTypesLandsYouControlCouldProduce"
-        },
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      }
-    ],
-    "kind": "manaAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../../deepdeck-parser-fixture-runner/fixtures/audits/oracle-ground-truth.json", "case": "reflecting-pool", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

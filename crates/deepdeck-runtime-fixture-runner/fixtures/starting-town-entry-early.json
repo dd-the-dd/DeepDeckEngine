@@ -2,35 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "starting-town-enters-untapped-on-first-controller-turn",
   "seed": 28,
-  "rule": {
-    "kind": "replacementEffect",
-    "source": { "kind": "self" },
-    "event": { "kind": "wouldEnterBattlefield", "object": { "kind": "self" } },
-    "condition": {
-      "kind": "not",
-      "operand": {
-        "kind": "and",
-        "operands": [
-          {
-            "kind": "duringControllerTurn",
-            "player": { "kind": "controllerOf", "object": { "kind": "self" } }
-          },
-          {
-            "kind": "compare",
-            "operator": "<=",
-            "left": {
-              "kind": "countTurnsTaken",
-              "player": { "kind": "controllerOf", "object": { "kind": "self" } }
-            },
-            "right": { "kind": "integer", "value": 3 }
-          }
-        ]
-      }
-    },
-    "replacement": [
-      { "kind": "setEnteringState", "object": { "kind": "self" }, "tapped": true }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/starting_town_fsm.json", "case": "starting-town-is-fully-native-and-primitive", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 1,

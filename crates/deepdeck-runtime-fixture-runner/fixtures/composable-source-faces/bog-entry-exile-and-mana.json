@@ -2,57 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "full-rule-closure/bog-entry-exile-and-mana",
   "seed": 151115,
-  "rule": {
-    "declaration": {
-      "decisions": [
-        {
-          "candidates": {
-            "kind": "players"
-          },
-          "id": "targetZonePlayer",
-          "kind": "chooseTargets",
-          "maximum": 1,
-          "minimum": 1
-        }
-      ],
-      "kind": "castingDeclaration"
-    },
-    "effects": [
-      {
-        "cards": {
-          "kind": "cardsInZone",
-          "zone": {
-            "kind": "graveyard",
-            "player": {
-              "id": "targetZonePlayer",
-              "kind": "chosenTarget"
-            }
-          }
-        },
-        "kind": "moveCards",
-        "to": {
-          "faceDown": false,
-          "kind": "exile",
-          "player": {
-            "kind": "ownerOf",
-            "object": {
-              "kind": "candidate"
-            }
-          }
-        }
-      }
-    ],
-    "event": {
-      "kind": "enterBattlefield",
-      "object": {
-        "kind": "self"
-      }
-    },
-    "kind": "triggeredAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/composable-zone-operands/zone-operands.json", "case": "whole-real-card", "ability": 1},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

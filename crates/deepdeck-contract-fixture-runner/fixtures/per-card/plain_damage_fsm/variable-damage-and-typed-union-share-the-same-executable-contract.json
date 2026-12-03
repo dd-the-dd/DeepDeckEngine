@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/plain_damage_fsm/variable-damage-and-typed-union-share-the-same-executable-contract",
+  "cardName": "Test Spark",
+  "expectedExecutable": true,
+  "input": {
+    "id": "plain-damage-fsm-variable-damage-and-typed-union-share-the-same-executable-contract",
+    "oracle": {
+      "cardName": "Test Spark",
+      "typeLine": "Instant",
+      "manaCost": "{X}{R}",
+      "oracleText": "Test Spark deals X damage to target creature or planeswalker.",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

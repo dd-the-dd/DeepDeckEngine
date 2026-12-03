@@ -2,30 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "negate-counters-noncreature-spell",
   "seed": 4,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [{
-        "id": "targetSpell",
-        "kind": "chooseTargets",
-        "minimum": 1,
-        "maximum": 1,
-        "candidates": {
-          "kind": "spells",
-          "where": {
-            "kind": "not",
-            "operand": { "kind": "cardTypeContains", "value": "Creature" }
-          }
-        }
-      }]
-    },
-    "effects": [{
-      "kind": "counterSpell",
-      "spell": { "kind": "chosenTarget", "id": "targetSpell" }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/simple_counter_fsm.json", "case": "simple-typed-counter-is-native-primitive-and-executable", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

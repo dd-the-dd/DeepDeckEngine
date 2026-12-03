@@ -64,6 +64,34 @@ A success ability may use `rule` for an exact canonical-IR comparison,
 Successful cases reject unexpected diagnostics unless `allowDiagnostics` is
 explicitly true.
 
+### Assertion vocabulary
+
+- `ruleFrom: { "path": "...", "pointer": "/abilities/0/expectedRule" }`
+  replaces `rule` with a rule read from a reviewed ground-truth document
+  (`fixtures/oracle-ground-truth/cards/*.json`). `path` is relative to the
+  fixture file; `rule` and `ruleFrom` are mutually exclusive.
+- `noUnknownTokens: true`, on an ability or on the whole expectation,
+  requires every recognized entity to have a known token type.
+- Each `ruleAssertions` entry names a JSON `pointer` (`""` is the whole
+  rule) and exactly one operator: `equals` (an explicit `null` is a value),
+  `absent: true`, `contains` or `notContains`. The text operators read a
+  string as is and any other value as compact JSON, so
+  `{ "pointer": "", "notContains": "resolveSpellInstruction" }` proves that a
+  rule names no card-specific operation.
+- `resultAssertions` on the expectation use the same operators on the whole
+  serialized parse result, for example `/abilities/0/source/faceId`,
+  `/abilities/1/entities/4/tokenType`, `/abilities/0/rule` with `absent`, or
+  a diagnostic's `spanStart`.
+
+The runner's own unit tests (`src/assertion_vocabulary_tests.rs`) prove each
+operator on real parser output and a deliberately wrong expectation that must
+fail.
+
+Card-level parser tests live here, not in Rust: `per-card/` and
+`per-card-contracts/` replaced the per-card files of
+`crates/deepdeck-oracle/tests` and `crates/deepdeck-oracle-engine-contracts/tests`
+(see `docs/test-migration-ledger.md`).
+
 A failure expectation uses the same card/ability shape plus one or more
 diagnostic matchers:
 

@@ -2,73 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "soulstone-sanctuary-becomes-a-vigilant-land-creature-with-subtype-domain",
   "seed": 120,
-  "rule": {
-    "costs": [
-      {
-        "kind": "payMana",
-        "manaCost": "{4}"
-      }
-    ],
-    "declaration": {
-      "decisions": [],
-      "kind": "castingDeclaration"
-    },
-    "effects": [
-      {
-        "cardType": "Creature",
-        "duration": {
-          "kind": "permanent"
-        },
-        "kind": "addCardType",
-        "object": {
-          "kind": "self"
-        },
-        "retainExistingTypes": true
-      },
-      {
-        "duration": {
-          "kind": "permanent"
-        },
-        "kind": "modifySubtypeSet",
-        "mode": "all",
-        "object": {
-          "kind": "self"
-        },
-        "subtypeClass": "creature"
-      },
-      {
-        "duration": {
-          "kind": "permanent"
-        },
-        "keyword": "vigilance",
-        "kind": "grantKeyword",
-        "object": {
-          "kind": "self"
-        }
-      },
-      {
-        "duration": {
-          "kind": "permanent"
-        },
-        "kind": "setBasePowerToughness",
-        "object": {
-          "kind": "self"
-        },
-        "power": {
-          "kind": "integer",
-          "value": 3
-        },
-        "toughness": {
-          "kind": "integer",
-          "value": 3
-        }
-      }
-    ],
-    "kind": "activatedAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/soulstone_sanctuary.json", "case": "soulstone-sanctuary-is-native-primitive-and-executable", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

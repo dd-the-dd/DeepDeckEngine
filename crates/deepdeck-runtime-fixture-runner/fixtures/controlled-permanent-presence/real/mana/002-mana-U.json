@@ -2,38 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "drowned-actual-source/mana-U",
   "seed": 151115,
-  "rule": {
-    "costs": [
-      {
-        "kind": "tap",
-        "object": {
-          "kind": "self"
-        }
-      }
-    ],
-    "effects": [
-      {
-        "kind": "addMana",
-        "mana": {
-          "kind": "chooseOne",
-          "options": [
-            "{U}",
-            "{B}"
-          ]
-        },
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      }
-    ],
-    "kind": "manaAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../../../deepdeck-parser-fixture-runner/fixtures/controlled-permanent-presence/coordinated-entry-presence.json", "case": "real-drowned-exact-source", "ability": 1},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

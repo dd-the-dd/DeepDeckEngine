@@ -1,0 +1,339 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/pyroblast_fsm",
+  "cases": [
+    {
+      "id": "claimed-near-misses-fail-at-the-responsible-local-state",
+      "request": {
+        "cardName": "Test Modal Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Choose one —\n• Counter target spell if it's blue.\n• Exile target permanent if it's blue.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "color-guarded-choose-one-modal",
+            "state": "modal.mode.action",
+            "expected": "a supported modal action",
+            "found": "Exile",
+            "tokenIndex": 12
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "color-guarded-choose-one-modal",
+            "state": "modal.mode.action",
+            "expected": "a supported modal action",
+            "found": "Exile",
+            "tokenIndex": 12
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-at-the-responsible-local-state-2",
+      "request": {
+        "cardName": "Test Modal Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Choose one —\n• Counter target spell if it's blue.\n• Destroy target card if it's blue.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "color-guarded-choose-one-modal",
+            "state": "effect.zone-change.target.validation",
+            "expected": "a permanent target selector",
+            "found": "if",
+            "tokenIndex": 15
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "color-guarded-choose-one-modal",
+            "state": "effect.zone-change.target.validation",
+            "expected": "a permanent target selector",
+            "found": "if",
+            "tokenIndex": 15
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-at-the-responsible-local-state-3",
+      "request": {
+        "cardName": "Test Modal Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Choose one —\n• Counter target spell if it's blue.\n• Destroy target permanent if it's colorless.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "color-guarded-choose-one-modal",
+            "state": "condition.target-color.color",
+            "expected": "a Magic color",
+            "found": ".",
+            "tokenIndex": 18
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "color-guarded-choose-one-modal",
+            "state": "condition.target-color.color",
+            "expected": "a Magic color",
+            "found": ".",
+            "tokenIndex": 18
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "opposite-color-sibling-reuses-the-same-modes-targets-and-resolution-guards",
+      "request": {
+        "cardName": "Test Modal Blast",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Choose one —\n• Counter target spell if it's red.\n• Destroy target permanent if it's red.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "allowRepeated": false,
+                    "id": "chosenModes",
+                    "kind": "chooseModes",
+                    "maximum": {
+                      "kind": "integer",
+                      "value": 1
+                    },
+                    "minimum": 1,
+                    "options": [
+                      "mode1",
+                      "mode2"
+                    ]
+                  },
+                  {
+                    "candidates": {
+                      "kind": "spells"
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "chosenModes",
+                        "kind": "decisionResult"
+                      },
+                      "value": "mode1"
+                    },
+                    "id": "mode1:targetStackObject",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  },
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": null
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "chosenModes",
+                        "kind": "decisionResult"
+                      },
+                      "value": "mode2"
+                    },
+                    "id": "mode2:targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "chosenModes",
+                      "kind": "decisionResult"
+                    },
+                    "value": "mode1"
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "condition": {
+                        "kind": "objectMatchesFilter",
+                        "object": {
+                          "id": "mode1:targetStackObject",
+                          "kind": "chosenTarget"
+                        },
+                        "where": {
+                          "kind": "colorContains",
+                          "value": "Red"
+                        }
+                      },
+                      "kind": "conditional",
+                      "then": [
+                        {
+                          "kind": "counterStackObject",
+                          "object": {
+                            "id": "mode1:targetStackObject",
+                            "kind": "chosenTarget"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "chosenModes",
+                      "kind": "decisionResult"
+                    },
+                    "value": "mode2"
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "condition": {
+                        "kind": "objectMatchesFilter",
+                        "object": {
+                          "id": "mode2:targetPermanent",
+                          "kind": "chosenTarget"
+                        },
+                        "where": {
+                          "kind": "colorContains",
+                          "value": "Red"
+                        }
+                      },
+                      "kind": "conditional",
+                      "then": [
+                        {
+                          "kind": "destroyPermanent",
+                          "permanent": {
+                            "id": "mode2:targetPermanent",
+                            "kind": "chosenTarget"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "pyroblast-is-a-native-color-guarded-modal-spell",
+      "request": {
+        "cardName": "Pyroblast",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Choose one —\n• Counter target spell if it's blue.\n• Destroy target permanent if it's blue.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/pyroblast.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

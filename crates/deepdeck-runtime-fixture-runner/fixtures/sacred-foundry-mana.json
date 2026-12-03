@@ -2,16 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "sacred-foundry-chooses-white-mana",
   "seed": 76,
-  "rule": {
-    "kind": "manaAbility",
-    "source": { "kind": "self" },
-    "costs": [{ "kind": "tap", "object": { "kind": "self" } }],
-    "effects": [{
-      "kind": "addMana",
-      "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-      "mana": { "kind": "chooseOne", "options": ["{R}", "{W}"] }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/audits/oracle-ground-truth.json", "case": "sacred-foundry", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

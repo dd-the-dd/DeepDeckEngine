@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/sunburst/sunburst-compiles-with-or-without-reminder-text-3",
+  "cardName": "Test",
+  "expectedExecutable": true,
+  "input": {
+    "id": "sunburst-sunburst-compiles-with-or-without-reminder-text-3",
+    "oracle": {
+      "cardName": "Test",
+      "typeLine": "Artifact",
+      "manaCost": "{X}",
+      "oracleText": "Sunburst"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

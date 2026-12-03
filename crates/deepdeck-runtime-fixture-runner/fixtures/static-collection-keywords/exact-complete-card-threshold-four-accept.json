@@ -2,40 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "static-collection-keywords/exact-complete-card-threshold-four-accept",
   "seed": 1617,
-  "rule": {
-    "kind": "staticAbility",
-    "source": {
-      "kind": "self"
-    },
-    "activeWhile": {
-      "kind": "inZone",
-      "object": {
-        "kind": "self"
-      },
-      "zone": {
-        "kind": "battlefield"
-      }
-    },
-    "modifiers": [
-      {
-        "kind": "grantKeyword",
-        "objects": {
-          "kind": "permanents",
-          "where": {
-            "kind": "cardTypeContains",
-            "value": "Creature"
-          },
-          "controller": {
-            "kind": "controllerOf",
-            "object": {
-              "kind": "self"
-            }
-          }
-        },
-        "keyword": "haste"
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/static-collection-keywords.json", "case": "exact-complete-temur-ascendancy", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

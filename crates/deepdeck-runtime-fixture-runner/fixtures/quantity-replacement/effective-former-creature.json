@@ -2,51 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "counter-selection/effective-former-creature-is-excluded",
   "seed": 70122,
-  "rule": {
-    "kind": "activatedAbility",
-    "source": {
-      "kind": "self"
-    },
-    "costs": [
-      {
-        "kind": "payMana",
-        "manaCost": "{3}{W}"
-      },
-      {
-        "kind": "tap",
-        "object": {
-          "kind": "self"
-        }
-      }
-    ],
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": []
-    },
-    "effects": [
-      {
-        "kind": "putCounters",
-        "permanent": {
-          "kind": "eachPermanent",
-          "where": {
-            "kind": "cardTypeContains",
-            "value": "Creature"
-          },
-          "player": {
-            "kind": "controllerOf",
-            "object": {
-              "kind": "self"
-            }
-          }
-        },
-        "counter": "+1/+1",
-        "count": {
-          "kind": "integer",
-          "value": 1
-        }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/permanent-counter-operands.json", "case": "exact-complete-abandoned-air-temple", "ability": 2},
   "initialState": {
     "activePlayerId": "player-0",
     "step": "precombatMain",

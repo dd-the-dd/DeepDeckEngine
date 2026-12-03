@@ -2,16 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "stomping-ground-chooses-green-mana",
   "seed": 125,
-  "rule": {
-    "kind": "manaAbility",
-    "source": { "kind": "self" },
-    "costs": [{ "kind": "tap", "object": { "kind": "self" } }],
-    "effects": [{
-      "kind": "addMana",
-      "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-      "mana": { "kind": "chooseOne", "options": ["{R}", "{G}"] }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/stomping_ground.json", "case": "both-stomping-ground-native-rules-are-executable", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

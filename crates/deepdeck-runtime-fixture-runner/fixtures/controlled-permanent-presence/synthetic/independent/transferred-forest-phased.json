@@ -2,52 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "independent-drowned/control-transferred-effective-forest-then-phased",
   "seed": 1511151,
-  "rule": {
-    "kind": "replacementEffect",
-    "source": {
-      "kind": "self"
-    },
-    "event": {
-      "kind": "wouldEnterBattlefield",
-      "object": {
-        "kind": "self"
-      }
-    },
-    "condition": {
-      "kind": "not",
-      "operand": {
-        "kind": "controlsPermanent",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "where": {
-          "kind": "or",
-          "operands": [
-            {
-              "kind": "subtypeContains",
-              "value": "Mountain"
-            },
-            {
-              "kind": "subtypeContains",
-              "value": "Forest"
-            }
-          ]
-        }
-      }
-    },
-    "replacement": [
-      {
-        "kind": "setEnteringState",
-        "object": {
-          "kind": "self"
-        },
-        "tapped": true
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../../../deepdeck-parser-fixture-runner/fixtures/controlled-permanent-presence/independent-mountain-forest.json", "case": "fresh-query-plus-effective-type-control-and-phase", "ability": 0},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

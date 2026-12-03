@@ -1,0 +1,2485 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/atraxa_grand_unifier_fsm",
+  "cases": [
+    {
+      "id": "claimed-type-and-zone-near-misses-report-precise-native-states",
+      "request": {
+        "cardName": "Atraxa, Grand Unifier",
+        "typeLine": "Legendary Creature — Phyrexian Angel",
+        "manaCost": "{3}{G}{W}{U}{B}",
+        "oracleText": "When this creature enters, reveal the top three cards of your library. For each permanent type, you may put a card of that type from among the revealed cards into your hand. Put the rest on the bottom of your library in a random order.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "sequence.for-each.preposed-separator",
+            "expected": ",",
+            "found": "type",
+            "tokenIndex": 17
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "card-type-partition",
+            "state": "selection.per-card-type.category",
+            "expected": "card",
+            "found": "permanent",
+            "tokenIndex": 16
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "sequence.for-each.preposed-separator",
+            "expected": ",",
+            "found": "type",
+            "tokenIndex": 17
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "card-type-partition",
+            "state": "selection.per-card-type.category",
+            "expected": "card",
+            "found": "permanent",
+            "tokenIndex": 16
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-type-and-zone-near-misses-report-precise-native-states-2",
+      "request": {
+        "cardName": "Atraxa, Grand Unifier",
+        "typeLine": "Legendary Creature — Phyrexian Angel",
+        "manaCost": "{3}{G}{W}{U}{B}",
+        "oracleText": "When this creature enters, reveal the top three cards of your library. For each card type, you may put a card of that type from among the revealed cards into your graveyard. Put the rest on the bottom of your library in a random order.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "object-set.complete",
+            "expected": "a counted collection anchored in the battlefield-permanent domain",
+            "found": "type",
+            "tokenIndex": 17
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "card-type-partition",
+            "state": "selection.per-card-type.destination",
+            "expected": "hand",
+            "found": "graveyard",
+            "tokenIndex": 34
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "object-set.complete",
+            "expected": "a counted collection anchored in the battlefield-permanent domain",
+            "found": "type",
+            "tokenIndex": 17
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "card-type-partition",
+            "state": "selection.per-card-type.destination",
+            "expected": "hand",
+            "found": "graveyard",
+            "tokenIndex": 34
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "each-choice-uses-the-previous-remaining-set",
+      "request": {
+        "cardName": "Atraxa, Grand Unifier",
+        "typeLine": "Legendary Creature — Phyrexian Angel",
+        "manaCost": "{3}{G}{W}{U}{B}",
+        "oracleText": "When this creature enters, reveal the top two cards of your library. For each card type, you may put a card of that type from among the revealed cards into your hand. Put the rest on the bottom of your library in a random order.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "bind": "revealedTopCards",
+                  "count": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "lookAtTopCards",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "binding": "revealedTopCards",
+                    "kind": "boundObjects"
+                  },
+                  "kind": "revealCards"
+                },
+                {
+                  "from": {
+                    "binding": "revealedTopCards",
+                    "kind": "boundObjects"
+                  },
+                  "id": "cardTypeArtifact",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Artifact"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeArtifact",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "binding": "revealedTopCards",
+                      "kind": "boundObjects"
+                    },
+                    "right": {
+                      "decisionId": "cardTypeArtifact",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeBattle",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Battle"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeBattle",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "binding": "revealedTopCards",
+                        "kind": "boundObjects"
+                      },
+                      "right": {
+                        "decisionId": "cardTypeArtifact",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeBattle",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeCreature",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Creature"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeCreature",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "binding": "revealedTopCards",
+                          "kind": "boundObjects"
+                        },
+                        "right": {
+                          "decisionId": "cardTypeArtifact",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeBattle",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeCreature",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeEnchantment",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Enchantment"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeEnchantment",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "binding": "revealedTopCards",
+                            "kind": "boundObjects"
+                          },
+                          "right": {
+                            "decisionId": "cardTypeArtifact",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeBattle",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeCreature",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeEnchantment",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeInstant",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Instant"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeInstant",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "kind": "setDifference",
+                            "left": {
+                              "binding": "revealedTopCards",
+                              "kind": "boundObjects"
+                            },
+                            "right": {
+                              "decisionId": "cardTypeArtifact",
+                              "kind": "decisionResult"
+                            }
+                          },
+                          "right": {
+                            "decisionId": "cardTypeBattle",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeCreature",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeEnchantment",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeInstant",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeKindred",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Kindred"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeKindred",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "kind": "setDifference",
+                            "left": {
+                              "kind": "setDifference",
+                              "left": {
+                                "binding": "revealedTopCards",
+                                "kind": "boundObjects"
+                              },
+                              "right": {
+                                "decisionId": "cardTypeArtifact",
+                                "kind": "decisionResult"
+                              }
+                            },
+                            "right": {
+                              "decisionId": "cardTypeBattle",
+                              "kind": "decisionResult"
+                            }
+                          },
+                          "right": {
+                            "decisionId": "cardTypeCreature",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeEnchantment",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeInstant",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeKindred",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeLand",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Land"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeLand",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "kind": "setDifference",
+                            "left": {
+                              "kind": "setDifference",
+                              "left": {
+                                "kind": "setDifference",
+                                "left": {
+                                  "binding": "revealedTopCards",
+                                  "kind": "boundObjects"
+                                },
+                                "right": {
+                                  "decisionId": "cardTypeArtifact",
+                                  "kind": "decisionResult"
+                                }
+                              },
+                              "right": {
+                                "decisionId": "cardTypeBattle",
+                                "kind": "decisionResult"
+                              }
+                            },
+                            "right": {
+                              "decisionId": "cardTypeCreature",
+                              "kind": "decisionResult"
+                            }
+                          },
+                          "right": {
+                            "decisionId": "cardTypeEnchantment",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeInstant",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeKindred",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeLand",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypePlaneswalker",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Planeswalker"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypePlaneswalker",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "kind": "setDifference",
+                            "left": {
+                              "kind": "setDifference",
+                              "left": {
+                                "kind": "setDifference",
+                                "left": {
+                                  "kind": "setDifference",
+                                  "left": {
+                                    "binding": "revealedTopCards",
+                                    "kind": "boundObjects"
+                                  },
+                                  "right": {
+                                    "decisionId": "cardTypeArtifact",
+                                    "kind": "decisionResult"
+                                  }
+                                },
+                                "right": {
+                                  "decisionId": "cardTypeBattle",
+                                  "kind": "decisionResult"
+                                }
+                              },
+                              "right": {
+                                "decisionId": "cardTypeCreature",
+                                "kind": "decisionResult"
+                              }
+                            },
+                            "right": {
+                              "decisionId": "cardTypeEnchantment",
+                              "kind": "decisionResult"
+                            }
+                          },
+                          "right": {
+                            "decisionId": "cardTypeInstant",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeKindred",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeLand",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypePlaneswalker",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeSorcery",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Sorcery"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeSorcery",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "kind": "setDifference",
+                            "left": {
+                              "kind": "setDifference",
+                              "left": {
+                                "kind": "setDifference",
+                                "left": {
+                                  "kind": "setDifference",
+                                  "left": {
+                                    "kind": "setDifference",
+                                    "left": {
+                                      "binding": "revealedTopCards",
+                                      "kind": "boundObjects"
+                                    },
+                                    "right": {
+                                      "decisionId": "cardTypeArtifact",
+                                      "kind": "decisionResult"
+                                    }
+                                  },
+                                  "right": {
+                                    "decisionId": "cardTypeBattle",
+                                    "kind": "decisionResult"
+                                  }
+                                },
+                                "right": {
+                                  "decisionId": "cardTypeCreature",
+                                  "kind": "decisionResult"
+                                }
+                              },
+                              "right": {
+                                "decisionId": "cardTypeEnchantment",
+                                "kind": "decisionResult"
+                              }
+                            },
+                            "right": {
+                              "decisionId": "cardTypeInstant",
+                              "kind": "decisionResult"
+                            }
+                          },
+                          "right": {
+                            "decisionId": "cardTypeKindred",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeLand",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypePlaneswalker",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeSorcery",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "kind": "random"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "bottom"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-card-is-fully-native-and-uses-only-collection-choice-and-zone-primitives",
+      "request": {
+        "cardName": "Atraxa, Grand Unifier",
+        "typeLine": "Legendary Creature — Phyrexian Angel",
+        "manaCost": "{3}{G}{W}{U}{B}",
+        "oracleText": "Flying, vigilance, deathtouch, lifelink\nWhen Atraxa enters, reveal the top ten cards of your library. For each card type, you may put a card of that type from among the revealed cards into your hand. Put the rest on the bottom of your library in a random order. (Artifact, battle, creature, enchantment, instant, land, planeswalker, and sorcery are card types.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup",
+            "rule": {
+              "abilities": [
+                {
+                  "kind": "flying"
+                },
+                {
+                  "kind": "vigilance"
+                },
+                {
+                  "kind": "deathtouch"
+                },
+                {
+                  "kind": "lifelink"
+                }
+              ],
+              "kind": "keywordAbilityGroup",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "bind": "revealedTopCards",
+                  "count": {
+                    "kind": "integer",
+                    "value": 10
+                  },
+                  "kind": "lookAtTopCards",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "binding": "revealedTopCards",
+                    "kind": "boundObjects"
+                  },
+                  "kind": "revealCards"
+                },
+                {
+                  "from": {
+                    "binding": "revealedTopCards",
+                    "kind": "boundObjects"
+                  },
+                  "id": "cardTypeArtifact",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Artifact"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeArtifact",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "binding": "revealedTopCards",
+                      "kind": "boundObjects"
+                    },
+                    "right": {
+                      "decisionId": "cardTypeArtifact",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeBattle",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Battle"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeBattle",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "binding": "revealedTopCards",
+                        "kind": "boundObjects"
+                      },
+                      "right": {
+                        "decisionId": "cardTypeArtifact",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeBattle",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeCreature",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Creature"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeCreature",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "binding": "revealedTopCards",
+                          "kind": "boundObjects"
+                        },
+                        "right": {
+                          "decisionId": "cardTypeArtifact",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeBattle",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeCreature",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeEnchantment",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Enchantment"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeEnchantment",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "binding": "revealedTopCards",
+                            "kind": "boundObjects"
+                          },
+                          "right": {
+                            "decisionId": "cardTypeArtifact",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeBattle",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeCreature",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeEnchantment",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeInstant",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Instant"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeInstant",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "kind": "setDifference",
+                            "left": {
+                              "binding": "revealedTopCards",
+                              "kind": "boundObjects"
+                            },
+                            "right": {
+                              "decisionId": "cardTypeArtifact",
+                              "kind": "decisionResult"
+                            }
+                          },
+                          "right": {
+                            "decisionId": "cardTypeBattle",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeCreature",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeEnchantment",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeInstant",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeKindred",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Kindred"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeKindred",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "kind": "setDifference",
+                            "left": {
+                              "kind": "setDifference",
+                              "left": {
+                                "binding": "revealedTopCards",
+                                "kind": "boundObjects"
+                              },
+                              "right": {
+                                "decisionId": "cardTypeArtifact",
+                                "kind": "decisionResult"
+                              }
+                            },
+                            "right": {
+                              "decisionId": "cardTypeBattle",
+                              "kind": "decisionResult"
+                            }
+                          },
+                          "right": {
+                            "decisionId": "cardTypeCreature",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeEnchantment",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeInstant",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeKindred",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeLand",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Land"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeLand",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "kind": "setDifference",
+                            "left": {
+                              "kind": "setDifference",
+                              "left": {
+                                "kind": "setDifference",
+                                "left": {
+                                  "binding": "revealedTopCards",
+                                  "kind": "boundObjects"
+                                },
+                                "right": {
+                                  "decisionId": "cardTypeArtifact",
+                                  "kind": "decisionResult"
+                                }
+                              },
+                              "right": {
+                                "decisionId": "cardTypeBattle",
+                                "kind": "decisionResult"
+                              }
+                            },
+                            "right": {
+                              "decisionId": "cardTypeCreature",
+                              "kind": "decisionResult"
+                            }
+                          },
+                          "right": {
+                            "decisionId": "cardTypeEnchantment",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeInstant",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeKindred",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeLand",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypePlaneswalker",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Planeswalker"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypePlaneswalker",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "kind": "setDifference",
+                            "left": {
+                              "kind": "setDifference",
+                              "left": {
+                                "kind": "setDifference",
+                                "left": {
+                                  "kind": "setDifference",
+                                  "left": {
+                                    "binding": "revealedTopCards",
+                                    "kind": "boundObjects"
+                                  },
+                                  "right": {
+                                    "decisionId": "cardTypeArtifact",
+                                    "kind": "decisionResult"
+                                  }
+                                },
+                                "right": {
+                                  "decisionId": "cardTypeBattle",
+                                  "kind": "decisionResult"
+                                }
+                              },
+                              "right": {
+                                "decisionId": "cardTypeCreature",
+                                "kind": "decisionResult"
+                              }
+                            },
+                            "right": {
+                              "decisionId": "cardTypeEnchantment",
+                              "kind": "decisionResult"
+                            }
+                          },
+                          "right": {
+                            "decisionId": "cardTypeInstant",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeKindred",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeLand",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypePlaneswalker",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeSorcery",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Sorcery"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeSorcery",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "kind": "setDifference",
+                            "left": {
+                              "kind": "setDifference",
+                              "left": {
+                                "kind": "setDifference",
+                                "left": {
+                                  "kind": "setDifference",
+                                  "left": {
+                                    "kind": "setDifference",
+                                    "left": {
+                                      "binding": "revealedTopCards",
+                                      "kind": "boundObjects"
+                                    },
+                                    "right": {
+                                      "decisionId": "cardTypeArtifact",
+                                      "kind": "decisionResult"
+                                    }
+                                  },
+                                  "right": {
+                                    "decisionId": "cardTypeBattle",
+                                    "kind": "decisionResult"
+                                  }
+                                },
+                                "right": {
+                                  "decisionId": "cardTypeCreature",
+                                  "kind": "decisionResult"
+                                }
+                              },
+                              "right": {
+                                "decisionId": "cardTypeEnchantment",
+                                "kind": "decisionResult"
+                              }
+                            },
+                            "right": {
+                              "decisionId": "cardTypeInstant",
+                              "kind": "decisionResult"
+                            }
+                          },
+                          "right": {
+                            "decisionId": "cardTypeKindred",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeLand",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypePlaneswalker",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeSorcery",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "kind": "random"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "bottom"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "other-quantity-and-reordered-documentary-types-share-the-same-children",
+      "request": {
+        "cardName": "Atraxa, Grand Unifier",
+        "typeLine": "Legendary Creature — Phyrexian Angel",
+        "manaCost": "{3}{G}{W}{U}{B}",
+        "oracleText": "When this creature enters, reveal the top three cards of your library. For each card type, you may put a card of that type from among the revealed cards into your hand. Put the rest on the bottom of your library in a random order. (Kindred, sorcery, planeswalker, land, instant, enchantment, creature, battle, and artifact are card types.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "bind": "revealedTopCards",
+                  "count": {
+                    "kind": "integer",
+                    "value": 3
+                  },
+                  "kind": "lookAtTopCards",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "binding": "revealedTopCards",
+                    "kind": "boundObjects"
+                  },
+                  "kind": "revealCards"
+                },
+                {
+                  "from": {
+                    "binding": "revealedTopCards",
+                    "kind": "boundObjects"
+                  },
+                  "id": "cardTypeArtifact",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Artifact"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeArtifact",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "binding": "revealedTopCards",
+                      "kind": "boundObjects"
+                    },
+                    "right": {
+                      "decisionId": "cardTypeArtifact",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeBattle",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Battle"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeBattle",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "binding": "revealedTopCards",
+                        "kind": "boundObjects"
+                      },
+                      "right": {
+                        "decisionId": "cardTypeArtifact",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeBattle",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeCreature",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Creature"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeCreature",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "binding": "revealedTopCards",
+                          "kind": "boundObjects"
+                        },
+                        "right": {
+                          "decisionId": "cardTypeArtifact",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeBattle",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeCreature",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeEnchantment",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Enchantment"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeEnchantment",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "binding": "revealedTopCards",
+                            "kind": "boundObjects"
+                          },
+                          "right": {
+                            "decisionId": "cardTypeArtifact",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeBattle",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeCreature",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeEnchantment",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeInstant",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Instant"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeInstant",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "kind": "setDifference",
+                            "left": {
+                              "binding": "revealedTopCards",
+                              "kind": "boundObjects"
+                            },
+                            "right": {
+                              "decisionId": "cardTypeArtifact",
+                              "kind": "decisionResult"
+                            }
+                          },
+                          "right": {
+                            "decisionId": "cardTypeBattle",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeCreature",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeEnchantment",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeInstant",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeKindred",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Kindred"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeKindred",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "kind": "setDifference",
+                            "left": {
+                              "kind": "setDifference",
+                              "left": {
+                                "binding": "revealedTopCards",
+                                "kind": "boundObjects"
+                              },
+                              "right": {
+                                "decisionId": "cardTypeArtifact",
+                                "kind": "decisionResult"
+                              }
+                            },
+                            "right": {
+                              "decisionId": "cardTypeBattle",
+                              "kind": "decisionResult"
+                            }
+                          },
+                          "right": {
+                            "decisionId": "cardTypeCreature",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeEnchantment",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeInstant",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeKindred",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeLand",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Land"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeLand",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "kind": "setDifference",
+                            "left": {
+                              "kind": "setDifference",
+                              "left": {
+                                "kind": "setDifference",
+                                "left": {
+                                  "binding": "revealedTopCards",
+                                  "kind": "boundObjects"
+                                },
+                                "right": {
+                                  "decisionId": "cardTypeArtifact",
+                                  "kind": "decisionResult"
+                                }
+                              },
+                              "right": {
+                                "decisionId": "cardTypeBattle",
+                                "kind": "decisionResult"
+                              }
+                            },
+                            "right": {
+                              "decisionId": "cardTypeCreature",
+                              "kind": "decisionResult"
+                            }
+                          },
+                          "right": {
+                            "decisionId": "cardTypeEnchantment",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeInstant",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeKindred",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeLand",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypePlaneswalker",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Planeswalker"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypePlaneswalker",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "kind": "setDifference",
+                            "left": {
+                              "kind": "setDifference",
+                              "left": {
+                                "kind": "setDifference",
+                                "left": {
+                                  "kind": "setDifference",
+                                  "left": {
+                                    "binding": "revealedTopCards",
+                                    "kind": "boundObjects"
+                                  },
+                                  "right": {
+                                    "decisionId": "cardTypeArtifact",
+                                    "kind": "decisionResult"
+                                  }
+                                },
+                                "right": {
+                                  "decisionId": "cardTypeBattle",
+                                  "kind": "decisionResult"
+                                }
+                              },
+                              "right": {
+                                "decisionId": "cardTypeCreature",
+                                "kind": "decisionResult"
+                              }
+                            },
+                            "right": {
+                              "decisionId": "cardTypeEnchantment",
+                              "kind": "decisionResult"
+                            }
+                          },
+                          "right": {
+                            "decisionId": "cardTypeInstant",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeKindred",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypeLand",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypePlaneswalker",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "id": "cardTypeSorcery",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Sorcery"
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardTypeSorcery",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "setDifference",
+                        "left": {
+                          "kind": "setDifference",
+                          "left": {
+                            "kind": "setDifference",
+                            "left": {
+                              "kind": "setDifference",
+                              "left": {
+                                "kind": "setDifference",
+                                "left": {
+                                  "kind": "setDifference",
+                                  "left": {
+                                    "kind": "setDifference",
+                                    "left": {
+                                      "binding": "revealedTopCards",
+                                      "kind": "boundObjects"
+                                    },
+                                    "right": {
+                                      "decisionId": "cardTypeArtifact",
+                                      "kind": "decisionResult"
+                                    }
+                                  },
+                                  "right": {
+                                    "decisionId": "cardTypeBattle",
+                                    "kind": "decisionResult"
+                                  }
+                                },
+                                "right": {
+                                  "decisionId": "cardTypeCreature",
+                                  "kind": "decisionResult"
+                                }
+                              },
+                              "right": {
+                                "decisionId": "cardTypeEnchantment",
+                                "kind": "decisionResult"
+                              }
+                            },
+                            "right": {
+                              "decisionId": "cardTypeInstant",
+                              "kind": "decisionResult"
+                            }
+                          },
+                          "right": {
+                            "decisionId": "cardTypeKindred",
+                            "kind": "decisionResult"
+                          }
+                        },
+                        "right": {
+                          "decisionId": "cardTypeLand",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "right": {
+                        "decisionId": "cardTypePlaneswalker",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "right": {
+                      "decisionId": "cardTypeSorcery",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "kind": "random"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "bottom"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

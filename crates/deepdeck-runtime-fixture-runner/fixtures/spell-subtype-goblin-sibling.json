@@ -2,43 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "stack-subtype/non-goblin-sibling",
   "seed": 1,
-  "rule": {
-    "declaration": {
-      "decisions": [
-        {
-          "candidates": {
-            "kind": "spells",
-            "where": {
-              "kind": "not",
-              "operand": {
-                "kind": "subtypeContains",
-                "value": "Goblin"
-              }
-            }
-          },
-          "id": "targetSpell",
-          "kind": "chooseTargets",
-          "maximum": 1,
-          "minimum": 1
-        }
-      ],
-      "kind": "castingDeclaration"
-    },
-    "effects": [
-      {
-        "exileInstead": true,
-        "kind": "counterSpell",
-        "spell": {
-          "id": "targetSpell",
-          "kind": "chosenTarget"
-        }
-      }
-    ],
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/native-contract-repairs.json", "case": "stack-subtype-non-goblin-sibling", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

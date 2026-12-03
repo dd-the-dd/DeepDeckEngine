@@ -1,0 +1,362 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/local_effect_state_machine",
+  "cases": [
+    {
+      "id": "a-connector-inside-a-condition-is-not-claimed-as-top-level-effect-sequencing",
+      "request": {
+        "cardName": "Example Source",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "If this spell deals damage and you gain 3 life, draw a card."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "condition.sentence.object.verb",
+            "expected": "`is`, `was`, `isn't`, `wasn't`, `has`, `had`, `doesn't have` or `didn't have`",
+            "found": "deals",
+            "tokenIndex": 3
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "condition.sentence.object.verb",
+            "expected": "`is`, `was`, `isn't`, `wasn't`, `has`, `had`, `doesn't have` or `didn't have`",
+            "found": "deals",
+            "tokenIndex": 3
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "If this spell deals damage and you gain 3 life, draw a card.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-connector-inside-a-trigger-envelope-is-not-claimed-as-a-spell-effect-sequence",
+      "request": {
+        "cardName": "Example Source",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "Whenever Example Source deals damage and you gain 3 life, draw a card."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "trigger.envelope.separator",
+            "expected": ",",
+            "found": "and",
+            "tokenIndex": 5
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "trigger.envelope.separator",
+            "expected": ",",
+            "found": "and",
+            "tokenIndex": 5
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever Example Source deals damage and you gain 3 life, draw a card.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-family-with-missing-amount-cannot-fall-back-to-a-legacy-leaf",
+      "request": {
+        "cardName": "Example Source",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "Example Source deals damage to any target and you gain 3 life."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "effect-sequence",
+            "state": "effect.damage.postposed-amount",
+            "expected": "`equal to` and the amount of damage",
+            "found": "and",
+            "tokenIndex": 7
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "effect-sequence",
+            "state": "effect.damage.postposed-amount",
+            "expected": "`equal to` and the amount of damage",
+            "found": "and",
+            "tokenIndex": 7
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Example Source deals damage to any target and you gain 3 life.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-damage-then-life-wording-lowers-to-two-primitives",
+      "request": {
+        "cardName": "Lightning Helix",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "Lightning Helix deals 3 damage to any target and you gain 3 life."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/lightning-helix.json",
+              "pointer": "/abilities/0/expectedRule"
+            }
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Lightning Helix deals 3 damage to any target and you gain 3 life.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          },
+          {
+            "pointer": "/abilities/0/iterations/1/resultText",
+            "contains": "dealDamage"
+          }
+        ]
+      }
+    },
+    {
+      "id": "source-pronoun-variable-and-player-target-reuse-the-same-local-automata",
+      "request": {
+        "cardName": "Example Source",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "This spell deals X damage to target player then you gain three life."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "id": "xValue",
+                    "kind": "chooseNumber",
+                    "minimum": 0
+                  },
+                  {
+                    "candidates": {
+                      "kind": "players"
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "amount": {
+                    "decisionId": "xValue",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "dealDamage",
+                  "recipient": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  },
+                  "source": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 3
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "This spell deals X damage to target player then you gain three life.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "unlinked-unknown-source-is-not-guessed-by-a-legacy-leaf",
+      "request": {
+        "cardName": "Different Source",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "Unknown Source deals 3 damage to any target and you gain 3 life."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "effect-sequence",
+            "state": "reference.source.unresolved-name",
+            "expected": "a name linked to the current card or current face",
+            "found": "Unknown",
+            "tokenIndex": 0
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "effect-sequence",
+            "state": "reference.source.unresolved-name",
+            "expected": "a name linked to the current card or current face",
+            "found": "Unknown",
+            "tokenIndex": 0
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Unknown Source deals 3 damage to any target and you gain 3 life.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          },
+          {
+            "pointer": "/abilities/0/diagnostics/0/spanStart",
+            "equals": 0
+          },
+          {
+            "pointer": "/abilities/0/diagnostics/0/spanEnd",
+            "equals": 7
+          }
+        ]
+      }
+    }
+  ]
+}

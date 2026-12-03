@@ -2,31 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "force-of-negation-complete-native-runtime-proof",
   "seed": 19,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [{
-        "id": "targetSpell",
-        "kind": "chooseTargets",
-        "minimum": 1,
-        "maximum": 1,
-        "candidates": {
-          "kind": "spells",
-          "where": {
-            "kind": "not",
-            "operand": { "kind": "cardTypeContains", "value": "Creature" }
-          }
-        }
-      }]
-    },
-    "effects": [{
-      "kind": "counterSpell",
-      "spell": { "kind": "chosenTarget", "id": "targetSpell" },
-      "exileInstead": true
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/force_of_negation_fsm.json", "case": "exact-card-is-native-and-lowers-to-independent-primitive-rules", "ability": 1},
   "initialState": {
     "activePlayerId": "player-1",
     "players": [

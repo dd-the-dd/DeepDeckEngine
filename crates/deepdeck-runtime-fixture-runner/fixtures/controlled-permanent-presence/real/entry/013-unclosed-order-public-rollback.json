@@ -2,52 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "drowned-provisional-entry/unclosed-order-refuses-public-land-play",
   "seed": 151115,
-  "rule": {
-    "condition": {
-      "kind": "not",
-      "operand": {
-        "kind": "controlsPermanent",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "where": {
-          "kind": "or",
-          "operands": [
-            {
-              "kind": "subtypeContains",
-              "value": "Island"
-            },
-            {
-              "kind": "subtypeContains",
-              "value": "Swamp"
-            }
-          ]
-        }
-      }
-    },
-    "event": {
-      "kind": "wouldEnterBattlefield",
-      "object": {
-        "kind": "self"
-      }
-    },
-    "kind": "replacementEffect",
-    "replacement": [
-      {
-        "kind": "setEnteringState",
-        "object": {
-          "kind": "self"
-        },
-        "tapped": true
-      }
-    ],
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../../../deepdeck-parser-fixture-runner/fixtures/controlled-permanent-presence/coordinated-entry-presence.json", "case": "real-drowned-exact-source", "ability": 0},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

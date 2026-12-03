@@ -2,30 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "growth-spiral-may-decline-land-deployment",
   "seed": 13302,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "effects": [
-      { "kind": "drawCards", "player": { "kind": "controllerOf", "object": { "kind": "self" } }, "count": { "kind": "integer", "value": 1 } },
-      {
-        "kind": "chooseCards",
-        "id": "optionalCardDeployment",
-        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "minimum": { "kind": "integer", "value": 0 },
-        "maximum": { "kind": "integer", "value": 1 },
-        "candidates": {
-          "kind": "cards",
-          "zone": { "kind": "hand", "player": { "kind": "controllerOf", "object": { "kind": "self" } } },
-          "where": { "kind": "cardTypeContains", "value": "Land" }
-        }
-      },
-      {
-        "kind": "moveCards",
-        "cards": { "kind": "decisionResult", "decisionId": "optionalCardDeployment" },
-        "to": { "kind": "battlefield", "player": { "kind": "controllerOf", "object": { "kind": "self" } }, "tapped": false }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/growth-spiral.json", "case": "exact-growth-spiral", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

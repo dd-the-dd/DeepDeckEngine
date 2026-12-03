@@ -1,61 +1,7 @@
 {
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "independent-player-subject-three-actions/public-cast-chosen-opponent",
-  "rule": {
-    "declaration": {
-      "decisions": [
-        {
-          "candidates": {
-            "kind": "players"
-          },
-          "id": "targetPlayer",
-          "kind": "chooseTargets",
-          "maximum": 1,
-          "minimum": 1
-        }
-      ],
-      "kind": "castingDeclaration"
-    },
-    "effects": [
-      {
-        "amount": {
-          "kind": "integer",
-          "value": 3
-        },
-        "kind": "gainLife",
-        "player": {
-          "id": "targetPlayer",
-          "kind": "chosenTarget"
-        }
-      },
-      {
-        "count": {
-          "kind": "integer",
-          "value": 1
-        },
-        "kind": "drawCards",
-        "player": {
-          "id": "targetPlayer",
-          "kind": "chosenTarget"
-        }
-      },
-      {
-        "amount": {
-          "kind": "integer",
-          "value": 2
-        },
-        "kind": "loseLife",
-        "player": {
-          "id": "targetPlayer",
-          "kind": "chosenTarget"
-        }
-      }
-    ],
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/player-subject-independent-composition.json", "case": "old-life-parent-to-draw-to-life-over-commas", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

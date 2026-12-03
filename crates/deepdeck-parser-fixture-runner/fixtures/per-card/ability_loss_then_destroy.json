@@ -1,0 +1,287 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/ability_loss_then_destroy",
+  "cases": [
+    {
+      "id": "day-of-black-sun-binds-one-set-then-composes-ability-loss-and-destruction",
+      "request": {
+        "cardName": "Day of Black Sun",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{B}{B}",
+        "oracleText": "Each creature with mana value X or less loses all abilities until end of turn. Destroy those creatures."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "id": "xValue",
+                    "kind": "chooseNumber",
+                    "minimum": 0
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "affectedPermanents",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "eachPermanent",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        },
+                        {
+                          "kind": "compare",
+                          "left": {
+                            "kind": "manaValueOf",
+                            "object": {
+                              "kind": "candidate"
+                            }
+                          },
+                          "operator": "<=",
+                          "right": {
+                            "decisionId": "xValue",
+                            "kind": "decisionResult"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "bind": "affectedPermanent",
+                  "effects": [
+                    {
+                      "duration": {
+                        "kind": "untilEndOfCurrentTurn"
+                      },
+                      "kind": "installLoseAllAbilities",
+                      "object": {
+                        "id": "affectedPermanent",
+                        "kind": "boundValue"
+                      }
+                    }
+                  ],
+                  "kind": "forEachObject",
+                  "objects": {
+                    "binding": "affectedPermanents",
+                    "kind": "boundObjects"
+                  }
+                },
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "binding": "affectedPermanents",
+                    "kind": "boundObjects"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "literal-threshold-and-another-permanent-type-reuse-the-same-sequence",
+      "request": {
+        "cardName": "Test Eclipse",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each artifact with mana value three or less loses all abilities until end of turn. Destroy those artifacts."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "id": "affectedPermanents",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "eachPermanent",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Artifact"
+                        },
+                        {
+                          "kind": "compare",
+                          "left": {
+                            "kind": "manaValueOf",
+                            "object": {
+                              "kind": "candidate"
+                            }
+                          },
+                          "operator": "<=",
+                          "right": {
+                            "kind": "integer",
+                            "value": 3
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "bind": "affectedPermanent",
+                  "effects": [
+                    {
+                      "duration": {
+                        "kind": "untilEndOfCurrentTurn"
+                      },
+                      "kind": "installLoseAllAbilities",
+                      "object": {
+                        "id": "affectedPermanent",
+                        "kind": "boundValue"
+                      }
+                    }
+                  ],
+                  "kind": "forEachObject",
+                  "objects": {
+                    "binding": "affectedPermanents",
+                    "kind": "boundObjects"
+                  }
+                },
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "binding": "affectedPermanents",
+                    "kind": "boundObjects"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "mismatched-those-reference-is-rejected",
+      "request": {
+        "cardName": "Test Eclipse",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{B}",
+        "oracleText": "Each creature with mana value X or less loses all abilities until end of turn. Destroy those artifacts."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "effect-sequence",
+            "state": "reference.object-set.validation",
+            "expected": "an object kind contained by the prior bound set",
+            "found": ".",
+            "tokenIndex": 19
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "effect-sequence",
+            "state": "reference.object-set.validation",
+            "expected": "an object kind contained by the prior bound set",
+            "found": ".",
+            "tokenIndex": 19
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "mismatched-those-reference-is-rejected-2",
+      "request": {
+        "cardName": "Test Eclipse",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{B}",
+        "oracleText": "Each creature with mana value X or less loses all abilities for as long as Test Eclipse remains on the stack. Destroy those creatures."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "effect-sequence",
+            "state": "duration.while-source.state",
+            "expected": "battlefield",
+            "found": "stack",
+            "tokenIndex": 20
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "effect-sequence",
+            "state": "duration.while-source.state",
+            "expected": "battlefield",
+            "found": "stack",
+            "tokenIndex": 20
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

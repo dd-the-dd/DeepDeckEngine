@@ -2,26 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "rhythm-of-the-wild-grants-typed-riot-entry-choices",
   "seed": 114,
-  "rule": {
-    "kind": "staticAbility",
-    "source": { "kind": "self" },
-    "activeWhile": { "kind": "inZone", "object": { "kind": "self" }, "zone": { "kind": "battlefield" } },
-    "modifiers": [{
-      "kind": "grantKeyword",
-      "objects": {
-        "kind": "permanents",
-        "controller": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "where": {
-          "kind": "and",
-          "operands": [
-            { "kind": "not", "operand": { "kind": "isToken" } },
-            { "kind": "cardTypeContains", "value": "Creature" }
-          ]
-        }
-      },
-      "keyword": "riot"
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/rhythm_of_the_wild.json", "case": "rhythm-rules-are-native-filtered-and-executable", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "step": "precombatMain",

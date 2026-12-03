@@ -2,43 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "signed-stat-expression/resolution-time-snapshot-not-continuous",
   "seed": 9012,
-  "rule": {
-    "costs": [
-      {
-        "kind": "payMana",
-        "manaCost": "{0}"
-      }
-    ],
-    "declaration": {
-      "decisions": [],
-      "kind": "castingDeclaration"
-    },
-    "effects": [
-      {
-        "duration": {
-          "kind": "untilEndOfCurrentTurn"
-        },
-        "kind": "modifyPowerToughness",
-        "object": {
-          "kind": "self"
-        },
-        "power": {
-          "kind": "powerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "toughness": {
-          "kind": "integer",
-          "value": 0
-        }
-      }
-    ],
-    "kind": "activatedAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/activation-source-context.json", "case": "unparenthesized-property-word-before-slash", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

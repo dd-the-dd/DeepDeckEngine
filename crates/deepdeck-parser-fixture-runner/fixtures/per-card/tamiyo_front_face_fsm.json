@@ -1,0 +1,262 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/tamiyo_front_face_fsm",
+  "cases": [
+    {
+      "id": "malformed-effect-and-counted-noun-are-committed-failures",
+      "request": {
+        "cardName": "Curious Scout",
+        "typeLine": "Legendary Creature — Moonfolk Wizard",
+        "manaCost": "{U}",
+        "oracleText": "Whenever this creature attacks, investigate any number of times."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "any",
+            "tokenIndex": 6
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-attacks-investigate-trigger",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "any",
+            "tokenIndex": 6
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "any",
+            "tokenIndex": 6
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-attacks-investigate-trigger",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "any",
+            "tokenIndex": 6
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever this creature attacks, investigate any number of times.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-effect-and-counted-noun-are-committed-failures-2",
+      "request": {
+        "cardName": "Changing Student",
+        "typeLine": "Legendary Creature — Moonfolk Wizard",
+        "manaCost": "{U}",
+        "oracleText": "When you draw your third spell in a turn, exile this creature, then return it to the battlefield transformed under its owner's control."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "event.ordinal-card-drawn.card",
+            "expected": "card",
+            "found": "spell",
+            "tokenIndex": 5
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "ordinal-draw-source-transform-trigger",
+            "state": "event.ordinal-card-drawn.card",
+            "expected": "card",
+            "found": "spell",
+            "tokenIndex": 5
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "event.ordinal-card-drawn.card",
+            "expected": "card",
+            "found": "spell",
+            "tokenIndex": 5
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "ordinal-draw-source-transform-trigger",
+            "state": "event.ordinal-card-drawn.card",
+            "expected": "card",
+            "found": "spell",
+            "tokenIndex": 5
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "When you draw your third spell in a turn, exile this creature, then return it to the battlefield transformed under its owner's control.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "source-anaphor-attack-trigger-reuses-the-investigate-child",
+      "request": {
+        "cardName": "Curious Scout",
+        "typeLine": "Legendary Creature — Moonfolk Wizard",
+        "manaCost": "{U}",
+        "oracleText": "Whenever this creature attacks, investigate."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/tamiyo-inquisitive-student.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever this creature attacks, investigate.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "tamiyo-front-face-triggers-are-native-primitives",
+      "request": {
+        "cardName": "Tamiyo, Inquisitive Student",
+        "typeLine": "Legendary Creature — Moonfolk Wizard",
+        "manaCost": "{U}",
+        "oracleText": "Flying\nWhenever Tamiyo attacks, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nWhen you draw your third card in a turn, exile Tamiyo, then return her to the battlefield transformed under her owner's control."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/north-wind-avatar.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/tamiyo-inquisitive-student.json",
+              "pointer": "/abilities/0/expectedRule"
+            }
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/tamiyo-inquisitive-student.json",
+              "pointer": "/abilities/1/expectedRule"
+            }
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Flying",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          },
+          {
+            "pointer": "/abilities/1/source",
+            "equals": {
+              "text": "Whenever Tamiyo attacks, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
+              "lineStart": 1,
+              "lineEnd": 1
+            }
+          },
+          {
+            "pointer": "/abilities/2/source",
+            "equals": {
+              "text": "When you draw your third card in a turn, exile Tamiyo, then return her to the battlefield transformed under her owner's control.",
+              "lineStart": 2,
+              "lineEnd": 2
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

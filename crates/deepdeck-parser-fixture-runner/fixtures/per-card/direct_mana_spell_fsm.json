@@ -1,0 +1,125 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/direct_mana_spell_fsm",
+  "cases": [
+    {
+      "id": "dark-ritual-is-native-and-matches-its-exact-ground-truth-fixture",
+      "request": {
+        "cardName": "Dark Ritual",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Add {B}{B}{B}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/dark-ritual.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "fixed-mana-spell-sibling-reuses-the-same-envelope-and-atomic-effect",
+      "request": {
+        "cardName": "Seething Song",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "Add {R}{R}{R}{R}{R}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": "{R}{R}{R}{R}{R}",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unsupported-suffix-is-a-committed-direct-mana-spell-failure",
+      "request": {
+        "cardName": "Conditional Ritual",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Add {B}{B}{B} unless an opponent pays {1}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "sequence.unless.payer.indefinite-player",
+            "expected": "one payer (an indefinite or `any` player payer polls players in APNAP order, CR 101.4; unsupported)",
+            "found": "an",
+            "tokenIndex": 5
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "sequence.unless.payer.indefinite-player",
+            "expected": "one payer (an indefinite or `any` player payer polls players in APNAP order, CR 101.4; unsupported)",
+            "found": "an",
+            "tokenIndex": 5
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

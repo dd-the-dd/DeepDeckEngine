@@ -2,26 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "fellwar-stone-uses-only-colors-opposing-lands-could-produce",
   "seed": 115,
-  "rule": {
-    "kind": "manaAbility",
-    "source": { "kind": "self" },
-    "costs": [
-      { "kind": "tap", "object": { "kind": "self" } }
-    ],
-    "effects": [
-      {
-        "kind": "addMana",
-        "player": {
-          "kind": "controllerOf",
-          "object": { "kind": "self" }
-        },
-        "mana": {
-          "kind": "manaColorsLandsOpponentsControlCouldProduce",
-          "amount": 1
-        }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/fellwar_stone.json", "case": "opposing-land-color-domain-preserves-the-executable-mana-contract", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

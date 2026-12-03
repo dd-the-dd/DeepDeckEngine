@@ -1,0 +1,749 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/compound_player_exile_fsm",
+  "cases": [
+    {
+      "id": "a-whole-library-member-is-the-performers-ordinary-card-move",
+      "request": {
+        "cardName": "Strategic Betrayal",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target opponent exiles a creature they control and their library."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players",
+                      "where": {
+                        "kind": "isOpponentOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "candidates": {
+                    "controller": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "kind": "permanents",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  },
+                  "id": "effect0:selectedPermanents",
+                  "kind": "choosePermanents",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "performer": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "effect0:selectedPermanents",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "performer": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  },
+                  "to": {
+                    "faceDown": false,
+                    "kind": "exile",
+                    "player": {
+                      "kind": "ownerOf",
+                      "object": {
+                        "kind": "candidate"
+                      }
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "kind": "cardsInZone",
+                    "zone": {
+                      "kind": "library",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  },
+                  "kind": "moveCards",
+                  "performer": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  },
+                  "to": {
+                    "faceDown": false,
+                    "kind": "exile",
+                    "player": {
+                      "kind": "ownerOf",
+                      "object": {
+                        "kind": "candidate"
+                      }
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "card-type-and-player-selector-are-reusable-parameters",
+      "request": {
+        "cardName": "Strategic Betrayal",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target player exiles an artifact they control and their graveyard."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players"
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "candidates": {
+                    "controller": {
+                      "id": "targetPlayer",
+                      "kind": "chosenTarget"
+                    },
+                    "kind": "permanents",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Artifact"
+                    }
+                  },
+                  "id": "controlledPermanentToExile",
+                  "kind": "choosePermanents",
+                  "maximum": 1,
+                  "minimum": {
+                    "kind": "minimum",
+                    "operands": [
+                      {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      {
+                        "kind": "countPermanents",
+                        "player": {
+                          "id": "targetPlayer",
+                          "kind": "chosenTarget"
+                        },
+                        "where": {
+                          "kind": "cardTypeContains",
+                          "value": "Artifact"
+                        }
+                      }
+                    ]
+                  },
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "kind": "exileTogether",
+                  "objects": {
+                    "kind": "union",
+                    "sets": [
+                      {
+                        "decisionId": "controlledPermanentToExile",
+                        "kind": "decisionResult"
+                      },
+                      {
+                        "kind": "cardsInZone",
+                        "zone": {
+                          "kind": "graveyard",
+                          "player": {
+                            "id": "targetPlayer",
+                            "kind": "chosenTarget"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-family-members-fail-in-the-responsible-local-automaton",
+      "request": {
+        "cardName": "Strategic Betrayal",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target opponent exiles a creature they control and their battlefield."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "player-compound-exile",
+            "state": "zone.possessive-player.kind",
+            "expected": "`graveyard`",
+            "found": "battlefield",
+            "tokenIndex": 9
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "player-compound-exile",
+            "state": "zone.possessive-player.kind",
+            "expected": "`graveyard`",
+            "found": "battlefield",
+            "tokenIndex": 9
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-family-members-fail-in-the-responsible-local-automaton-2",
+      "request": {
+        "cardName": "Strategic Betrayal",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target opponent exiles an instant they control and their graveyard."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "player-compound-exile",
+            "state": "object.controlled-permanent.predicate",
+            "expected": "a permanent card-type selector",
+            "found": "they",
+            "tokenIndex": 5
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "player-compound-exile",
+            "state": "object.controlled-permanent.predicate",
+            "expected": "a permanent card-type selector",
+            "found": "they",
+            "tokenIndex": 5
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "or-between-the-exiled-objects-is-the-performers-choice",
+      "request": {
+        "cardName": "Strategic Betrayal",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target opponent exiles a creature they control or their graveyard."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players",
+                      "where": {
+                        "kind": "isOpponentOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "chooseOneEffect",
+                  "options": [
+                    {
+                      "effects": [
+                        {
+                          "candidates": {
+                            "controller": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "kind": "self"
+                              }
+                            },
+                            "kind": "permanents",
+                            "where": {
+                              "kind": "cardTypeContains",
+                              "value": "Creature"
+                            }
+                          },
+                          "id": "effect0:selectedPermanents",
+                          "kind": "choosePermanents",
+                          "maximum": {
+                            "kind": "integer",
+                            "value": 1
+                          },
+                          "minimum": {
+                            "kind": "integer",
+                            "value": 1
+                          },
+                          "performer": {
+                            "id": "targetPlayer",
+                            "kind": "chosenTarget"
+                          },
+                          "player": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "kind": "self"
+                            }
+                          }
+                        },
+                        {
+                          "cards": {
+                            "decisionId": "effect0:selectedPermanents",
+                            "kind": "decisionResult"
+                          },
+                          "kind": "moveCards",
+                          "performer": {
+                            "id": "targetPlayer",
+                            "kind": "chosenTarget"
+                          },
+                          "to": {
+                            "faceDown": false,
+                            "kind": "exile",
+                            "player": {
+                              "kind": "ownerOf",
+                              "object": {
+                                "kind": "candidate"
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "label": "alternative 1"
+                    },
+                    {
+                      "effects": [
+                        {
+                          "cards": {
+                            "kind": "cardsInZone",
+                            "zone": {
+                              "kind": "graveyard",
+                              "player": {
+                                "kind": "controllerOf",
+                                "object": {
+                                  "kind": "self"
+                                }
+                              }
+                            }
+                          },
+                          "kind": "moveCards",
+                          "performer": {
+                            "id": "targetPlayer",
+                            "kind": "chosenTarget"
+                          },
+                          "to": {
+                            "faceDown": false,
+                            "kind": "exile",
+                            "player": {
+                              "kind": "ownerOf",
+                              "object": {
+                                "kind": "candidate"
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "label": "alternative 2"
+                    }
+                  ],
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "targeted-player-compound-exile-is-native-and-primitive",
+      "request": {
+        "cardName": "Strategic Betrayal",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target opponent exiles a creature they control and their graveyard."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players",
+                      "where": {
+                        "kind": "isOpponentOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "id": "targetOpponent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "candidates": {
+                    "controller": {
+                      "id": "targetOpponent",
+                      "kind": "chosenTarget"
+                    },
+                    "kind": "permanents",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  },
+                  "id": "controlledPermanentToExile",
+                  "kind": "choosePermanents",
+                  "maximum": 1,
+                  "minimum": {
+                    "kind": "minimum",
+                    "operands": [
+                      {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      {
+                        "kind": "countPermanents",
+                        "player": {
+                          "id": "targetOpponent",
+                          "kind": "chosenTarget"
+                        },
+                        "where": {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        }
+                      }
+                    ]
+                  },
+                  "player": {
+                    "id": "targetOpponent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "kind": "exileTogether",
+                  "objects": {
+                    "kind": "union",
+                    "sets": [
+                      {
+                        "decisionId": "controlledPermanentToExile",
+                        "kind": "decisionResult"
+                      },
+                      {
+                        "kind": "cardsInZone",
+                        "zone": {
+                          "kind": "graveyard",
+                          "player": {
+                            "id": "targetOpponent",
+                            "kind": "chosenTarget"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unrelated-player-exile-phrases-are-the-declared-performers-instruction",
+      "request": {
+        "cardName": "Strategic Betrayal",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target opponent exiles a card from their graveyard."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players",
+                      "where": {
+                        "kind": "isOpponentOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "count": {
+                    "kind": "minimum",
+                    "operands": [
+                      {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      {
+                        "kind": "countObjects",
+                        "objects": {
+                          "kind": "cardsInZone",
+                          "where": null,
+                          "zone": {
+                            "kind": "graveyard",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "kind": "self"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "from": {
+                    "kind": "cardsInZone",
+                    "where": null,
+                    "zone": {
+                      "kind": "graveyard",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  },
+                  "id": "chosenZoneCards",
+                  "kind": "chooseCards",
+                  "performer": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "chosenZoneCards",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "performer": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  },
+                  "to": {
+                    "faceDown": false,
+                    "kind": "exile",
+                    "player": {
+                      "kind": "ownerOf",
+                      "object": {
+                        "kind": "candidate"
+                      }
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

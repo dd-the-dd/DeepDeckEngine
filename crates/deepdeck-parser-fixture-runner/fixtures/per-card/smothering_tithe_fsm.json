@@ -1,0 +1,269 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/smothering_tithe_fsm",
+  "cases": [
+    {
+      "id": "malformed-bound-player-and-negative-predicate-fail-at-owned-states",
+      "request": {
+        "cardName": "Smothering Tithe",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{W}",
+        "oracleText": "Whenever an opponent draws a card, that player may pay {2}. If the opponent doesn't, you create a Treasure token.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "condition.sentence.atom-kind",
+            "expected": "a supported condition: a player's state or history, a count comparison, an object's state, turn ownership, a cast fact of this spell, or the outcome of an earlier action",
+            "found": "the",
+            "tokenIndex": 14
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "card-draw-payment",
+            "state": "reference.triggering-player.definite-noun",
+            "expected": "player",
+            "found": "opponent",
+            "tokenIndex": 15
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "condition.sentence.atom-kind",
+            "expected": "a supported condition: a player's state or history, a count comparison, an object's state, turn ownership, a cast fact of this spell, or the outcome of an earlier action",
+            "found": "the",
+            "tokenIndex": 14
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "card-draw-payment",
+            "state": "reference.triggering-player.definite-noun",
+            "expected": "player",
+            "found": "opponent",
+            "tokenIndex": 15
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "opponent-draw-payment-decline-is-native-and-primitive",
+      "request": {
+        "cardName": "Smothering Tithe",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{W}",
+        "oracleText": "Whenever an opponent draws a card, that player may pay {2}. If the player doesn't, you create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "cost": {
+                    "kind": "payMana",
+                    "manaCost": "{2}"
+                  },
+                  "declineEffects": [
+                    {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "createTokens",
+                      "quantity": {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      "token": {
+                        "kind": "namedToken",
+                        "name": "Treasure"
+                      }
+                    }
+                  ],
+                  "effects": [],
+                  "kind": "optionalPayCostPerformEffects",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "cardDrawn",
+                "opponentOfSourceController": true
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "payment-cost-and-named-token-are-reusable-children",
+      "request": {
+        "cardName": "Smothering Tithe",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{W}",
+        "oracleText": "Whenever an opponent draws a card, that player may pay {1}. If the player doesn't, you create a Clue token.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "cost": {
+                    "kind": "payMana",
+                    "manaCost": "{1}"
+                  },
+                  "declineEffects": [
+                    {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "createTokens",
+                      "quantity": {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      "token": {
+                        "kind": "namedToken",
+                        "name": "Clue"
+                      }
+                    }
+                  ],
+                  "effects": [],
+                  "kind": "optionalPayCostPerformEffects",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "cardDrawn",
+                "opponentOfSourceController": true
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "positive-outcome-is-the-shared-permission-of-the-event-player",
+      "request": {
+        "cardName": "Smothering Tithe",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{W}",
+        "oracleText": "Whenever an opponent draws a card, that player may pay {2}. If the player does, you create a Treasure token.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "cost": {
+                    "kind": "payMana",
+                    "manaCost": "{2}"
+                  },
+                  "declineEffects": [],
+                  "effects": [
+                    {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "createTokens",
+                      "quantity": {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      "token": {
+                        "kind": "namedToken",
+                        "name": "Treasure"
+                      }
+                    }
+                  ],
+                  "kind": "optionalPayCostPerformEffects",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "cardDrawn",
+                "opponentOfSourceController": true
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

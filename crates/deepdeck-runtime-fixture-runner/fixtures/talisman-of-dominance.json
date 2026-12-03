@@ -2,24 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "mana-choice-resolves-followup-controller-damage",
   "seed": 33,
-  "rule": {
-    "kind": "manaAbility",
-    "source": { "kind": "self" },
-    "costs": [{ "kind": "tap", "object": { "kind": "self" } }],
-    "effects": [
-      {
-        "kind": "addMana",
-        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "mana": { "kind": "chooseOne", "options": ["{U}", "{B}"] }
-      },
-      {
-        "kind": "dealDamage",
-        "source": { "kind": "self" },
-        "amount": { "kind": "integer", "value": 1 },
-        "recipient": { "kind": "controllerOf", "object": { "kind": "self" } }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/mana_choice_damage.json", "case": "chosen-mana-followed-by-controller-damage-is-primitive-and-executable", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

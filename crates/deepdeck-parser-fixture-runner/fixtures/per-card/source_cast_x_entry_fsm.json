@@ -1,0 +1,353 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/source_cast_x_entry_fsm",
+  "cases": [
+    {
+      "id": "another-source-counter-kind-and-optional-of-reuse-the-same-children",
+      "request": {
+        "cardName": "Test Sage",
+        "typeLine": "Legendary Creature — Bird Spirit",
+        "manaCost": "{X}{U}{U}",
+        "oracleText": "When this creature enters, put X -1/-1 counters on it. Then draw half of X cards, rounded down.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "sourceCastXValue"
+                  },
+                  "counter": "-1/-1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "divide",
+                    "left": {
+                      "kind": "sourceCastXValue"
+                    },
+                    "right": {
+                      "kind": "integer",
+                      "value": 2
+                    },
+                    "round": "down"
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-parent-or-numeric-child",
+      "request": {
+        "cardName": "Test Sage",
+        "typeLine": "Legendary Creature — Bird Spirit",
+        "manaCost": "{X}{U}{U}",
+        "oracleText": "When Test Sage enters, put X +1/+1 counters on it and draw half X cards, rounded down.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "half",
+            "tokenIndex": 13
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-cast-x-entry",
+            "state": "source-cast-x-entry.sequence-shape",
+            "expected": "one ordered `then` connector",
+            "tokenIndex": 20
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "half",
+            "tokenIndex": 13
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-cast-x-entry",
+            "state": "source-cast-x-entry.sequence-shape",
+            "expected": "one ordered `then` connector",
+            "tokenIndex": 20
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-parent-or-numeric-child-2",
+      "request": {
+        "cardName": "Test Sage",
+        "typeLine": "Legendary Creature — Bird Spirit",
+        "manaCost": "{X}{U}{U}",
+        "oracleText": "When Test Sage enters, put X +1/+1 counters on target creature. Then draw half X cards, rounded down.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "half",
+            "tokenIndex": 15
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-cast-x-entry",
+            "state": "source-cast-x-entry.sequence-shape",
+            "expected": "the entering source as counter recipient",
+            "tokenIndex": 22
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "half",
+            "tokenIndex": 15
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-cast-x-entry",
+            "state": "source-cast-x-entry.sequence-shape",
+            "expected": "the entering source as counter recipient",
+            "tokenIndex": 22
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-parent-or-numeric-child-3",
+      "request": {
+        "cardName": "Test Sage",
+        "typeLine": "Legendary Creature — Bird Spirit",
+        "manaCost": "{X}{U}{U}",
+        "oracleText": "When Test Sage enters, put X +1/+1 counters on it. Then draw half X cards, rounded up.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "half",
+            "tokenIndex": 14
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-cast-x-entry",
+            "state": "effect.draw-cards.rounding-direction",
+            "expected": "directionWord",
+            "found": "up",
+            "tokenIndex": 19
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "half",
+            "tokenIndex": 14
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-cast-x-entry",
+            "state": "effect.draw-cards.rounding-direction",
+            "expected": "directionWord",
+            "found": "up",
+            "tokenIndex": 19
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-parent-or-numeric-child-4",
+      "request": {
+        "cardName": "Test Sage",
+        "typeLine": "Legendary Creature — Bird Spirit",
+        "manaCost": "{X}{U}{U}",
+        "oracleText": "When Test Sage enters, put X +1/+1 counters on it. Then draw X cards.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "decisionId": "xValue",
+                    "kind": "decisionResult"
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "count": {
+                    "decisionId": "xValue",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "wan-shi-tong-entry-is-native-and-preserves-both-numeric-expressions",
+      "request": {
+        "cardName": "Wan Shi Tong, Librarian",
+        "typeLine": "Legendary Creature — Bird Spirit",
+        "manaCost": "{X}{U}{U}",
+        "oracleText": "When Wan Shi Tong enters, put X +1/+1 counters on him. Then draw half X cards, rounded down.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/wan-shi-tong-entry.json",
+              "pointer": "/abilities/0/expectedRule"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

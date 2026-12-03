@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/barrowgoyf_fsm/optional-damage-bound-mill-recovery-reuses-selector-and-bound-set-children",
+  "cardName": "Test Goyf",
+  "expectedExecutable": true,
+  "input": {
+    "id": "barrowgoyf-fsm-optional-damage-bound-mill-recovery-reuses-selector-and-bound-set-children",
+    "oracle": {
+      "cardName": "Test Goyf",
+      "typeLine": "Creature — Lhurgoyf",
+      "manaCost": "{2}{B}",
+      "oracleText": "Whenever Test Goyf deals combat damage to a player, you may mill that many cards. If you do, you may put an artifact creature card from among those cards into your hand."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

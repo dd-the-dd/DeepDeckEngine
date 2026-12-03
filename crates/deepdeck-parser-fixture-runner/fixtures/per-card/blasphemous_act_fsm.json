@@ -1,0 +1,540 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/blasphemous_act_fsm",
+  "cases": [
+    {
+      "id": "amount-selector-and-damage-collection-are-generic",
+      "request": {
+        "cardName": "Test Reduction",
+        "typeLine": "Sorcery",
+        "manaCost": "{6}",
+        "oracleText": "This spell costs {2} less to cast for each artifact on the battlefield."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "stackOrCast"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "amount": {
+                    "kind": "multiply",
+                    "left": {
+                      "kind": "integer",
+                      "value": 2
+                    },
+                    "right": {
+                      "allPlayers": true,
+                      "kind": "countPermanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Artifact"
+                      }
+                    }
+                  },
+                  "kind": "reduceOwnGenericCastingCost"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "amount-selector-and-damage-collection-are-generic-2",
+      "request": {
+        "cardName": "Example Blast",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{R}",
+        "oracleText": "Example Blast deals 4 damage to each planeswalker."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 4
+                  },
+                  "kind": "dealDamage",
+                  "recipient": {
+                    "kind": "eachPermanent",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Planeswalker"
+                    }
+                  },
+                  "source": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "blasphemous-act-is-fully-native-and-primitive",
+      "request": {
+        "cardName": "Blasphemous Act",
+        "typeLine": "Sorcery",
+        "manaCost": "{8}{R}",
+        "oracleText": "This spell costs {1} less to cast for each creature on the battlefield.\nBlasphemous Act deals 13 damage to each creature."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "stackOrCast"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "amount": {
+                    "allPlayers": true,
+                    "kind": "countPermanents",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  },
+                  "kind": "reduceOwnGenericCastingCost"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 13
+                  },
+                  "kind": "dealDamage",
+                  "recipient": {
+                    "kind": "eachPermanent",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  },
+                  "source": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-local-state",
+      "request": {
+        "cardName": "Example Blast",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{R}",
+        "oracleText": "This spell costs {X} less to cast for each creature on the battlefield."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "permanent-scaled-casting-reduction",
+            "state": "casting-reduction.where-x",
+            "expected": "`, where X is` defining the {X} reduction",
+            "found": "for",
+            "tokenIndex": 7
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "permanent-scaled-casting-reduction",
+            "state": "casting-reduction.where-x",
+            "expected": "`, where X is` defining the {X} reduction",
+            "found": "for",
+            "tokenIndex": 7
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-local-state-2",
+      "request": {
+        "cardName": "Example Blast",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{R}",
+        "oracleText": "This spell costs {1} less to cast for some creature on the battlefield."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "permanent-scaled-casting-reduction",
+            "state": "casting-reduction.direction",
+            "expected": "each or every before a counted query",
+            "found": "some",
+            "tokenIndex": 8
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "permanent-scaled-casting-reduction",
+            "state": "casting-reduction.direction",
+            "expected": "each or every before a counted query",
+            "found": "some",
+            "tokenIndex": 8
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-local-state-3",
+      "request": {
+        "cardName": "Example Blast",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{R}",
+        "oracleText": "This spell costs {1} less to cast for each creature in your graveyard."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "permanent-scaled-casting-reduction",
+            "state": "query.zone.domain",
+            "expected": "an explicit nominal domain appropriate to the query's actual zone",
+            "found": ".",
+            "tokenIndex": 13
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "permanent-scaled-casting-reduction",
+            "state": "query.zone.domain",
+            "expected": "an explicit nominal domain appropriate to the query's actual zone",
+            "found": ".",
+            "tokenIndex": 13
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-local-state-4",
+      "request": {
+        "cardName": "Example Blast",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{R}",
+        "oracleText": "Example Blast deals 4 damage to each artifact."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "plain-damage-effect",
+            "state": "effect.damage.collection.validation",
+            "expected": "a damageable permanent collection",
+            "found": ".",
+            "tokenIndex": 8
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "plain-damage-effect",
+            "state": "effect.damage.collection.validation",
+            "expected": "a damageable permanent collection",
+            "found": ".",
+            "tokenIndex": 8
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-local-state-5",
+      "request": {
+        "cardName": "Example Blast",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{R}",
+        "oracleText": "Example Blast deals 4 damage to every creature."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "plain-damage-effect",
+            "state": "target-list.slot.start",
+            "expected": "`any target`, `target`, a cardinalized target, or a determined target noun",
+            "found": "every",
+            "tokenIndex": 6
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "plain-damage-effect",
+            "state": "target-list.slot.start",
+            "expected": "`any target`, `target`, a cardinalized target, or a determined target noun",
+            "found": "every",
+            "tokenIndex": 6
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-local-state-6",
+      "request": {
+        "cardName": "Example Blast",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{R}",
+        "oracleText": "This spell costs {1} less to cast for each creature on the battlefield."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "stackOrCast"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "amount": {
+                    "allPlayers": true,
+                    "kind": "countPermanents",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  },
+                  "kind": "reduceOwnGenericCastingCost"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-local-state-7",
+      "request": {
+        "cardName": "Example Blast",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{R}",
+        "oracleText": "This spell costs {1} less to cast for every creature on the battlefield."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "stackOrCast"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "amount": {
+                    "allPlayers": true,
+                    "kind": "countPermanents",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  },
+                  "kind": "reduceOwnGenericCastingCost"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

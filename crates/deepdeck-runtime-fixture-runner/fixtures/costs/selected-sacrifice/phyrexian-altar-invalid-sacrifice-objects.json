@@ -2,65 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "phyrexian-altar/cost-rejects-opponent-and-noncreature-objects",
   "seed": 1515,
-  "rule": {
-    "kind": "manaAbility",
-    "source": {
-      "kind": "self"
-    },
-    "costs": [
-      {
-        "kind": "sacrificePermanent",
-        "permanent": {
-          "kind": "chosenObject",
-          "id": "activationCostPermanent0"
-        }
-      }
-    ],
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [
-        {
-          "kind": "chooseObjects",
-          "id": "activationCostPermanent0",
-          "candidates": {
-            "kind": "permanents",
-            "controller": {
-              "kind": "controllerOf",
-              "object": {
-                "kind": "self"
-              }
-            },
-            "where": {
-              "kind": "cardTypeContains",
-              "value": "Creature"
-            }
-          },
-          "quantity": {
-            "kind": "exactly",
-            "value": {
-              "kind": "integer",
-              "value": 1
-            }
-          }
-        }
-      ]
-    },
-    "effects": [
-      {
-        "kind": "addMana",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "mana": {
-          "kind": "chooseColor",
-          "amount": 1
-        }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../../deepdeck-parser-fixture-runner/fixtures/costs/selected-sacrifice/selected-sacrifice-activation-cost.json", "case": "exact-phyrexian-altar", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 2,

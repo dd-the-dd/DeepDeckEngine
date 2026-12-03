@@ -2,52 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "checkland-family/d7faa3c8-46cf-46b2-bfa4-89000307cf18/01-entry-first-member",
   "seed": 151115,
-  "rule": {
-    "condition": {
-      "kind": "not",
-      "operand": {
-        "kind": "controlsPermanent",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "where": {
-          "kind": "or",
-          "operands": [
-            {
-              "kind": "subtypeContains",
-              "value": "Mountain"
-            },
-            {
-              "kind": "subtypeContains",
-              "value": "Plains"
-            }
-          ]
-        }
-      }
-    },
-    "event": {
-      "kind": "wouldEnterBattlefield",
-      "object": {
-        "kind": "self"
-      }
-    },
-    "kind": "replacementEffect",
-    "replacement": [
-      {
-        "kind": "setEnteringState",
-        "object": {
-          "kind": "self"
-        },
-        "tapped": true
-      }
-    ],
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../../../deepdeck-parser-fixture-runner/fixtures/controlled-permanent-presence/checkland-family-real-nine.json", "case": "exact-clifftop-retreat-complete-source", "ability": 0},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

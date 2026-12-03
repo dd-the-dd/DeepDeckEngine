@@ -2,18 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "city-of-traitors-land-play-trigger-sacrifices-source",
   "seed": 12801,
-  "rule": {
-    "kind": "triggeredAbility",
-    "source": { "kind": "self" },
-    "event": {
-      "kind": "landPlayed",
-      "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-      "excludeSource": true
-    },
-    "effects": [
-      { "kind": "sacrificePermanent", "permanent": { "kind": "self" } }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/city_of_traitors.json", "case": "city-of-traitors-rules-are-native-primitive-and-executable", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/atomic_zone_change_batch/negated-characteristic-batch-is-primitive-and-executable",
+  "cardName": "Shoot the Sheriff",
+  "expectedExecutable": true,
+  "input": {
+    "id": "atomic-zone-change-batch-negated-characteristic-batch-is-primitive-and-executable",
+    "oracle": {
+      "cardName": "Shoot the Sheriff",
+      "typeLine": "Instant",
+      "manaCost": "{1}{B}",
+      "oracleText": "Destroy target non-outlaw creature. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws. Everyone else is fair game.)",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

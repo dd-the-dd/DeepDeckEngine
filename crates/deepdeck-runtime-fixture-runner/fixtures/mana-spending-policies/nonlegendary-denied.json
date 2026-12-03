@@ -2,42 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "mana-policy/nonlegendary-denied-without-mutation",
   "seed": 1066,
-  "rule": {
-    "kind": "manaAbility",
-    "source": {
-      "kind": "self"
-    },
-    "costs": [
-      {
-        "kind": "tap",
-        "object": {
-          "kind": "self"
-        }
-      }
-    ],
-    "effects": [
-      {
-        "kind": "addMana",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "mana": {
-          "kind": "chooseColor",
-          "amount": 1
-        },
-        "spendRestriction": {
-          "kind": "castSpell",
-          "where": {
-            "kind": "isLegendary"
-          },
-          "cantBeCountered": true
-        }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/mana-spending-policies/mana-policy.json", "case": "exact-whole-card", "ability": 1},
   "initialState": {
     "activePlayerId": "p0",
     "step": "precombatMain",

@@ -1,0 +1,588 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/faerie_macabre_fsm",
+  "cases": [
+    {
+      "id": "claimed-near-misses-fail-at-precise-states-without-legacy-fallback",
+      "request": {
+        "cardName": "Faerie Macabre",
+        "typeLine": "Creature — Faerie Rogue",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Discard this card: Exile up to two target cards from neighboring graveyards.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "activated-card-zone-change",
+            "state": "card-target.source-owner",
+            "expected": "an explicit source zone owner, a single zone, or graveyards",
+            "found": "neighboring",
+            "tokenIndex": 11
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "activated-card-zone-change",
+            "state": "card-target.source-owner",
+            "expected": "an explicit source zone owner, a single zone, or graveyards",
+            "found": "neighboring",
+            "tokenIndex": 11
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-at-precise-states-without-legacy-fallback-2",
+      "request": {
+        "cardName": "Faerie Macabre",
+        "typeLine": "Creature — Faerie Rogue",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Discard this card: Exile up to two target cards from graveyards instead.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "sequence.connector-or-end",
+            "expected": "`and`, `then`, or sentence terminator",
+            "found": "instead",
+            "tokenIndex": 12
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "sequence.connector-or-end",
+            "expected": "`and`, `then`, or sentence terminator",
+            "found": "instead",
+            "tokenIndex": 12
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-at-precise-states-without-legacy-fallback-3",
+      "request": {
+        "cardName": "Faerie Macabre",
+        "typeLine": "Creature — Faerie Rogue",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Discard this card: Exile up to X target cards from graveyards.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "automaton": "card-context-binding",
+            "state": "binding.x-value.source",
+            "expected": "an explicit xValue declaration or {X} in this spell face mana cost",
+            "found": "{1}{B}{B}"
+          },
+          {
+            "code": "oracle_context_binding_failure",
+            "automaton": "card-context-binding",
+            "state": "binding.x-value.source",
+            "expected": "an explicit xValue declaration or {X} in this spell face mana cost",
+            "found": "{1}{B}{B}"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "discard-another-card-cost-is-not-stolen-by-the-discard-self-family",
+      "request": {
+        "cardName": "Faerie Macabre",
+        "typeLine": "Creature — Faerie Rogue",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Discard a card: Exile target card from any graveyard.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "card": {
+                    "id": "activationCostCard0",
+                    "kind": "chosenObject"
+                  },
+                  "kind": "discardCard"
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "cards",
+                      "where": null,
+                      "zone": {
+                        "kind": "hand",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "id": "activationCostCard0",
+                    "kind": "chooseObjects",
+                    "quantity": {
+                      "kind": "exactly",
+                      "value": {
+                        "kind": "integer",
+                        "value": 1
+                      }
+                    }
+                  },
+                  {
+                    "candidates": {
+                      "kind": "cards",
+                      "where": null,
+                      "zone": {
+                        "kind": "anyGraveyard"
+                      }
+                    },
+                    "id": "targetCard",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "cards": {
+                    "id": "targetCard",
+                    "kind": "chosenTargets"
+                  },
+                  "kind": "exileTargetCards"
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-card-is-fully-native-and-lowers-to-independent-primitives",
+      "request": {
+        "cardName": "Faerie Macabre",
+        "typeLine": "Creature — Faerie Rogue",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Flying\nDiscard this card: Exile up to two target cards from graveyards.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/north-wind-avatar.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "activationZone": "hand",
+              "costs": [
+                {
+                  "card": {
+                    "kind": "self"
+                  },
+                  "kind": "discardCard"
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "cards",
+                      "where": null,
+                      "zone": {
+                        "kind": "anyGraveyard"
+                      }
+                    },
+                    "id": "targetGraveyardCard",
+                    "kind": "chooseTargets",
+                    "maximum": 2,
+                    "minimum": 0
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "cards": {
+                    "id": "targetGraveyardCard",
+                    "kind": "chosenTargets"
+                  },
+                  "kind": "exileTargetCards"
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-target-count-and-an-independent-cost-reuse-the-same-children",
+      "request": {
+        "cardName": "Faerie Macabre",
+        "typeLine": "Creature — Faerie Rogue",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Pay 2 life: Exile three target cards from any graveyard.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "payLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "cards",
+                      "where": null,
+                      "zone": {
+                        "kind": "anyGraveyard"
+                      }
+                    },
+                    "id": "targetGraveyardCard",
+                    "kind": "chooseTargets",
+                    "maximum": 3,
+                    "minimum": 3
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "cards": {
+                    "id": "targetGraveyardCard",
+                    "kind": "chosenTargets"
+                  },
+                  "kind": "exileTargetCards"
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "existing-single-card-form-keeps-its-source-linked-primitive",
+      "request": {
+        "cardName": "Faerie Macabre",
+        "typeLine": "Creature — Faerie Rogue",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "{T}: Exile target card from any graveyard.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "cards",
+                      "where": null,
+                      "zone": {
+                        "kind": "anyGraveyard"
+                      }
+                    },
+                    "id": "targetCard",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "cards": {
+                    "id": "targetCard",
+                    "kind": "chosenTargets"
+                  },
+                  "kind": "exileTargetCards"
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "multiple-targets-from-a-single-graveyard-keep-the-group-constraint",
+      "request": {
+        "cardName": "Faerie Macabre",
+        "typeLine": "Creature — Faerie Rogue",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Discard this card: Exile up to two target cards from a single graveyard.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "activationZone": "hand",
+              "costs": [
+                {
+                  "card": {
+                    "kind": "self"
+                  },
+                  "kind": "discardCard"
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "cards",
+                      "where": null,
+                      "zone": {
+                        "kind": "anyGraveyard"
+                      }
+                    },
+                    "id": "targetGraveyardCard",
+                    "kind": "chooseTargets",
+                    "maximum": 2,
+                    "minimum": 0,
+                    "selectionConstraint": {
+                      "kind": "sameZoneOwner",
+                      "zone": "graveyard"
+                    }
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "cards": {
+                    "id": "targetGraveyardCard",
+                    "kind": "chosenTargets"
+                  },
+                  "kind": "exileTargetCards"
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "neighboring-battlefield-zone-change-family-is-not-stolen",
+      "request": {
+        "cardName": "Faerie Macabre",
+        "typeLine": "Creature — Faerie Rogue",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "{T}: Exile target creature.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

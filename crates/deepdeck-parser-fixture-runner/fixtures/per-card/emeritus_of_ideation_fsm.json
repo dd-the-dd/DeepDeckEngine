@@ -1,0 +1,434 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/emeritus_of_ideation_fsm",
+  "cases": [
+    {
+      "id": "emeritus-and-linked-spell-are-fully-native-and-match-ground-truth",
+      "request": {
+        "cardName": "Emeritus of Ideation // Ancestral Recall",
+        "typeLine": "Creature — Human Wizard // Instant",
+        "manaCost": "{3}{U}{U} // {U}",
+        "oracleText": null,
+        "layout": "prepare",
+        "faces": [
+          {
+            "id": "emeritus-of-ideation",
+            "name": "Emeritus of Ideation",
+            "typeLine": "Creature — Human Wizard",
+            "manaCost": "{3}{U}{U}",
+            "oracleText": "Flying, ward {2}\nThis creature enters prepared.\nWhenever this creature attacks, you may exile eight cards from your graveyard. If you do, this creature becomes prepared.",
+            "power": "5",
+            "toughness": "5",
+            "loyalty": null
+          },
+          {
+            "id": "ancestral-recall",
+            "name": "Ancestral Recall",
+            "typeLine": "Instant",
+            "manaCost": "{U}",
+            "oracleText": "Target player draws three cards.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/emeritus-of-ideation.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/emeritus-of-ideation.json",
+              "pointer": "/abilities/1/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/emeritus-of-ideation.json",
+              "pointer": "/abilities/2/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/emeritus-of-ideation.json",
+              "pointer": "/abilities/3/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "faceId": "emeritus-of-ideation",
+              "text": "Flying, ward {2}",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          },
+          {
+            "pointer": "/abilities/1/source",
+            "equals": {
+              "faceId": "emeritus-of-ideation",
+              "text": "This creature enters prepared.",
+              "lineStart": 1,
+              "lineEnd": 1
+            }
+          },
+          {
+            "pointer": "/abilities/2/source",
+            "equals": {
+              "faceId": "emeritus-of-ideation",
+              "text": "Whenever this creature attacks, you may exile eight cards from your graveyard. If you do, this creature becomes prepared.",
+              "lineStart": 2,
+              "lineEnd": 2
+            }
+          },
+          {
+            "pointer": "/abilities/3/source",
+            "equals": {
+              "faceId": "ancestral-recall",
+              "text": "Target player draws three cards.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-continuation-and-draw-noun-fail-at-the-first-local-state",
+      "request": {
+        "cardName": "Patient Engine",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{3}",
+        "oracleText": "Whenever this artifact attacks, you may exile three cards from your graveyard. If you do, it becomes ready.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "clause.verb.unsupported",
+            "expected": "a verb this subject reads: lemma `become` is not read for a source or anaphor object subject",
+            "found": "becomes",
+            "tokenIndex": 19
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "optional-zone-action-trigger",
+            "state": "effect.source-state.state",
+            "expected": "stateWord",
+            "found": "ready",
+            "tokenIndex": 20
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "clause.verb.unsupported",
+            "expected": "a verb this subject reads: lemma `become` is not read for a source or anaphor object subject",
+            "found": "becomes",
+            "tokenIndex": 19
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "optional-zone-action-trigger",
+            "state": "effect.source-state.state",
+            "expected": "stateWord",
+            "found": "ready",
+            "tokenIndex": 20
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-continuation-and-draw-noun-fail-at-the-first-local-state-2",
+      "request": {
+        "cardName": "Wrong Insight",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}",
+        "oracleText": "Target player draws three spells.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "collection.card-noun",
+            "expected": "cards",
+            "found": "spells",
+            "tokenIndex": 4
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "collection.card-noun",
+            "expected": "cards",
+            "found": "spells",
+            "tokenIndex": 4
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-composes-a-different-count-anaphor-and-source-state",
+      "request": {
+        "cardName": "Patient Engine",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{3}",
+        "oracleText": "Whenever this artifact attacks, you may exile three cards from your graveyard. If you do, it becomes tapped.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "action": {
+                    "count": 3,
+                    "from": {
+                      "kind": "graveyard",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    },
+                    "kind": "exileCards"
+                  },
+                  "kind": "optionalAction",
+                  "onPerformed": [
+                    {
+                      "kind": "tapPermanent",
+                      "permanent": {
+                        "kind": "self"
+                      }
+                    }
+                  ],
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "declaredAttacker",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-composes-a-different-count-anaphor-and-source-state-2",
+      "request": {
+        "cardName": "Small Insight",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}",
+        "oracleText": "Target player draws a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players"
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "simple-target-draw-claim-does-not-capture-a-larger-effect-sequence",
+      "request": {
+        "cardName": "Costly Insight",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}",
+        "oracleText": "Target player draws two cards and loses 2 life.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players"
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "loseLife",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

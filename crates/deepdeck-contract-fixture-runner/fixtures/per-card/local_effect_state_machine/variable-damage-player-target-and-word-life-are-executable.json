@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/local_effect_state_machine/variable-damage-player-target-and-word-life-are-executable",
+  "cardName": "Example Source",
+  "expectedExecutable": true,
+  "input": {
+    "id": "local-effect-state-machine-variable-damage-player-target-and-word-life-are-executable",
+    "oracle": {
+      "cardName": "Example Source",
+      "typeLine": "Instant",
+      "manaCost": "{R}{W}",
+      "oracleText": "This spell deals X damage to target player then you gain three life."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

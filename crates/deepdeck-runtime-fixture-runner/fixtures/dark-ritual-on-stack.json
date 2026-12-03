@@ -2,18 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "dark-ritual-waits-on-the-stack-before-adding-mana",
   "seed": 6901,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "effects": [{
-      "kind": "addMana",
-      "player": {
-        "kind": "controllerOf",
-        "object": { "kind": "self" }
-      },
-      "mana": "{B}{B}{B}"
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/audits/oracle-ground-truth.json", "case": "dark-ritual", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "step": "precombatMain",

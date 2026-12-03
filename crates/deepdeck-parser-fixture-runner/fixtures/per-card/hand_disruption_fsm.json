@@ -1,0 +1,1406 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/hand_disruption_fsm",
+  "cases": [
+    {
+      "id": "a-targeted-followup-composes-through-the-shared-program",
+      "request": {
+        "cardName": "Hand Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Target player reveals their hand. You choose a nonland card from it. That player discards that card. Hand Probe deals 1 damage to target creature."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players"
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  },
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "revealHand",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "id": "revealedHand",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "cardsInZone",
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "id": "targetPlayer",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "minimum",
+                    "operands": [
+                      {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      {
+                        "kind": "countObjects",
+                        "objects": {
+                          "kind": "filterObjects",
+                          "objects": {
+                            "binding": "revealedHand",
+                            "kind": "boundObjects"
+                          },
+                          "where": {
+                            "kind": "not",
+                            "operand": {
+                              "kind": "cardTypeContains",
+                              "value": "Land"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "from": {
+                    "binding": "revealedHand",
+                    "kind": "boundObjects"
+                  },
+                  "id": "cardsForHand",
+                  "kind": "chooseCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "not",
+                    "operand": {
+                      "kind": "cardTypeContains",
+                      "value": "Land"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardsForHand",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "discardCards",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "dealDamage",
+                  "recipient": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  },
+                  "source": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-hand-disruption-is-native-and-composes-three-primitive-effects",
+      "request": {
+        "cardName": "Duress",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Target opponent reveals their hand. You choose a noncreature, nonland card from it. That player discards that card."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players",
+                      "where": {
+                        "kind": "isOpponentOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "revealHand",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "candidates": {
+                    "kind": "cards",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "not",
+                          "operand": {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        },
+                        {
+                          "kind": "not",
+                          "operand": {
+                            "kind": "cardTypeContains",
+                            "value": "Land"
+                          }
+                        }
+                      ]
+                    },
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "id": "targetPlayer",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  },
+                  "id": "discardedCard",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "discardedCard",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "discardCards",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "hand-disruption-core-composes-other-targetless-followups",
+      "request": {
+        "cardName": "Restorative Interrogation",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Target opponent reveals their hand. You choose an instant or sorcery card from it. That player discards that card. You gain 4 life. Draw a card."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players",
+                      "where": {
+                        "kind": "isOpponentOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "revealHand",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "candidates": {
+                    "kind": "cards",
+                    "where": {
+                      "kind": "or",
+                      "operands": [
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Instant"
+                        },
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Sorcery"
+                        }
+                      ]
+                    },
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "id": "targetPlayer",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  },
+                  "id": "discardedCard",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "discardedCard",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "discardCards",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 4
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "hand-disruption-followup-near-misses-fail-at-the-responsible-child",
+      "request": {
+        "cardName": "Hand Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Target player reveals their hand. You choose a nonland card from it. That player discards that card. You lose life."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "targeted-hand-disruption",
+            "state": "effect.life.amount-after-resource",
+            "expected": "`equal to` followed by a numeric expression",
+            "found": ".",
+            "tokenIndex": 23
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "targeted-hand-disruption",
+            "state": "effect.life.amount-after-resource",
+            "expected": "`equal to` followed by a numeric expression",
+            "found": ".",
+            "tokenIndex": 23
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-claimed-family-members-fail-at-the-responsible-local-machine",
+      "request": {
+        "cardName": "Malformed Hand Interaction",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Target opponent reveals their hand. You choose a noncreature or card from it. That player discards that card."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "targeted-hand-disruption",
+            "state": "hand-card-selector.rhs",
+            "expected": "a positive or negative card type",
+            "found": "card",
+            "tokenIndex": 11
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "targeted-hand-disruption",
+            "state": "hand-card-selector.rhs",
+            "expected": "a positive or negative card type",
+            "found": "card",
+            "tokenIndex": 11
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "neighboring-hand-sentences-remain-outside-the-promoted-boundary",
+      "request": {
+        "cardName": "Other Hand Interaction",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Target opponent reveals their hand."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players",
+                      "where": {
+                        "kind": "isOpponentOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "revealHand",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "id": "revealedHand",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "cardsInZone",
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "id": "targetPlayer",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "neighboring-hand-sentences-remain-outside-the-promoted-boundary-2",
+      "request": {
+        "cardName": "Other Hand Interaction",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Each opponent reveals their hand. You choose a nonland card from each of them. Those players discard those cards."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "choose.domain.object.zone.card-location",
+            "expected": "a card choice the card-action frame binds: the controller choosing cards in a named zone or a linked exile",
+            "found": "from",
+            "tokenIndex": 11
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "choose.domain.object.zone.card-location",
+            "expected": "a card choice the card-action frame binds: the controller choosing cards in a named zone or a linked exile",
+            "found": "from",
+            "tokenIndex": 11
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "neighboring-hand-sentences-remain-outside-the-promoted-boundary-3",
+      "request": {
+        "cardName": "Other Hand Interaction",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Target opponent reveals their hand. You choose a nonland card from it and exile that card."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players",
+                      "where": {
+                        "kind": "isOpponentOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "revealHand",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "id": "revealedHand",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "cardsInZone",
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "id": "targetPlayer",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "minimum",
+                    "operands": [
+                      {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      {
+                        "kind": "countObjects",
+                        "objects": {
+                          "kind": "filterObjects",
+                          "objects": {
+                            "binding": "revealedHand",
+                            "kind": "boundObjects"
+                          },
+                          "where": {
+                            "kind": "not",
+                            "operand": {
+                              "kind": "cardTypeContains",
+                              "value": "Land"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "from": {
+                    "binding": "revealedHand",
+                    "kind": "boundObjects"
+                  },
+                  "id": "cardsForHand",
+                  "kind": "chooseCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "not",
+                    "operand": {
+                      "kind": "cardTypeContains",
+                      "value": "Land"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardsForHand",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "faceDown": false,
+                    "kind": "exile",
+                    "player": {
+                      "kind": "ownerOf",
+                      "object": {
+                        "kind": "candidate"
+                      }
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "neighboring-hand-sentences-remain-outside-the-promoted-boundary-4",
+      "request": {
+        "cardName": "Other Hand Interaction",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Target opponent reveals their hand. You choose a noncreature, nonland card from it. That player exiles that card."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players",
+                      "where": {
+                        "kind": "isOpponentOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "revealHand",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "id": "revealedHand",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "cardsInZone",
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "id": "targetPlayer",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "minimum",
+                    "operands": [
+                      {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      {
+                        "kind": "countObjects",
+                        "objects": {
+                          "kind": "filterObjects",
+                          "objects": {
+                            "binding": "revealedHand",
+                            "kind": "boundObjects"
+                          },
+                          "where": {
+                            "kind": "and",
+                            "operands": [
+                              {
+                                "kind": "not",
+                                "operand": {
+                                  "kind": "cardTypeContains",
+                                  "value": "Creature"
+                                }
+                              },
+                              {
+                                "kind": "not",
+                                "operand": {
+                                  "kind": "cardTypeContains",
+                                  "value": "Land"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "from": {
+                    "binding": "revealedHand",
+                    "kind": "boundObjects"
+                  },
+                  "id": "cardsForHand",
+                  "kind": "chooseCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "and",
+                    "operands": [
+                      {
+                        "kind": "not",
+                        "operand": {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        }
+                      },
+                      {
+                        "kind": "not",
+                        "operand": {
+                          "kind": "cardTypeContains",
+                          "value": "Land"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardsForHand",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "faceDown": false,
+                    "kind": "exile",
+                    "player": {
+                      "kind": "ownerOf",
+                      "object": {
+                        "kind": "candidate"
+                      }
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "shared-filter-and-target-machines-cover-sibling-phrasings",
+      "request": {
+        "cardName": "Hand Interaction",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Target player reveals their hand. You choose a nonland card from it. That player discards that card."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players"
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "revealHand",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "candidates": {
+                    "kind": "cards",
+                    "where": {
+                      "kind": "not",
+                      "operand": {
+                        "kind": "cardTypeContains",
+                        "value": "Land"
+                      }
+                    },
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "id": "targetPlayer",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  },
+                  "id": "discardedCard",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "discardedCard",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "discardCards",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "shared-filter-and-target-machines-cover-sibling-phrasings-2",
+      "request": {
+        "cardName": "Hand Interaction",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Target opponent reveals their hand. You choose an instant or sorcery card from it. That player discards that card."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players",
+                      "where": {
+                        "kind": "isOpponentOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "revealHand",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "candidates": {
+                    "kind": "cards",
+                    "where": {
+                      "kind": "or",
+                      "operands": [
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Instant"
+                        },
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Sorcery"
+                        }
+                      ]
+                    },
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "id": "targetPlayer",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  },
+                  "id": "discardedCard",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "discardedCard",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "discardCards",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "shared-filter-and-target-machines-cover-sibling-phrasings-3",
+      "request": {
+        "cardName": "Hand Interaction",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Target opponent reveals their hand. You choose a noncreature, nonland card from it. That opponent discards that card."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players",
+                      "where": {
+                        "kind": "isOpponentOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "revealHand",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "candidates": {
+                    "kind": "cards",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "not",
+                          "operand": {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        },
+                        {
+                          "kind": "not",
+                          "operand": {
+                            "kind": "cardTypeContains",
+                            "value": "Land"
+                          }
+                        }
+                      ]
+                    },
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "id": "targetPlayer",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  },
+                  "id": "discardedCard",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "discardedCard",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "discardCards",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "thoughtseize-is-native-and-appends-atomic-life-loss",
+      "request": {
+        "cardName": "Thoughtseize",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Target player reveals their hand. You choose a nonland card from it. That player discards that card. You lose 2 life."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players"
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "revealHand",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "candidates": {
+                    "kind": "cards",
+                    "where": {
+                      "kind": "not",
+                      "operand": {
+                        "kind": "cardTypeContains",
+                        "value": "Land"
+                      }
+                    },
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "id": "targetPlayer",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  },
+                  "id": "discardedCard",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "discardedCard",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "discardCards",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "loseLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -2,32 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "blood-pet-immediate",
   "seed": 1414,
-  "rule": {
-    "kind": "manaAbility",
-    "source": {
-      "kind": "self"
-    },
-    "costs": [
-      {
-        "kind": "sacrificePermanent",
-        "permanent": {
-          "kind": "self"
-        }
-      }
-    ],
-    "effects": [
-      {
-        "kind": "addMana",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "mana": "{B}"
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/generic-program-mana-program-context.json", "case": "exact-blood-pet", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 2,

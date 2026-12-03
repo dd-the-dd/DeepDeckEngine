@@ -2,35 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "disdainful-stroke-counters-mana-value-four-spell",
   "seed": 18,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [{
-        "id": "targetSpell",
-        "kind": "chooseTargets",
-        "minimum": 1,
-        "maximum": 1,
-        "candidates": {
-          "kind": "spells",
-          "where": {
-            "kind": "compare",
-            "operator": ">=",
-            "left": {
-              "kind": "manaValueOf",
-              "object": { "kind": "candidate" }
-            },
-            "right": { "kind": "integer", "value": 4 }
-          }
-        }
-      }]
-    },
-    "effects": [{
-      "kind": "counterSpell",
-      "spell": { "kind": "chosenTarget", "id": "targetSpell" }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/audits/oracle-ground-truth.json", "case": "disdainful-stroke", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

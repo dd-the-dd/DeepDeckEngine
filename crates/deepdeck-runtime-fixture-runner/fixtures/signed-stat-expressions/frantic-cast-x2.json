@@ -2,78 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "signed-stat-expression/real-frantic-cast-x2",
   "seed": 9011,
-  "rule": {
-    "declaration": {
-      "decisions": [
-        {
-          "candidates": {
-            "controller": {
-              "kind": "controllerOf",
-              "object": {
-                "kind": "self"
-              }
-            },
-            "kind": "permanents",
-            "where": {
-              "kind": "cardTypeContains",
-              "value": "Creature"
-            }
-          },
-          "id": "targetPermanent",
-          "kind": "chooseTargets",
-          "maximum": 1,
-          "minimum": 1
-        }
-      ],
-      "kind": "castingDeclaration"
-    },
-    "effects": [
-      {
-        "duration": {
-          "kind": "untilEndOfCurrentTurn"
-        },
-        "kind": "modifyPowerToughness",
-        "object": {
-          "id": "targetPermanent",
-          "kind": "chosenTarget"
-        },
-        "power": {
-          "decisionId": "xValue",
-          "kind": "decisionResult"
-        },
-        "toughness": {
-          "kind": "integer",
-          "value": 0
-        }
-      },
-      {
-        "duration": {
-          "kind": "untilEndOfCurrentTurn"
-        },
-        "keyword": "firstStrike",
-        "kind": "grantKeyword",
-        "object": {
-          "id": "targetPermanent",
-          "kind": "chosenTarget"
-        }
-      },
-      {
-        "duration": {
-          "kind": "untilEndOfCurrentTurn"
-        },
-        "keyword": "trample",
-        "kind": "grantKeyword",
-        "object": {
-          "id": "targetPermanent",
-          "kind": "chosenTarget"
-        }
-      }
-    ],
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/signed-stat-expressions.json", "case": "exact-real-frantic", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

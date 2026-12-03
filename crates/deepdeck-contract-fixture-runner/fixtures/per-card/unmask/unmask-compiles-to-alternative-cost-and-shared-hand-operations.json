@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/unmask/unmask-compiles-to-alternative-cost-and-shared-hand-operations",
+  "cardName": "Unmask",
+  "expectedExecutable": true,
+  "input": {
+    "id": "unmask-unmask-compiles-to-alternative-cost-and-shared-hand-operations",
+    "oracle": {
+      "cardName": "Unmask",
+      "typeLine": "Sorcery",
+      "manaCost": "{3}{B}",
+      "oracleText": "You may exile a black card from your hand rather than pay this spell's mana cost.\nTarget player reveals their hand. You choose a nonland card from it. That player discards that card."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

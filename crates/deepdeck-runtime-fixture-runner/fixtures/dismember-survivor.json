@@ -2,30 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "dismember-reduces-six-six-to-one-one",
   "seed": 10501,
-  "rule": {
-    "kind": "spellAbility",
-    "source": { "kind": "self" },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [{
-        "id": "targetPermanent",
-        "kind": "chooseTargets",
-        "minimum": 1,
-        "maximum": 1,
-        "candidates": {
-          "kind": "permanents",
-          "where": { "kind": "cardTypeContains", "value": "Creature" }
-        }
-      }]
-    },
-    "effects": [{
-      "kind": "modifyPowerToughness",
-      "object": { "kind": "chosenTarget", "id": "targetPermanent" },
-      "power": { "kind": "integer", "value": -5 },
-      "toughness": { "kind": "integer", "value": -5 },
-      "duration": { "kind": "untilEndOfCurrentTurn" }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/dismember_fsm.json", "case": "dismember-native-temporary-modifier-is-executable", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

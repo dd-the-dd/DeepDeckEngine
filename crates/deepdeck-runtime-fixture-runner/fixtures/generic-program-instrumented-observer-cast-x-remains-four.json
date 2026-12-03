@@ -2,49 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "generic-effect-program/instrumented-observer-stored-cast-x-survives-activation-x",
   "seed": 1414,
-  "rule": {
-    "kind": "activatedAbility",
-    "source": {
-      "kind": "self"
-    },
-    "costs": [
-      {
-        "kind": "payMana",
-        "manaCost": "{X}"
-      },
-      {
-        "kind": "tap",
-        "object": {
-          "kind": "self"
-        }
-      }
-    ],
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [
-        {
-          "kind": "chooseNumber",
-          "id": "xValue",
-          "minimum": 0
-        }
-      ]
-    },
-    "effects": [
-      {
-        "kind": "drawCards",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "count": {
-          "kind": "decisionResult",
-          "decisionId": "xValue"
-        }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/generic-program-activation-x-context.json", "case": "synthetic-cast-x-and-activation-x-have-distinct-producers", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 2,

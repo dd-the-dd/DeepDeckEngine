@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/azorius_signet/azorius-signet-native-rule-is-executable",
+  "cardName": "Azorius Signet",
+  "expectedExecutable": true,
+  "input": {
+    "id": "azorius-signet-azorius-signet-native-rule-is-executable",
+    "oracle": {
+      "cardName": "Azorius Signet",
+      "typeLine": "Artifact",
+      "manaCost": "{2}",
+      "oracleText": "{1}, {T}: Add {W}{U}.",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

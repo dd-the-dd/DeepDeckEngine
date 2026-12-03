@@ -2,24 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "ancient-tomb-adds-two-colorless-and-damages-controller",
   "seed": 46,
-  "rule": {
-    "kind": "manaAbility",
-    "source": { "kind": "self" },
-    "costs": [{ "kind": "tap", "object": { "kind": "self" } }],
-    "effects": [
-      {
-        "kind": "addMana",
-        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-        "mana": "{C}{C}"
-      },
-      {
-        "kind": "dealDamage",
-        "source": { "kind": "self" },
-        "amount": { "kind": "integer", "value": 2 },
-        "recipient": { "kind": "controllerOf", "object": { "kind": "self" } }
-      }
-    ]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/ancient_tomb_fsm.json", "case": "ancient-tomb-composes-fixed-mana-with-targetless-controller-damage", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

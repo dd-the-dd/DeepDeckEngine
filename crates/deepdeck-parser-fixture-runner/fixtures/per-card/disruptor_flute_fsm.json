@@ -1,0 +1,483 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/disruptor_flute_fsm",
+  "cases": [
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-local-machine",
+      "request": {
+        "cardName": "Test Flute",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "As this artifact enters, choose a card title."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "entry-frame",
+            "state": "replacement.entry-choice.domain",
+            "expected": "a color, creature type, basic land type or card type stored on the entering permanent (CR 614.12)",
+            "found": "card",
+            "tokenIndex": 7
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "entry-frame",
+            "state": "replacement.entry-choice.domain",
+            "expected": "a color, creature type, basic land type or card type stored on the entering permanent (CR 614.12)",
+            "found": "card",
+            "tokenIndex": 7
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-local-machine-2",
+      "request": {
+        "cardName": "Test Flute",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Spells with the chosen name cost approximately three more to cast."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "chosen-name-spell-tax",
+            "state": "cost.mana.start",
+            "expected": "one or more mana symbols",
+            "found": "approximately",
+            "tokenIndex": 6
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "chosen-name-spell-tax",
+            "state": "cost.mana.start",
+            "expected": "one or more mana symbols",
+            "found": "approximately",
+            "tokenIndex": 6
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-local-machine-3",
+      "request": {
+        "cardName": "Test Flute",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Activated abilities of sources with the chosen name can't be activated unless they're triggered abilities."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "activation-prohibition",
+            "state": "static.activation-prohibition.exception-ability-kind",
+            "expected": "mana",
+            "found": "triggered",
+            "tokenIndex": 13
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "activation-prohibition",
+            "state": "static.activation-prohibition.exception-ability-kind",
+            "expected": "mana",
+            "found": "triggered",
+            "tokenIndex": 13
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "disruptor-flute-is-four-native-primitive-abilities",
+      "request": {
+        "cardName": "Disruptor Flute",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Flash\nAs this artifact enters, choose a card name.\nSpells with the chosen name cost {3} more to cast.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/orcish-bowmasters.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "rule": {
+              "decisions": [
+                {
+                  "id": "chosenCardName",
+                  "kind": "chooseCardName",
+                  "lookAtOpponentHand": false,
+                  "where": null
+                }
+              ],
+              "event": {
+                "kind": "wouldEnterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "replacementEffect",
+              "replacement": [
+                {
+                  "decisionId": "chosenCardName",
+                  "kind": "storeDecision"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "cost": {
+                    "kind": "payMana",
+                    "manaCost": "{3}"
+                  },
+                  "kind": "additionalCastingCost",
+                  "players": {
+                    "kind": "eachPlayer"
+                  },
+                  "where": {
+                    "kind": "nameEquals",
+                    "value": {
+                      "decisionId": "chosenCardName",
+                      "kind": "storedDecision",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "abilities": {
+                    "kind": "activatedAbilities",
+                    "sourceWhere": {
+                      "kind": "nameEquals",
+                      "value": {
+                        "decisionId": "chosenCardName",
+                        "kind": "storedDecision",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    },
+                    "where": {
+                      "kind": "not",
+                      "operand": {
+                        "kind": "isManaAbility"
+                      }
+                    }
+                  },
+                  "kind": "prohibitActivation"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "source-name-card-domain-tax-amount-and-mana-exception-are-generic-children",
+      "request": {
+        "cardName": "Test Needle",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "As Test Needle enters, choose any card name.\nSpells with the chosen name cost {2} more to cast.\nActivated abilities of sources with the chosen name can't be activated."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "rule": {
+              "decisions": [
+                {
+                  "id": "chosenCardName",
+                  "kind": "chooseCardName",
+                  "lookAtOpponentHand": false,
+                  "where": null
+                }
+              ],
+              "event": {
+                "kind": "wouldEnterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "replacementEffect",
+              "replacement": [
+                {
+                  "decisionId": "chosenCardName",
+                  "kind": "storeDecision"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "cost": {
+                    "kind": "payMana",
+                    "manaCost": "{2}"
+                  },
+                  "kind": "additionalCastingCost",
+                  "players": {
+                    "kind": "eachPlayer"
+                  },
+                  "where": {
+                    "kind": "nameEquals",
+                    "value": {
+                      "decisionId": "chosenCardName",
+                      "kind": "storedDecision",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "abilities": {
+                    "kind": "activatedAbilities",
+                    "sourceWhere": {
+                      "kind": "nameEquals",
+                      "value": {
+                        "decisionId": "chosenCardName",
+                        "kind": "storedDecision",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    },
+                    "where": null
+                  },
+                  "kind": "prohibitActivation"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "source-name-card-domain-tax-amount-and-mana-exception-are-generic-children-2",
+      "request": {
+        "cardName": "Test Reliquary",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "As this land enters, choose a land card name."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "rule": {
+              "decisions": [
+                {
+                  "id": "chosenCardName",
+                  "kind": "chooseCardName",
+                  "lookAtOpponentHand": false,
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Land"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "wouldEnterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "replacementEffect",
+              "replacement": [
+                {
+                  "decisionId": "chosenCardName",
+                  "kind": "storeDecision"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

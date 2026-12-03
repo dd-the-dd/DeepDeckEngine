@@ -2,30 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "rhystic-study-decline-payment-and-draw",
   "seed": 96,
-  "rule": {
-      "kind": "triggeredAbility",
-      "source": { "kind": "self" },
-      "event": {
-        "kind": "spellCast",
-        "opponentOfSourceController": true,
-        "where": null
-      },
-      "effects": [{
-        "kind": "optionalPayCostPerformEffects",
-        "player": { "kind": "triggeringPlayer" },
-        "cost": { "kind": "payMana", "manaCost": "{1}" },
-        "effects": [],
-        "declineEffects": [{
-          "kind": "optionalEffects",
-          "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-          "effects": [{
-            "kind": "drawCards",
-            "player": { "kind": "controllerOf", "object": { "kind": "self" } },
-            "count": { "kind": "integer", "value": 1 }
-          }]
-        }]
-      }]
-    },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/rhystic_study_fsm.json", "case": "opponent-spell-taxed-optional-draw-is-native-and-primitive", "ability": 0},
   "initialState": {
       "activePlayerId": "player-1",
       "players": [

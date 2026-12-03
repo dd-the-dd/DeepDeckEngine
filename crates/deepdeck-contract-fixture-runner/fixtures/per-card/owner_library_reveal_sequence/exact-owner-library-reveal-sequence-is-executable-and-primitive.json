@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/owner_library_reveal_sequence/exact-owner-library-reveal-sequence-is-executable-and-primitive",
+  "cardName": "Test Owner Reveal",
+  "expectedExecutable": true,
+  "input": {
+    "id": "owner-library-reveal-sequence-exact-owner-library-reveal-sequence-is-executable-and-primitive",
+    "oracle": {
+      "cardName": "Test Owner Reveal",
+      "typeLine": "Instant",
+      "manaCost": "{2}{R}",
+      "oracleText": "The owner of target permanent shuffles it into their library, then reveals the top card of their library. If it's a permanent card, they put it onto the battlefield."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

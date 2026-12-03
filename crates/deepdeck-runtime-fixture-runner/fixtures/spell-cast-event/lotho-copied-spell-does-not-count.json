@@ -2,50 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "spell-cast-event/lotho-copied-spell-does-not-count",
   "seed": 188,
-  "rule": {
-    "effects": [
-      {
-        "amount": {
-          "kind": "integer",
-          "value": 1
-        },
-        "kind": "loseLife",
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      },
-      {
-        "controller": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        },
-        "kind": "createTokens",
-        "quantity": {
-          "kind": "integer",
-          "value": 1
-        },
-        "token": {
-          "kind": "namedToken",
-          "name": "Treasure"
-        }
-      }
-    ],
-    "event": {
-      "kind": "spellCast",
-      "anyPlayer": true,
-      "where": null,
-      "spellCastOrdinal": 2
-    },
-    "kind": "triggeredAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/spell-cast-event-programs.json", "case": "exact-real-lotho", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

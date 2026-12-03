@@ -2,50 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "player-subject-sequence/real-sign-cast-self",
   "seed": 8801,
-  "rule": {
-    "declaration": {
-      "decisions": [
-        {
-          "candidates": {
-            "kind": "players"
-          },
-          "id": "targetPlayer",
-          "kind": "chooseTargets",
-          "maximum": 1,
-          "minimum": 1
-        }
-      ],
-      "kind": "castingDeclaration"
-    },
-    "effects": [
-      {
-        "count": {
-          "kind": "integer",
-          "value": 2
-        },
-        "kind": "drawCards",
-        "player": {
-          "id": "targetPlayer",
-          "kind": "chosenTarget"
-        }
-      },
-      {
-        "amount": {
-          "kind": "integer",
-          "value": 2
-        },
-        "kind": "loseLife",
-        "player": {
-          "id": "targetPlayer",
-          "kind": "chosenTarget"
-        }
-      }
-    ],
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/player-subject-sequence.json", "case": "exact-sign-in-blood", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

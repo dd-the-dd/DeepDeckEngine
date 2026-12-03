@@ -1,0 +1,143 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/trigger_suppression_fsm",
+  "cases": [
+    {
+      "id": "claimed-near-miss-fails-in-the-trigger-suppression-child",
+      "request": {
+        "cardName": "Test Suppressor",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Creatures entering don't cause activated abilities to trigger."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "trigger-creation-suppression",
+            "state": "static.trigger-suppression.ability-noun",
+            "expected": "abilities",
+            "found": "activated",
+            "tokenIndex": 4
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "trigger-creation-suppression",
+            "state": "static.trigger-suppression.ability-noun",
+            "expected": "abilities",
+            "found": "activated",
+            "tokenIndex": 4
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "entering-object-collection-generalizes-across-types-and-optional-zone-phrase",
+      "request": {
+        "cardName": "Test Suppressor",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Artifacts and creatures entering the battlefield don't cause abilities to trigger."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "causedBy": {
+                    "kind": "enterBattlefield",
+                    "object": {
+                      "kind": "eventObject",
+                      "where": {
+                        "kind": "or",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Artifact"
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "kind": "suppressTriggerCreation"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "torpor-orb-is-native-and-has-no-unknown-lexemes",
+      "request": {
+        "cardName": "Test Suppressor",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Creatures entering don't cause abilities to trigger."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/torpor-orb.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

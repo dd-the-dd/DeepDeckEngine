@@ -1,0 +1,418 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/plain_damage_state_machine",
+  "cases": [
+    {
+      "id": "committed-plain-damage-with-missing-amount-fails-in-numeric-atom",
+      "request": {
+        "cardName": "Test Spark",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Test Spark deals damage to any target.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "plain-damage-effect",
+            "state": "effect.damage.postposed-amount",
+            "expected": "`equal to` and the amount of damage",
+            "found": ".",
+            "tokenIndex": 7
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "plain-damage-effect",
+            "state": "effect.damage.postposed-amount",
+            "expected": "`equal to` and the amount of damage",
+            "found": ".",
+            "tokenIndex": 7
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Test Spark deals damage to any target.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          },
+          {
+            "pointer": "/abilities/0/diagnostics/0/spanStart",
+            "equals": 37
+          },
+          {
+            "pointer": "/abilities/0/diagnostics/0/spanEnd",
+            "equals": 38
+          }
+        ]
+      }
+    },
+    {
+      "id": "lightning-bolt-is-one-entirely-native-primitive-damage-ability",
+      "request": {
+        "cardName": "Lightning Bolt",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Lightning Bolt deals 3 damage to any target.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "anyTarget"
+                    },
+                    "id": "targetDamageable",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 3
+                  },
+                  "kind": "dealDamage",
+                  "recipient": {
+                    "id": "targetDamageable",
+                    "kind": "chosenTarget"
+                  },
+                  "source": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Lightning Bolt deals 3 damage to any target.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "unknown-target-kind-is-a-committed-target-list-failure",
+      "request": {
+        "cardName": "Test Spark",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Test Spark deals 2 damage to target widget.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "plain-damage-effect",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": "widget",
+            "tokenIndex": 7
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "plain-damage-effect",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": "widget",
+            "tokenIndex": 7
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Test Spark deals 2 damage to target widget.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          },
+          {
+            "pointer": "/abilities/0/diagnostics/0/spanStart",
+            "equals": 36
+          },
+          {
+            "pointer": "/abilities/0/diagnostics/0/spanEnd",
+            "equals": 42
+          }
+        ]
+      }
+    },
+    {
+      "id": "unowned-sequence-connector-is-not-falsely-claimed-as-plain-damage",
+      "request": {
+        "cardName": "Test Spark",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Test Spark deals 2 damage to any target then.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "sequence.connector.effect",
+            "expected": "an effect after the connector",
+            "found": ".",
+            "tokenIndex": 9
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "sequence.connector.effect",
+            "expected": "an effect after the connector",
+            "found": ".",
+            "tokenIndex": 9
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Test Spark deals 2 damage to any target then.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          },
+          {
+            "pointer": "/abilities/0/diagnostics/0/spanStart",
+            "equals": 44
+          },
+          {
+            "pointer": "/abilities/0/diagnostics/0/spanEnd",
+            "equals": 45
+          }
+        ]
+      }
+    },
+    {
+      "id": "unresolved-source-name-is-not-guessed-or-sent-to-legacy",
+      "request": {
+        "cardName": "Test Spark",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Other Spark deals 2 damage to any target.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "plain-damage-effect",
+            "state": "reference.source.unresolved-name",
+            "expected": "a name linked to the current card or current face",
+            "found": "Other Spark",
+            "tokenIndex": 0
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "plain-damage-effect",
+            "state": "reference.source.unresolved-name",
+            "expected": "a name linked to the current card or current face",
+            "found": "Other Spark",
+            "tokenIndex": 0
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Other Spark deals 2 damage to any target.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          },
+          {
+            "pointer": "/abilities/0/diagnostics/0/spanStart",
+            "equals": 0
+          },
+          {
+            "pointer": "/abilities/0/diagnostics/0/spanEnd",
+            "equals": 11
+          }
+        ]
+      }
+    },
+    {
+      "id": "variable-amount-and-union-selector-reuse-numeric-and-target-automata",
+      "request": {
+        "cardName": "Test Spark",
+        "typeLine": "Instant",
+        "manaCost": "{X}{R}",
+        "oracleText": "Test Spark deals X damage to target creature or planeswalker.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "id": "xValue",
+                    "kind": "chooseNumber",
+                    "minimum": 0
+                  },
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "or",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Planeswalker"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "amount": {
+                    "decisionId": "xValue",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "dealDamage",
+                  "recipient": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  },
+                  "source": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Test Spark deals X damage to target creature or planeswalker.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

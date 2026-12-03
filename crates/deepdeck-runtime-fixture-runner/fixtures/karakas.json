@@ -2,34 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "karakas-returns-stolen-legendary-creature-to-owner-hand",
   "seed": 41,
-  "rule": {
-    "kind": "activatedAbility",
-    "source": { "kind": "self" },
-    "costs": [{ "kind": "tap", "object": { "kind": "self" } }],
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": [{
-        "id": "targetPermanent",
-        "kind": "chooseTargets",
-        "minimum": 1,
-        "maximum": 1,
-        "candidates": {
-          "kind": "permanents",
-          "where": {
-            "kind": "and",
-            "operands": [
-              { "kind": "isLegendary" },
-              { "kind": "cardTypeContains", "value": "Creature" }
-            ]
-          }
-        }
-      }]
-    },
-    "effects": [{
-      "kind": "returnToOwnersHand",
-      "object": { "kind": "chosenTarget", "id": "targetPermanent" }
-    }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/karakas.json", "case": "karakas-native-abilities-are-primitive-and-executable", "ability": 1},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

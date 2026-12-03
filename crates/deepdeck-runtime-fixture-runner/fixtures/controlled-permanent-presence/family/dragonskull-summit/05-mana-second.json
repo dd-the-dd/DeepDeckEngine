@@ -2,38 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "checkland-family/63398c02-6fb1-481d-9d9f-81063532fbc0/05-mana-second",
   "seed": 151115,
-  "rule": {
-    "costs": [
-      {
-        "kind": "tap",
-        "object": {
-          "kind": "self"
-        }
-      }
-    ],
-    "effects": [
-      {
-        "kind": "addMana",
-        "mana": {
-          "kind": "chooseOne",
-          "options": [
-            "{B}",
-            "{R}"
-          ]
-        },
-        "player": {
-          "kind": "controllerOf",
-          "object": {
-            "kind": "self"
-          }
-        }
-      }
-    ],
-    "kind": "manaAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../../../deepdeck-parser-fixture-runner/fixtures/controlled-permanent-presence/checkland-family-real-nine.json", "case": "exact-dragonskull-summit-complete-source", "ability": 1},
   "initialState": {
     "activePlayerId": "p0",
     "players": [

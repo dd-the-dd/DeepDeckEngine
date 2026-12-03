@@ -1,0 +1,642 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/requiting_hex_fsm",
+  "cases": [
+    {
+      "id": "greater-than-qualifier-reuses-the-shared-numeric-selector",
+      "request": {
+        "cardName": "Requiting Hex",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Destroy target artifact with mana value 4 or greater. If this spell's additional cost was paid, you gain 5 life.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Artifact"
+                          },
+                          {
+                            "kind": "compare",
+                            "left": {
+                              "kind": "manaValueOf",
+                              "object": {
+                                "kind": "candidate"
+                              }
+                            },
+                            "operator": ">=",
+                            "right": {
+                              "kind": "integer",
+                              "value": 4
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "additionalCostMode",
+                      "kind": "decisionResult"
+                    },
+                    "value": "pay"
+                  },
+                  "else": [],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 5
+                      },
+                      "kind": "gainLife",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-families-surface-precise-near-miss-states-without-fallback",
+      "request": {
+        "cardName": "Requiting Hex",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "As an additional cost to cast this spell, you may blight 2. (You may put one -1/-1 counter on a creature you control.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "additional-cost",
+            "state": "additional-cost.reminder",
+            "expected": "the Blight reminder restating the printed amount",
+            "found": "(",
+            "tokenIndex": 14
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "additional-cost",
+            "state": "additional-cost.reminder",
+            "expected": "the Blight reminder restating the printed amount",
+            "found": "(",
+            "tokenIndex": 14
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-families-surface-precise-near-miss-states-without-fallback-2",
+      "request": {
+        "cardName": "Requiting Hex",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Destroy target creature with mana value 2 or lower. If this spell's additional cost was paid, you gain 2 life.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "additional-cost-paid-followup",
+            "state": "selector.numeric-comparison.direction",
+            "expected": "`less` or `greater`",
+            "found": "lower",
+            "tokenIndex": 8
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "additional-cost-paid-followup",
+            "state": "selector.numeric-comparison.direction",
+            "expected": "`less` or `greater`",
+            "found": "lower",
+            "tokenIndex": 8
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-families-surface-precise-near-miss-states-without-fallback-3",
+      "request": {
+        "cardName": "Requiting Hex",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Destroy target creature with mana value 2 or less. If this spell's additional cost was ignored, you gain 2 life.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "additional-cost-paid-followup",
+            "state": "condition.additional-cost-paid.if",
+            "expected": "paid",
+            "found": "ignored",
+            "tokenIndex": 16
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "additional-cost-paid-followup",
+            "state": "condition.additional-cost-paid.if",
+            "expected": "paid",
+            "found": "ignored",
+            "tokenIndex": 16
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-vocabulary-has-no-unknown-tokens",
+      "request": {
+        "cardName": "Requiting Hex",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "As an additional cost to cast this spell, you may blight 1. (You may put a -1/-1 counter on a creature you control.)\nDestroy target creature with mana value 2 or less. If this spell's additional cost was paid, you gain 2 life.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "additionalCosts": [
+                  {
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "additionalCostMode",
+                        "kind": "decisionResult"
+                      },
+                      "value": "pay"
+                    },
+                    "else": [],
+                    "kind": "conditional",
+                    "then": [
+                      {
+                        "controller": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "count": {
+                          "kind": "integer",
+                          "value": 1
+                        },
+                        "counter": "-1/-1",
+                        "kind": "putCounters",
+                        "permanent": {
+                          "id": "blightCost1",
+                          "kind": "chosenTarget"
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "decisions": [
+                  {
+                    "id": "additionalCostMode",
+                    "kind": "chooseModes",
+                    "maximum": 1,
+                    "minimum": 1,
+                    "options": [
+                      "decline",
+                      "pay"
+                    ]
+                  },
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "ignoreTargetingRestrictions": true,
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "additionalCostMode",
+                        "kind": "decisionResult"
+                      },
+                      "value": "pay"
+                    },
+                    "id": "blightCost1",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          },
+                          {
+                            "kind": "compare",
+                            "left": {
+                              "kind": "manaValueOf",
+                              "object": {
+                                "kind": "candidate"
+                              }
+                            },
+                            "operator": "<=",
+                            "right": {
+                              "kind": "integer",
+                              "value": 2
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "additionalCostMode",
+                      "kind": "decisionResult"
+                    },
+                    "value": "pay"
+                  },
+                  "else": [],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      "kind": "gainLife",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-values-and-permanent-types-reuse-the-same-automata",
+      "request": {
+        "cardName": "Requiting Hex",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "As an additional cost to cast this spell, you may blight 2. (You may put two -1/-1 counters on a creature you control.)\nDestroy target artifact with mana value 4 or less. If this spell's additional cost was paid, you gain 5 life.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "additionalCosts": [
+                  {
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "additionalCostMode",
+                        "kind": "decisionResult"
+                      },
+                      "value": "pay"
+                    },
+                    "else": [],
+                    "kind": "conditional",
+                    "then": [
+                      {
+                        "controller": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "count": {
+                          "kind": "integer",
+                          "value": 2
+                        },
+                        "counter": "-1/-1",
+                        "kind": "putCounters",
+                        "permanent": {
+                          "id": "blightCost1",
+                          "kind": "chosenTarget"
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "decisions": [
+                  {
+                    "id": "additionalCostMode",
+                    "kind": "chooseModes",
+                    "maximum": 1,
+                    "minimum": 1,
+                    "options": [
+                      "decline",
+                      "pay"
+                    ]
+                  },
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "ignoreTargetingRestrictions": true,
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "additionalCostMode",
+                        "kind": "decisionResult"
+                      },
+                      "value": "pay"
+                    },
+                    "id": "blightCost1",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Artifact"
+                          },
+                          {
+                            "kind": "compare",
+                            "left": {
+                              "kind": "manaValueOf",
+                              "object": {
+                                "kind": "candidate"
+                              }
+                            },
+                            "operator": "<=",
+                            "right": {
+                              "kind": "integer",
+                              "value": 4
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "additionalCostMode",
+                      "kind": "decisionResult"
+                    },
+                    "value": "pay"
+                  },
+                  "else": [],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 5
+                      },
+                      "kind": "gainLife",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

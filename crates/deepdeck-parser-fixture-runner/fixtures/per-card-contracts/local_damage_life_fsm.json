@@ -1,0 +1,104 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/local_damage_life_fsm",
+  "cases": [
+    {
+      "id": "lightning-helix-is-an-executable-sequence-of-two-primitives",
+      "request": {
+        "cardName": "Lightning Helix",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "Lightning Helix deals 3 damage to any target and you gain 3 life."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/lightning-helix.json",
+              "pointer": "/abilities/0/expectedRule"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "lightning-helix-is-an-executable-sequence-of-two-primitives-2",
+      "request": {
+        "cardName": "Example Source",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "This spell deals 4 damage to target player then you gain two life."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players"
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 4
+                  },
+                  "kind": "dealDamage",
+                  "recipient": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  },
+                  "source": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

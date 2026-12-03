@@ -1,0 +1,541 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/top_cards_partition_fsm",
+  "cases": [
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-machine-state",
+      "request": {
+        "cardName": "Test Library Spell",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Look at the top some cards of your library. Put two of them into your hand and the rest on the bottom of your library in any order."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "top-cards-partition",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "some",
+            "tokenIndex": 4
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "top-cards-partition",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "some",
+            "tokenIndex": 4
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-machine-state-2",
+      "request": {
+        "cardName": "Test Library Spell",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Look at the top five cards of your library. Put two of it into your hand and the rest on the bottom of your library in any order."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "top-cards-partition",
+            "state": "reference.collection.selected-from-binding",
+            "expected": "them",
+            "found": "it",
+            "tokenIndex": 13
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "top-cards-partition",
+            "state": "reference.collection.selected-from-binding",
+            "expected": "them",
+            "found": "it",
+            "tokenIndex": 13
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-machine-state-3",
+      "request": {
+        "cardName": "Test Library Spell",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Look at the top five cards of your library. Put two of them into your sideboard and the rest on the bottom of your library in any order."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "top-cards-partition",
+            "state": "zone.possessive.kind",
+            "expected": "hand",
+            "found": "sideboard",
+            "tokenIndex": 16
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "top-cards-partition",
+            "state": "zone.possessive.kind",
+            "expected": "hand",
+            "found": "sideboard",
+            "tokenIndex": 16
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-machine-state-4",
+      "request": {
+        "cardName": "Test Library Spell",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Look at the top five cards of your library. Put two of them into your graveyard and the rest on the bottom of your library in any order."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "bind": "lookedCards",
+                  "count": {
+                    "kind": "integer",
+                    "value": 5
+                  },
+                  "kind": "lookAtTopCards",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "minimum",
+                    "operands": [
+                      {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      {
+                        "kind": "countObjects",
+                        "objects": {
+                          "binding": "lookedCards",
+                          "kind": "boundObjects"
+                        }
+                      }
+                    ]
+                  },
+                  "from": {
+                    "binding": "lookedCards",
+                    "kind": "boundObjects"
+                  },
+                  "id": "cardsForHand",
+                  "kind": "chooseCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardsForHand",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "graveyard",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "remainderOrder",
+                  "kind": "chooseOrder",
+                  "objects": {
+                    "kind": "setDifference",
+                    "left": {
+                      "binding": "lookedCards",
+                      "kind": "boundObjects"
+                    },
+                    "right": {
+                      "decisionId": "cardsForHand",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionOrder"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "bottom"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "top-cards-partition-is-native-and-primitive",
+      "request": {
+        "cardName": "Test Library Spell",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Look at the top five cards of your library. Put two of them into your hand and the rest on the bottom of your library in any order."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "bind": "lookedCards",
+                  "count": {
+                    "kind": "integer",
+                    "value": 5
+                  },
+                  "kind": "lookAtTopCards",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "minimum",
+                    "operands": [
+                      {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      {
+                        "kind": "countObjects",
+                        "objects": {
+                          "binding": "lookedCards",
+                          "kind": "boundObjects"
+                        }
+                      }
+                    ]
+                  },
+                  "from": {
+                    "binding": "lookedCards",
+                    "kind": "boundObjects"
+                  },
+                  "id": "cardsForHand",
+                  "kind": "chooseCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardsForHand",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "remainderOrder",
+                  "kind": "chooseOrder",
+                  "objects": {
+                    "kind": "setDifference",
+                    "left": {
+                      "binding": "lookedCards",
+                      "kind": "boundObjects"
+                    },
+                    "right": {
+                      "decisionId": "cardsForHand",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionOrder"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "bottom"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "top-cards-partition-is-native-and-primitive-2",
+      "request": {
+        "cardName": "Test Library Spell",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in a random order."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "bind": "lookedCards",
+                  "count": {
+                    "kind": "integer",
+                    "value": 3
+                  },
+                  "kind": "lookAtTopCards",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "minimum",
+                    "operands": [
+                      {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      {
+                        "kind": "countObjects",
+                        "objects": {
+                          "binding": "lookedCards",
+                          "kind": "boundObjects"
+                        }
+                      }
+                    ]
+                  },
+                  "from": {
+                    "binding": "lookedCards",
+                    "kind": "boundObjects"
+                  },
+                  "id": "cardsForHand",
+                  "kind": "chooseCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardsForHand",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "kind": "setDifference",
+                    "left": {
+                      "binding": "lookedCards",
+                      "kind": "boundObjects"
+                    },
+                    "right": {
+                      "decisionId": "cardsForHand",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "kind": "random"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "bottom"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

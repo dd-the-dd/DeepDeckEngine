@@ -2,77 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "rapid-hybridization/stolen-controller-snapshot",
   "seed": 14102,
-  "rule": {
-    "declaration": {
-      "decisions": [
-        {
-          "candidates": {
-            "kind": "permanents",
-            "where": {
-              "kind": "cardTypeContains",
-              "value": "Creature"
-            }
-          },
-          "id": "targetPermanent",
-          "kind": "chooseTargets",
-          "maximum": 1,
-          "minimum": 1
-        }
-      ],
-      "kind": "castingDeclaration"
-    },
-    "effects": [
-      {
-        "id": "changedPermanentController",
-        "kind": "bind",
-        "value": {
-          "kind": "controllerOf",
-          "object": {
-            "id": "targetPermanent",
-            "kind": "chosenTarget"
-          }
-        }
-      },
-      {
-        "cannotRegenerate": true,
-        "kind": "destroyPermanent",
-        "permanent": {
-          "id": "targetPermanent",
-          "kind": "chosenTarget"
-        }
-      },
-      {
-        "controller": {
-          "id": "changedPermanentController",
-          "kind": "boundValue"
-        },
-        "kind": "createTokens",
-        "quantity": {
-          "kind": "integer",
-          "value": 1
-        },
-        "token": {
-          "abilities": [],
-          "colors": [
-            "Green"
-          ],
-          "power": 3,
-          "subtypes": [
-            "Frog",
-            "Lizard"
-          ],
-          "toughness": 3,
-          "types": [
-            "Creature"
-          ]
-        }
-      }
-    ],
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    }
-  },
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/generic-qualified-target-controller.json", "case": "real-rapid-hybridization", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

@@ -2,11 +2,7 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "pitiless-plunderer-observes-another-creature-in-its-death-batch",
   "seed": 309,
-  "rule": {
-    "kind": "triggeredAbility", "source": { "kind": "self" },
-    "event": { "kind": "permanentDied", "player": { "kind": "controllerOf", "object": { "kind": "self" } }, "where": { "kind": "cardTypeContains", "value": "Creature" }, "excludeSource": true },
-    "effects": [{ "kind": "createTokens", "controller": { "kind": "controllerOf", "object": { "kind": "self" } }, "quantity": { "kind": "integer", "value": 1 }, "token": { "kind": "namedToken", "name": "Treasure" } }]
-  },
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/audits/oracle-ground-truth.json", "case": "pitiless-plunderer", "ability": 0},
   "initialState": { "activePlayerId": "player-0", "players": [
     {
       "id": "player-0", "name": "Plunderer controller",

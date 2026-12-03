@@ -1,0 +1,569 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/brazen_borrower_fsm",
+  "cases": [
+    {
+      "id": "exact-adventure-is-fully-native-and-preserves-all-four-abilities",
+      "request": {
+        "cardName": "Brazen Borrower // Petty Theft",
+        "typeLine": "Creature — Faerie Rogue // Instant — Adventure",
+        "manaCost": "{1}{U}{U} // {1}{U}",
+        "oracleText": null,
+        "layout": "adventure",
+        "faces": [
+          {
+            "id": "brazen-borrower",
+            "name": "Brazen Borrower",
+            "typeLine": "Creature — Faerie Rogue",
+            "manaCost": "{1}{U}{U}",
+            "oracleText": "Flash\nFlying\nBrazen Borrower can block only creatures with flying.",
+            "power": "3",
+            "toughness": "1",
+            "loyalty": null
+          },
+          {
+            "id": "petty-theft",
+            "name": "Petty Theft",
+            "typeLine": "Instant — Adventure",
+            "manaCost": "{1}{U}",
+            "oracleText": "Return target nonland permanent an opponent controls to its owner's hand.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/orcish-bowmasters.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/north-wind-avatar.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "attackers": {
+                    "kind": "permanents",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        },
+                        {
+                          "kind": "not",
+                          "operand": {
+                            "kind": "hasKeyword",
+                            "value": "flying"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "blockers": {
+                    "kind": "self"
+                  },
+                  "kind": "blockRestriction"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "opponentsOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "not",
+                        "operand": {
+                          "kind": "cardTypeContains",
+                          "value": "Land"
+                        }
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "returnToOwnersHand",
+                  "object": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "faceId": "brazen-borrower",
+              "text": "Flash",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          },
+          {
+            "pointer": "/abilities/1/source",
+            "equals": {
+              "faceId": "brazen-borrower",
+              "text": "Flying",
+              "lineStart": 1,
+              "lineEnd": 1
+            }
+          },
+          {
+            "pointer": "/abilities/2/source",
+            "equals": {
+              "faceId": "brazen-borrower",
+              "text": "Brazen Borrower can block only creatures with flying.",
+              "lineStart": 2,
+              "lineEnd": 2
+            }
+          },
+          {
+            "pointer": "/abilities/3/source",
+            "equals": {
+              "faceId": "petty-theft",
+              "text": "Return target nonland permanent an opponent controls to its owner's hand.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-adventure-is-fully-native-and-preserves-all-four-abilities-2",
+      "request": {
+        "cardName": "Petty Theft",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Return target nonland permanent an opponent controls to its owner's hand.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "opponentsOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "not",
+                        "operand": {
+                          "kind": "cardTypeContains",
+                          "value": "Land"
+                        }
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "returnToOwnersHand",
+                  "object": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Return target nonland permanent an opponent controls to its owner's hand.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "omen-part-still-refuses-with-its-own-layout-reason",
+      "request": {
+        "cardName": "Omen Drake // Fair Wind",
+        "typeLine": "Creature — Drake // Sorcery — Omen",
+        "manaCost": "{3}{U} // {1}{U}",
+        "oracleText": null,
+        "layout": "omen",
+        "faces": [
+          {
+            "id": "omen-drake",
+            "name": "Omen Drake",
+            "typeLine": "Creature — Drake",
+            "manaCost": "{3}{U}",
+            "oracleText": "Flying",
+            "power": "3",
+            "toughness": "3",
+            "loyalty": null
+          },
+          {
+            "id": "fair-wind",
+            "name": "Fair Wind",
+            "typeLine": "Sorcery — Omen",
+            "manaCost": "{1}{U}",
+            "oracleText": "Draw a card.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/north-wind-avatar.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "card_layout_runtime_missing",
+            "automaton": "card-face-factory",
+            "state": "card-structure.omen-runtime",
+            "expected": "a runtime for the Omen layout's resolution rule"
+          },
+          {
+            "code": "card_layout_runtime_missing",
+            "automaton": "card-face-factory",
+            "state": "card-structure.omen-runtime",
+            "expected": "a runtime for the Omen layout's resolution rule"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "faceId": "omen-drake",
+              "text": "Flying",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/1/source",
+            "equals": {
+              "faceId": "fair-wind",
+              "text": "Draw a card.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "this-token-sibling-uses-the-same-native-restriction",
+      "request": {
+        "cardName": "Sky Token",
+        "typeLine": "Token Creature — Bird",
+        "manaCost": "{2}",
+        "oracleText": "This token can block only creatures with flying.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "attackers": {
+                    "kind": "permanents",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        },
+                        {
+                          "kind": "not",
+                          "operand": {
+                            "kind": "hasKeyword",
+                            "value": "flying"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "blockers": {
+                    "kind": "self"
+                  },
+                  "kind": "blockRestriction"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "This token can block only creatures with flying.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "unknown-selector-keyword-reports-the-native-selector-state",
+      "request": {
+        "cardName": "Sky Watcher",
+        "typeLine": "Creature — Bird",
+        "manaCost": "{2}",
+        "oracleText": "This creature can block only creatures with skybound.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "block-restriction",
+            "state": "selector.keyword-qualifier.keyword",
+            "expected": "a supported keyword after `with`",
+            "found": "skybound",
+            "tokenIndex": 7
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "block-restriction",
+            "state": "selector.keyword-qualifier.keyword",
+            "expected": "a supported keyword after `with`",
+            "found": "skybound",
+            "tokenIndex": 7
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "This creature can block only creatures with skybound.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "unknown-selector-keyword-reports-the-native-selector-state-2",
+      "request": {
+        "cardName": "Sky Watcher",
+        "typeLine": "Creature — Bird",
+        "manaCost": "{2}",
+        "oracleText": "This creature can attack only creatures with flying.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "block-restriction",
+            "state": "block-restriction.action",
+            "expected": "the `block` action",
+            "found": "only",
+            "tokenIndex": 4
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "block-restriction",
+            "state": "block-restriction.action",
+            "expected": "the `block` action",
+            "found": "only",
+            "tokenIndex": 4
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "This creature can attack only creatures with flying.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
