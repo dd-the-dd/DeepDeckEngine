@@ -141,10 +141,25 @@ pub(in crate::oracle::canonical) fn lower_casting_cost_reduction(
                 split_cast_origin(&spells.predicate),
                 "one cast origin in the reduction's spell conjunction",
             )?;
+            // CR 108.3: the owner of the cast card (`spells you cast but
+            // don't own`) is a record of the cast too, relative to the
+            // reduction's controller (`spellOwner`).
+            cursor.enter("static.spell-cost-reduction.spell-owner");
+            let (filter, owner) = cursor.require_value(
+                split_spell_owner(&filter),
+                "one ownership relation in the reduction's spell conjunction",
+            )?;
             let mut modifier = json!({"kind":"reduceCastingCost","player":player,
                 "where":lower_spell_object_predicate(&filter).unwrap_or(Value::Null),"amount":amount});
             if let Some(colored) = &colored {
                 modifier["coloredMana"] = colored.clone();
+            }
+            if let Some(negated) = owner {
+                modifier["spellOwner"] = json!(if negated {
+                    "notAbilityController"
+                } else {
+                    "abilityController"
+                });
             }
             if let Some((origin, negated)) = origin {
                 cursor.require(

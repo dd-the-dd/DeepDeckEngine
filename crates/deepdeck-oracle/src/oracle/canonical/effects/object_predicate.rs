@@ -980,6 +980,52 @@ pub(in crate::oracle::canonical) fn split_cast_origin(
     Some((rest, origin))
 }
 
+/// The ownership of a spell query's card relative to the ability controller
+/// (`spells you cast but don't own`, CR 108.3), for a consumer that records
+/// the owner of the card being cast: the ownership must be one member of
+/// the top-level conjunction; nested under a union or a negation it has no
+/// single relation, and `None` is returned. The flag is `true` for `don't
+/// own`. The remaining filter is the whole spell domain when only the
+/// ownership was stated.
+pub(in crate::oracle::canonical) fn split_spell_owner(
+    predicate: &ObjectPredicate,
+) -> Option<(ObjectPredicate, Option<bool>)> {
+    fn contains_owner(predicate: &ObjectPredicate) -> bool {
+        match predicate {
+            ObjectPredicate::OwnedByAbilityController { .. } => true,
+            ObjectPredicate::Not(child) => contains_owner(child),
+            ObjectPredicate::Intersection(children) | ObjectPredicate::Union(children) => {
+                children.iter().any(contains_owner)
+            }
+            _ => false,
+        }
+    }
+    if !contains_owner(predicate) {
+        return Some((predicate.clone(), None));
+    }
+    let members = match predicate {
+        ObjectPredicate::Intersection(members) => members.as_slice(),
+        single => std::slice::from_ref(single),
+    };
+    let mut owner = None;
+    let mut rest = Vec::new();
+    for member in members {
+        match member {
+            ObjectPredicate::OwnedByAbilityController { negated } if owner.is_none() => {
+                owner = Some(*negated);
+            }
+            other if contains_owner(other) => return None,
+            other => rest.push(other.clone()),
+        }
+    }
+    let rest = match rest.len() {
+        0 => ObjectPredicate::ObjectKind(ObjectKind::Spell),
+        1 => rest.remove(0),
+        _ => ObjectPredicate::Intersection(rest),
+    };
+    Some((rest, owner))
+}
+
 /// The field of a pending restated result (`cards discarded this way`)
 /// whose bound objects an aggregate reads instead of counting them; the
 /// program lowering rewrites it with `bound_action_result_aggregate`.

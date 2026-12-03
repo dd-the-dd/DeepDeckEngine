@@ -282,3 +282,51 @@ fn spell_grant_origin_reads_zone_negation_and_caster_ownership() {
     ));
     assert!(spell_grant_origin_admits(&json!({}), "p0", None));
 }
+
+/// `Spells you cast but don't own cost {1} less to cast` (CR 108.3,
+/// 601.2f): the reduction reads the owner of the casting card relative to
+/// its controller, never a characteristic of the spell.
+#[test]
+fn gonti_reduction_applies_only_to_spells_whose_card_the_caster_does_not_own() {
+    let mut engine = test_engine(2);
+    let mut gonti = test_definition("gonti", "Legendary Creature - Aetherborn Rogue");
+    gonti.rules = parsed_rules(
+        "Gonti, Canny Acquisitor",
+        "Legendary Creature — Aetherborn Rogue",
+        "Spells you cast but don't own cost {1} less to cast.",
+    );
+    assert_eq!(
+        gonti.rules[0]["modifiers"][0]["spellOwner"],
+        "notAbilityController"
+    );
+    engine.state.players[0].battlefield = vec![test_instance("gonti", gonti, "player-0")];
+    let mut spell = test_definition("spell", "Sorcery");
+    spell.mana_cost = "{3}".to_string();
+    let own = test_instance("own-card", spell.clone(), "player-0");
+    let foreign = test_instance("foreign-card", spell.clone(), "player-1");
+    let decisions = BTreeMap::new();
+    let reduction = |casting: &CardInstance, caster: &str| {
+        engine
+            .checked_global_casting_cost_reduction(
+                caster,
+                &spell,
+                "exile",
+                &decisions,
+                Some(casting),
+            )
+            .expect("checked reduction")
+    };
+    assert_eq!(reduction(&foreign, "player-0"), 1);
+    assert_eq!(reduction(&own, "player-0"), 0, "the caster owns this card");
+    assert_eq!(
+        reduction(&own, "player-1"),
+        0,
+        "only spells the reduction's controller casts"
+    );
+    assert!(
+        engine
+            .checked_global_casting_cost_reduction("player-0", &spell, "exile", &decisions, None)
+            .is_err(),
+        "an unknown casting card cannot prove its owner"
+    );
+}

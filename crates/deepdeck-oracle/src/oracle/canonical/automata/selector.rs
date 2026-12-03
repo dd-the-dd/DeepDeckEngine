@@ -643,23 +643,38 @@ impl RecognizedObjectQuery {
     }
 
     /// A spell collection whose player relation is the player who cast the
-    /// spell, not the spell's current controller on the stack.
+    /// spell, not the spell's current controller on the stack. An ownership
+    /// relative to the ability controller (`spells you cast but don't own`)
+    /// is the `ownedBy` characteristic of the spell's card (CR 108.3), as a
+    /// control consumer reads it; a parent that records the owner of the
+    /// cast card splits it off. Any other owner fails at its verb.
     pub(in crate::oracle::canonical) fn into_spell_cast_query(
         self,
         cursor: &mut OracleTokenCursor<'_>,
     ) -> MachineResult<super::SpellCastQueryNode> {
         self.refuse_unprojected(cursor)?;
         self.refuse_past_relation(cursor)?;
-        if let Some(relation) = self
-            .relations
-            .controller
-            .as_ref()
-            .or(self.relations.owner.as_ref())
-        {
+        if let Some(relation) = &self.relations.controller {
             return Err(refuse_relation(cursor, relation, RelationVerb::Cast));
         }
+        let predicate = match &self.relations.owner {
+            None => self.predicate.clone(),
+            Some(owner) => match owner.scope {
+                QuerySubjectScope::AbilityController | QuerySubjectScope::NotAbilityController => {
+                    cursor.require_value(
+                        self.owned_predicate.clone(),
+                        "an ownership characteristic composed with the spell query",
+                    )?
+                }
+                QuerySubjectScope::OpponentOfAbilityController
+                | QuerySubjectScope::EventPlayer
+                | QuerySubjectScope::Player(_) => {
+                    return Err(refuse_relation(cursor, owner, RelationVerb::Cast));
+                }
+            },
+        };
         Ok(super::SpellCastQueryNode {
-            predicate: self.excluding(self.predicate.clone()),
+            predicate: self.excluding(predicate),
             caster: self
                 .relations
                 .caster
@@ -1704,7 +1719,7 @@ fn is_negation_word(raw: &str) -> bool {
 }
 
 /// After a relation, `but` opens a second relation only when one follows:
-/// `but don't own` / `but own` inherit the controller subject (`Some`),
+/// `but don't own` / `but own` inherit the controller or caster subject (`Some`),
 /// `but an opponent owns` names its own subject (`None`). Pure lookahead.
 fn inherited_relation_after_but(
     cursor: &OracleTokenCursor<'_>,
@@ -1728,8 +1743,16 @@ fn inherited_relation_after_but(
         return None;
     }
     // Only the ability controller has a written `don't` form; the inherited
-    // subject is the controller relation's (`you control but don't own`).
-    match frame.relations.controller_scope() {
+    // subject is the controller or caster relation's (`you control but
+    // don't own`, `spells you cast but don't own`).
+    let subject = frame.relations.controller_scope().or_else(|| {
+        frame
+            .relations
+            .caster
+            .as_ref()
+            .map(|relation| relation.scope)
+    });
+    match subject {
         Some(QuerySubjectScope::AbilityController) if frame.relations.owner.is_none() => {
             Some(Some(QuerySubjectScope::AbilityController))
         }

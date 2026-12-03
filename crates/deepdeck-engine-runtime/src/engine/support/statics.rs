@@ -660,6 +660,12 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                     )
                 })
                 && modifier.get("excludeSource").is_none_or(Value::is_boolean)
+                && modifier.get("spellOwner").is_none_or(|relation| {
+                    matches!(
+                        relation.as_str(),
+                        Some("abilityController" | "notAbilityController")
+                    )
+                })
                 && modifier.get("condition").is_none_or(condition_supported)
         }
         Some("removeCardTypeWhile") => {

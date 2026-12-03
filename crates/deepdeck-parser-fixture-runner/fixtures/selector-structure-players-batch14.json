@@ -839,6 +839,92 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-gonti-reduction-for-spells-you-cast-but-dont-own",
+      "request": {
+        "cardName": "Gonti, Canny Acquisitor",
+        "typeLine": "Legendary Creature — Aetherborn Rogue",
+        "manaCost": "{2}{B}{G}{U}",
+        "oracleText": "Spells you cast but don't own cost {1} less to cast.\nWhenever one or more creatures you control deal combat damage to a player, look at the top card of that player's library, then exile it face down. You may play that card for as long as it remains exiled, and mana of any type can be spent to cast that spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "reduceCastingCost"
+              },
+              {
+                "pointer": "/modifiers/0/spellOwner",
+                "equals": "notAbilityController"
+              },
+              {
+                "pointer": "/modifiers/0/where",
+                "notContains": "ownedBy"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-artifact-spells-you-cast-and-own-from-exile-cost-less",
+      "request": {
+        "cardName": "Owned Exile Discount Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Artifact spells you cast from exile but don't own cost {2} less to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/spellOwner",
+                "equals": "notAbilityController"
+              },
+              {
+                "pointer": "/modifiers/0/sourceZone",
+                "equals": "exile"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-spells-an-opponent-owns-is-not-an-ownership-of-the-reducer",
+      "request": {
+        "cardName": "Opponent Owned Discount Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Spells you cast that an opponent owns cost {1} less to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }

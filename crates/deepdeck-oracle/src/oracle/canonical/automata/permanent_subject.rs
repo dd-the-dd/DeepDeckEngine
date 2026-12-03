@@ -1527,22 +1527,29 @@ pub(in crate::oracle::canonical) fn recognize_contextual_permanent_operand(
             _ => PermanentOperandNode::BoundReference(reference),
         });
     }
-    // `each of up to two target creatures`, `each of two target creatures`:
-    // `each of` distributes the action over the declared targets, which an
-    // action on several targets already does for each (CR 115.1, 608.2c).
+    // `each of up to two target creatures`, `each of two target creatures`,
+    // `each of any number of target creatures`: `each of` distributes the
+    // action over the declared targets, which an action on several targets
+    // already does for each (CR 115.1, 608.2c). The count after `of` is the
+    // shared declared-count child's (`any number of`, `X`, `one or more`).
     if cursor
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("each"))
         && cursor
             .peek_ahead(1)
             .is_some_and(|raw| raw.eq_ignore_ascii_case("of"))
-        && cursor
+        && (cursor
             .peek_ahead(2)
             .is_some_and(|raw| raw.eq_ignore_ascii_case("target") || raw.eq_ignore_ascii_case("up"))
-            | cursor
+            || cursor
                 .token_slice(cursor.position() + 2, cursor.position() + 3)
                 .first()
                 .is_some_and(|token| token.token_type == "quantity")
+            || {
+                let mut count = cursor.clone();
+                count.advance_to(count.position() + 2).is_ok()
+                    && super::expressed_target_count_starts(&count)
+            })
     {
         cursor.enter("permanent.subject.distributive-targets");
         cursor.consume_phrase(&["each", "of"])?;
