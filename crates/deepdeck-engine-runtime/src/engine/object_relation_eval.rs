@@ -136,6 +136,9 @@ fn entry_player_role_supported(role: &Value) -> bool {
 fn anchor_supported(anchor: &Value) -> bool {
     match value_kind(anchor) {
         Some("self" | "abilitySource" | "triggeringPermanent" | "combatCounterpart") => true,
+        // The spell a cast event records, on the stack or as its countered
+        // card (`resolve_target`, CR 601.2i, 608.2h).
+        Some("triggeringStackObject") => true,
         Some("chosenTarget" | "chosenTargets") => anchor["id"].is_string(),
         Some("singleBoundObject" | "boundObjects") => anchor["binding"].is_string(),
         Some("observedEventObject") => anchor["event"].is_string(),
@@ -699,6 +702,15 @@ impl GameEngine {
                 // the resolving ability carries.
                 read = true;
                 shared = Self::card_values(&source.card, characteristic);
+            }
+            // The event's object that left the battlefield: the values its
+            // record captured as it last existed (CR 603.10a, 608.2h).
+            if !read
+                && value_kind(anchor) == Some("triggeringPermanent")
+                && let Some(values) = self.event_object_last_known_values(source, characteristic)
+            {
+                read = true;
+                shared.values.extend(values);
             }
             // A query anchor may name no permanent: then nothing shares with
             // it. A bound anchor with no object and no last known

@@ -1080,7 +1080,7 @@ fn recognize_optional_action_block(
         // sentence reads the player the producer declared (CR 608.2c).
         &match outcome {
             PerformanceOutcome::Reflexive => super::with_prior_step_amount(with_prior_step_result(
-                reflexive_body_context(context, reading.result.as_ref()),
+                reflexive_body_context(context, reading.result.as_ref(), &action),
                 &action,
             )),
             PerformanceOutcome::Performed => super::with_prior_step_amount(with_prior_step_target(
@@ -1314,7 +1314,7 @@ fn recognize_instruction_outcome_block(
         // sentence reads the player the producer declared (CR 608.2c).
         &match outcome {
             PerformanceOutcome::Reflexive => super::with_prior_step_amount(with_prior_step_result(
-                reflexive_body_context(context, reading.result.as_ref()),
+                reflexive_body_context(context, reading.result.as_ref(), &action),
                 &action,
             )),
             PerformanceOutcome::Performed => super::with_prior_step_amount(with_prior_step_target(
@@ -1721,8 +1721,11 @@ fn recognize_reflexive_guard(
 fn reflexive_body_context(
     context: &EffectRecognitionContext,
     result: Option<&ReflexiveResultNode>,
+    producer: &EffectSequenceNode,
 ) -> EffectRecognitionContext {
-    let mut body = context.clone();
+    // The source the producer sacrificed or named in place is the reflexive
+    // body's subject (`When you do, it deals 7 damage`, CR 603.12, 608.2h).
+    let mut body = super::inherit_reflexive_source_subject(context, producer);
     if result.is_some() {
         body.permanent_subject_scope = super::PermanentSubjectScope::Local(None);
     }

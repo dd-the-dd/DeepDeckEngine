@@ -804,7 +804,12 @@ pub(in crate::oracle::canonical) fn recognize_same_characteristic_relation(
         "`the same name as` or `the same mana value as`",
     )?;
     consume_words(cursor, width)?;
-    let anchor = recognize_relation_anchor(cursor, false)?;
+    // A demonstrative anchor is a characteristic read the antecedent
+    // registry resolves (last known information, the cast event's spell).
+    let anchor = match super::recognize_characteristic_relation_anchor(cursor)? {
+        Some(anchor) => anchor,
+        None => recognize_relation_anchor(cursor, false)?,
+    };
     Ok(ObjectPredicate::Relation(ObjectRelation::Related(
         RelatedObject {
             kind: ObjectRelationKind::Shares(characteristic),
@@ -1896,7 +1901,10 @@ fn recognize_share_clause(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<O
     // `creatures that share a creature type` compares the members of the
     // set with each other: no anchor is invented for it here.
     cursor.consume("with")?;
-    let anchor = recognize_relation_anchor(cursor, false)?;
+    let anchor = match super::recognize_characteristic_relation_anchor(cursor)? {
+        Some(anchor) => anchor,
+        None => recognize_relation_anchor(cursor, false)?,
+    };
     let relation = ObjectPredicate::Relation(ObjectRelation::Related(RelatedObject {
         kind: ObjectRelationKind::Shares(characteristic),
         anchor,

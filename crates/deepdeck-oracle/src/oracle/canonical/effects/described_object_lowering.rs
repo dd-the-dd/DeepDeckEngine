@@ -21,5 +21,8 @@ pub(in crate::oracle::canonical) fn lower_described_object(object: &DescribedObj
         DescribedObject::LinkedExile => {
             json!({ "kind": "cardsExiledWithSource", "link": "pair" })
         }
+        // The cast event's spell, as the triggered ability's record names
+        // it (`triggeringStackId`, CR 601.2i).
+        DescribedObject::EventSpell => json!({ "kind": "triggeringStackObject" }),
     }
 }

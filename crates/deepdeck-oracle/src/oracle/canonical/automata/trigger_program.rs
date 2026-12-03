@@ -488,10 +488,22 @@ fn event_object_slot(event: &GenericTriggerEventNode) -> Option<EventObjectSlot>
                         Some(predicate.clone())
                     }
                     // `this creature or another creature you control`: the
-                    // source as written, when its surface names a nominal.
-                    PermanentDiedEventBranchNode::Source(_) => subjects
-                        .source_nominal
-                        .map(|nominal| nominal.as_predicate()),
+                    // source as written, when its surface names a nominal,
+                    // with the subtype a contrasted `another SUBTYPE`
+                    // presupposes (`Hammer of Nazahn or another Equipment`).
+                    PermanentDiedEventBranchNode::Source(_) => {
+                        let nominal = subjects
+                            .source_nominal
+                            .map(|nominal| nominal.as_predicate());
+                        let subtype = super::presupposed_source_subtype(&subjects.alternatives)
+                            .map(ObjectPredicate::Subtype);
+                        match (nominal, subtype) {
+                            (Some(nominal), Some(subtype)) => {
+                                Some(ObjectPredicate::Intersection(vec![nominal, subtype]))
+                            }
+                            (nominal, subtype) => nominal.or(subtype),
+                        }
+                    }
                 })
                 .collect::<Option<Vec<_>>>()?;
             let predicate = union_predicate(predicates)?;

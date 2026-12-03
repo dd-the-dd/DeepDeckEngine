@@ -269,3 +269,44 @@ impl GameEngine {
         }
     }
 }
+
+/// The decision key of the departed event object's name as it last existed
+/// on the battlefield (CR 603.10a, 608.2h): the zone-change records that
+/// move a permanent off the battlefield write it with the rest of its last
+/// known information.
+pub(in crate::engine) const EVENT_OBJECT_LAST_KNOWN_NAME: &str = "triggeringPermanentName";
+
+impl GameEngine {
+    /// The last known value set of one characteristic of the triggering
+    /// event's object once it is no longer the incarnation the event saw
+    /// (`a card with the same name as that creature` after `a creature
+    /// dies`, CR 400.7, 608.2h): read only from what the event's record
+    /// captured, never from the card the object became. `None` when the
+    /// record holds no value for that characteristic; the caller keeps its
+    /// own diagnostic then.
+    pub(in crate::engine) fn event_object_last_known_values(
+        &self,
+        stack_object: &StackObject,
+        characteristic: &str,
+    ) -> Option<Vec<String>> {
+        let decisions = &stack_object.decisions;
+        match characteristic {
+            // CR 201.2: each name of a split object is one of its names.
+            "name" => decisions
+                .get(EVENT_OBJECT_LAST_KNOWN_NAME)
+                .and_then(Value::as_str)
+                .map(|name| {
+                    name.split(" // ")
+                        .map(str::trim)
+                        .filter(|name| !name.is_empty())
+                        .map(ToOwned::to_owned)
+                        .collect()
+                }),
+            "manaValue" => decisions
+                .get("triggeringPermanentManaValue")
+                .and_then(Value::as_i64)
+                .map(|value| vec![value.to_string()]),
+            _ => None,
+        }
+    }
+}
