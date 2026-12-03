@@ -282,9 +282,9 @@ impl GameEngine {
 
     /// CR 502.3 with a static untap limit: of the tapped permanents a limit
     /// covers, the active player chooses which ones untap, up to the limit.
-    pub(super) fn apply_static_untap_limits<P: DecisionProvider>(
+    pub(super) fn apply_static_untap_limits(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         active_player_id: &str,
         candidates: Vec<String>,
     ) -> Result<Vec<String>, EngineError> {

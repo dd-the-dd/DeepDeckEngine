@@ -61,12 +61,12 @@ pub(super) enum ReplacementOrder<'a> {
 impl GameEngine {
     /// Run the match -> order -> apply loop over `proposals` until no unused
     /// proposal matches `event`. Returns the applied identities in order.
-    pub(super) fn run_replacement_pipeline<P, E, D: DecisionProvider>(
+    pub(super) fn run_replacement_pipeline<P, E>(
         &self,
         proposals: &[ReplacementProposal<P>],
         event: &mut E,
         order: &ReplacementOrder<'_>,
-        provider: &mut D,
+        provider: &mut dyn DecisionProvider,
         matches: impl Fn(&ReplacementProposal<P>, &E) -> bool,
         mut apply: impl FnMut(&ReplacementProposal<P>, &mut E) -> Result<(), EngineError>,
     ) -> Result<Vec<String>, EngineError> {
@@ -91,13 +91,13 @@ impl GameEngine {
         Ok(applied)
     }
 
-    fn order_replacements<P, D: DecisionProvider>(
+    fn order_replacements<P>(
         &self,
         proposals: &[ReplacementProposal<P>],
         applicable: &[usize],
         order: &ReplacementOrder<'_>,
         step: usize,
-        provider: &mut D,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<usize, EngineError> {
         if applicable.len() == 1 {
             return Ok(applicable[0]);
@@ -140,14 +140,14 @@ impl GameEngine {
     /// CR 616.1: ask the affected player which applicable replacement applies
     /// next. Families with their own applicability rules (damage) reuse this
     /// request instead of building another one. Returns the chosen id.
-    pub(super) fn choose_replacement<D: DecisionProvider>(
+    pub(super) fn choose_replacement(
         &self,
         player_id: &str,
         request_prefix: &str,
         decision_key: &str,
         step: usize,
         options: &[ReplacementChoiceOption<'_>],
-        provider: &mut D,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<String, EngineError> {
         let request = EngineDecisionRequest {
             id: format!(

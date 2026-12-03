@@ -62,13 +62,13 @@ fn clear_tracking_markers(card: &mut CardInstance) {
 }
 
 impl GameEngine {
-    pub(super) fn execute_zone_change_effect<P: DecisionProvider>(
+    pub(super) fn execute_zone_change_effect(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
         decisions: &BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         match value_kind(effect) {
             Some("installDelayedZoneChangeTrigger") => {

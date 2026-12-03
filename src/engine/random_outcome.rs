@@ -139,13 +139,13 @@ pub(super) fn clash_winner(revealed: &[(String, Option<i32>)]) -> Option<String>
 impl GameEngine {
     /// Runs a random or contested outcome primitive. `Ok(false)` for any
     /// other effect.
-    pub(super) fn execute_random_outcome_effect<P: DecisionProvider>(
+    pub(super) fn execute_random_outcome_effect(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         match value_kind(effect) {
             Some("flipCoins") => self.flip_coins(effect, stack_object, bindings, decisions)?,
@@ -308,13 +308,13 @@ impl GameEngine {
     /// library, then, in APNAP order, puts it on the top or the bottom of
     /// that library; the acting player wins when their card had the greater
     /// mana value.
-    fn clash<P: DecisionProvider>(
+    fn clash(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let bind = Self::outcome_bind(effect)?;
         let player = self.resolve_player(&effect["player"], stack_object, bindings);

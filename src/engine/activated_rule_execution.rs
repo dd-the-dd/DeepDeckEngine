@@ -212,7 +212,15 @@ impl GameEngine {
         activation: &CanonicalActivatedAbilityActivation,
         provider: &mut P,
     ) -> Result<(), EngineError> {
-        self.activate_canonical_ability_with_decisions(activation, &BTreeMap::new(), provider)
+        self.activate_canonical_ability_dyn(activation, provider)
+    }
+
+    pub fn activate_canonical_ability_dyn(
+        &mut self,
+        activation: &CanonicalActivatedAbilityActivation,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
+        self.activate_canonical_ability_with_decisions_dyn(activation, &BTreeMap::new(), provider)
     }
 
     /// Selects one engine-generated legal declaration using explicit numeric
@@ -222,6 +230,19 @@ impl GameEngine {
         activation: &CanonicalActivatedAbilityActivation,
         declaration_decisions: &BTreeMap<String, Value>,
         provider: &mut P,
+    ) -> Result<(), EngineError> {
+        self.activate_canonical_ability_with_decisions_dyn(
+            activation,
+            declaration_decisions,
+            provider,
+        )
+    }
+
+    pub fn activate_canonical_ability_with_decisions_dyn(
+        &mut self,
+        activation: &CanonicalActivatedAbilityActivation,
+        declaration_decisions: &BTreeMap<String, Value>,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let action = self
             .canonical_activated_ability_action(activation, declaration_decisions)?

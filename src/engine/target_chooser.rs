@@ -294,9 +294,9 @@ impl GameEngine {
     /// the player who picks among the remaining declarations when it is not
     /// the controller. An empty result removes the ability (no legal
     /// choice, CR 603.3c-d).
-    pub(super) fn settle_trigger_choosers<P: DecisionProvider>(
+    pub(super) fn settle_trigger_choosers(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         rule: &Value,
         stack_object: &StackObject,
         declarations: Vec<CastingDeclaration>,
@@ -379,9 +379,9 @@ impl GameEngine {
     }
 
     /// The controller's pick of the opponent who chooses the targets.
-    fn choose_target_chooser<P: DecisionProvider>(
+    fn choose_target_chooser(
         &self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         stack_object: &StackObject,
         opponents: Vec<String>,
     ) -> Result<String, EngineError> {

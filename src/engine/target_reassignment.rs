@@ -22,12 +22,12 @@ pub(super) fn node_requires_checkpoint(effect: &Value) -> bool {
 }
 
 impl GameEngine {
-    pub(super) fn execute_target_reassignment<P: DecisionProvider>(
+    pub(super) fn execute_target_reassignment(
         &mut self,
         effect: &Value,
         resolving: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let Some(TargetRef::StackObject { stack_id }) =
             self.resolve_target(&effect["object"], resolving, bindings)

@@ -445,6 +445,80 @@ pub trait DecisionProvider {
     }
 }
 
+/// Lets a borrowed provider (including `&mut dyn DecisionProvider`) be passed
+/// where an owned provider is expected. Every method forwards so overridden
+/// defaults keep their behaviour.
+impl<T: DecisionProvider + ?Sized> DecisionProvider for &mut T {
+    fn choose(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        (**self).choose(state, request)
+    }
+
+    fn choose_number(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<i32, EngineError> {
+        (**self).choose_number(state, request)
+    }
+
+    fn choose_card_instance_ids(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<Vec<String>, EngineError> {
+        (**self).choose_card_instance_ids(state, request)
+    }
+
+    fn choose_card_name(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<String, EngineError> {
+        (**self).choose_card_name(state, request)
+    }
+
+    fn requests_explicit_priority_pass(&self, player_id: &str) -> bool {
+        (**self).requests_explicit_priority_pass(player_id)
+    }
+
+    fn allows_combat_declaration_revisions(&self, player_id: &str) -> bool {
+        (**self).allows_combat_declaration_revisions(player_id)
+    }
+
+    fn observe_turn_completed(&mut self, state: &GameState) {
+        (**self).observe_turn_completed(state)
+    }
+
+    fn is_cancelled(&self) -> bool {
+        (**self).is_cancelled()
+    }
+
+    fn begin_loop_shortcut(
+        &mut self,
+        player_id: &str,
+        action_id: &str,
+        additional_iterations: usize,
+    ) {
+        (**self).begin_loop_shortcut(player_id, action_id, additional_iterations)
+    }
+
+    fn begin_loop_iteration(&mut self, player_id: &str, action_id: &str) {
+        (**self).begin_loop_iteration(player_id, action_id)
+    }
+
+    fn choose_loop_shortcut_policy(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        (**self).choose_loop_shortcut_policy(state, request)
+    }
+}
+
 #[derive(Clone)]
 struct ReusedLoopChoice {
     option_index: usize,
@@ -473,13 +547,13 @@ struct ActiveLoopShortcut {
     slots: Vec<LoopChoiceSlot>,
 }
 
-struct LoopShortcutDecisionProvider<'a, P> {
-    inner: &'a mut P,
+struct LoopShortcutDecisionProvider<'a> {
+    inner: &'a mut dyn DecisionProvider,
     active: Option<ActiveLoopShortcut>,
 }
 
-impl<'a, P> LoopShortcutDecisionProvider<'a, P> {
-    fn new(inner: &'a mut P) -> Self {
+impl<'a> LoopShortcutDecisionProvider<'a> {
+    fn new(inner: &'a mut dyn DecisionProvider) -> Self {
         Self {
             inner,
             active: None,
@@ -529,10 +603,7 @@ impl<'a, P> LoopShortcutDecisionProvider<'a, P> {
         request: &EngineDecisionRequest,
         selected: &LegalAction,
         slot_index: usize,
-    ) -> Result<LoopChoicePolicy, EngineError>
-    where
-        P: DecisionProvider,
-    {
+    ) -> Result<LoopChoicePolicy, EngineError> {
         let priority = request.kind == DecisionKind::Priority;
         let prompt = if priority {
             "Use this same priority response for the remaining loop iterations?"
@@ -598,7 +669,7 @@ impl<'a, P> LoopShortcutDecisionProvider<'a, P> {
     }
 }
 
-impl<P: DecisionProvider> DecisionProvider for LoopShortcutDecisionProvider<'_, P> {
+impl DecisionProvider for LoopShortcutDecisionProvider<'_> {
     fn choose(
         &mut self,
         state: &GameState,
@@ -6514,6 +6585,15 @@ impl GameEngine {
         player_id: &str,
         requested_pool_size: usize,
     ) -> Result<(), EngineError> {
+        self.run_opening_hand_selection_dyn(provider, player_id, requested_pool_size)
+    }
+
+    pub fn run_opening_hand_selection_dyn(
+        &mut self,
+        provider: &mut dyn DecisionProvider,
+        player_id: &str,
+        requested_pool_size: usize,
+    ) -> Result<(), EngineError> {
         let player_index = self.player_index(player_id)?;
         let hand_size = self.opening_hand_size;
         let mut available = {
@@ -6995,6 +7075,15 @@ impl GameEngine {
     pub fn run_mulligans<P: DecisionProvider>(
         &mut self,
         provider: &mut P,
+        free_mulligans: usize,
+        max_mulligans: Option<usize>,
+    ) -> Result<(), EngineError> {
+        self.run_mulligans_dyn(provider, free_mulligans, max_mulligans)
+    }
+
+    pub fn run_mulligans_dyn(
+        &mut self,
+        provider: &mut dyn DecisionProvider,
         free_mulligans: usize,
         max_mulligans: Option<usize>,
     ) -> Result<(), EngineError> {
@@ -7853,11 +7942,11 @@ impl GameEngine {
         Ok(())
     }
 
-    fn draw_cards_with_replacements<P: DecisionProvider>(
+    fn draw_cards_with_replacements(
         &mut self,
         player_id: &str,
         count: usize,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let count = self.adjusted_draw_count(player_id, count);
         let player_index = self.player_index(player_id)?;
@@ -8354,9 +8443,9 @@ impl GameEngine {
             .transpose()
     }
 
-    fn resolve_commander_zone_choices<P: DecisionProvider>(
+    fn resolve_commander_zone_choices(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let required = self.state.commanders.iter().any(|commander| {
             self.commander_zone_and_card(&commander.card_instance_id)
@@ -8367,9 +8456,9 @@ impl GameEngine {
         })
     }
 
-    fn resolve_commander_zone_choices_identity_inner<P: DecisionProvider>(
+    fn resolve_commander_zone_choices_identity_inner(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         for commander in self.state.commanders.clone() {
             let Some((zone_name, source_card)) =
@@ -13315,12 +13404,12 @@ impl GameEngine {
             .max(0)
     }
 
-    fn apply_put_counter_cost<P: DecisionProvider>(
+    fn apply_put_counter_cost(
         &mut self,
         action: &LegalAction,
         cost: &Value,
         target_id: &str,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let instance_id = action
             .targets
@@ -13836,11 +13925,11 @@ impl GameEngine {
         selected
     }
 
-    fn apply_casting_put_counter_costs<P: DecisionProvider>(
+    fn apply_casting_put_counter_costs(
         &mut self,
         action: &LegalAction,
         card: &CardDefinition,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         for (target_id, cost) in
             self.casting_put_counter_costs(card, &action.player_id, &action.decisions)
@@ -13873,11 +13962,11 @@ impl GameEngine {
             .collect()
     }
 
-    fn apply_escalate_costs_with_provider<P: DecisionProvider>(
+    fn apply_escalate_costs_with_provider(
         &mut self,
         action: &LegalAction,
         card: &CardDefinition,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let payment_count = escalate_payment_count(&action.decisions);
         for (rule_index, cost) in
@@ -13968,12 +14057,12 @@ impl GameEngine {
         Ok(())
     }
 
-    fn apply_keyword_cost<P: DecisionProvider>(
+    fn apply_keyword_cost(
         &mut self,
         action: &LegalAction,
         cost: &Value,
         target_id: &str,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         match value_kind(cost) {
             Some("compositeCost") => {
@@ -14195,11 +14284,11 @@ impl GameEngine {
         }
     }
 
-    fn apply_flashback_cost<P: DecisionProvider>(
+    fn apply_flashback_cost(
         &mut self,
         action: &LegalAction,
         card: &CardDefinition,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         if action
             .decisions
@@ -20553,9 +20642,9 @@ impl GameEngine {
         Ok(actions)
     }
 
-    fn choose_action<P: DecisionProvider>(
+    fn choose_action(
         &self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         request: EngineDecisionRequest,
     ) -> Result<LegalAction, EngineError> {
         self.check_quantity_failure()?;
@@ -20573,9 +20662,9 @@ impl GameEngine {
         })
     }
 
-    fn choose_number<P: DecisionProvider>(
+    fn choose_number(
         &self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         request_id: String,
         player_id: String,
         decision_id: String,
@@ -20984,10 +21073,10 @@ impl GameEngine {
             .collect()
     }
 
-    fn apply_splice_costs<P: DecisionProvider>(
+    fn apply_splice_costs(
         &mut self,
         action: &LegalAction,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let player_index = self.player_index(&action.player_id)?;
         let selected_ids = action
@@ -25627,10 +25716,10 @@ impl GameEngine {
         delayed_step_triggers.len()
     }
 
-    fn apply_priority_action_inner<P: DecisionProvider>(
+    fn apply_priority_action_inner(
         &mut self,
         action: &LegalAction,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let player_index = self.player_index(&action.player_id)?;
         match action.kind {
@@ -28033,17 +28122,17 @@ impl GameEngine {
         Ok(())
     }
 
-    fn run_priority_window<P: DecisionProvider>(
+    fn run_priority_window(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let mut shortcut_provider = LoopShortcutDecisionProvider::new(provider);
         self.run_priority_window_with_shortcuts(&mut shortcut_provider)
     }
 
-    fn run_priority_window_with_shortcuts<P: DecisionProvider>(
+    fn run_priority_window_with_shortcuts(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         self.check_quantity_failure()?;
         let started = Instant::now();
@@ -29238,18 +29327,18 @@ impl GameEngine {
         Ok(())
     }
 
-    fn apply_enter_replacements<P: DecisionProvider>(
+    fn apply_enter_replacements(
         &mut self,
         card: &mut CardInstance,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         self.apply_enter_replacements_with_decisions(card, provider, &BTreeMap::new())
     }
 
-    fn apply_outer_enter_replacements_with_decisions<P: DecisionProvider>(
+    fn apply_outer_enter_replacements_with_decisions(
         &mut self,
         card: &mut CardInstance,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         initial_decisions: &BTreeMap<String, Value>,
     ) -> Result<(), EngineError> {
         let prepared_initial_decisions = nominal_choices::prepare_entry_creature_type_bindings(
@@ -30276,9 +30365,9 @@ impl GameEngine {
         Ok(())
     }
 
-    fn resolve_top_stack_quantity_inner<P: DecisionProvider>(
+    fn resolve_top_stack_quantity_inner(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         self.commit_pending_triggered_targets(provider)?;
         if self.state.stack.is_empty() {
@@ -30308,10 +30397,10 @@ impl GameEngine {
         Ok(())
     }
 
-    fn resolve_prepared_stack_object_body<P: DecisionProvider>(
+    fn resolve_prepared_stack_object_body(
         &mut self,
         stack_object: StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let movement_source = if card_zone_transition::stack_requires_checkpoint(&stack_object) {
             Some(self.detached_spell_movement_source(&stack_object)?)
@@ -32642,7 +32731,7 @@ impl GameEngine {
         orders
     }
 
-    fn make_resolution_decision<P: DecisionProvider>(
+    fn make_resolution_decision(
         &mut self,
         decision_id: &str,
         player_id: &str,
@@ -32650,7 +32739,7 @@ impl GameEngine {
         choice: DecisionChoice,
         values: Vec<Vec<String>>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         self.check_quantity_failure()?;
         let Some(first) = values.first() else {
@@ -32830,14 +32919,14 @@ impl GameEngine {
         names.into_iter().collect()
     }
 
-    fn make_card_name_decision<P: DecisionProvider>(
+    fn make_card_name_decision(
         &mut self,
         decision_id: &str,
         player_id: &str,
         source: &StackObject,
         card_filter: &Value,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<String, EngineError> {
         let suggestions = self.visible_card_name_suggestions(
             player_id,
@@ -32906,13 +32995,13 @@ impl GameEngine {
         Ok(selected)
     }
 
-    fn choose_resolution_target<P: DecisionProvider>(
+    fn choose_resolution_target(
         &mut self,
         decision_id: &str,
         candidates: &Value,
         source: &StackObject,
         optional: bool,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<Option<TargetRef>, EngineError> {
         let mut targets = self
             .target_candidates(&source.controller, candidates)
@@ -33071,13 +33160,13 @@ impl GameEngine {
         Ok(true)
     }
 
-    fn execute_effects<P: DecisionProvider>(
+    fn execute_effects(
         &mut self,
         effects: &Value,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         self.check_quantity_failure()?;
         let Some(effects) = effects.as_array() else {
@@ -33342,10 +33431,10 @@ impl GameEngine {
         );
     }
 
-    fn cast_paradigm_copy<P: DecisionProvider>(
+    fn cast_paradigm_copy(
         &mut self,
         stack_object: &StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let player_index = self.player_index(&stack_object.controller)?;
         self.copy_sequence += 1;
@@ -33518,13 +33607,13 @@ impl GameEngine {
         }
     }
 
-    fn execute_optional_action<P: DecisionProvider>(
+    fn execute_optional_action(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         // CR 608.2d: an impossible option can't be chosen, so the instruction
         // is not performed and only an `If you don't` outcome follows.
@@ -33630,13 +33719,13 @@ impl GameEngine {
         Ok(())
     }
 
-    fn exile_cards_from_graveyard<P: DecisionProvider>(
+    fn exile_cards_from_graveyard(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let count = integer_value(&effect["count"])
             .and_then(|count| usize::try_from(count).ok())
@@ -33705,14 +33794,14 @@ impl GameEngine {
         Ok(())
     }
 
-    fn execute_effect<P: DecisionProvider>(
+    fn execute_effect(
         &mut self,
         effect: &Value,
         next_effect: Option<&Value>,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let materialized = self.materialize_resolution_choices(effect, decisions);
         let effect = materialized.as_ref();
@@ -33732,14 +33821,14 @@ impl GameEngine {
         result
     }
 
-    fn execute_effect_in_batch<P: DecisionProvider>(
+    fn execute_effect_in_batch(
         &mut self,
         effect: &Value,
         next_effect: Option<&Value>,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         if self.execute_performed_effect(
             effect,
@@ -34621,10 +34710,10 @@ impl GameEngine {
         self.counter_stack_object(stack_id, source, source_controller, exile_instead)
     }
 
-    fn choose_resolution_objects<P: DecisionProvider>(
+    fn choose_resolution_objects(
         &mut self,
         stack_object: &StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         chooser_id: &str,
         decision_name: &str,
         candidates: Vec<String>,
@@ -34690,10 +34779,10 @@ impl GameEngine {
             .collect())
     }
 
-    fn choose_resolution_player<P: DecisionProvider>(
+    fn choose_resolution_player(
         &mut self,
         stack_object: &StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         chooser_id: &str,
         opponents_only: bool,
         optional: bool,
@@ -34746,10 +34835,10 @@ impl GameEngine {
             .map(ToOwned::to_owned))
     }
 
-    fn choose_resolution_option<P: DecisionProvider>(
+    fn choose_resolution_option(
         &mut self,
         stack_object: &StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         chooser_id: &str,
         options: Vec<String>,
         prompt: &str,
@@ -34789,10 +34878,10 @@ impl GameEngine {
             .map(ToOwned::to_owned))
     }
 
-    fn choose_creature_type_for_resolution<P: DecisionProvider>(
+    fn choose_creature_type_for_resolution(
         &mut self,
         stack_object: &StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         chooser_id: &str,
         prompt: &str,
         explicit_options: Option<&Value>,
@@ -34807,10 +34896,10 @@ impl GameEngine {
         )
     }
 
-    fn confirm_resolution_action<P: DecisionProvider>(
+    fn confirm_resolution_action(
         &mut self,
         stack_object: &StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         chooser_id: &str,
         label: &str,
     ) -> Result<bool, EngineError> {
@@ -34935,12 +35024,12 @@ impl GameEngine {
         self.retarget_candidates_for_stack_target(stack_object, target_id)
     }
 
-    fn choose_stack_target<P: DecisionProvider>(
+    fn choose_stack_target(
         &mut self,
         target_stack_id: &str,
         target_id: &str,
         chooser_id: &str,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let Some(stack_object) = self
             .state
@@ -35003,11 +35092,11 @@ impl GameEngine {
         Ok(())
     }
 
-    fn choose_new_targets_for_copy<P: DecisionProvider>(
+    fn choose_new_targets_for_copy(
         &mut self,
         stack_id: &str,
         chooser_id: &str,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let target_ids = self
             .state
@@ -35037,10 +35126,10 @@ impl GameEngine {
         }));
     }
 
-    fn venture_into_dungeon<P: DecisionProvider>(
+    fn venture_into_dungeon(
         &mut self,
         stack_object: &StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         player_id: &str,
         entry_procedure: Option<&str>,
     ) -> Result<(), EngineError> {
@@ -35241,12 +35330,12 @@ impl GameEngine {
         Ok(())
     }
 
-    fn reveal_creatures_to_battlefield<P: DecisionProvider>(
+    fn reveal_creatures_to_battlefield(
         &mut self,
         player_id: &str,
         count: usize,
         source_id: &str,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let player_index = self.player_index(player_id)?;
         // Find the reveal prefix without temporarily changing the logical
@@ -35354,9 +35443,9 @@ impl GameEngine {
         self.publish_became_monarch(player_id);
     }
 
-    fn draw_monarch_card<P: DecisionProvider>(
+    fn draw_monarch_card(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let monarch = self.state.rule_modifiers.iter().find_map(|modifier| {
             (value_kind(modifier) == Some("monarch"))
@@ -35369,9 +35458,9 @@ impl GameEngine {
         Ok(())
     }
 
-    fn process_synthetic_destiny<P: DecisionProvider>(
+    fn process_synthetic_destiny(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let required = self.state.rule_modifiers.iter().any(|modifier| {
             matches!(value_kind(modifier), Some("syntheticDestinyReturn"))
@@ -35384,9 +35473,9 @@ impl GameEngine {
         })
     }
 
-    fn process_synthetic_destiny_identity_inner<P: DecisionProvider>(
+    fn process_synthetic_destiny_identity_inner(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let entries = self
             .state
@@ -35419,9 +35508,9 @@ impl GameEngine {
         Ok(())
     }
 
-    fn process_end_step_sacrifices<P: DecisionProvider>(
+    fn process_end_step_sacrifices(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         // Payment discovery may reject a source context. Snapshot before the
         // scheduler is consumed, so unsupported is never treated as decline.
@@ -35438,9 +35527,9 @@ impl GameEngine {
         })
     }
 
-    fn process_end_step_sacrifices_checked_inner<P: DecisionProvider>(
+    fn process_end_step_sacrifices_checked_inner(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let turn_number = self.state.turn_number;
         let ashling_entries = self
@@ -35730,9 +35819,9 @@ impl GameEngine {
         Ok(())
     }
 
-    fn process_end_step_returns<P: DecisionProvider>(
+    fn process_end_step_returns(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let required = self.state.rule_modifiers.iter().any(|modifier| {
             matches!(
@@ -35751,9 +35840,9 @@ impl GameEngine {
         })
     }
 
-    fn process_end_step_returns_identity_inner<P: DecisionProvider>(
+    fn process_end_step_returns_identity_inner(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let graveyard_entries = self
             .state
@@ -36323,13 +36412,13 @@ impl GameEngine {
         }
     }
 
-    fn start_turn<P: DecisionProvider>(&mut self, provider: &mut P) -> Result<(), EngineError> {
+    fn start_turn(&mut self, provider: &mut dyn DecisionProvider) -> Result<(), EngineError> {
         self.with_quantity_transaction(|engine| engine.start_turn_quantity_inner(provider))
     }
 
-    fn start_turn_quantity_inner<P: DecisionProvider>(
+    fn start_turn_quantity_inner(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         self.clear_combat_state();
         self.transition_to_step(GameStep::Untap);
@@ -36558,10 +36647,7 @@ impl GameEngine {
         Ok(())
     }
 
-    fn begin_draw_step<P: DecisionProvider>(
-        &mut self,
-        provider: &mut P,
-    ) -> Result<(), EngineError> {
+    fn begin_draw_step(&mut self, provider: &mut dyn DecisionProvider) -> Result<(), EngineError> {
         let active = self.state.active_player;
         self.transition_to_step(GameStep::Draw);
         self.enqueue_step_triggers("draw");
@@ -36952,13 +37038,13 @@ impl GameEngine {
         Ok(actions)
     }
 
-    fn apply_attacker_declaration<P: DecisionProvider>(
+    fn apply_attacker_declaration(
         &mut self,
         action: &LegalAction,
         selected: &mut BTreeSet<String>,
         attacks: &mut BTreeMap<String, AttackAssignment>,
         tapped_attackers: &mut Vec<CardInstance>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let mana_sources = self.apply_payment(self.state.active_player, action)?;
         for source in mana_sources {
@@ -37372,7 +37458,7 @@ impl GameEngine {
         actions
     }
 
-    fn run_combat<P: DecisionProvider>(&mut self, provider: &mut P) -> Result<(), EngineError> {
+    fn run_combat(&mut self, provider: &mut dyn DecisionProvider) -> Result<(), EngineError> {
         if self.skip_combat_phase_if_scheduled() {
             return Ok(());
         }
@@ -37824,9 +37910,9 @@ impl GameEngine {
         }
     }
 
-    fn choose_combat_damage_assignments<P: DecisionProvider>(
+    fn choose_combat_damage_assignments(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         attacks: &BTreeMap<String, AttackAssignment>,
         blocks: &BTreeMap<String, Vec<String>>,
         step: CombatDamageStep,
@@ -38259,7 +38345,7 @@ impl GameEngine {
         Ok(())
     }
 
-    fn cleanup<P: DecisionProvider>(&mut self, provider: &mut P) -> Result<(), EngineError> {
+    fn cleanup(&mut self, provider: &mut dyn DecisionProvider) -> Result<(), EngineError> {
         self.transition_to_step(GameStep::Cleanup);
         let active = self.state.active_player;
         let active_player_id = self.state.players[active].id.clone();
@@ -38526,9 +38612,9 @@ impl GameEngine {
         Ok(())
     }
 
-    fn finish_forced_turn<P: DecisionProvider>(
+    fn finish_forced_turn(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         if !self.force_end_turn {
             return Ok(false);
@@ -38572,13 +38658,13 @@ impl GameEngine {
         Ok(true)
     }
 
-    fn execute_turn<P: DecisionProvider>(&mut self, provider: &mut P) -> Result<(), EngineError> {
+    fn execute_turn(&mut self, provider: &mut dyn DecisionProvider) -> Result<(), EngineError> {
         self.with_quantity_transaction(|engine| engine.execute_turn_quantity_inner(provider))
     }
 
-    fn execute_turn_quantity_inner<P: DecisionProvider>(
+    fn execute_turn_quantity_inner(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         self.start_turn(provider)?;
         if self.state.outcome.is_some() {
@@ -38705,6 +38791,16 @@ impl GameEngine {
         after_turn: u32,
         max_turns: u32,
     ) -> Result<UntapBoundaryStatus, EngineError> {
+        self.run_until_next_untap_dyn(provider, boundary_player_id, after_turn, max_turns)
+    }
+
+    pub fn run_until_next_untap_dyn(
+        &mut self,
+        provider: &mut dyn DecisionProvider,
+        boundary_player_id: &str,
+        after_turn: u32,
+        max_turns: u32,
+    ) -> Result<UntapBoundaryStatus, EngineError> {
         if max_turns == 0 {
             return Err(EngineError::new("max_turns must be positive"));
         }
@@ -38740,14 +38836,22 @@ impl GameEngine {
         provider: &mut P,
         maximum_turn_number: u32,
     ) -> Result<GameStatus, EngineError> {
+        self.run_from_postcombat_main_dyn(provider, maximum_turn_number)
+    }
+
+    pub fn run_from_postcombat_main_dyn(
+        &mut self,
+        provider: &mut dyn DecisionProvider,
+        maximum_turn_number: u32,
+    ) -> Result<GameStatus, EngineError> {
         self.with_quantity_transaction(|engine| {
             engine.run_from_postcombat_main_quantity_inner(provider, maximum_turn_number)
         })
     }
 
-    fn run_from_postcombat_main_quantity_inner<P: DecisionProvider>(
+    fn run_from_postcombat_main_quantity_inner(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         maximum_turn_number: u32,
     ) -> Result<GameStatus, EngineError> {
         if self.state.step != GameStep::PostcombatMain {
@@ -38814,6 +38918,14 @@ impl GameEngine {
         provider: &mut P,
         max_turns: u32,
     ) -> Result<GameStatus, EngineError> {
+        self.run_next_turn_dyn(provider, max_turns)
+    }
+
+    pub fn run_next_turn_dyn(
+        &mut self,
+        provider: &mut dyn DecisionProvider,
+        max_turns: u32,
+    ) -> Result<GameStatus, EngineError> {
         if max_turns == 0 {
             return Err(EngineError::new("max_turns must be positive"));
         }
@@ -38845,11 +38957,19 @@ impl GameEngine {
         provider: &mut P,
         max_turns: u32,
     ) -> Result<GameStatus, EngineError> {
+        self.run_dyn(provider, max_turns)
+    }
+
+    pub fn run_dyn(
+        &mut self,
+        provider: &mut dyn DecisionProvider,
+        max_turns: u32,
+    ) -> Result<GameStatus, EngineError> {
         if max_turns == 0 {
             return Err(EngineError::new("max_turns must be positive"));
         }
         while self.state.outcome.is_none() && self.state.turn_number <= max_turns {
-            self.run_next_turn(provider, max_turns)?;
+            self.run_next_turn_dyn(provider, max_turns)?;
         }
         if self.state.outcome.is_none() {
             self.state.status = GameStatus::TurnLimitReached;

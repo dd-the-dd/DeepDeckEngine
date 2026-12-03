@@ -474,9 +474,9 @@ impl GameEngine {
     /// Preserve the stack source and prepared objects if the provider refuses
     /// a replacement or permission. Ordinary deterministic programs retain
     /// the preflight path without an unconditional engine clone.
-    pub(super) fn resolve_top_stack<P: DecisionProvider>(
+    pub(super) fn resolve_top_stack(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let resolution_risk =
             super::resolution_preflight::stack_requires_checkpoint(&self.state.stack);
@@ -575,10 +575,10 @@ impl GameEngine {
 
     /// Resolve the affected controller's order before the actual producer mutates.
     /// A refused choice leaves the engine's branch accounting unchanged as well.
-    pub(super) fn resolve_quantity_event<P: DecisionProvider>(
+    pub(super) fn resolve_quantity_event(
         &self,
         event: QuantityEvent<'_>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<QuantityResolution, EngineError> {
         if event.amount <= 0 {
             return Ok(QuantityResolution {
@@ -596,10 +596,10 @@ impl GameEngine {
         result
     }
 
-    fn resolve_quantity_event_inner<P: DecisionProvider>(
+    fn resolve_quantity_event_inner(
         &self,
         event: QuantityEvent<'_>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<QuantityResolution, EngineError> {
         // Propose -> match -> order -> apply (replacement_pipeline.rs).
         let proposals = self

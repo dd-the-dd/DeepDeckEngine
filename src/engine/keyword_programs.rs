@@ -71,11 +71,11 @@ impl GameEngine {
 
     /// Pays a nonmana kicker cost of a kicked spell as it is cast (CR
     /// 601.2h), with its declared object.
-    pub(super) fn apply_kicker_keyword_cost<P: DecisionProvider>(
+    pub(super) fn apply_kicker_keyword_cost(
         &mut self,
         action: &LegalAction,
         card: &CardDefinition,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         if !kicked(&action.decisions) {
             return Ok(());

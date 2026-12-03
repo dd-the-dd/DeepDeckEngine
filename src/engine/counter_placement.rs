@@ -34,23 +34,23 @@ impl GameEngine {
                     }))
     }
 
-    pub(super) fn entering_counter_quantity<P: DecisionProvider>(
+    pub(super) fn entering_counter_quantity(
         &self,
         permanent: &CardInstance,
         counter: &str,
         count: i32,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<i32, EngineError> {
         self.counter_quantity(permanent, counter, count, QuantityOrigin::Effect, provider)
     }
 
-    pub(super) fn counter_quantity<P: DecisionProvider>(
+    pub(super) fn counter_quantity(
         &self,
         permanent: &CardInstance,
         counter: &str,
         count: i32,
         origin: QuantityOrigin,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<i32, EngineError> {
         if count <= 0 || self.counter_placement_is_prohibited(permanent, counter) {
             return Ok(0);
@@ -66,14 +66,14 @@ impl GameEngine {
         .map(|result| result.amount)
     }
 
-    pub(super) fn place_counters<P: DecisionProvider>(
+    pub(super) fn place_counters(
         &mut self,
         instance_id: &str,
         counter: &str,
         count: i32,
         origin: QuantityOrigin,
         placed_by: Option<&str>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<i32, EngineError> {
         self.place_counters_with_saga_policy(
             instance_id,
@@ -86,7 +86,7 @@ impl GameEngine {
         )
     }
 
-    pub(super) fn place_counters_with_saga_policy<P: DecisionProvider>(
+    pub(super) fn place_counters_with_saga_policy(
         &mut self,
         instance_id: &str,
         counter: &str,
@@ -94,7 +94,7 @@ impl GameEngine {
         origin: QuantityOrigin,
         placed_by: Option<&str>,
         saga_policy: SagaChapterPolicy,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<i32, EngineError> {
         if count <= 0 {
             return Ok(0);
@@ -275,10 +275,10 @@ impl GameEngine {
     }
     /// Outer entry replacements finish before their contained counter event.
     /// None of the newcomers is live while this quantity is chosen.
-    pub(super) fn apply_enter_replacements_with_decisions<P: DecisionProvider>(
+    pub(super) fn apply_enter_replacements_with_decisions(
         &mut self,
         card: &mut CardInstance,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         initial_decisions: &BTreeMap<String, Value>,
     ) -> Result<(), EngineError> {
         let original = card.clone();
@@ -372,13 +372,13 @@ impl GameEngine {
             );
         }
     }
-    pub(super) fn pay_counter_placement_cost<P: DecisionProvider>(
+    pub(super) fn pay_counter_placement_cost(
         &mut self,
         id: &str,
         counter: &str,
         count: i32,
         payer: &str,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let (p, c) = self
             .permanent_position(id)
@@ -414,12 +414,12 @@ impl GameEngine {
         };
         self.deal_damage_amount_with_kind_and_origin(target, amount, source, combat, origin, None)
     }
-    pub(super) fn deal_damage_amount_from_effect<P: DecisionProvider>(
+    pub(super) fn deal_damage_amount_from_effect(
         &mut self,
         target: TargetRef,
         amount: i32,
         source: &str,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<i32, EngineError> {
         self.deal_damage_amount_with_kind_and_origin(
             target,
@@ -430,12 +430,12 @@ impl GameEngine {
             Some(provider),
         )
     }
-    pub(super) fn deal_damage_from_effect<P: DecisionProvider>(
+    pub(super) fn deal_damage_from_effect(
         &mut self,
         target: TargetRef,
         amount: i32,
         source: &str,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         self.deal_damage_amount_from_effect(target, amount, source, provider)
             .map(|_| ())
@@ -477,14 +477,14 @@ impl GameEngine {
     }
     /// Prepare every recipient before committing any part of one plural
     /// counter action. Triggers therefore see the entire placement event.
-    pub(super) fn place_counters_batch<P: DecisionProvider>(
+    pub(super) fn place_counters_batch(
         &mut self,
         ids: Vec<String>,
         counter: &str,
         count: i32,
         origin: QuantityOrigin,
         placed_by: Option<&str>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<Vec<(String, i32)>, EngineError> {
         if count <= 0 {
             return Ok(Vec::new());
@@ -545,11 +545,11 @@ impl GameEngine {
     }
     /// One counter-cost adapter for battlefield, hand/graveyard and mana
     /// activation parents. The source's zone never changes the recipient.
-    pub(super) fn pay_activated_counter_costs<P: DecisionProvider>(
+    pub(super) fn pay_activated_counter_costs(
         &mut self,
         action: &LegalAction,
         rule: &Value,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         for cost in rule["costs"].as_array().into_iter().flatten() {
             match value_kind(cost) {

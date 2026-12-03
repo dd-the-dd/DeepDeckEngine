@@ -101,26 +101,26 @@ impl GameEngine {
         Ok(())
     }
 
-    pub(super) fn execute_stack_copying_domain<P: DecisionProvider>(
+    pub(super) fn execute_stack_copying_domain(
         &mut self,
         effect: &Value,
         _next_effect: Option<&Value>,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         self.execute_stack_copying_domain_known(effect, stack_object, bindings, decisions, provider)
             .map(|()| true)
     }
 
-    fn execute_stack_copying_domain_known<P: DecisionProvider>(
+    fn execute_stack_copying_domain_known(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         self.check_quantity_failure()?;
         if let Some(times) = effect.get("times") {

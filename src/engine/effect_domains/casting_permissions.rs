@@ -110,14 +110,14 @@ fn supports_known_effect(effect: &Value) -> bool {
 }
 
 impl GameEngine {
-    pub(super) fn execute_casting_permissions_domain<P: DecisionProvider>(
+    pub(super) fn execute_casting_permissions_domain(
         &mut self,
         effect: &Value,
         _next_effect: Option<&Value>,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        _provider: &mut P,
+        _provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         self.execute_casting_permissions_domain_known(effect, stack_object, bindings, decisions)
             .map(|()| true)

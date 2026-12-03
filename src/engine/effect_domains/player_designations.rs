@@ -30,14 +30,14 @@ pub(super) fn supports_effect(effect: &Value) -> Option<bool> {
 }
 
 impl GameEngine {
-    pub(super) fn execute_player_designations_domain<P: DecisionProvider>(
+    pub(super) fn execute_player_designations_domain(
         &mut self,
         effect: &Value,
         _next_effect: Option<&Value>,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         _decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         let Some(player_id) = self.resolve_player(&effect["player"], stack_object, bindings) else {
             return Ok(true);
@@ -74,11 +74,11 @@ impl GameEngine {
     /// Ring-bearer (they must choose one if they control a creature; they
     /// may keep the same one), then the Ring gains its next ability, up to
     /// four (CR 701.54c). `Whenever the Ring tempts you` triggers.
-    fn tempt_player_with_ring<P: DecisionProvider>(
+    fn tempt_player_with_ring(
         &mut self,
         player_id: &str,
         stack_object: &StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let player_index = self.player_index(player_id)?;
         let candidates = self.state.players[player_index]

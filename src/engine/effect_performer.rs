@@ -26,14 +26,14 @@ pub(super) fn performer_effect_supported(effect: &Value) -> Option<bool> {
 impl GameEngine {
     /// Runs an action with a performer as that player's instruction. `Ok(false)`
     /// when the effect names no performer.
-    pub(super) fn execute_performed_effect<P: DecisionProvider>(
+    pub(super) fn execute_performed_effect(
         &mut self,
         effect: &Value,
         next_effect: Option<&Value>,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         let Some(performer) = effect.get("performer") else {
             return Ok(false);

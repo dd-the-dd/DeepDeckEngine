@@ -103,12 +103,12 @@ impl GameEngine {
 
     /// The same immediate interpreter owns primary production and followups.
     /// In particular, never recreate a stale source snapshot after its costs.
-    pub(super) fn execute_mana_followups_in_source_context<P: DecisionProvider>(
+    pub(super) fn execute_mana_followups_in_source_context(
         &mut self,
         rule: &Value,
         action: &LegalAction,
         runtime_source: &StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let effects = followup_effects(rule).cloned().collect::<Vec<_>>();
         if effects.is_empty() {

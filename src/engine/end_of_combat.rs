@@ -22,9 +22,9 @@ impl GameEngine {
     /// A combat phase in which no creature attacked still has its end of
     /// combat step (CR 508.8, 511): the same triggers, priority window and
     /// end-of-combat cleanup as a combat with attackers.
-    pub(super) fn end_combat_without_attackers<P: DecisionProvider>(
+    pub(super) fn end_combat_without_attackers(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         if self.begin_end_of_combat_step() > 0 {
             self.run_priority_window(provider)?;

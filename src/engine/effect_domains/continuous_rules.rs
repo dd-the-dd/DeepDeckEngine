@@ -198,14 +198,14 @@ impl GameEngine {
             .map(|player_id| TargetRef::Player { player_id })
     }
 
-    pub(super) fn execute_continuous_rules_domain<P: DecisionProvider>(
+    pub(super) fn execute_continuous_rules_domain(
         &mut self,
         effect: &Value,
         _next_effect: Option<&Value>,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         // A source chosen on resolution becomes the shield's source.
         if let Some(chosen) =

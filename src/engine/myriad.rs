@@ -111,12 +111,12 @@ impl GameEngine {
 
     /// Resolves one myriad trigger. `Ok(false)` when the effect is not a
     /// myriad effect.
-    pub(super) fn execute_myriad_effect<P: DecisionProvider>(
+    pub(super) fn execute_myriad_effect(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         decisions: &BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         if value_kind(effect) != Some(MYRIAD_EFFECT) {
             return Ok(false);
@@ -185,12 +185,12 @@ impl GameEngine {
     /// planeswalker that player controls. Outside combat, or under the
     /// control of a player other than the active player, it is not attacking
     /// (CR 506.3).
-    fn put_myriad_token_attacking<P: DecisionProvider>(
+    fn put_myriad_token_attacking(
         &mut self,
         token_id: &str,
         opponent_id: &str,
         stack_object: &StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let Some((player_index, card_index)) = self.permanent_position(token_id) else {
             return Ok(());

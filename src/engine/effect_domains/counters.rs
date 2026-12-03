@@ -166,26 +166,26 @@ fn supports_known_effect(effect: &Value) -> bool {
 }
 
 impl GameEngine {
-    pub(super) fn execute_counters_domain<P: DecisionProvider>(
+    pub(super) fn execute_counters_domain(
         &mut self,
         effect: &Value,
         _next_effect: Option<&Value>,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         self.execute_counters_domain_known(effect, stack_object, bindings, decisions, provider)
             .map(|()| true)
     }
 
-    fn execute_counters_domain_known<P: DecisionProvider>(
+    fn execute_counters_domain_known(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         match value_kind(effect) {
             // CR 608.2d: the controller chooses one placement among the
@@ -967,13 +967,13 @@ impl GameEngine {
     /// counter, then give each one additional counter of each kind it already
     /// has. Permanents and players are two typed selections of one choice;
     /// permanent counters use the ordinary placement primitive.
-    fn proliferate<P: DecisionProvider>(
+    fn proliferate(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let player_id = self
             .resolve_player(&effect["player"], stack_object, bindings)
@@ -1090,12 +1090,12 @@ impl GameEngine {
     /// target receives the share announced for it with the targets. A target
     /// no longer on the battlefield receives nothing (CR 608.2b); the shares
     /// of the others are unchanged.
-    fn put_divided_counters<P: DecisionProvider>(
+    fn put_divided_counters(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         decisions: &BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let targets = effect["targetsDecisionId"]
             .as_str()

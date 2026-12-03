@@ -187,9 +187,9 @@ impl GameEngine {
         }
     }
 
-    pub(super) fn advance_active_player_sagas<P: super::DecisionProvider>(
+    pub(super) fn advance_active_player_sagas(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn super::DecisionProvider,
     ) -> Result<(), super::EngineError> {
         let active_player_id = self.state.players[self.state.active_player].id.clone();
         let saga_ids = self

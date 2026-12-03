@@ -50,10 +50,10 @@ impl GameEngine {
 
     /// Applies one independent, typed replacement choice for every Riot
     /// instance granted to the entering object by active continuous effects.
-    pub(super) fn apply_granted_riot_entry_choices<P: DecisionProvider>(
+    pub(super) fn apply_granted_riot_entry_choices(
         &mut self,
         card: &mut CardInstance,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let sources = self
             .battlefield_static_modifiers()

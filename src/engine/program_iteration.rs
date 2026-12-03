@@ -120,13 +120,13 @@ pub(super) fn object_iteration_collect_supported(effect: &Value) -> bool {
 }
 
 impl GameEngine {
-    pub(super) fn execute_program_iteration<P: DecisionProvider>(
+    pub(super) fn execute_program_iteration(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         match value_kind(effect) {
             Some("repeatProcess") => {
@@ -157,13 +157,13 @@ impl GameEngine {
     /// Performs the process, then performs it again each time a pass
     /// reached its repetition step, up to `maxRepeats` more times when
     /// bounded. More than `limit` extra passes is an explicit refusal.
-    pub(super) fn execute_repeatable_process<P: DecisionProvider>(
+    pub(super) fn execute_repeatable_process(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         limit: usize,
     ) -> Result<(), EngineError> {
         let process = effect["process"]
@@ -213,13 +213,13 @@ impl GameEngine {
     /// One pass per object of the iterated set, the member bound under
     /// `bind` and the enclosing binding restored afterwards; `collect`
     /// publishes the union of a result of every pass.
-    pub(super) fn execute_object_iteration<P: DecisionProvider>(
+    pub(super) fn execute_object_iteration(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         // A declared set is iterated over its members that are still legal
         // targets (CR 608.2b): a departed member gets no pass.

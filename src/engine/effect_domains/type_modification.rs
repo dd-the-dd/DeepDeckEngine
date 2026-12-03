@@ -110,14 +110,14 @@ fn supports_known_effect(effect: &Value) -> bool {
 }
 
 impl GameEngine {
-    pub(super) fn execute_type_modification_domain<P: DecisionProvider>(
+    pub(super) fn execute_type_modification_domain(
         &mut self,
         effect: &Value,
         _next_effect: Option<&Value>,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         self.execute_type_modification_domain_known(
             effect,
@@ -129,13 +129,13 @@ impl GameEngine {
         .map(|()| true)
     }
 
-    fn execute_type_modification_domain_known<P: DecisionProvider>(
+    fn execute_type_modification_domain_known(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         match value_kind(effect) {
             Some("transformPermanent") => {

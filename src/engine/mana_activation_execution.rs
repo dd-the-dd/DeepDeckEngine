@@ -4,11 +4,11 @@
 use super::*;
 
 impl GameEngine {
-    pub(super) fn apply_mana_ability_action<P: DecisionProvider>(
+    pub(super) fn apply_mana_ability_action(
         &mut self,
         player_index: usize,
         action: &LegalAction,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let instance_id = action
             .card_instance_id
@@ -110,7 +110,7 @@ impl GameEngine {
         )
     }
 
-    pub(super) fn commit_declared_mana_activation<P: DecisionProvider>(
+    pub(super) fn commit_declared_mana_activation(
         &mut self,
         player_index: usize,
         action: &LegalAction,
@@ -119,7 +119,7 @@ impl GameEngine {
         declared: &ManaChoice,
         has_tap_cost: bool,
         context_index: Option<usize>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let tapped_sources = self.apply_declared_mana_activation_costs(
             mana_activation_costs::ManaActivationCostRequest {

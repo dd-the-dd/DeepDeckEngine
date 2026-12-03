@@ -177,26 +177,26 @@ pub(super) fn cast_graveyard_exile_supported(replacement: &Value) -> bool {
 }
 
 impl GameEngine {
-    pub(super) fn execute_stack_casting_domain<P: DecisionProvider>(
+    pub(super) fn execute_stack_casting_domain(
         &mut self,
         effect: &Value,
         _next_effect: Option<&Value>,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         self.execute_stack_casting_domain_known(effect, stack_object, bindings, decisions, provider)
             .map(|()| true)
     }
 
-    fn execute_stack_casting_domain_known<P: DecisionProvider>(
+    fn execute_stack_casting_domain_known(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         match value_kind(effect) {
             Some("castAnyNumber") => {
@@ -733,13 +733,13 @@ impl GameEngine {
     /// imperative `cast`, performed if able) offers it only once no legal
     /// cast remains or the maximum is reached. Each spell cast this way
     /// carries the stated graveyard exile replacement.
-    fn cast_cards_during_resolution<P: DecisionProvider>(
+    fn cast_cards_during_resolution(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let Some(player_id) = self.resolve_player(&effect["player"], stack_object, bindings) else {
             return Ok(());

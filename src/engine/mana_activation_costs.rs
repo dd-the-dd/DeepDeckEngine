@@ -17,10 +17,10 @@ impl GameEngine {
     /// Returns the tap receipts needed by the existing trigger publisher.
     /// Providers and chosen objects are passed through unchanged; this method
     /// never chooses an arbitrary option for a hypothetical execution.
-    pub(super) fn apply_declared_mana_activation_costs<P: DecisionProvider>(
+    pub(super) fn apply_declared_mana_activation_costs(
         &mut self,
         request: ManaActivationCostRequest<'_>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<Vec<CardInstance>, EngineError> {
         let ManaActivationCostRequest {
             player_index,

@@ -559,12 +559,12 @@ impl GameEngine {
     /// result is the shield with the chosen object's id, or `None` when the
     /// effect names no such choice. With no candidate, the shield protects
     /// from nothing and is not created (`noSource`).
-    pub(super) fn choose_prevention_source<P: super::DecisionProvider>(
+    pub(super) fn choose_prevention_source(
         &mut self,
         effect: &Value,
         stack_object: &super::StackObject,
         decisions: &mut std::collections::BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn super::DecisionProvider,
     ) -> Result<Option<Value>, EngineError> {
         let Some(choice) = effect.get("sourceChoice") else {
             return Ok(None);

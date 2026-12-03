@@ -19,12 +19,12 @@ pub(super) enum EnteringAuraHost {
 impl GameEngine {
     /// Chooses the object `definition` will enchant as it enters under
     /// `chooser`'s control. A face-down permanent is not an Aura (CR 708.2).
-    pub(super) fn choose_entering_aura_host<P: DecisionProvider>(
+    pub(super) fn choose_entering_aura_host(
         &mut self,
         definition: &CardDefinition,
         chooser: &str,
         stack_object: &StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         decision_name: &str,
     ) -> Result<EnteringAuraHost, EngineError> {
         if !type_line_contains(&definition.type_line, "Aura") {
