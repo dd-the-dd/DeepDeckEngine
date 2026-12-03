@@ -5330,6 +5330,11 @@ fn accepts_exile_until(effect: &LocalEffectNode) -> bool {
         LocalEffectNode::SelectedPermanents(selected) => {
             selected.action == super::SelectedPermanentAction::Exile && selected.until.is_none()
         }
+        // `exile that card until this creature leaves the battlefield`: a
+        // card move to exile (a card from a hand or a graveyard).
+        LocalEffectNode::CardAction(super::CardActionNode::Move { destination, .. }) => {
+            destination.zone == super::CardZoneName::Exile && destination.until.is_none()
+        }
         _ => false,
     }
 }
@@ -5339,6 +5344,9 @@ fn set_exile_until(effect: &mut LocalEffectNode, until: super::ZoneChangeUntilNo
         LocalEffectNode::ZoneChange(zone_change) => zone_change.until = Some(until),
         LocalEffectNode::ReferencedPermanentAction(action) => action.until = Some(until),
         LocalEffectNode::SelectedPermanents(selected) => selected.until = Some(until),
+        LocalEffectNode::CardAction(super::CardActionNode::Move { destination, .. }) => {
+            destination.until = Some(until)
+        }
         _ => {}
     }
 }

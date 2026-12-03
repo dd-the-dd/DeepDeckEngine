@@ -577,6 +577,8 @@ fn acting_player_hand() -> CardMoveDestinationNode {
         attached_to: None,
         origin_library: false,
         attacking: None,
+        origin: None,
+        until: None,
     }
 }
 

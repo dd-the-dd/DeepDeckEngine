@@ -1,0 +1,448 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "operand-tails-batch17",
+  "cases": [
+    {
+      "id": "exact-kitesail-freebooter-card-exile-until-source-leaves",
+      "request": {
+        "cardName": "Kitesail Freebooter",
+        "typeLine": "Creature — Human Pirate",
+        "manaCost": "{1}{B}",
+        "oracleText": "Flying\nWhen this creature enters, target opponent reveals their hand. You choose a noncreature, nonland card from it. Exile that card until this creature leaves the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"moveCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"until\":{\"kind\":\"sourceLeavesBattlefield\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-brain-maggot-card-exile-until-source-leaves",
+      "request": {
+        "cardName": "Brain Maggot",
+        "typeLine": "Enchantment Creature — Insect",
+        "manaCost": "{1}{B}",
+        "oracleText": "When this creature enters, target opponent reveals their hand and you choose a nonland card from it. Exile that card until this creature leaves the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"moveCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"until\":{\"kind\":\"sourceLeavesBattlefield\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-targeted-graveyard-card-exile-until-source-leaves",
+      "request": {
+        "cardName": "Probe Warden",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this enchantment enters, exile target card from a graveyard until this enchantment leaves the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"moveCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"until\":{\"kind\":\"sourceLeavesBattlefield\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-card-exile-until-another-object-leaves",
+      "request": {
+        "cardName": "Probe Near Miss",
+        "typeLine": "Creature — Human",
+        "manaCost": "{1}{B}",
+        "oracleText": "When this creature enters, target opponent reveals their hand. You choose a nonland card from it. Exile that card until target creature leaves the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-necropotence-exile-discarded-card-from-graveyard",
+      "request": {
+        "cardName": "Necropotence",
+        "typeLine": "Enchantment",
+        "manaCost": "{B}{B}{B}",
+        "oracleText": "Skip your draw step.\nWhenever you discard a card, exile that card from your graveyard.\nPay 1 life: Exile the top card of your library face down. Put that card into your hand at the beginning of your next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"moveCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"from\":{\"kind\":\"graveyard\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-containment-construct-optional-exile-from-graveyard",
+      "request": {
+        "cardName": "Containment Construct",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you discard a card, you may exile that card from your graveyard. If you do, you may play that card this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"moveCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"from\":{\"kind\":\"graveyard\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-moonstone-optional-exile-from-graveyard",
+      "request": {
+        "cardName": "Moonstone, Harsh Mistress",
+        "typeLine": "Legendary Creature — Human Doctor Villain",
+        "manaCost": "{3}{B}",
+        "oracleText": "Flying\nWhenever you discard a card, you may exile that card from your graveyard. If you do, until the end of your next turn, you may play that card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"moveCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"from\":{\"kind\":\"graveyard\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-origin-with-exile-counters",
+      "request": {
+        "cardName": "Probe Archivist",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you discard a card, exile that card from your graveyard with a time counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"moveCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"from\":{\"kind\":\"graveyard\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"enterWithCounters\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-origin-of-another-players-graveyard",
+      "request": {
+        "cardName": "Probe Near Miss",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you discard a card, exile that card from a graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-origin-library-not-a-restated-zone",
+      "request": {
+        "cardName": "Probe Near Miss",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you discard a card, exile that card from your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-goblin-secret-agent-reveal-from-hand-at-random",
+      "request": {
+        "cardName": "Goblin Secret Agent",
+        "typeLine": "Creature — Goblin Rogue",
+        "manaCost": "{2}{R}",
+        "oracleText": "First strike\nAt the beginning of your upkeep, reveal a card from your hand at random.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"selection\":{\"kind\":\"random\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"zone\":{\"kind\":\"hand\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sin-exile-permanent-card-from-graveyard-at-random",
+      "request": {
+        "cardName": "Sin, Spira's Punishment",
+        "typeLine": "Legendary Creature — Leviathan Avatar",
+        "manaCost": "{4}{B}{G}{U}",
+        "oracleText": "Flying\nWhenever Sin enters or attacks, exile a permanent card from your graveyard at random, then create a tapped token that's a copy of that card. If the exiled card is a land card, repeat this process.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"selection\":{\"kind\":\"random\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-storm-of-memories-exile-from-graveyard-at-random",
+      "request": {
+        "cardName": "Storm of Memories",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}{R}{R}",
+        "oracleText": "Storm (When you cast this spell, copy it for each spell cast before it this turn.)\nExile an instant or sorcery card with mana value 3 or less from your graveyard at random. You may cast it without paying its mana cost. If that spell would be put into a graveyard, exile it instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"selection\":{\"kind\":\"random\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-return-two-cards-from-graveyard-at-random-to-hand",
+      "request": {
+        "cardName": "Probe Recollection",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Return two creature cards from your graveyard at random to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"selection\":{\"kind\":\"random\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"moveCards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-at-random-after-a-bound-reference",
+      "request": {
+        "cardName": "Probe Near Miss",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you discard a card, exile that card at random.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-at-random-after-a-comma-is-not-the-zone-choice",
+      "request": {
+        "cardName": "Probe Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Exile a card from your graveyard, at random.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
