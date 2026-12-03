@@ -3,12 +3,51 @@
   "id": "per-card/reanimate_fsm",
   "cases": [
     {
-      "id": "claimed-wrong-destination-fails-natively-at-the-local-relation",
+      "id": "sibling-graveyard-card-into-hand-then-reads-its-mana-value",
       "request": {
         "cardName": "Reanimate",
         "typeLine": "Sorcery",
         "manaCost": "{B}",
         "oracleText": "Put target creature card from a graveyard into your hand. You lose life equal to that card's mana value.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/0/to/kind",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "loseLife"
+              },
+              {
+                "pointer": "/effects/1/amount/kind",
+                "equals": "manaValueOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-wrong-destination-fails-natively-at-the-local-relation",
+      "request": {
+        "cardName": "Reanimate",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Put target creature card from a graveyard into your library. You lose life equal to that card's mana value.",
         "layout": "normal"
       },
       "expect": {
@@ -27,14 +66,6 @@
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "graveyard-card-entry-life",
-            "state": "effect.graveyard-card-entry.destination-relation",
-            "expected": "`onto` or `to`",
-            "found": "into",
-            "tokenIndex": 7
-          },
-          {
             "code": "oracle_machine_failure",
             "automaton": "graveyard-card-entry-life",
             "state": "effect.graveyard-card-entry.destination-relation",

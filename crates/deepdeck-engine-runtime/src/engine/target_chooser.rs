@@ -10,6 +10,10 @@
 //! * A modal choice `at random` (`chooser: random`, CR 700.2) is made by the
 //!   game among the modes that can be chosen; the controller still makes the
 //!   picked mode's other declarations.
+//! * A modal choice an opponent makes (`chooser: anOpponent`, CR 700.2e):
+//!   the controller names one of its opponents, who picks among the mode
+//!   selections that have a legal declaration; the controller then makes
+//!   the picked modes' other declarations.
 //! * A modal choice `that hasn't been chosen [this turn]` (`history`) excludes
 //!   the modes this ability of the same object already chose: since the
 //!   object became that object (CR 400.7) or during this turn. Every choice
@@ -18,18 +22,21 @@
 //!
 //! The rule gate (`rule_choice_attributes_supported`) admits each attribute
 //! only on the rule kinds whose declaration path applies it: delegated and
-//! random targets and random modes on triggered abilities (whose targets are
-//! committed after the trigger is put on the stack), mode histories on
-//! triggered and activated abilities. Every other placement is refused, never
-//! ignored.
+//! random targets and random or opponent-chosen modes on triggered abilities
+//! (whose targets are committed after the trigger is put on the stack),
+//! delegated and random target slots of activated abilities (settled once
+//! the controller announced the others, `settle_activation_choosers`), mode
+//! histories on triggered and activated abilities. Every other placement is
+//! refused, never ignored. Both ability kinds share one pick of the choosing
+//! opponent (`choose_target_chooser`).
 use rand::Rng;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 use super::{
     ActionKind, CardInstance, CastingDeclaration, DecisionKind, DecisionProvider,
-    EngineDecisionRequest, EngineError, GameEngine, LegalAction, StackObject, resolution_records,
-    value_kind,
+    EngineDecisionRequest, EngineError, GameEngine, LegalAction, StackObject, TargetRef,
+    resolution_records, value_kind,
 };
 
 /// The event recording the modes one modal ability of one object chose.
@@ -98,6 +105,46 @@ fn target_chooser_supported(chooser: &Value) -> bool {
     )
 }
 
+/// One delegated or random target slot of an activated ability (`target
+/// creature of an opponent's choice`, `target chosen at random`, CR 115.1,
+/// 602.2b): a single target whose candidate set reads no other declaration,
+/// in a declaration without cross-slot constraints. The controller still
+/// targets (its hexproof and ward exceptions apply); only the pick moves.
+fn activation_delegated_slot_supported(rule: &Value, decision: &Value) -> bool {
+    fn reads_declaration(value: &Value) -> bool {
+        match value {
+            Value::Object(map) => {
+                matches!(
+                    value_kind(value),
+                    Some(
+                        "boundPlayerAnchor"
+                            | "chosenTarget"
+                            | "chosenTargets"
+                            | "decisionResult"
+                            | "boundValue"
+                    )
+                ) || map.values().any(reads_declaration)
+            }
+            Value::Array(items) => items.iter().any(reads_declaration),
+            _ => false,
+        }
+    }
+    matches!(
+        value_kind(&decision["chooser"]),
+        Some("random" | "anOpponent")
+    ) && decision["id"].is_string()
+        && decision["minimum"].as_i64() == Some(1)
+        && decision["maximum"].as_i64() == Some(1)
+        && decision.get("condition").is_none()
+        && decision.get("selectionConstraint").is_none()
+        && !reads_declaration(&decision["candidates"])
+        && rule["declaration"].as_object().is_some_and(|declaration| {
+            declaration
+                .keys()
+                .all(|key| matches!(key.as_str(), "kind" | "decisions"))
+        })
+}
+
 /// Whether every choice attribute a rule declares is applied by the
 /// declaration path of its rule kind. A rule without such attributes is
 /// unaffected.
@@ -126,13 +173,22 @@ pub(super) fn rule_choice_attributes_supported(rule: &Value) -> bool {
                     return false;
                 }
                 if let Some(chooser) = decision.get("chooser")
-                    && !(triggered && value_kind(chooser) == Some("random"))
+                    && !(triggered && matches!(value_kind(chooser), Some("random" | "anOpponent")))
                 {
                     return false;
                 }
             }
             Some("chooseTargets") => {
                 if let Some(chooser) = decision.get("chooser") {
+                    // An activated ability's delegated or random slot is
+                    // settled after its controller announced the others
+                    // (`settle_activation_choosers`).
+                    if activated {
+                        if !activation_delegated_slot_supported(rule, decision) {
+                            return false;
+                        }
+                        continue;
+                    }
                     if !triggered || !target_chooser_supported(chooser) {
                         return false;
                     }
@@ -320,6 +376,36 @@ impl GameEngine {
                 declarations.retain(|declaration| declaration.decisions.get(id) == Some(&picked));
             }
         }
+        if let Some(decision) = modes_decision(rule)
+            && value_kind(&decision["chooser"]) == Some("anOpponent")
+        {
+            let id = decision["id"].as_str().unwrap_or("chosenModes");
+            let mut selections: Vec<Value> = Vec::new();
+            for declaration in &declarations {
+                if let Some(selection) = declaration.decisions.get(id)
+                    && !selections.contains(selection)
+                {
+                    selections.push(selection.clone());
+                }
+            }
+            if !selections.is_empty() {
+                let opponents = self.living_opponents(&stack_object.controller);
+                let chooser = match opponents.as_slice() {
+                    [] => return Ok((None, Vec::new())),
+                    [only] => only.clone(),
+                    _ => self.choose_target_chooser(
+                        provider,
+                        &stack_object.card,
+                        &stack_object.controller,
+                        &stack_object.id,
+                        opponents,
+                    )?,
+                };
+                let picked =
+                    self.choose_delegated_modes(provider, stack_object, &chooser, id, selections)?;
+                declarations.retain(|declaration| declaration.decisions.get(id) == Some(&picked));
+            }
+        }
         let Some(chooser) = declaration_decisions(rule)
             .iter()
             .find_map(|decision| {
@@ -358,17 +444,17 @@ impl GameEngine {
             // `of an opponent's choice`: the controller picks one of its
             // opponents, who then picks the targets.
             Some("anOpponent") => {
-                let opponents = self
-                    .state
-                    .players
-                    .iter()
-                    .filter(|player| !player.has_lost && player.id != stack_object.controller)
-                    .map(|player| player.id.clone())
-                    .collect::<Vec<_>>();
+                let opponents = self.living_opponents(&stack_object.controller);
                 let chooser = match opponents.as_slice() {
                     [] => return Ok((None, Vec::new())),
                     [only] => only.clone(),
-                    _ => self.choose_target_chooser(provider, stack_object, opponents)?,
+                    _ => self.choose_target_chooser(
+                        provider,
+                        &stack_object.card,
+                        &stack_object.controller,
+                        &stack_object.id,
+                        opponents,
+                    )?,
                 };
                 Ok((Some(chooser), declarations))
             }
@@ -378,21 +464,198 @@ impl GameEngine {
         }
     }
 
-    /// The controller's pick of the opponent who chooses the targets.
-    fn choose_target_chooser(
+    /// The opponents of `controller` still in the game.
+    fn living_opponents(&self, controller: &str) -> Vec<String> {
+        self.state
+            .players
+            .iter()
+            .filter(|player| !player.has_lost && player.id != controller)
+            .map(|player| player.id.clone())
+            .collect()
+    }
+
+    /// `chooser`'s pick among the mode selections of decision `id` that have
+    /// a legal declaration (CR 700.2e).
+    fn choose_delegated_modes(
         &self,
         provider: &mut dyn DecisionProvider,
         stack_object: &StackObject,
+        chooser: &str,
+        id: &str,
+        selections: Vec<Value>,
+    ) -> Result<Value, EngineError> {
+        let options = selections
+            .iter()
+            .enumerate()
+            .map(|(index, selection)| LegalAction {
+                id: format!("modeChooser:{}:{index}", stack_object.id),
+                kind: ActionKind::ChooseResolution,
+                player_id: chooser.to_string(),
+                label: format!("Choose modes {selection}"),
+                card_instance_id: Some(stack_object.card.instance_id.clone()),
+                payment_sources: Vec::new(),
+                decisions: BTreeMap::from([(id.to_string(), selection.clone())]),
+                targets: BTreeMap::new(),
+                target_order: Vec::new(),
+                attacker_id: None,
+                blocker_id: None,
+            })
+            .collect::<Vec<_>>();
+        let choice = self.choose_action(
+            provider,
+            EngineDecisionRequest {
+                id: format!("modeChooser:{}", stack_object.id),
+                kind: DecisionKind::ResolutionChoice,
+                player_id: chooser.to_string(),
+                source_card: Some(stack_object.card.clone()),
+                source_card_instance_id: Some(stack_object.card.instance_id.clone()),
+                choice: None,
+                options,
+            },
+        )?;
+        choice
+            .decisions
+            .get(id)
+            .cloned()
+            .ok_or_else(|| EngineError::new("the delegated mode choice was not made"))
+    }
+
+    /// Settles the delegated and random target slots of an activated
+    /// ability once its controller announced it (CR 602.2b, 601.2c, 115.1):
+    /// each such slot's announced value is replaced by the pick of its
+    /// chooser among the slot's legal targets for the controller. The
+    /// controller remains the player who targets. A rule without such a
+    /// slot keeps `targets` unchanged.
+    pub(super) fn settle_activation_choosers(
+        &mut self,
+        provider: &mut dyn DecisionProvider,
+        rule: &Value,
+        source: &CardInstance,
+        controller: &str,
+        stack_id: &str,
+        mut targets: BTreeMap<String, TargetRef>,
+    ) -> Result<BTreeMap<String, TargetRef>, EngineError> {
+        let delegated = declaration_decisions(rule)
+            .iter()
+            .filter(|decision| {
+                value_kind(decision) == Some("chooseTargets") && decision.get("chooser").is_some()
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        for decision in delegated {
+            if !activation_delegated_slot_supported(rule, &decision) {
+                return Err(EngineError::new(format!(
+                    "unsupported activated target chooser {}",
+                    decision["chooser"]
+                )));
+            }
+            let id = decision["id"].as_str().unwrap_or_default().to_string();
+            let candidates = self
+                .target_candidates(controller, &decision["candidates"])
+                .unwrap_or_default();
+            if candidates.is_empty() {
+                return Err(EngineError::new(format!(
+                    "the delegated target slot {id} has no legal target"
+                )));
+            }
+            let picked = match value_kind(&decision["chooser"]) {
+                // CR 115.1: the game picks, each legal target equally likely.
+                Some("random") => candidates[self.rng.gen_range(0..candidates.len())].clone(),
+                _ => {
+                    let opponents = self.living_opponents(controller);
+                    let chooser = match opponents.as_slice() {
+                        [] => {
+                            return Err(EngineError::new(
+                                "an opponent's choice of target has no opponent",
+                            ));
+                        }
+                        [only] => only.clone(),
+                        _ => self.choose_target_chooser(
+                            provider, source, controller, stack_id, opponents,
+                        )?,
+                    };
+                    self.delegated_target_pick(
+                        provider, source, &chooser, stack_id, &id, candidates,
+                    )?
+                }
+            };
+            let prefix = format!("{id}:");
+            targets.retain(|target_id, _| target_id != &id && !target_id.starts_with(&prefix));
+            targets.insert(id, picked);
+        }
+        Ok(targets)
+    }
+
+    /// The chooser's pick of one target for the slot `id`.
+    fn delegated_target_pick(
+        &self,
+        provider: &mut dyn DecisionProvider,
+        source: &CardInstance,
+        chooser: &str,
+        stack_id: &str,
+        id: &str,
+        candidates: Vec<TargetRef>,
+    ) -> Result<TargetRef, EngineError> {
+        let options = candidates
+            .iter()
+            .enumerate()
+            .map(|(index, candidate)| LegalAction {
+                id: format!("delegatedTarget:{stack_id}:{id}:{index}"),
+                kind: ActionKind::ChooseResolution,
+                player_id: chooser.to_string(),
+                label: format!("Choose the target of {}", source.definition.name),
+                card_instance_id: Some(source.instance_id.clone()),
+                payment_sources: Vec::new(),
+                decisions: BTreeMap::new(),
+                targets: BTreeMap::from([(id.to_string(), candidate.clone())]),
+                target_order: vec![id.to_string()],
+                attacker_id: None,
+                blocker_id: None,
+            })
+            .collect::<Vec<_>>();
+        let choice = self.choose_action(
+            provider,
+            EngineDecisionRequest {
+                id: format!("delegatedTarget:{stack_id}:{id}"),
+                kind: DecisionKind::ResolutionChoice,
+                player_id: chooser.to_string(),
+                source_card: Some(source.clone()),
+                source_card_instance_id: Some(source.instance_id.clone()),
+                choice: None,
+                options,
+            },
+        )?;
+        let picked = choice
+            .targets
+            .get(id)
+            .cloned()
+            .ok_or_else(|| EngineError::new("the delegated target was not picked"))?;
+        if !candidates.contains(&picked) {
+            return Err(EngineError::new(
+                "the delegated target is not a legal target",
+            ));
+        }
+        Ok(picked)
+    }
+
+    /// The controller's pick of the opponent who chooses the targets of a
+    /// triggered or activated ability (`of an opponent's choice`).
+    fn choose_target_chooser(
+        &self,
+        provider: &mut dyn DecisionProvider,
+        source: &CardInstance,
+        controller: &str,
+        stack_id: &str,
         opponents: Vec<String>,
     ) -> Result<String, EngineError> {
         let options = opponents
             .iter()
             .map(|opponent| LegalAction {
-                id: format!("targetChooser:{}:{opponent}", stack_object.id),
+                id: format!("targetChooser:{stack_id}:{opponent}"),
                 kind: ActionKind::ChooseResolution,
-                player_id: stack_object.controller.clone(),
+                player_id: controller.to_string(),
                 label: format!("{opponent} chooses the targets"),
-                card_instance_id: Some(stack_object.card.instance_id.clone()),
+                card_instance_id: Some(source.instance_id.clone()),
                 payment_sources: Vec::new(),
                 decisions: BTreeMap::from([(
                     CHOOSER_PLAYER_DECISION.to_string(),
@@ -407,11 +670,11 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
-                id: format!("targetChooser:{}", stack_object.id),
+                id: format!("targetChooser:{stack_id}"),
                 kind: DecisionKind::ResolutionChoice,
-                player_id: stack_object.controller.clone(),
-                source_card: Some(stack_object.card.clone()),
-                source_card_instance_id: Some(stack_object.card.instance_id.clone()),
+                player_id: controller.to_string(),
+                source_card: Some(source.clone()),
+                source_card_instance_id: Some(source.instance_id.clone()),
                 choice: None,
                 options,
             },

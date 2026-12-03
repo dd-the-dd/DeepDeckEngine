@@ -95,11 +95,21 @@ pub(in crate::oracle::canonical) enum HiddenCardSourceNode {
     /// `from outside the game` (CR 400.11a: the sideboard). Only cards the
     /// choosing player owns are there.
     OutsideGame,
-    /// `from your|target player's hand|graveyard`.
+    /// `from your|target player's hand|graveyard|library`, `in your
+    /// graveyard`.
     Zone {
         zone: CardZoneName,
         owner: CardZoneOwnerNode,
     },
+    /// `exiled with SOURCE`, `that was exiled with SOURCE`: the cards the
+    /// ability source exiled with its linked abilities (CR 607.2a), all in
+    /// exile. Only a random pick reads it here; a chosen card of the linked
+    /// exile is the card selection operand's.
+    LinkedExile,
+    /// New cards created outside the game for the choosing player (the
+    /// digital card actions, `digital_card_action.rs`): conjured, drafted
+    /// or duplicated cards the move then brings into the game.
+    Created(CreatedCardSourceNode),
 }
 
 /// `QUANTITY PREDICATE card(s) you own from outside the game` or
@@ -239,9 +249,12 @@ pub(in crate::oracle::canonical) struct CardPermissionNode {
     /// The base-cost policy. Without a window, a free cast happens while
     /// the ability resolves (CR 608.2g), not later.
     pub cost: CardCastCostNode,
-    /// `, and mana of any type can be spent to cast that spell|it|them`: a
-    /// spending policy of the permitted casts (CR 609.4b).
-    pub mana_of_any_type: bool,
+    /// The spending allowance of the permitted casts (CR 609.4b): `, and
+    /// mana of any type can be spent to cast that spell`, `and you may spend
+    /// mana as though it were mana of any color to cast it`, or the same
+    /// allowance in the following sentence (`Mana of any type can be spent
+    /// to cast spells this way.`, `If you cast a spell this way, ...`).
+    pub spending: Option<ManaSpendAllowanceNode>,
     /// The following `If that spell would be put into a graveyard, exile it
     /// instead.` sentence, which amends exactly the spells this frame casts.
     pub graveyard_exile: Option<CastGraveyardExileNode>,
@@ -302,6 +315,13 @@ pub(in crate::oracle::canonical) enum CardActionNode {
     /// cards are the collection a later `that card`, `it`, `them` or `the
     /// chosen card(s)` names, in that zone.
     ChooseTargetCards(CardTargetOperandNode),
+    /// `[you] choose QUANTITY QUERY card(s) at random from|in ZONE`, `...
+    /// at random [that was] exiled with SOURCE` (CR 608.2d): the game picks
+    /// the cards with its replayable random source; `[you] choose ... from
+    /// outside the game` (CR 400.11a): the controller picks among its own
+    /// cards there. The picked cards are the observed collection a later
+    /// `that card`, `it` or `them` names, in their zone.
+    ChooseHidden(HiddenCardChoiceNode),
     /// `CARDS gain(s) flashback until end of turn` (CR 702.34a): a keyword
     /// the cards have where they are, fixed on resolution (CR 611.2c).
     GrantKeyword(CardKeywordGrantNode),
@@ -309,6 +329,14 @@ pub(in crate::oracle::canonical) enum CardActionNode {
     Shuffle {
         owner: LocalPlayerReference,
     },
+}
+
+/// The shared card operand of an action that reads existing cards without
+/// moving them itself (`conjure a duplicate of OPERAND`).
+pub(in crate::oracle::canonical) fn recognize_existing_card_operand(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<CardOperandNode> {
+    operand(cursor)
 }
 
 fn operand(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<CardOperandNode> {
@@ -726,6 +754,20 @@ pub(in crate::oracle::canonical) fn recognize_card_action(
             trial.consume("you")?;
         }
         trial.consume("choose")?;
+        // `choose a card at random in your graveyard`, `choose a card at
+        // random exiled with this artifact`: the game's pick among a named
+        // zone or the source's linked exile, the same hidden-source choice a
+        // card operand reads (`exile a card at random from your hand`).
+        trial.enter("card-action.choose.hidden");
+        match try_recognize_hidden_card_choice(&mut trial) {
+            CollectionOperandAttempt::Recognized(fragment) => {
+                *cursor = trial;
+                return Ok(Some(CardActionNode::ChooseHidden(fragment.node)));
+            }
+            CollectionOperandAttempt::FailedCommitted(failure) => return Err(failure),
+            CollectionOperandAttempt::NotClaimed
+            | CollectionOperandAttempt::RejectedCandidate(_) => {}
+        }
         // `choose target artifact card in your graveyard`: a card target
         // declaration; a permanent target stays with the choose frame.
         trial.enter("card-action.choose.target-cards");
@@ -1340,15 +1382,45 @@ fn try_recognize_hidden_card_choice(
             !phrase.exclude_source && phrase.domain == Some(ObjectKind::Card),
             "a card-domain query without a source exclusion",
         )?;
-        if peek_word(&trial, 0, "at") {
+        if peek_word(&trial, 0, "at") && peek_word(&trial, 1, "random") {
             trial.enter("card-action.hidden-choice.random");
-            trial.consume_phrase(&["at", "random", "from"])?;
-            committed = true;
+            trial.consume_phrase(&["at", "random"])?;
             trial.require(
                 phrase.query.relations().is_empty(),
                 "no player relation on cards chosen at random from a zone",
             )?;
             let predicate = phrase.query.predicate().clone();
+            // `[that was|that were] exiled with SOURCE` (CR 607.2a): the
+            // source's linked exile, read by the shared location tail.
+            let relative = (peek_word(&trial, 0, "that")
+                && (peek_word(&trial, 1, "was") || peek_word(&trial, 1, "were")))
+            .then_some(2)
+            .unwrap_or(0);
+            if peek_word(&trial, relative, "exiled") && peek_word(&trial, relative + 1, "with") {
+                trial.enter("card-action.hidden-choice.random.linked-exile");
+                trial.advance_to(trial.position() + relative)?;
+                committed = true;
+                super::recognize_card_location(&mut trial)?;
+                return Ok(HiddenCardChoiceNode {
+                    quantity,
+                    predicate,
+                    source: HiddenCardSourceNode::LinkedExile,
+                    random: true,
+                });
+            }
+            // `at random from|in ZONE`: one zone of one owner. A random pick
+            // with no zone (`choose a card at random.`) names no candidates
+            // and fails here.
+            trial.enter("card-action.hidden-choice.random.zone");
+            let relation = trial
+                .peek()
+                .filter(|raw| raw.eq_ignore_ascii_case("from") || raw.eq_ignore_ascii_case("in"))
+                .map(str::to_owned)
+                .ok_or_else(|| {
+                    trial.fail("`from|in ZONE` or `exiled with SOURCE` after `at random`")
+                })?;
+            trial.consume(&relation)?;
+            committed = true;
             let (zone, owner) = match recognize_permitted_card_origin(&mut trial)? {
                 PermittedCardOrigin::Zone {
                     zone,
@@ -1356,12 +1428,17 @@ fn try_recognize_hidden_card_choice(
                     additional,
                 } if additional.is_empty() => (zone, owner),
                 _ => {
-                    return Err(trial.fail("one hand or graveyard to choose from at random"));
+                    return Err(
+                        trial.fail("one hand, graveyard or library to choose from at random")
+                    );
                 }
             };
             trial.require(
-                matches!(zone, CardZoneName::Hand | CardZoneName::Graveyard),
-                "a hand or graveyard to choose from at random",
+                matches!(
+                    zone,
+                    CardZoneName::Hand | CardZoneName::Graveyard | CardZoneName::Library
+                ),
+                "a hand, graveyard or library to choose from at random",
             )?;
             return Ok(HiddenCardChoiceNode {
                 quantity,
@@ -1584,35 +1661,117 @@ fn recognize_without_paying(cursor: &mut OracleTokenCursor<'_>) -> MachineResult
     Ok(true)
 }
 
-/// `[,] and mana of any type can be spent to cast that spell|it|them|those
-/// spells`: the permitted casts' spending policy, coordinated with the
-/// permission it qualifies.
-fn any_type_spending_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+/// `[,] and mana of any type can be spent ...` / `[,] and you may spend
+/// [TYPE] mana as though ...`: a spending allowance coordinated with the
+/// permission it qualifies (CR 609.4b). Pure lookahead.
+fn coordinated_spending_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     let offset = usize::from(peek_word(cursor, 0, ","));
-    peek_word(cursor, offset, "and") && peek_word(cursor, offset + 1, "mana")
+    if !peek_word(cursor, offset, "and") {
+        return false;
+    }
+    let mut probe = cursor.clone();
+    let you_may = peek_word(cursor, offset + 1, "you") && peek_word(cursor, offset + 2, "may");
+    let clause = cursor.position() + offset + 1 + if you_may { 2 } else { 0 };
+    probe.advance_to(clause).is_ok() && mana_spend_allowance_starts(&probe)
 }
 
-fn recognize_any_type_spending(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<bool> {
-    if !any_type_spending_starts(cursor) {
-        return Ok(false);
-    }
-    let comma = peek_word(cursor, 0, ",");
-    cursor.enter("card-action.permit.spending.any-type");
-    if comma {
-        cursor.consume(",")?;
-    }
-    cursor.consume_phrase(&[
-        "and", "mana", "of", "any", "type", "can", "be", "spent", "to", "cast",
-    ])?;
+/// The permitted casts restated after `to cast`: `it`, `them`, `that
+/// spell`, `those spells`, `spells this way` or `a spell this way`.
+fn recognize_permitted_spells_anaphor(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
     cursor.enter("card-action.permit.spending.spells");
     match cursor.peek().map(str::to_ascii_lowercase).as_deref() {
-        Some("it") => cursor.consume("it")?,
-        Some("them") => cursor.consume("them")?,
-        Some("that") => cursor.consume_phrase(&["that", "spell"])?,
-        Some("those") => cursor.consume_phrase(&["those", "spells"])?,
-        _ => return Err(cursor.fail("the permitted spells: that spell, it, them or those spells")),
+        Some("it") => cursor.consume("it"),
+        Some("them") => cursor.consume("them"),
+        Some("that") => cursor.consume_phrase(&["that", "spell"]),
+        Some("those") => cursor.consume_phrase(&["those", "spells"]),
+        Some("spells") => cursor.consume_phrase(&["spells", "this", "way"]),
+        Some("a") => cursor.consume_phrase(&["a", "spell", "this", "way"]),
+        _ => Err(cursor.fail(
+            "the permitted spells: it, them, that spell, those spells or spells cast this way",
+        )),
     }
-    Ok(true)
+}
+
+/// `[you may] ALLOWANCE to cast SPELLS`: the active allowance is the
+/// player's (`you may spend`), the passive one has no actor (`mana of any
+/// type can be spent`). The scope restates the permitted casts; a
+/// scope-less allowance is not this permission's.
+fn recognize_spending_clause(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ManaSpendAllowanceNode> {
+    cursor.enter("card-action.permit.spending.actor");
+    let active = peek_word(cursor, 0, "you");
+    if active {
+        cursor.consume_phrase(&["you", "may"])?;
+    }
+    cursor.require(
+        active == peek_word(cursor, 0, "spend"),
+        "`you may spend ...` or `mana of any type can be spent ...`",
+    )?;
+    let allowance = recognize_mana_spend_allowance(cursor)?;
+    cursor.enter("card-action.permit.spending.scope");
+    cursor.consume_phrase(&["to", "cast"])?;
+    recognize_permitted_spells_anaphor(cursor)?;
+    Ok(allowance)
+}
+
+fn recognize_coordinated_spending(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<ManaSpendAllowanceNode>> {
+    if !coordinated_spending_starts(cursor) {
+        return Ok(None);
+    }
+    cursor.enter("card-action.permit.spending.coordinated");
+    if peek_word(cursor, 0, ",") {
+        cursor.consume(",")?;
+    }
+    cursor.consume("and")?;
+    recognize_spending_clause(cursor).map(Some)
+}
+
+/// `. Mana of any type can be spent to cast spells this way` or `. If you
+/// cast a spell this way, ALLOWANCE to cast it`: the same allowance stated
+/// by the sentence after the permission. Pure lookahead.
+fn spending_sentence_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    if cursor.peek() != Some(".") {
+        return false;
+    }
+    let mut probe = cursor.clone();
+    let condition = ["if", "you", "cast", "a", "spell", "this", "way", ","]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| peek_word(cursor, 1 + offset, word));
+    let clause = cursor.position() + 1 + if condition { 8 } else { 0 };
+    if probe.advance_to(clause).is_err() {
+        return false;
+    }
+    let you_may = peek_word(&probe, 0, "you") && peek_word(&probe, 1, "may");
+    if you_may && probe.advance_to(clause + 2).is_err() {
+        return false;
+    }
+    mana_spend_allowance_starts(&probe) && (condition || !you_may)
+}
+
+/// The spending sentence after the permission. Its condition (`If you cast
+/// a spell this way`) is exactly the use of this permission, so it states
+/// the permission's own allowance. The final terminator stays with the
+/// enclosing sequence.
+fn recognize_spending_sentence(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ManaSpendAllowanceNode> {
+    cursor.enter("card-action.permit.spending.sentence");
+    cursor.consume(".")?;
+    if peek_word(cursor, 0, "if") {
+        cursor.enter("card-action.permit.spending.cast-condition");
+        cursor.consume_phrase(&["if", "you", "cast", "a", "spell", "this", "way", ","])?;
+    }
+    let allowance = recognize_spending_clause(cursor)?;
+    cursor.enter("card-action.permit.spending.terminator");
+    cursor.require(
+        matches!(cursor.peek(), None | Some(".")),
+        "the end of the spending sentence",
+    )?;
+    Ok(allowance)
 }
 
 /// Where the permitted cards of a quantified query are.
@@ -2481,7 +2640,7 @@ fn recognize_if_able(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<bool> 
 /// enclosing sequence owns (CR 608.2c).
 fn permission_ends_without_window(cursor: &OracleTokenCursor<'_>) -> bool {
     matches!(cursor.peek(), None | Some("."))
-        || any_type_spending_starts(cursor)
+        || coordinated_spending_starts(cursor)
         || peek_word(cursor, 0, "if")
         // `, where X is EXPR` (CR 107.3): the sentence owns the definition.
         || where_x_definition_starts(cursor)
@@ -2614,7 +2773,8 @@ fn permission_tail_starts(cursor: &OracleTokenCursor<'_>) -> bool {
         || (peek_word(cursor, 0, "by")
             && (peek_word(cursor, 1, "paying") || peek_word(cursor, 1, "discarding")))
         || permission_window_starts(cursor)
-        || any_type_spending_starts(cursor)
+        || coordinated_spending_starts(cursor)
+        || spending_sentence_starts(cursor)
         || cast_graveyard_exile_starts(cursor)
 }
 
@@ -2809,7 +2969,7 @@ fn recognize_card_permission_frame(
         if_able = recognize_if_able(cursor)?;
     }
     cursor.enter("card-action.permit.spending");
-    let mana_of_any_type = recognize_any_type_spending(cursor)?;
+    let mut spending = recognize_coordinated_spending(cursor)?;
     cursor.enter("card-action.cast.optionality");
     cursor.require(
         optional || (duration.is_none() && window.is_none()),
@@ -2819,11 +2979,18 @@ fn recognize_card_permission_frame(
         !(optional && if_able),
         "`if able` only after an imperative cast",
     )?;
-    let graveyard_exile = if cast_graveyard_exile_starts(cursor) {
-        Some(recognize_cast_graveyard_exile(cursor)?)
-    } else {
-        None
-    };
+    // The sentences that amend the spells this frame casts, each once, in
+    // either order: their graveyard exile and their spending allowance.
+    let mut graveyard_exile = None;
+    loop {
+        if graveyard_exile.is_none() && cast_graveyard_exile_starts(cursor) {
+            graveyard_exile = Some(recognize_cast_graveyard_exile(cursor)?);
+        } else if spending.is_none() && spending_sentence_starts(cursor) {
+            spending = Some(recognize_spending_sentence(cursor)?);
+        } else {
+            break;
+        }
+    }
     if verb == CardPermissionVerb::Look {
         // A look grants knowledge for a stated window; it plays nothing, so
         // it has no base cost, spending policy or graveyard replacement.
@@ -2831,7 +2998,7 @@ fn recognize_card_permission_frame(
         cursor.require(
             (duration.is_some() || window.is_some())
                 && cost == CardCastCostNode::Printed
-                && !mana_of_any_type
+                && spending.is_none()
                 && !if_able
                 && graveyard_exile.is_none()
                 && origin.is_none(),
@@ -2863,7 +3030,7 @@ fn recognize_card_permission_frame(
         optional,
         look,
         cost,
-        mana_of_any_type,
+        spending,
         graveyard_exile,
     })
 }
@@ -2957,6 +3124,7 @@ pub(in crate::oracle::canonical) fn effects_observe_cards(effects: &[LocalEffect
                 | CardActionNode::Reveal(_)
                 | CardActionNode::RevealUntil { .. }
                 | CardActionNode::ChooseFromZone(_)
+                | CardActionNode::ChooseHidden(_)
                 | CardActionNode::ChooseTargetCards(_)
                 | CardActionNode::Move {
                     cards: CardOperandNode::LibraryTop(_),
@@ -3025,6 +3193,7 @@ pub(in crate::oracle::canonical) fn effects_read_only_observed_cards(
                 | CardActionNode::RevealUntil { .. }
                 | CardActionNode::Copy { .. }
                 | CardActionNode::ChooseFromZone(_)
+                | CardActionNode::ChooseHidden(_)
                 | CardActionNode::ChooseTargetCards(_)
                 | CardActionNode::GrantKeyword(_)
                 | CardActionNode::Shuffle { .. } => false,

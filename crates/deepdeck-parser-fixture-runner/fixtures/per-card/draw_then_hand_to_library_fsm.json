@@ -412,16 +412,8 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "effect-sequence",
-            "state": "zone.possessive.kind",
-            "expected": "`hand` or `library`",
-            "found": "sideboard",
-            "tokenIndex": 10
-          },
-          {
-            "code": "oracle_machine_failure",
-            "automaton": "effect-sequence",
-            "state": "zone.possessive.kind",
-            "expected": "`hand` or `library`",
+            "state": "collection.zone.name",
+            "expected": "graveyard, library, exile or hand (singular or plural)",
             "found": "sideboard",
             "tokenIndex": 10
           }

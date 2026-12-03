@@ -73,13 +73,24 @@ fn verb_agreement_and_unread_cost_sentences_fail_explicitly() {
         }
         _ => panic!("an unread replicate cost fails after the claim"),
     }
-    // A cast origin is a record this grant cannot carry: it fails at `from`.
+    // A cast origin is part of the spell query: it is either carried as a
+    // `CastFrom` relation or refused at `from`, never dropped.
     match attempt("Spells you cast from exile have convoke.") {
         SpellSetGrantAttempt::NotClaimed => {}
         SpellSetGrantAttempt::Failed(failure) => {
             assert_eq!(failure.state, "selector.cast-origin.consumer", "{failure}")
         }
-        SpellSetGrantAttempt::Parsed(node) => panic!("cast origin dropped: {node:?}"),
+        SpellSetGrantAttempt::Parsed(node) => assert!(
+            matches!(
+                &node.spells.predicate,
+                ObjectPredicate::Intersection(operands) if operands.iter().any(|operand| matches!(
+                    operand,
+                    ObjectPredicate::Relation(ObjectRelation::CastFrom(origin))
+                        if origin.zone == CastOriginZone::Exile
+                ))
+            ),
+            "cast origin dropped: {node:?}"
+        ),
     }
 }
 

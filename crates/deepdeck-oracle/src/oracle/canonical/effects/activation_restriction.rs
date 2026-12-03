@@ -88,6 +88,24 @@ pub(in crate::oracle::canonical) fn lower_activation_restrictions(
             }
         };
     }
+    if let Some(mana_type) = restrictions.x_mana {
+        // CR 107.3: only an activation cost with {X} has units to restrict.
+        cursor.enter("activation.restriction.x-mana");
+        let pays_x = rule["costs"].as_array().into_iter().flatten().any(|cost| {
+            cost["kind"] == "payMana"
+                && cost["manaCost"]
+                    .as_str()
+                    .is_some_and(|mana| mana.contains("{X}"))
+        });
+        cursor.require(
+            pays_x,
+            "an {X} in the activation cost whose units the restriction pays (CR 107.3)",
+        )?;
+        rule["xManaRestriction"] = json!({
+            "mana": mana_type.ir_symbol(),
+            "amount": {"kind": "decisionResult", "decisionId": "xValue"},
+        });
+    }
     if restrictions.any_player {
         // The mana-ability executors only offer the controller's sources.
         cursor.require(
@@ -138,9 +156,40 @@ pub(in crate::oracle::canonical) fn lower_activation_restrictions(
 pub(in crate::oracle::canonical) fn claims_spell_cast_restriction_family(
     input: &crate::oracle::syntax::AbilityInput<'_>,
 ) -> bool {
-    spell_cast_restriction_starts(&OracleTokenCursor::new(
-        "spell-cast-restriction",
-        input.tokens,
+    let cursor = OracleTokenCursor::new("spell-cast-restriction", input.tokens);
+    spell_cast_restriction_starts(&cursor) || x_mana_restriction_starts(&cursor)
+}
+
+/// `Spend only TYPE mana on X.` as an ability of its own (CR 107.3, 601.2g):
+/// a static ability of the spell, functioning while it is cast, that pays
+/// each X unit of its cost with that mana type. It reads the X of that cast;
+/// the card's binding validation rejects a face without {X}.
+fn parse_spell_x_mana_restriction(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<CanonicalRuleDraft> {
+    let mana_type = recognize_x_mana_restriction(cursor)?;
+    cursor.enter("cast-restriction.x-mana.terminator");
+    cursor.consume(".")?;
+    cursor.finish()?;
+    Ok(draft(
+        json!({
+            "kind": "staticAbility",
+            "source": self_ref(),
+            "activeWhile": {
+                "kind": "inZone",
+                "object": self_ref(),
+                "zone": { "kind": "stackOrCast" },
+            },
+            "modifiers": [{
+                "kind": "restrictXManaType",
+                "mana": mana_type.ir_symbol(),
+                "amount": { "kind": "decisionResult", "decisionId": "xValue" },
+            }],
+        }),
+        &[
+            "Read the restricted mana type with the shared spending vocabulary",
+            "Pay each X unit of the spell's own cost with that type (CR 107.3)",
+        ],
     ))
 }
 
@@ -151,6 +200,9 @@ pub(in crate::oracle::canonical) fn parse_spell_cast_restriction(
     input: &crate::oracle::syntax::AbilityInput<'_>,
 ) -> MachineResult<CanonicalRuleDraft> {
     let mut cursor = OracleTokenCursor::new("spell-cast-restriction", input.tokens);
+    if x_mana_restriction_starts(&cursor) {
+        return parse_spell_x_mana_restriction(&mut cursor);
+    }
     let restrictions = recognize_spell_cast_restriction(&mut cursor)?;
     cursor.enter("cast-restriction.lowering");
     let condition = cursor.require_value(

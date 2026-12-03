@@ -76,7 +76,10 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
         && (cursor.peek().is_some_and(|raw| {
             is_verb_form(raw, VerbLemma::Gain, chain_agreement.form())
                 || is_verb_form(raw, VerbLemma::Get, chain_agreement.form())
-        }) || super::become_types::characteristic_change_verb_starts(
+        }) || super::stative_grant_window_follows(cursor, 0)
+            // The stative grant of a chain with a stated window (`... and
+            // has trample for as long as ...`, CR 611.2b).
+            || super::become_types::characteristic_change_verb_starts(
             cursor,
             chain_agreement,
             super::TypeChangeNumber::Singular,
@@ -508,6 +511,17 @@ fn classify_permanent_predicate(
     if finite_or_bare(action, VerbLemma::Gain, bare) {
         return Some(PermanentPredicate::KeywordGrant);
     }
+    // `For as long as STATE, it has "..."`, `That creature has indestructible
+    // for as long as ...` (CR 611.2b): the stative `has` states the same
+    // grant as `gains` within a stated window; the grant reader refuses it
+    // without one.
+    if adjacent
+        && finite_or_bare(action, VerbLemma::Have, bare)
+        && (context.preposed_duration.is_some()
+            || super::stative_grant_window_follows(subject_end, 0))
+    {
+        return Some(PermanentPredicate::KeywordGrant);
+    }
     if adjacent && finite_or_bare(action, VerbLemma::Get, bare) {
         return Some(PermanentPredicate::ModifyStats);
     }
@@ -748,6 +762,7 @@ fn recognize_possessed_permanent(
                 exclude_source: false,
                 count: None,
                 chooser: Default::default(),
+                player_restriction: None,
             }],
         }),
         _ => PermanentOperandNode::Collection {

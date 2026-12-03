@@ -33,6 +33,13 @@ pub(crate) const RESOLUTION_COLOR_DECISION: &str = "resolutionColor";
 /// from a name stored on a permanent by an `As ... enters` choice.
 pub(crate) const RESOLUTION_CARD_NAME_DECISION: &str = "resolutionCardName";
 
+/// Decision ids of a card type and a land type chosen while an effect
+/// program resolves (CR 608.2d, 205.2a, 205.3i). Only a choice step of the
+/// same rule produces each; `chosenCardType` / `chosenLandType` (and a
+/// `becomes that type` subtype change) read it.
+pub(crate) const RESOLUTION_CARD_TYPE_DECISION: &str = "resolutionCardType";
+pub(crate) const RESOLUTION_LAND_TYPE_DECISION: &str = "resolutionLandType";
+
 /// The cost that records a cost-paid object binding when it is paid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CostObjectProducer {
@@ -243,6 +250,32 @@ pub(crate) fn validate_native_contextual_bindings(
             });
             continue;
         }
+        // CR 608.2c: a restated action result (`revealed this way`) is
+        // bound to its producer by the program lowering. Only a deferred
+        // `where X` definition (`bind` of the whole pending reader) is left
+        // for the engine's instruction-list binder; any other pending
+        // reader names no producer and is never read as zero.
+        if contains_unbound_pending_reader(rule) {
+            let source_span_end = ability.source.text.len();
+            ability.status = "unsupported".to_string();
+            ability.rule = None;
+            ability.iterations.clear();
+            ability.diagnostics.push(ParserDiagnostic {
+                code: "oracle_context_binding_failure".to_string(),
+                message: "A restated action result (`VERBed this way`) is not bound to an earlier action of its program.".to_string(),
+                severity: "unsupported".to_string(),
+                automaton: Some("card-context-binding".to_string()),
+                state: Some("binding.action-result.pending-reader".to_string()),
+                token_index: None,
+                span_start: Some(0),
+                span_end: Some(source_span_end),
+                expected: Some("an earlier action of this program that records the restated result".to_string()),
+                found: None,
+                trace: Vec::new(),
+                owner: None,
+            });
+            continue;
+        }
         if binds_where_x(rule) {
             let face_mana_cost = mana_cost_for_source(request, ability.source.face_id.as_deref());
             let mana_x = face_mana_cost.is_some_and(|mana_cost| mana_cost.contains("{X}"));
@@ -291,6 +324,27 @@ pub(crate) fn validate_native_contextual_bindings(
                 span_end: Some(source_span_end),
                 expected: Some(expected.to_string()),
                 found: Some("a chosen creature type reference".to_string()),
+                trace: Vec::new(),
+                owner: None,
+            });
+            continue;
+        }
+        if let Some((state, expected)) = resolution_type_binding_failure(rule) {
+            let source_span_end = ability.source.text.len();
+            ability.status = "unsupported".to_string();
+            ability.rule = None;
+            ability.iterations.clear();
+            ability.diagnostics.push(ParserDiagnostic {
+                code: "oracle_context_binding_failure".to_string(),
+                message: "A card type or land type chosen on resolution needs exactly one producing choice step and a consumer of the same rule.".to_string(),
+                severity: "unsupported".to_string(),
+                automaton: Some("card-context-binding".to_string()),
+                state: Some(state.to_string()),
+                token_index: None,
+                span_start: Some(0),
+                span_end: Some(source_span_end),
+                expected: Some(expected.to_string()),
+                found: Some("a chosen card or land type".to_string()),
                 trace: Vec::new(),
                 owner: None,
             });
@@ -427,6 +481,12 @@ fn reads_own_cast_x(rule: &Value) -> bool {
         Some("triggeredAbility") => {
             rule["event"]["kind"].as_str() == Some("enterBattlefield")
                 && rule["event"]["object"]["kind"].as_str() == Some("self")
+        }
+        // A static ability of the spell functioning while it is cast (CR
+        // 601.2f-g): it reads the X of that same cast.
+        Some("staticAbility") => {
+            rule["activeWhile"]["zone"]["kind"].as_str() == Some("stackOrCast")
+                && rule["activeWhile"]["object"]["kind"].as_str() == Some("self")
         }
         Some("keywordExpansion") => rule["rules"].as_array().is_some_and(|parts| {
             parts
@@ -613,6 +673,34 @@ fn resolution_card_name_binding_failure(rule: &Value) -> Option<(&'static str, &
             "an executable binding consumer of the same rule that reads the chosen card name",
         ))
     }
+}
+
+/// CR 608.2d: a card type or land type chosen while the rule resolves is
+/// produced once and read by the same rule. A reference without its
+/// producer, or a choice no instruction reads, is refused.
+fn resolution_type_binding_failure(rule: &Value) -> Option<(&'static str, &'static str)> {
+    for (decision, reader) in [
+        (RESOLUTION_CARD_TYPE_DECISION, "chosenCardType"),
+        (RESOLUTION_LAND_TYPE_DECISION, "chosenLandType"),
+    ] {
+        let produced = count_decision_kind(rule, "chooseOption", "id", decision)
+            + count_decision_kind(rule, "chooseBasicLandType", "id", decision);
+        let read = count_decision_kind(rule, reader, "decisionId", decision)
+            + count_decision_kind(rule, "decisionResult", "decisionId", decision);
+        if read > 0 && produced != 1 {
+            return Some((
+                "binding.chosen-type.source",
+                "exactly one `choose a card type` / `choose a land type` step of the same rule",
+            ));
+        }
+        if read == 0 && produced > 0 {
+            return Some((
+                "binding.chosen-type.consumer",
+                "an instruction of the same rule that reads the chosen card or land type",
+            ));
+        }
+    }
+    None
 }
 
 pub(crate) fn references_resolution_creature_type(value: &Value) -> bool {
@@ -878,6 +966,38 @@ fn same_face_spell_producer(
 /// spell face (a separate spell rule). The producing cost records the value
 /// when it is paid; a missing or ambiguous producer is a binding failure,
 /// never a zero.
+/// Whether an ability printed on the same face as `index` exiles with a
+/// recorded link to the source (`linkToSource`, CR 607.2a).
+fn face_links_an_exile(abilities: &[ParsedOracleAbility], index: usize) -> bool {
+    let face = &abilities[index].source.face_id;
+    abilities.iter().any(|ability| {
+        &ability.source.face_id == face
+            && ability
+                .rule
+                .as_ref()
+                .is_some_and(|rule| rule.to_string().contains("\"linkToSource\":true"))
+    })
+}
+
+/// Replaces every read of the symbolic decision `decision` with `value`.
+fn rewrite_decision_read(target: &mut Value, decision: &str, value: &Value) {
+    if target["kind"].as_str() == Some("decisionResult")
+        && target["decisionId"].as_str() == Some(decision)
+    {
+        *target = value.clone();
+        return;
+    }
+    match target {
+        Value::Array(values) => values
+            .iter_mut()
+            .for_each(|child| rewrite_decision_read(child, decision, value)),
+        Value::Object(values) => values
+            .values_mut()
+            .for_each(|child| rewrite_decision_read(child, decision, value)),
+        _ => {}
+    }
+}
+
 fn bind_cost_paid_objects(abilities: &mut [ParsedOracleAbility]) {
     for index in 0..abilities.len() {
         let ability = &abilities[index];
@@ -931,6 +1051,33 @@ fn bind_cost_paid_objects(abilities: &mut [ParsedOracleAbility]) {
             } else {
                 None
             };
+            // `the mana value of the exiled card` in a triggered ability,
+            // which has no cost (CR 603.1): the card a linked exile of the
+            // face exiled (CR 607.2a), once card composition linked one.
+            if target.is_none()
+                && own == 0
+                && producer == CostObjectProducer::ExileChosenCard
+                && fields
+                    .iter()
+                    .all(|(binding, _)| *binding == "exiledCostCardManaValue")
+                && abilities[index]
+                    .rule
+                    .as_ref()
+                    .is_some_and(|rule| rule["kind"].as_str() == Some("triggeredAbility"))
+                && face_links_an_exile(abilities, index)
+            {
+                if let Some(rule) = abilities[index].rule.as_mut() {
+                    rewrite_decision_read(
+                        rule,
+                        "exiledCostCardManaValue",
+                        &serde_json::json!({
+                            "kind": "manaValueOf",
+                            "object": {"kind": "cardExiledWithSource", "link": "pair"},
+                        }),
+                    );
+                }
+                continue;
+            }
             let Some(target) = target else {
                 reject_binding(
                     &mut abilities[index],
@@ -954,3 +1101,37 @@ mod equal_amount_card_tests;
 #[cfg(test)]
 #[path = "control_copy_players_card_tests.rs"]
 mod control_copy_players_card_tests;
+
+/// Whether a pending action-result reader is left anywhere other than as
+/// the whole value of a `bind` (the deferred `where X` form the engine's
+/// instruction-list binder resolves).
+fn contains_unbound_pending_reader(value: &Value) -> bool {
+    const PENDING: [&str; 2] = ["pendingActionResultObjects", "pendingActionResultQuantity"];
+    match value {
+        Value::Object(map) => {
+            if map
+                .get("kind")
+                .and_then(Value::as_str)
+                .is_some_and(|kind| PENDING.contains(&kind))
+            {
+                return true;
+            }
+            let deferred_bind = map.get("kind").and_then(Value::as_str) == Some("bind");
+            map.iter().any(|(key, child)| {
+                if deferred_bind
+                    && key == "value"
+                    && child
+                        .get("kind")
+                        .and_then(Value::as_str)
+                        .is_some_and(|kind| PENDING.contains(&kind))
+                {
+                    // The reader's own fields hold no further reader.
+                    return false;
+                }
+                contains_unbound_pending_reader(child)
+            })
+        }
+        Value::Array(items) => items.iter().any(contains_unbound_pending_reader),
+        _ => false,
+    }
+}

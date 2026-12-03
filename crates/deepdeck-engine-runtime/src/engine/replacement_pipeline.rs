@@ -214,6 +214,9 @@ pub(super) struct GraveyardReplacement {
     /// `When you do, ...` (CR 603.12): the reflexive triggered ability the
     /// applied replacement creates, with the object whose ability it is.
     pub reflexive: Option<(CardInstance, Value)>,
+    /// The object the replacement's exile is linked to (CR 607.2a): a
+    /// same-face ability reads `cards exiled with` it (`linkToSource`).
+    pub link_source: Option<CardInstance>,
 }
 
 impl GraveyardReplacement {
@@ -222,6 +225,7 @@ impl GraveyardReplacement {
     /// replacement applied, so its owner's choice matters (CR 616.1).
     pub(super) fn has_consequence(&self) -> bool {
         self.reflexive.is_some()
+            || self.link_source.is_some()
             || matches!(
                 self.origin,
                 GraveyardReplacementOrigin::LinkedKeyword { .. }
@@ -330,6 +334,11 @@ pub(super) fn graveyard_destination_modifier_supported(modifier: &Value) -> bool
         && modifier
             .get("onReplaced")
             .is_none_or(triggered_rule_supported)
+        // Only an exile records a link to its source (CR 607.2a).
+        && modifier.get("linkToSource").is_none_or(|link| {
+            link.is_boolean()
+                && ReplacedGraveyardZone::from_ir(&modifier["to"]) == Some(ReplacedGraveyardZone::Exile)
+        })
 }
 
 /// The player relations `event_player_reference_matches` evaluates.
@@ -390,6 +399,7 @@ impl GameEngine {
                     controller: Some(card.controller.clone()),
                     zone: ReplacedGraveyardZone::Exile,
                     reflexive: None,
+                    link_source: None,
                 },
             });
         }
@@ -412,6 +422,7 @@ impl GameEngine {
                         controller: None,
                         zone: ReplacedGraveyardZone::Exile,
                         reflexive: None,
+                        link_source: None,
                     },
                 });
             }
@@ -481,6 +492,7 @@ impl GameEngine {
                         controller: modifier["playerId"].as_str().map(ToOwned::to_owned),
                         zone: ReplacedGraveyardZone::Exile,
                         reflexive: None,
+                        link_source: None,
                     },
                 });
             }
@@ -524,6 +536,7 @@ impl GameEngine {
             reflexive: modifier
                 .get("onReplaced")
                 .map(|ability| (source.clone(), ability.clone())),
+            link_source: (modifier["linkToSource"].as_bool() == Some(true)).then(|| source.clone()),
         })
     }
 
@@ -571,6 +584,7 @@ impl GameEngine {
             controller: Some(controller),
             zone: ReplacedGraveyardZone::from_ir(&modifier["to"])?,
             reflexive: None,
+            link_source: None,
         })
     }
 

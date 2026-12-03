@@ -1,7 +1,7 @@
 use super::super::{MachineFailure, OracleTokenCursor};
 use super::counter_named_token::recognize_named_token_identity;
 use super::*;
-use crate::oracle::canonical::automata::VerbLemma;
+use crate::oracle::canonical::automata::{VerbForm, VerbLemma, is_verb_form};
 use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -143,6 +143,171 @@ fn recognize_token_proper_name(
 #[cfg(test)]
 #[path = "token_creation_action_tests.rs"]
 mod tests;
+
+/// `create N of those tokens` / `create N of them` at the head of an
+/// imperative clause: a count of the tokens an earlier creation of the same
+/// program described (`Create six 1/1 white Kor Soldier creature tokens. If
+/// this spell was kicked, create twelve of those tokens instead.`). Pure
+/// lookahead; the quantity is one word (`twelve`, `X`, `one`).
+pub(in crate::oracle::canonical) fn token_count_anaphor_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    crate::oracle::canonical::automata::lemma_at(
+        cursor,
+        VerbLemma::Create,
+        crate::oracle::canonical::automata::VerbAgreement::Base,
+    ) && word_at(cursor, 2, "of")
+        && ((word_at(cursor, 3, "those") && word_at(cursor, 4, "tokens"))
+            || word_at(cursor, 3, "them"))
+}
+
+/// The creation body an earlier action of the program wrote, by the latest
+/// creation first: what `those tokens` names (CR 111.1, 608.2c). Its index
+/// is the action whose declared objects a restated copy reads again.
+fn prior_creation_body(effects: &[LocalEffectNode]) -> Option<(usize, TokenCreationBodyNode)> {
+    fn body_of(effect: &LocalEffectNode) -> Option<TokenCreationBodyNode> {
+        match effect {
+            LocalEffectNode::CreateExplicitTokens(node) if node.additional.is_empty() => {
+                Some(node.body.clone())
+            }
+            LocalEffectNode::PlayerAction(action) => match &action.action {
+                super::SingularPlayerAction::CreateTokens(body) => Some(body.as_ref().clone()),
+                _ => None,
+            },
+            LocalEffectNode::Performed(performed) => body_of(performed.effect.as_ref()),
+            // A catalog creation (`Create a Treasure token. ... create two
+            // of those tokens`) is the same predefined identity (CR 111.10).
+            LocalEffectNode::CreateNamedTokens(node) => match &node.creation {
+                NamedTokenCreationPattern::Single(spec) => Some(TokenCreationBodyNode {
+                    quantity: NumericExpression::Atom(spec.quantity),
+                    spec: TokenSpecNode::Predefined(spec.token_name.clone()),
+                    keywords: Vec::new(),
+                    abilities: Vec::new(),
+                    tapped: spec.tapped,
+                    attacking: false,
+                    attack_defender: None,
+                    name: None,
+                    legendary: false,
+                    attached_to: None,
+                }),
+                // One identity among several is no single kind of token.
+                NamedTokenCreationPattern::OneOf(_) => None,
+            },
+            _ => None,
+        }
+    }
+    effects
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(index, effect)| body_of(effect).map(|body| (index, body)))
+}
+
+/// The object operand of a restated creation: a target the earlier creation
+/// declared is that same declared object, never a second declaration (CR
+/// 115.1); a reference is read again. A resolution choice would be made
+/// again, which the anaphor does not state.
+fn restated_object_operand(
+    cursor: &OracleTokenCursor<'_>,
+    operand: &PermanentOperandNode,
+    effect_index: usize,
+) -> super::super::MachineResult<PermanentOperandNode> {
+    match operand {
+        PermanentOperandNode::Targets(targets) if targets.slots.len() == 1 => Ok(
+            PermanentOperandNode::BoundReference(PermanentEffectReference::Target(TargetBinding {
+                effect_index,
+                slot_index: 0,
+            })),
+        ),
+        PermanentOperandNode::BoundReference(_) | PermanentOperandNode::Reference(_) => {
+            Ok(operand.clone())
+        }
+        PermanentOperandNode::Targets(_)
+        | PermanentOperandNode::Collection { .. }
+        | PermanentOperandNode::Chosen(_) => Err(cursor.fail(
+            "an earlier creation whose copied or attached object is one declared or bound object",
+        )),
+    }
+}
+
+/// `create N of those tokens [that are tapped and attacking]` / `create N
+/// of them`: N more tokens of the kind the latest earlier creation of the
+/// program described, created by the controller. The description is that
+/// creation's typed body (characteristics, abilities, copied object, entry
+/// state); only the quantity, and an entry clause written here, differ.
+/// Without an earlier creation the anaphor names nothing and fails.
+pub(in crate::oracle::canonical) fn recognize_token_count_anaphor(
+    cursor: &mut OracleTokenCursor<'_>,
+    effects: &[LocalEffectNode],
+) -> super::super::MachineResult<LocalEffectNode> {
+    cursor.enter("token.count-anaphor.action");
+    let verb = cursor.peek().unwrap_or_default().to_string();
+    cursor.require(
+        is_verb_form(&verb, VerbLemma::Create, VerbForm::Base),
+        "the imperative `create` of a token count anaphor",
+    )?;
+    cursor.consume(&verb)?;
+    cursor.enter("token.count-anaphor.quantity");
+    let quantity_end = cursor.position() + 1;
+    let quantity = cursor.bounded(quantity_end, |child| {
+        recognize_numeric_expression(child, None)
+    })?;
+    cursor.require(
+        !matches!(quantity, NumericExpression::Atom(NumericAtom::Integer(n)) if n <= 0),
+        "a positive number of tokens",
+    )?;
+    cursor.enter("token.count-anaphor.antecedent");
+    cursor.consume("of")?;
+    if word_at(cursor, 0, "them") {
+        cursor.consume("them")?;
+    } else {
+        cursor.consume_phrase(&["those", "tokens"])?;
+    }
+    let (effect_index, mut body) = prior_creation_body(effects).ok_or_else(|| {
+        cursor.fail("an earlier token creation of this program that `those tokens` names")
+    })?;
+    if let Some(copy) = match &mut body.spec {
+        TokenSpecNode::CopyOf(copy) => Some(copy),
+        TokenSpecNode::Described(_) | TokenSpecNode::Predefined(_) => None,
+    } {
+        copy.object = restated_object_operand(cursor, &copy.object, effect_index)?;
+    }
+    if let Some(attached) = body.attached_to.take() {
+        body.attached_to = Some(restated_object_operand(cursor, &attached, effect_index)?);
+    }
+    let singular = matches!(quantity, NumericExpression::Atom(NumericAtom::Integer(1)));
+    body.quantity = quantity;
+    // `create three of them tapped [instead]`: the bare postnominal entry
+    // state of the restated tokens (CR 111.2).
+    if word_at(cursor, 0, "tapped") && !word_at(cursor, 1, "and") {
+        cursor.enter("token.count-anaphor.tapped");
+        cursor.consume("tapped")?;
+        body.tapped = true;
+    } else if let Some(state) = recognize_token_entry_clause(cursor, singular)? {
+        // `instead create two of those tokens that are tapped and
+        // attacking`: the entry state written here replaces the earlier
+        // one (CR 508.4).
+        cursor.enter("token.count-anaphor.entry-clause");
+        body.tapped = state.tapped;
+        body.attacking = state.attacking;
+        body.attack_defender = if state.attacking {
+            match super::recognize_entering_attack_defender(cursor)? {
+                super::EnteringAttackNode::AnyDefender => None,
+                defender => Some(defender),
+            }
+        } else {
+            None
+        };
+    }
+    cursor.enter("token.count-anaphor.complete");
+    Ok(LocalEffectNode::CreateExplicitTokens(
+        ExplicitTokenCreationNode {
+            player: LocalPlayerReference::Controller,
+            body,
+            additional: Vec::new(),
+        },
+    ))
+}
 
 pub(in crate::oracle::canonical) enum TokenCreationAttempt {
     NotClaimed,
@@ -732,7 +897,11 @@ fn recognize_token_body_tail(
         trial.enter("token.creation.modifier");
         if !with_read && word_at(trial, 0, "with") {
             trial.consume("with")?;
-            let list = recognize_effect_owned_granted_ability_list(trial, &type_line)?;
+            // A given name in the token's own quoted ability names the token
+            // (`Galactus ... with "Whenever Galactus attacks, ..."`).
+            let list = with_quoted_ability_holder_name(name.as_deref(), || {
+                recognize_effect_owned_granted_ability_list(trial, &type_line)
+            })?;
             granted.keywords.extend(list.keywords);
             granted.abilities.extend(list.abilities);
             with_read = true;
@@ -797,7 +966,9 @@ fn recognize_token_body_tail(
     {
         trial.enter("token.creation.characteristic-sentence");
         trial.consume_phrase(&[".", pronoun, verb])?;
-        let more = recognize_effect_owned_granted_ability_list(trial, &type_line)?;
+        let more = with_quoted_ability_holder_name(name.as_deref(), || {
+            recognize_effect_owned_granted_ability_list(trial, &type_line)
+        })?;
         granted.keywords.extend(more.keywords);
         granted.abilities.extend(more.abilities);
     }

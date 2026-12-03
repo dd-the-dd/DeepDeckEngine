@@ -79,6 +79,10 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect["action"]
                     .get("spendManaAsAnyType")
                     .is_none_or(Value::is_boolean)
+                // CR 609.4b: an allowance the payment search applies.
+                && effect["action"]
+                    .get("spendManaAsThough")
+                    .is_none_or(super::super::mana_spending_policy::spend_as_though_supported)
                 // CR 614.1a: the graveyard exile its spells carry; only a
                 // cast permission casts spells.
                 && effect["action"]
@@ -386,6 +390,9 @@ impl GameEngine {
                     // CR 609.4b: mana of any type can be spent to cast it.
                     if effect["action"]["spendManaAsAnyType"].as_bool() == Some(true) {
                         permission["spendManaAsAnyType"] = Value::Bool(true);
+                    }
+                    if let Some(allowance) = effect["action"].get("spendManaAsThough") {
+                        permission["spendManaAsThough"] = allowance.clone();
                     }
                     if let Some(replacement) = effect["action"].get("exileInsteadOfGraveyard") {
                         permission["exileInsteadOfGraveyard"] = replacement.clone();

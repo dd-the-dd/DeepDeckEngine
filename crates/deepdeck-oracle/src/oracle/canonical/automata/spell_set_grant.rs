@@ -10,7 +10,9 @@
 //!                | "the" "first" SPELLS "each" "turn"     -- one spell a turn
 //!                | SPELLS "you control"                  -- spells on the stack
 //! PREDICATE     := ("have" | "has") KEYWORD | "can't" "be" "cast"
-//! SPELLS        := the shared spell-cast collection (`recognize_spell_cast_collection`)
+//! SPELLS        := the shared spell-cast collection with its cast origin
+//!                  (`recognize_spell_cast_collection_with_origin`: `spells
+//!                  you cast from exile`, `from your hand`)
 //! KEYWORD       := a parameterless keyword (`convoke`, `split second`)
 //!                | "conspire"
 //!                | "replicate" MANA-COST
@@ -32,7 +34,7 @@ use super::super::{MachineFailure, MachineResult, OracleTokenCursor};
 use super::{
     GrantedKeyword, ManaCostNode, ObjectControllerScope, ObjectKind, ObjectPredicate,
     SpellCastQueryNode, recognize_keyword_quality, recognize_mana_cost, recognize_object_set_query,
-    recognize_parameterless_keyword, recognize_spell_cast_collection,
+    recognize_parameterless_keyword, recognize_spell_cast_collection_with_origin,
 };
 
 /// What the static rule says of its spells.
@@ -181,7 +183,9 @@ fn recognize_spell_subject(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<(SpellCastQueryNode, bool)> {
     let mut trial = cursor.clone();
-    match recognize_spell_cast_collection(&mut trial) {
+    // `Spells you cast from exile have convoke` (CR 601.2a): the cast origin
+    // stays a member of the spell conjunction; the lowering records it.
+    match recognize_spell_cast_collection_with_origin(&mut trial) {
         Ok(spells) => {
             *cursor = trial;
             Ok((spells, false))

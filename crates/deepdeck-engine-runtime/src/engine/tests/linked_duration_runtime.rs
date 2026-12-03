@@ -356,3 +356,55 @@ fn parsed_act_of_treason_takes_untaps_and_hastes_until_end_of_turn() {
             && modifier["originalController"] == "player-1"
     }));
 }
+
+const BANISHMENT: &str = "Flash\nWhen this enchantment enters, exile target nonland permanent an opponent controls and all other nonland permanents your opponents control with the same name as that permanent until this enchantment leaves the battlefield.";
+
+fn named_creature(instance_id: &str, name: &str, owner: &str) -> CardInstance {
+    let mut definition = test_definition(instance_id, "Creature — Bear");
+    definition.name = name.to_string();
+    test_instance(instance_id, definition, owner)
+}
+
+/// CR 610.3: the trailing `until` modifies the shared exile verb of the
+/// gapped coordination, so the target and its same-named copies all return.
+#[test]
+fn parsed_coordinated_until_exile_returns_the_target_and_its_namesakes() {
+    let mut engine = test_engine(2);
+    let source = parsed_permanent("banishment", "Banishment", "Enchantment", BANISHMENT);
+    enter_with_trigger(
+        &mut engine,
+        source,
+        vec![
+            (1, named_creature("captive", "Twin Bear", "player-1")),
+            (1, named_creature("namesake", "Twin Bear", "player-1")),
+            (
+                1,
+                test_instance(
+                    "bystander",
+                    test_definition("bystander", "Land — Forest"),
+                    "player-1",
+                ),
+            ),
+        ],
+    );
+    engine
+        .resolve_top_stack(&mut EmeritusDecisionProvider)
+        .expect("the entry trigger resolves");
+    assert!(in_exile(&engine, "captive"));
+    assert!(in_exile(&engine, "namesake"));
+    assert!(!in_exile(&engine, "bystander"));
+
+    engine
+        .move_permanent_to_graveyard("banishment", "destroyed")
+        .expect("the source leaves the battlefield");
+    engine
+        .check_state_based_actions_with_provider(Some(&mut EmeritusDecisionProvider))
+        .expect("the linked returns complete");
+    for id in ["captive", "namesake", "bystander"] {
+        assert!(!in_exile(&engine, id), "{id} is back");
+        assert!(
+            engine.permanent_position(id).is_some(),
+            "{id} is on the battlefield"
+        );
+    }
+}

@@ -92,6 +92,9 @@ pub(in crate::oracle::canonical) fn quantified_player_action_starts(
         2
     } else if is(1, "other") && is(2, "player") {
         3
+    } else if let Some((_, width)) = super::partitive_player_population_width(cursor) {
+        // `each of your opponents`, `each of that player's opponents`.
+        width
     } else {
         return false;
     };
@@ -149,8 +152,12 @@ pub(in crate::oracle::canonical) fn recognize_quantified_player_action(
             cursor.rollback(checkpoint);
             break;
         }
-        actions.push(super::read_with_acting_player(cursor, |action| {
-            recognize_quantified_action(action, context)
+        // A later action may restate what each member's preceding action
+        // produced (`then draws that many cards`, CR 608.2c, 101.4).
+        actions.push(super::read_member_step_action(cursor, |cursor| {
+            super::read_with_acting_player(cursor, |action| {
+                recognize_quantified_action(action, context)
+            })
         })?);
     }
     cursor.enter("effect.quantified-player.complete");

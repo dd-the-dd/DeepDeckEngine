@@ -78,27 +78,6 @@
       }
     },
     {
-      "id": "known-gap-smile-at-death-exact-up-to-literal-power",
-      "request": {
-        "cardName": "Smile at Death",
-        "typeLine": "Enchantment",
-        "manaCost": "{3}{W}{W}",
-        "oracleText": "At the beginning of your upkeep, return up to two target creature cards with power 2 or less from your graveyard to the battlefield. Put a +1/+1 counter on each of those creatures.",
-        "layout": "normal",
-        "faces": []
-      },
-      "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "code": "oracle_machine_failure",
-            "state": "permanent.subject.object-set-anaphor.antecedent"
-          }
-        ]
-      }
-    },
-    {
       "id": "vesperlark-exact-literal-power-leaves-trigger",
       "request": {
         "cardName": "Vesperlark",

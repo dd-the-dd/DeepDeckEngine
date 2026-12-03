@@ -180,6 +180,7 @@ fn in_slice(sequence: &EffectSequenceNode, nested: bool) -> bool {
             | CardActionNode::RevealUntil { .. }
             | CardActionNode::Choose(_)
             | CardActionNode::ChooseFromZone(_)
+            | CardActionNode::ChooseHidden(_)
             | CardActionNode::GrantKeyword(_)
             | CardActionNode::ChooseTargetCards(_)
             | CardActionNode::Shuffle { .. } => false,
@@ -274,7 +275,8 @@ fn program_in_slice(program: &EffectProgramNode) -> bool {
         | EffectProgramNode::Alternatives { .. }
         | EffectProgramNode::Offer { .. }
         | EffectProgramNode::CreatedReplacement { .. }
-        | EffectProgramNode::OncePerTurn { .. } => false,
+        | EffectProgramNode::OncePerTurn { .. }
+        | EffectProgramNode::Modal { .. } => false,
     }
 }
 
@@ -469,6 +471,7 @@ fn resolve_sequence(
                 | CardActionNode::RevealUntil { .. }
                 | CardActionNode::Choose(_)
                 | CardActionNode::ChooseFromZone(_)
+                | CardActionNode::ChooseHidden(_)
                 | CardActionNode::GrantKeyword(_)
                 | CardActionNode::ChooseTargetCards(_)
                 | CardActionNode::Shuffle { .. } => {
@@ -580,6 +583,11 @@ pub(in crate::oracle::canonical) enum ActionResultObjectPlan {
     /// card chosen at random and revealed): a numeric property read names
     /// it by this id, any other reader as the decision's result.
     Decision(String),
+    /// The producer moved the one card it declared as its target (`return
+    /// target Elf card from your graveyard to your hand`, CR 115.1): every
+    /// reader names that declaration, which keeps the card's identity
+    /// wherever the move put it.
+    Declared(String),
 }
 
 /// The plans of one lowered sequence, by producing action.
@@ -721,6 +729,34 @@ fn producer_plan(lowered: &mut [Value], effect_index: usize) -> Option<ActionRes
     bound
 }
 
+/// The id of the one card target declaration the lowered card zone change
+/// moves (`chosenTarget` / `chosenTargets`), when it names exactly one.
+fn declared_card_target_id(lowered: &[Value]) -> Option<String> {
+    fn visit(value: &Value, found: &mut Vec<String>) {
+        match value {
+            Value::Object(map) => {
+                if matches!(
+                    map.get("kind").and_then(Value::as_str),
+                    Some("chosenTarget" | "chosenTargets")
+                ) && let Some(id) = map.get("id").and_then(Value::as_str)
+                    && !found.iter().any(|known| known == id)
+                {
+                    found.push(id.to_owned());
+                }
+                map.values().for_each(|child| visit(child, found));
+            }
+            Value::Array(items) => items.iter().for_each(|child| visit(child, found)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    lowered.iter().for_each(|effect| visit(effect, &mut found));
+    let [id] = found.as_slice() else {
+        return None;
+    };
+    Some(id.clone())
+}
+
 /// Records, where the program's top-level actions still have their written
 /// positions, how each action that selected or moved exactly one object
 /// names it (CR 608.2c). Only a reader's binding later makes the plan
@@ -733,9 +769,13 @@ pub(in crate::oracle::canonical) fn plan_action_result_objects(
 ) -> ActionResultObjectPlans {
     let mut plans = ActionResultObjectPlans::new();
     for (effect_index, effect) in sequence.effects.iter().enumerate() {
-        let Some(result) = action_result_object(effect, effect_index) else {
+        let result = action_result_object(effect, effect_index);
+        // A card zone change that declared exactly one card target moved
+        // that card (`declared_card_target`): its readers name the target.
+        let moved_card_target = matches!(declared_card_target(effect), Some((true, _)));
+        if result.is_none() && !moved_card_target {
             continue;
-        };
+        }
         let (Some(&(from, _)), Some(&(to, _))) = (
             action_starts.get(effect_index),
             action_starts.get(effect_index + 1),
@@ -746,6 +786,12 @@ pub(in crate::oracle::canonical) fn plan_action_result_objects(
             continue;
         }
         let lowered = &mut effects[from..to];
+        let Some(result) = result else {
+            if let Some(id) = declared_card_target_id(lowered) {
+                plans.insert(effect_index, ActionResultObjectPlan::Declared(id));
+            }
+            continue;
+        };
         let plan = if result.reference.permanent {
             battlefield_producer_plan(lowered, effect_index)
         } else {
@@ -900,6 +946,7 @@ pub(in crate::oracle::canonical) fn resolve_action_result_objects(
                 single(decision.as_str()),
                 json!({ "kind": "decisionResult", "decisionId": decision }),
             ),
+            ActionResultObjectPlan::Declared(id) => (chosen_target(&id), chosen_target(&id)),
         };
         let pending = action_result_binding(effect_index);
         if object != single(pending.as_str()) || numeric != single(pending.as_str()) {
@@ -1021,6 +1068,7 @@ pub(in crate::oracle::canonical) fn resolve_prior_step_result_readers(
                 single(decision.as_str()),
                 json!({ "kind": "decisionResult", "decisionId": decision }),
             ),
+            ActionResultObjectPlan::Declared(id) => (chosen_target(&id), chosen_target(&id)),
         };
         producer_effects
             .iter_mut()

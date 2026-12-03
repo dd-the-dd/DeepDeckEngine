@@ -89,14 +89,27 @@ pub(in crate::oracle::canonical) fn lower_object_choice(
         declarations,
     )
     .map_err(TargetlessLoweringError::expectation)?;
-    let maximum = lower_targetless_numeric_expression(
-        &NumericExpression::Atom(choice.quantity.maximum),
-        declarations,
-    )
-    .map_err(TargetlessLoweringError::expectation)?;
     let decision = format!("effect{effect_index}:choosePermanents");
     let mut candidates = json!({"kind": "permanents", "where": predicate.clone()});
-    let mut domain = json!({"kind": "eachPermanent", "where": predicate});
+    // `any number of QUERY`: the population of the candidates' domain
+    // bounds the choice (the engine clamps it to the candidates), the same
+    // maximum an `any number of target` declaration uses.
+    let maximum = if choice.unbounded {
+        lower_unbounded_target_maximum(&candidates)
+            .ok_or("a permanent domain whose population bounds `any number of`")?
+    } else {
+        lower_targetless_numeric_expression(
+            &NumericExpression::Atom(choice.quantity.maximum),
+            declarations,
+        )
+        .map_err(TargetlessLoweringError::expectation)?
+    };
+    // The domain of `the rest` is the candidates' population; a set
+    // constraint checks only the chosen set (CR 608.2c).
+    let mut domain = json!({"kind": "eachPermanent"});
+    if let Some(filter) = super::object_predicate::without_set_constraints(&predicate) {
+        domain["where"] = filter;
+    }
     if let Some(player) = query_controller {
         candidates["controller"] = player.clone();
         domain["player"] = player;
@@ -156,6 +169,21 @@ pub(in crate::oracle::canonical) fn lower_object_choice(
             chosen: None,
         });
     }
+    // `sacrifices all other QUERY`: the rest is taken within the stated
+    // query of the chooser's own permanents instead of the choice's domain
+    // (whose set constraint names no candidate, CR 608.2d).
+    let domain = match action {
+        ChoiceRemainderAction::SacrificeOthers(others) => {
+            let (others, controller_filter) =
+                lower_permanent_query_in_context(others, declarations)
+                    .map_err(TargetlessLoweringError::expectation)?;
+            let Some(LoweredQueryController::Player(player)) = controller_filter else {
+                return Err("the chooser's own permanents as the rest it sacrifices");
+            };
+            json!({"kind": "eachPermanent", "where": others, "player": player})
+        }
+        _ => domain,
+    };
     // `the rest`: the chooser's domain without the chosen objects, fixed
     // when the chooser chooses.
     let unchosen = unchosen_objects_binding(effect_index);
@@ -166,7 +194,7 @@ pub(in crate::oracle::canonical) fn lower_object_choice(
         }
         // CR 701.21a: only a permanent's controller sacrifices it. Every
         // chooser sacrifices its own unchosen permanents in one batch.
-        ChoiceRemainderAction::Sacrifice => {
+        ChoiceRemainderAction::Sacrifice | ChoiceRemainderAction::SacrificeOthers(_) => {
             if choice.query.controller != Some(ObjectControllerScope::AbilityController) {
                 return Err("the chooser's own permanents as the rest it sacrifices");
             }

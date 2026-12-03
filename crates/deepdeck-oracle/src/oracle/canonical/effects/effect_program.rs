@@ -103,7 +103,8 @@ pub(in crate::oracle::canonical) fn step_reads_observed_cards(step: &EffectProgr
         }
         EffectProgramNode::Alternatives { .. }
         | EffectProgramNode::Offer { .. }
-        | EffectProgramNode::CreatedReplacement { .. } => return false,
+        | EffectProgramNode::CreatedReplacement { .. }
+        | EffectProgramNode::Modal { .. } => return false,
     };
     super::effect_sequence::next_action_reads_observed_cards(&sequence.effects)
 }
@@ -266,12 +267,30 @@ fn lower_unlimited_program_step<E>(
             PerformanceOutcome::Reflexive => scope.clear_antecedent(),
         }
         scope.set_inherited_player_targets(producer_players.clone());
-        let mut body = lower_with(cursor, body.inner_sequence(), scope)?;
+        // `When you do, choose one — ...`: a modal reflexive body is the
+        // shared modal lowering (its `chooseModes` declaration becomes the
+        // reflexive ability's own, CR 603.12, 700.2b).
+        let mut body = match body.as_ref() {
+            EffectProgramNode::Modal { modal, .. } => {
+                lower_effect_sequence_modal(cursor, modal).map_err(&program_failure)?
+            }
+            _ => lower_with(cursor, body.inner_sequence(), scope)?,
+        };
         // `If you do, ... that creature's power`: the body's reads of the
         // object the instruction selected or moved name its recording.
         cursor.enter("lower.program.outcome.producer-result");
         resolve_prior_step_result_readers(producer, &mut action.effects, &mut body.effects)
             .and_then(|()| resolve_prior_step_target_readers(&action.decisions, &mut body.effects))
+            // `If you do, draw that many cards`: the body's restated amount
+            // names the instruction's recorded quantity (CR 608.2c, 603.12).
+            .and_then(|()| {
+                resolve_prior_step_quantity_readers(
+                    &mut action.effects,
+                    &mut body.decisions,
+                    &mut body.effects,
+                    result.as_ref(),
+                )
+            })
             .map_err(|expected| program_failure(cursor.fail(expected)))?;
         // `You may copy the exiled card. If you do, you may cast the copy`:
         // the body casts the copies its producer created (CR 707.12).
@@ -444,6 +463,21 @@ fn lower_unlimited_program_step<E>(
     // it observes or narrows does not escape to the later sentences. A plain
     // sentence's last observing action records what it observed when the
     // next sentence reads it.
+    // `you may pay {E}{E}. When you do, choose one — ...`: a modal reflexive
+    // body has no written sequence; the wrapper lowers its modes.
+    if let EffectProgramNode::Outcome {
+        producer: OutcomeProducer::Cost(_),
+        body,
+        ..
+    } = step
+        && matches!(body.as_ref(), EffectProgramNode::Modal { .. })
+    {
+        let empty = LoweredEffectSequence {
+            decisions: Vec::new(),
+            effects: Vec::new(),
+        };
+        return wrap_lowered_effect_program(cursor, step, empty).map_err(program_failure);
+    }
     let before = scope.clone();
     let wrapped = !matches!(step, EffectProgramNode::Sequence(_));
     scope.set_continuation_reads_cards(!wrapped && later_reads_cards);
@@ -497,6 +531,9 @@ enum GroupMemberRole {
     Neutral,
     /// An action whose performance the runtime measures.
     Measured,
+    /// A value chosen from a nonempty domain (`you may choose a card type.
+    /// If you do, ...`): performed whenever the optional instruction is.
+    ValueChoice,
 }
 
 fn group_member_role(member: &Value) -> Option<GroupMemberRole> {
@@ -504,6 +541,13 @@ fn group_member_role(member: &Value) -> Option<GroupMemberRole> {
         Some("chooseCards" | "choosePermanents") if member["id"].is_string() => {
             Some(GroupMemberRole::Selection)
         }
+        Some(
+            "chooseOption" | "chooseCreatureType" | "chooseColor" | "chooseCardName"
+            | "chooseBasicLandType"
+            // The amount of a later payment (`pay any amount of life`, CR
+            // 107.1c): chosen from its bounded range, the payment measured.
+            | "chooseNumber",
+        ) if member["id"].is_string() => Some(GroupMemberRole::ValueChoice),
         Some("bind") if member["id"].is_string() => Some(GroupMemberRole::Neutral),
         // The order of cards a later member moves into a library (CR 401.4):
         // always performed, its decision is read by the measured move.
@@ -541,7 +585,14 @@ fn measured_instruction_of(effects: &[Value]) -> Option<MeasuredInstruction> {
     // do, ...` is performed when the requested cards were chosen.
     roles
         .iter()
-        .any(|role| matches!(role, GroupMemberRole::Measured | GroupMemberRole::Selection))
+        .any(|role| {
+            matches!(
+                role,
+                GroupMemberRole::Measured
+                    | GroupMemberRole::Selection
+                    | GroupMemberRole::ValueChoice
+            )
+        })
         .then(|| MeasuredInstruction::Group(effects.to_vec()))
 }
 
@@ -1111,10 +1162,20 @@ fn lower_optional_action(
     player: Value,
     action: Vec<Value>,
     outcome: PerformanceOutcome,
-    body: LoweredEffectSequence,
-    otherwise: Option<LoweredEffectSequence>,
+    mut body: LoweredEffectSequence,
+    mut otherwise: Option<LoweredEffectSequence>,
 ) -> MachineResult<LoweredEffectSequence> {
     cursor.enter("lower.program.optional-action.action");
+    // `you may choose a card type. If you do, ...`: the outcome reads the
+    // type the optional instruction chose, rebound to that type's class.
+    if let Some(Some(reader)) = super::resolution_type_choice::nested_type_choice(&action) {
+        cursor.enter("lower.choose.type.consumer");
+        for outcome in std::iter::once(&mut body).chain(otherwise.as_mut()) {
+            super::resolution_type_choice::bind_chosen_type_readers(&mut outcome.effects, reader)
+                .map_err(|expected| cursor.fail(expected))?;
+        }
+        cursor.enter("lower.program.optional-action.action");
+    }
     // A permission whose one instruction is the player's own fixed payment
     // (`that player may pay {2}. If the player doesn't, ...`) is the shared
     // optional resolution cost program: one concept, one primitive, whether
@@ -1295,9 +1356,11 @@ fn local_result_names(effect: &Value) -> std::collections::BTreeSet<String> {
     fn walk(value: &Value, names: &mut std::collections::BTreeSet<String>) {
         match value {
             Value::Object(map) => {
+                // A reader names a result (`boundValue`: the amount an
+                // instruction recorded), it does not produce one.
                 let reference = matches!(
                     map.get("kind").and_then(Value::as_str),
-                    Some("chosenTarget" | "chosenTargets")
+                    Some("chosenTarget" | "chosenTargets" | "boundValue")
                 );
                 for (key, child) in map {
                     if let ("bind" | "id", Value::String(name)) = (key.as_str(), child)
@@ -1443,6 +1506,11 @@ pub(in crate::oracle::canonical) fn concatenate_program_steps(
     // `You may VERB. If you do or ...`: an outcome whose producer is the
     // previous step's instruction (`optional_outcome.rs`).
     resolve_program_optional_outcomes(cursor, &mut program.effects)?;
+    // `You may reveal that card. If a creature card is revealed this way`: a
+    // restated result of the optional instruction before it.
+    cursor.enter("lower.action-result.optional-producer");
+    absorb_optional_result_conditions(&mut program.effects)
+        .map_err(|expected| cursor.fail(expected))?;
     Ok(program)
 }
 
@@ -1474,6 +1542,16 @@ pub(in crate::oracle::canonical) fn wrap_lowered_effect_program(
         EffectProgramNode::OncePerTurn { .. } => {
             cursor.enter("lower.program.once-each-turn");
             Err(cursor.fail("a once-each-turn rider lowered around its program's steps"))
+        }
+        // The modal body of a reflexive ability: its written sequence is
+        // empty, and its modes are the shared modal lowering.
+        EffectProgramNode::Modal { modal, .. } => {
+            cursor.enter("lower.program.reflexive.modal");
+            cursor.require(
+                lowered.decisions.is_empty() && lowered.effects.is_empty(),
+                "a modal reflexive body without a written sequence of its own",
+            )?;
+            lower_effect_sequence_modal(cursor, modal)
         }
         EffectProgramNode::Outcome {
             producer: OutcomeProducer::Action(_),
@@ -1572,6 +1650,17 @@ fn lower_optional_cost_outcome(
                 .is_none_or(|otherwise| !otherwise.effects.is_empty()),
         "a nonempty optional-cost outcome program",
     )?;
+    // The object the payment moved, read by the outcome (CR 608.2h).
+    let mut lowered = lowered;
+    let paid_object = bind_resolution_cost_readers(&mut lowered.decisions)
+        | bind_resolution_cost_readers(&mut lowered.effects);
+    // The complement names the one target the written outcome declared.
+    let mut otherwise = otherwise;
+    if let Some(otherwise) = otherwise.as_mut() {
+        cursor.enter("lower.program.optional-cost.complement-target");
+        resolve_prior_step_target_readers(&lowered.decisions, &mut otherwise.effects)
+            .map_err(|expected| cursor.fail(expected))?;
+    }
     let cost = lower_resolution_cost(cost);
     let (decisions, effects, decline) = match outcome {
         // Targets of an ordinary outcome belong to the enclosing ability
@@ -1597,15 +1686,19 @@ fn lower_optional_cost_outcome(
         &decisions,
         "distinct declaration ids across the outcome and its complement",
     )?;
+    let mut program = json!({
+        "kind": "optionalPayCostPerformEffects",
+        "player": player,
+        "cost": cost,
+        "effects": effects,
+        "declineEffects": decline,
+    });
+    if paid_object {
+        program["bindPaidObject"] = json!(RESOLUTION_COST_PAID_OBJECT);
+    }
     Ok(LoweredEffectSequence {
         decisions,
-        effects: vec![json!({
-            "kind": "optionalPayCostPerformEffects",
-            "player": player,
-            "cost": cost,
-            "effects": effects,
-            "declineEffects": decline,
-        })],
+        effects: vec![program],
     })
 }
 

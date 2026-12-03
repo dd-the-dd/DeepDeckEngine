@@ -259,6 +259,26 @@ fn read_exception_item(
             )?;
             cursor.consume_phrase(&["this", "ability"])?;
             exceptions.retains_this_ability = true;
+            // `has this ability and "..."`: the retention coordinated with a
+            // granted list (CR 707.9b), the mirror of `has flying and this
+            // ability`. Only a quoted ability or a keyword list item follows.
+            if word_at(cursor, 0, "and") && {
+                let mut item = cursor.clone();
+                item.consume("and").is_ok()
+                    && (quoted_ability_starts(&item)
+                        || recognize_effect_owned_granted_ability_list(
+                            &mut item,
+                            GRANTED_OBJECT_TYPE_LINE,
+                        )
+                        .is_ok())
+            } {
+                cursor.enter("token.copy.except.this-ability.granted");
+                cursor.consume("and")?;
+                let list =
+                    recognize_effect_owned_granted_ability_list(cursor, GRANTED_OBJECT_TYPE_LINE)?;
+                changes.characteristics.keywords.extend(list.keywords);
+                changes.characteristics.abilities.extend(list.abilities);
+            }
         } else {
             // `has flying and this ability`: the granted list ends where the
             // coordinated `this ability` retention begins (CR 707.9b).

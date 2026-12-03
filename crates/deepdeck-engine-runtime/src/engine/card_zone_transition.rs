@@ -39,6 +39,7 @@ pub(super) fn node_requires_checkpoint(value: &serde_json::Value) -> bool {
                 | "exileFromTopUntil"
                 | "createCardCopy"
                 | "conjureNamedCard"
+                | "conjureCards"
         )
     )
 }
@@ -571,6 +572,8 @@ pub(super) enum PreparedGraveyardDestination {
         zone: super::replacement_pipeline::ReplacedGraveyardZone,
         detail: serde_json::Value,
         reflexive: Option<(CardInstance, serde_json::Value)>,
+        /// The source a replacement exile is linked to (CR 607.2a).
+        link_source: Option<CardInstance>,
     },
 }
 
@@ -668,7 +671,8 @@ impl GameEngine {
                 }
                 GraveyardReplacementOrigin::Static | GraveyardReplacementOrigin::Temporary
                     if proposal.program.zone == ReplacedGraveyardZone::Exile
-                        && proposal.program.reflexive.is_none() =>
+                        && proposal.program.reflexive.is_none()
+                        && proposal.program.link_source.is_none() =>
                 {
                     PreparedGraveyardDestination::Exile {
                         source_card_id: card.instance_id.clone(),
@@ -690,6 +694,7 @@ impl GameEngine {
                             proposal.program.zone,
                         ),
                         reflexive: proposal.program.reflexive,
+                        link_source: proposal.program.link_source,
                     }
                 }
             },
@@ -769,11 +774,17 @@ impl GameEngine {
                 zone,
                 detail,
                 reflexive,
+                link_source,
                 ..
             } => {
                 let card_id = card.instance_id.clone();
                 let owner = self.state.players[player_index].id.clone();
                 self.place_replaced_graveyard_card(player_index, card, zone);
+                if let Some(source) = link_source
+                    && zone == super::replacement_pipeline::ReplacedGraveyardZone::Exile
+                {
+                    self.register_linked_exiled_card(&source, &card_id)?;
+                }
                 self.record_event(
                     "graveyardDestinationReplaced",
                     Some(owner),

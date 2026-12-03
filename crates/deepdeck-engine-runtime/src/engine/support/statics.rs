@@ -87,6 +87,9 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
     if let Some(supported) = static_damage_prevention::modifier_supported(modifier) {
         return supported;
     }
+    if let Some(supported) = land_mana_replacement::modifier_supported(modifier) {
+        return supported;
+    }
     if let Some(supported) = evasion_exception::modifier_supported(modifier) {
         return supported;
     }
@@ -149,6 +152,7 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
             player_reference_supported(&modifier["player"])
                 && integer_value(&modifier["minimumManaValue"]).is_some_and(|minimum| minimum >= 0)
                 && stack_filter_supported(&modifier["where"])
+                && spell_grant_origin_supported(modifier)
         }
         Some("grantProtectionChosenCardType") => {
             static_object_selector_supported(&modifier["objects"])
@@ -184,6 +188,10 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         Some("playCardsFromTopLibrary") => {
             player_reference_supported(&modifier["player"])
                 && card_filter_supported(&modifier["where"])
+                && modifier.get("asThoughFlash").is_none_or(Value::is_boolean)
+                && modifier
+                    .get("additionalCost")
+                    .is_none_or(casting_permission_modes::permission_additional_cost_supported)
         }
         Some("preventCreatureDamageToSelf") => value_kind(&modifier["object"]) == Some("self"),
         Some("preventMinusOneCounters") => {
@@ -402,9 +410,11 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                     .is_none_or(Value::is_boolean)
                 && modifier.get("linkedToSource").is_none_or(Value::is_boolean)
                 && modifier.get("onceEachTurn").is_none_or(Value::is_boolean)
-                && modifier
-                    .get("additionalCost")
-                    .is_none_or(resolution_optional_card_cost_supported)
+                && modifier.get("additionalCost").is_none_or(|cost| {
+                    resolution_optional_card_cost_supported(cost)
+                        || (modifier["sourceZone"].as_str() != Some("hand")
+                            && casting_permission_modes::permission_additional_cost_supported(cost))
+                })
         }
 
         Some("combatNonmanaActionsProhibited") => true,
@@ -448,11 +458,13 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
             value_kind(&modifier["spells"]) == Some("spells")
                 && player_reference_supported(&modifier["spells"]["controller"])
                 && stack_filter_supported(&modifier["spells"]["where"])
+                && spell_grant_origin_supported(modifier)
         }
         Some("grantConvoke" | "grantImprovise") => {
             value_kind(&modifier["spells"]) == Some("spells")
                 && player_reference_supported(&modifier["spells"]["controller"])
                 && stack_filter_supported(&modifier["spells"]["where"])
+                && spell_grant_origin_supported(modifier)
         }
         Some("grantFlashCasting") => {
             player_reference_supported(&modifier["player"])
@@ -470,7 +482,15 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                     .is_none_or(Value::is_boolean)
         }
         Some("grantKeyword") => {
-            static_keyword_selector_supported(&modifier["objects"])
+            (static_keyword_selector_supported(&modifier["objects"])
+                || (static_related_selector::related_static_selector_supported(
+                    &modifier["objects"],
+                ) && modifier["keyword"].as_str().is_some_and(|keyword| {
+                    // Riot and the combat markers read their selector
+                    // through their own matchers, which see no relation.
+                    keyword != "riot"
+                        && !attack_defender_restriction::is_combat_restriction_marker(keyword)
+                })))
                 && (keyword_kind_supported(&json!({ "kind": modifier["keyword"] }))
                     || modifier["keyword"].as_str() == Some("myriad"))
                 && modifier.get("condition").is_none_or(condition_supported)
@@ -546,7 +566,8 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         }
         Some("modifyActivationCost") => casting_cost::modify_activation_cost_supported(modifier),
         Some("modifyPowerToughness") => {
-            static_object_selector_supported(&modifier["objects"])
+            (static_object_selector_supported(&modifier["objects"])
+                || static_related_selector::related_static_selector_supported(&modifier["objects"]))
                 && numeric_expression_supported(&modifier["power"])
                 && numeric_expression_supported(&modifier["toughness"])
                 && modifier.get("condition").is_none_or(condition_supported)
@@ -631,7 +652,7 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         }
         Some("reduceCastingCost") => {
             player_query::population_supported(&modifier["player"])
-                && card_filter_supported(&modifier["where"])
+                && casting_cost::reduction_spell_filter_supported(modifier)
                 && numeric_expression_supported(&modifier["amount"])
                 && modifier
                     .get("coloredMana")
@@ -657,6 +678,12 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                     )
                 })
                 && modifier.get("excludeSource").is_none_or(Value::is_boolean)
+                && modifier.get("spellOwner").is_none_or(|relation| {
+                    matches!(
+                        relation.as_str(),
+                        Some("abilityController" | "notAbilityController")
+                    )
+                })
                 && modifier.get("condition").is_none_or(condition_supported)
         }
         Some("removeCardTypeWhile") => {
@@ -736,6 +763,7 @@ pub(in crate::engine) fn casting_static_rule_supported(rule: &Value) -> bool {
             !modifiers.is_empty()
                 && modifiers.iter().all(|modifier| {
                     casting_cost::own_casting_increase_supported(modifier)
+                        || mana_spending_policy::x_mana_restriction_modifier_supported(modifier)
                         || (value_kind(modifier) == Some("reduceOwnGenericCastingCost")
                             && numeric_expression_supported(&modifier["amount"])
                             && modifier

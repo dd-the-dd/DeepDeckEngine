@@ -75,10 +75,10 @@ pub(super) fn effect_supported(effect: &Value) -> Option<bool> {
                 Some("land") => land_subtype_set_supported(effect),
                 _ => false,
             }
-            && matches!(
+            && (matches!(
                 value_kind(&effect["duration"]),
                 Some("permanent" | "untilEndOfCurrentTurn")
-            )
+            ) || condition_durations::object_watched_duration_supported(&effect["duration"]))
     })
 }
 
@@ -264,6 +264,20 @@ impl GameEngine {
         let mode = effect["mode"].as_str().unwrap_or_default();
         let temporary = value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn");
         let turn_number = self.state.turn_number;
+        // CR 611.2b: a watched state bounds the change of this object.
+        let watch = if condition_durations::is_watched_duration(&effect["duration"]) {
+            match self.begin_object_watched_duration(
+                &effect["duration"],
+                stack_object,
+                &instance_id,
+            ) {
+                condition_durations::WatchedDurationStart::Watch(watch) => Some(watch),
+                condition_durations::WatchedDurationStart::NeverStarts
+                | condition_durations::WatchedDurationStart::Unwatched => return,
+            }
+        } else {
+            None
+        };
         if mode != "all" {
             // CR 205.3d: an object cannot gain a subtype unless it has a
             // type that can carry one, read after earlier layer-4 effects of
@@ -298,6 +312,9 @@ impl GameEngine {
         }
         if temporary {
             marker["temporaryUntilTurn"] = Value::from(turn_number);
+        }
+        if let Some(watch) = watch {
+            marker[condition_durations::WATCH_FIELD] = watch;
         }
         rules.push(marker);
         self.record_event(

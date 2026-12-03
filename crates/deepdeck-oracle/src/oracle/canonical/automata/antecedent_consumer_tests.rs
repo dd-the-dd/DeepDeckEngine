@@ -321,23 +321,26 @@ fn a_declined_or_cost_producer_publishes_no_result() {
             .any(|state| state == "numeric.genitive.antecedent"),
         "{oracle}: {states:?}"
     );
-    // `You may sacrifice a creature.` is an optional action, not a cost: its
-    // measured instruction binds the sacrificed creature, whose power the
-    // `If you do` body reads as last known information (CR 608.2h).
+    // `You may sacrifice a creature. If you do` is the same optional
+    // resolution cost with or without a read of the sacrificed object
+    // (`If you do, draw a card` lowers there too): the paid creature is
+    // bound when the cost is paid, and the `If you do` body reads its power
+    // as last known information (CR 608.2h).
     let (status, rules, states) = parse(
         "Sorcery",
         "You may sacrifice a creature. If you do, draw cards equal to that creature's power.",
     );
     assert_eq!(status, "canonical", "{states:?}");
-    let sacrifices = effects_of_kind(&rules, "sacrificePermanents");
-    let [sacrifice] = sacrifices.as_slice() else {
-        panic!("one sacrifice: {rules:#?}");
+    let programs = effects_of_kind(&rules, "optionalPayCostPerformEffects");
+    let [program] = programs.as_slice() else {
+        panic!("one optional cost program: {rules:#?}");
     };
+    assert_eq!(program["cost"]["kind"], "sacrificePermanent");
     let reads = effects_of_kind(&rules, "powerOf");
     let [read] = reads.as_slice() else {
         panic!("one power read: {rules:#?}");
     };
-    assert_eq!(read["object"]["binding"], sacrifice["bind"]);
+    assert_eq!(read["object"]["binding"], program["bindPaidObject"]);
 }
 
 #[test]

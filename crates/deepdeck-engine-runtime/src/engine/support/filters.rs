@@ -11,9 +11,10 @@ pub(in crate::engine) fn card_filter_supported(filter: &Value) -> bool {
             | "colorContains"
             | "colorDoesNotContain",
         ) => filter["value"].is_string(),
-        Some("chosenCreatureType" | "chosenCardType" | "chosenColor" | "chosenCardName") => {
-            filter["decisionId"].is_string()
-        }
+        Some(
+            "chosenCreatureType" | "chosenCardType" | "chosenLandType" | "chosenColor"
+            | "chosenCardName",
+        ) => filter["decisionId"].is_string(),
         Some("manaCostEquals") => filter["value"]
             .as_str()
             .is_some_and(|value| parse_mana_requirement(value).is_some()),
@@ -25,6 +26,8 @@ pub(in crate::engine) fn card_filter_supported(filter: &Value) -> bool {
             | "isPermanentCard"
             | "manaCostContainsX"
             | "historic"
+            | "hasAbility"
+            | "hasManaAbility"
             | "hasActivatedAbility",
         ) => true,
         Some("compare") => {
@@ -45,8 +48,9 @@ pub(in crate::engine) fn card_filter_supported(filter: &Value) -> bool {
         }
         Some("hasKeyword") => filter["value"].is_string(),
         Some("manaValueParity") => {
-            value_kind(&filter["parity"]) == Some("decisionResult")
-                && filter["parity"]["decisionId"].is_string()
+            object_predicate::literal_parity(filter).is_some()
+                || (value_kind(&filter["parity"]) == Some("decisionResult")
+                    && filter["parity"]["decisionId"].is_string())
         }
         Some("totalPowerAndToughnessAtMost") => {
             integer_value(&filter["value"]).is_some_and(|value| value >= 0)
@@ -121,7 +125,7 @@ pub(in crate::engine) fn stack_filter_supported(filter: &Value) -> bool {
                     Some(">=" | ">" | "<=" | "<" | "==")
                 )
         }
-        Some("isLegendary") => true,
+        Some("isLegendary" | "isCommander") => true,
         Some("not") => stack_filter_supported(&filter["operand"]),
         Some("or" | "and") => filter["operands"].as_array().is_some_and(|operands| {
             !operands.is_empty() && operands.iter().all(stack_filter_supported)

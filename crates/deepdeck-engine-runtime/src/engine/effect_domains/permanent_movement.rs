@@ -49,7 +49,9 @@ fn supports_known_effect(effect: &Value) -> bool {
                 ))
                 && matches!(
                     effect["position"].as_str(),
-                    Some("top" | "bottom" | "ownerChoiceTopOrBottom")
+                    Some(
+                        "top" | "bottom" | "ownerChoiceTopOrBottom" | "controllerChoiceTopOrBottom"
+                    )
                 )
                 // CR 401.2: `ORDINAL from the top` keeps N cards above it.
                 && effect.get("cardsAbove").is_none_or(|above| {
@@ -315,11 +317,19 @@ impl GameEngine {
                 let owner_id = self.state.players[player_index].battlefield[card_index]
                     .owner
                     .clone();
-                let position = if effect["position"].as_str() == Some("ownerChoiceTopOrBottom") {
+                // `its owner puts it on their choice of ...` is the owner's
+                // choice; `on your choice of ...` is the controller's
+                // (CR 608.2d).
+                let chooser = match effect["position"].as_str() {
+                    Some("ownerChoiceTopOrBottom") => Some(owner_id.clone()),
+                    Some("controllerChoiceTopOrBottom") => Some(stack_object.controller.clone()),
+                    _ => None,
+                };
+                let position = if let Some(chooser) = chooser {
                     self.choose_resolution_option(
                         stack_object,
                         provider,
-                        &owner_id,
+                        &chooser,
                         vec!["top".to_string(), "bottom".to_string()],
                         "Choose where to put the permanent in your library.",
                     )?

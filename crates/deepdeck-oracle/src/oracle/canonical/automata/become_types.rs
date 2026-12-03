@@ -74,6 +74,10 @@ impl TypeChangeRetention {
 pub(in crate::oracle::canonical) enum ChosenSubtypeClass {
     CreatureType,
     BasicLandType,
+    /// `becomes that type` / `becomes the chosen type`: the type an earlier
+    /// `choose` instruction of the same program chose (CR 608.2d). The
+    /// producer owns its class; the effect sequence binds the reference.
+    ProgramChoice,
 }
 
 /// Characteristics stated by `with ...`, or by a coordinated `has`/`loses`/
@@ -246,6 +250,16 @@ fn become_complement_starts(
         && word_at(&trial, 0, "the")
         && ((word_at(&trial, 1, "creature") && word_at(&trial, 2, "type"))
             || (word_at(&trial, 1, "basic") && word_at(&trial, 2, "land")))
+    {
+        return true;
+    }
+    // `becomes that type` / `becomes the chosen type`: the program's earlier
+    // type choice, read by the complement state below.
+    if !article
+        && ((word_at(&trial, 0, "that") && word_at(&trial, 1, "type"))
+            || (word_at(&trial, 0, "the")
+                && word_at(&trial, 1, "chosen")
+                && word_at(&trial, 2, "type")))
     {
         return true;
     }
@@ -678,6 +692,23 @@ fn run_become_frame<'tokens, Subject: Clone>(
                     BecomeTypesState::Coordination
                 } else if article_here {
                     BecomeTypesState::Article
+                } else if (word_at(cursor, 0, "that") && word_at(cursor, 1, "type"))
+                    || (word_at(cursor, 0, "the")
+                        && word_at(cursor, 1, "chosen")
+                        && word_at(cursor, 2, "type"))
+                {
+                    cursor.enter("effect.become-types.chosen-type-anaphor");
+                    cursor.require(
+                        change.chosen_subtype.is_none() && !change.names_types(),
+                        "one chosen type, without other stated types",
+                    )?;
+                    if word_at(cursor, 0, "that") {
+                        cursor.consume_phrase(&["that", "type"])?;
+                    } else {
+                        cursor.consume_phrase(&["the", "chosen", "type"])?;
+                    }
+                    change.chosen_subtype = Some(ChosenSubtypeClass::ProgramChoice);
+                    BecomeTypesState::Coordination
                 } else if word_at(cursor, 0, "the")
                     && (word_at(cursor, 1, "creature") || word_at(cursor, 1, "basic"))
                 {
@@ -911,7 +942,12 @@ fn run_become_frame<'tokens, Subject: Clone>(
             BecomeTypesState::Duration => {
                 cursor.enter("effect.become-types.duration");
                 let change = cursor.require_value(node.as_mut(), "a type-change subject")?;
-                change.duration = if preposed_duration.is_some() || word_at(cursor, 0, "until") {
+                // `until ...` or `for as long as STATE` (CR 611.2b): the
+                // shared duration reader owns every written window.
+                change.duration = if preposed_duration.is_some()
+                    || word_at(cursor, 0, "until")
+                    || super::source_control_duration_starts(cursor)
+                {
                     Some(recognize_trailing_or_supplied_duration(
                         cursor,
                         preposed_duration,
@@ -1323,7 +1359,8 @@ pub(in crate::oracle::canonical) fn last_program_action_mut(
         | super::EffectProgramNode::Alternatives { .. }
         | super::EffectProgramNode::Offer { .. }
         | super::EffectProgramNode::CreatedReplacement { .. }
-        | super::EffectProgramNode::OncePerTurn { .. } => None,
+        | super::EffectProgramNode::OncePerTurn { .. }
+        | super::EffectProgramNode::Modal { .. } => None,
     }
 }
 

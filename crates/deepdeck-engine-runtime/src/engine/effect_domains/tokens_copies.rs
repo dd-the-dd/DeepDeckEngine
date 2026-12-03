@@ -14,6 +14,14 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect["name"].is_string()
                 && matches!(effect["destination"].as_str(), Some("hand" | "battlefield"))
         }
+        // The digital card creation (`conjure`, `draft`): new cards created
+        // outside the game and bound for the move that brings them in.
+        Some("conjureCards") => {
+            effect["id"].is_string()
+                && player_reference_supported(&effect["player"])
+                && numeric_expression_supported(&effect["count"])
+                && conjured_source_supported(&effect["source"])
+        }
         Some("createTokens") => {
             // A written description states its power and toughness, or none
             // at all with at least one card type: a noncreature token, or a
@@ -110,6 +118,36 @@ fn supports_known_effect(effect: &Value) -> bool {
         Some("ceaseToExist") => {
             object_expression_supported(&effect["objects"])
                 && effect["fromZone"].as_str() == Some("exile")
+        }
+        _ => false,
+    }
+}
+
+/// What a `conjureCards` creation creates: a card of the catalog by its
+/// exact name, a duplicate of each object of a collection, or a card of a
+/// spellbook selected at random or chosen among offered cards.
+fn conjured_source_supported(source: &Value) -> bool {
+    match value_kind(source) {
+        Some("namedCard") => source["name"]
+            .as_str()
+            .is_some_and(|name| !name.trim().is_empty()),
+        Some("duplicate") => object_expression_supported(&source["objects"]),
+        Some("spellbook") => {
+            let book_supported = match value_kind(&source["book"]) {
+                Some("self") => true,
+                Some("named") => source["book"]["name"]
+                    .as_str()
+                    .is_some_and(|name| !name.trim().is_empty()),
+                _ => false,
+            };
+            let selection_supported = match value_kind(&source["selection"]) {
+                Some("random") => true,
+                Some("choice") => source["selection"]
+                    .get("offered")
+                    .is_none_or(|offered| offered.as_u64().is_some_and(|offered| offered > 0)),
+                _ => false,
+            };
+            book_supported && selection_supported
         }
         _ => false,
     }
@@ -382,6 +420,9 @@ impl GameEngine {
                     }
                 }
             }
+            Some("conjureCards") => {
+                self.conjure_cards(effect, stack_object, bindings, decisions, provider)?;
+            }
             Some("conjureNamedCard") => {
                 let Some(player_id) =
                     self.resolve_player(&effect["player"], stack_object, bindings)
@@ -521,6 +562,290 @@ impl GameEngine {
     }
 }
 
+impl GameEngine {
+    /// `conjureCards` (Alchemy `conjure`, `draft`): creates new cards outside
+    /// the game, owned by the acting player, and binds them under the
+    /// effect's decision id for the move that brings them in (CR 400.11:
+    /// they are no game objects until then). They are cards, never tokens.
+    /// A named card comes from the card definition source; a duplicate keeps
+    /// the copiable values of its object (CR 707.2) and nothing else (no
+    /// counters, no status); a spellbook card is selected at random or
+    /// chosen by the acting player among the offered cards of the spellbook
+    /// only. An absent catalog card or spellbook is an explicit error.
+    fn conjure_cards(
+        &mut self,
+        effect: &Value,
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+        decisions: &mut BTreeMap<String, Value>,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
+        let decision_id = effect["id"]
+            .as_str()
+            .ok_or_else(|| EngineError::new("conjured cards need a binding id"))?
+            .to_string();
+        // A player who left the game conjures nothing (CR 800.4a).
+        let Some(player_id) = self.resolve_player(&effect["player"], stack_object, bindings) else {
+            decisions.insert(decision_id, Value::Array(Vec::new()));
+            return Ok(());
+        };
+        let count = self
+            .checked_runtime_numeric_expression(
+                &effect["count"],
+                stack_object,
+                bindings,
+                decisions,
+                "conjureCards.count",
+            )?
+            .max(0) as usize;
+        let source = &effect["source"];
+        let mut definitions = Vec::new();
+        match value_kind(source) {
+            Some("namedCard") => {
+                let name = source["name"].as_str().unwrap_or_default();
+                let definition = self.conjured_named_definition(name)?;
+                definitions.extend((0..count).map(|_| definition.clone()));
+            }
+            Some("duplicate") => {
+                let objects = self
+                    .resolve_runtime_object_ids_for_effect(
+                        &source["objects"],
+                        stack_object,
+                        bindings,
+                        decisions,
+                    )?
+                    .unwrap_or_default();
+                for object_id in objects {
+                    // An object that no longer exists anywhere is not
+                    // duplicated (CR 608.2b).
+                    let Some(definition) = self.duplicated_definition(&object_id, stack_object)
+                    else {
+                        continue;
+                    };
+                    definitions.extend((0..count).map(|_| definition.clone()));
+                }
+            }
+            Some("spellbook") => {
+                let names = self.spellbook_names(source, stack_object)?;
+                for _ in 0..count {
+                    let name = match value_kind(&source["selection"]) {
+                        Some("random") => names.choose(&mut self.rng).cloned(),
+                        _ => {
+                            let mut offered = names.clone();
+                            if let Some(limit) = source["selection"]["offered"].as_u64() {
+                                // The offered cards are distinct cards of the
+                                // spellbook, revealed at random.
+                                offered.shuffle(&mut self.rng);
+                                offered.truncate(limit as usize);
+                            }
+                            self.choose_spellbook_card(
+                                &decision_id,
+                                &player_id,
+                                stack_object,
+                                offered,
+                                provider,
+                            )?
+                        }
+                    };
+                    let Some(name) = name else {
+                        break;
+                    };
+                    definitions.push(self.conjured_named_definition(&name)?);
+                }
+            }
+            _ => return Err(EngineError::new("unsupported conjured card source")),
+        }
+        let player_index = self.player_index(&player_id)?;
+        let mut created = Vec::with_capacity(definitions.len());
+        for definition in definitions {
+            self.copy_sequence += 1;
+            let instance_id = format!(
+                "{}:conjured:{}:{}",
+                player_id, self.copy_sequence, definition.id
+            );
+            let name = definition.name.clone();
+            self.state.players[player_index]
+                .sideboard
+                .push(CardInstance {
+                    instance_id: instance_id.clone(),
+                    printed_definition: None,
+                    definition,
+                    owner: player_id.clone(),
+                    controller: player_id.clone(),
+                    tapped: false,
+                    summoning_sick: false,
+                    damage_marked: 0,
+                    power_modifier: 0,
+                    toughness_modifier: 0,
+                    counters: BTreeMap::new(),
+                    flags: BTreeMap::from([("conjured".to_string(), true)]),
+                    battle_protector: None,
+                    attached_to: None,
+                });
+            self.record_event(
+                "cardConjured",
+                Some(player_id.clone()),
+                Some(instance_id.clone()),
+                json!({ "name": name, "zone": "outsideGame" }),
+            );
+            created.push(Value::String(instance_id));
+        }
+        let conjured = created.len();
+        decisions.insert(decision_id, Value::Array(created));
+        for _ in 0..conjured {
+            self.enqueue_conjured_triggers(&player_id);
+        }
+        Ok(())
+    }
+
+    /// The catalog card a conjure names, compiled by the card definition
+    /// source; an unknown name is an explicit error, never a placeholder.
+    fn conjured_named_definition(&self, name: &str) -> Result<CardDefinition, EngineError> {
+        self.card_source
+            .compile_named_card_definition(name)
+            .map_err(EngineError::new)?
+            .ok_or_else(|| {
+                EngineError::new(format!("conjured card is absent from the catalog: {name}"))
+            })
+    }
+
+    /// The copiable values of the object a duplicate copies (CR 707.2),
+    /// wherever it is: a permanent, a card in another zone, or a spell. The
+    /// duplicate is a card even when the object is a token (a conjured card
+    /// is never a token), and keeps nothing but the copiable values.
+    fn duplicated_definition(
+        &self,
+        object_id: &str,
+        stack_object: &StackObject,
+    ) -> Option<CardDefinition> {
+        let card = self
+            .permanent_position(object_id)
+            .map(|(player_index, card_index)| {
+                &self.state.players[player_index].battlefield[card_index]
+            })
+            .or_else(|| self.card_outside_battlefield(object_id))
+            .or_else(|| {
+                self.state
+                    .stack
+                    .iter()
+                    .map(|object| &object.card)
+                    .find(|card| card.instance_id == object_id)
+            })
+            .or_else(|| {
+                (stack_object.card.instance_id == object_id).then_some(&stack_object.card)
+            })?;
+        let mut definition = Self::copiable_values(card);
+        definition.is_token = false;
+        definition.is_game_piece = false;
+        definition.is_sideboard = false;
+        Some(definition)
+    }
+
+    /// The card names of the spellbook a creation reads: the spellbook of the
+    /// ability's own card, or a spellbook named by itself. An absent
+    /// spellbook is an explicit error.
+    fn spellbook_names(
+        &self,
+        source: &Value,
+        stack_object: &StackObject,
+    ) -> Result<Vec<String>, EngineError> {
+        let book = match value_kind(&source["book"]) {
+            Some("self") => stack_object.card.definition.name.clone(),
+            _ => source["book"]["name"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
+        };
+        self.card_source
+            .spellbook_card_names(&book)
+            .map_err(EngineError::new)?
+            .filter(|names| !names.is_empty())
+            .ok_or_else(|| {
+                EngineError::new(format!(
+                    "the spellbook of {book} is absent from the card catalog"
+                ))
+            })
+    }
+
+    /// The acting player chooses one of the offered spellbook cards (a
+    /// draft offers three at random; `of your choice` offers them all). The
+    /// choice is validated against the offered names: no other card can be
+    /// conjured this way.
+    fn choose_spellbook_card(
+        &mut self,
+        decision_id: &str,
+        player_id: &str,
+        source: &StackObject,
+        offered: Vec<String>,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<Option<String>, EngineError> {
+        if offered.is_empty() {
+            return Ok(None);
+        }
+        let choice_id = format!("{decision_id}:offered");
+        let options = offered
+            .iter()
+            .enumerate()
+            .map(|(index, name)| LegalAction {
+                id: format!("resolve:{}:{choice_id}:{index}", source.id),
+                kind: ActionKind::ChooseResolution,
+                player_id: player_id.to_string(),
+                label: format!("Choose {name}"),
+                card_instance_id: Some(source.card.instance_id.clone()),
+                payment_sources: Vec::new(),
+                decisions: BTreeMap::from([(
+                    choice_id.clone(),
+                    Value::Array(vec![Value::String(name.clone())]),
+                )]),
+                targets: BTreeMap::new(),
+                target_order: Vec::new(),
+                attacker_id: None,
+                blocker_id: None,
+            })
+            .collect::<Vec<_>>();
+        let request = EngineDecisionRequest {
+            id: format!("resolution:{}:{choice_id}", source.id),
+            kind: DecisionKind::ResolutionChoice,
+            player_id: player_id.to_string(),
+            source_card: Some(source.card.clone()),
+            source_card_instance_id: Some(source.card.instance_id.clone()),
+            choice: Some(DecisionChoice::CardNameSelection {
+                decision_id: choice_id.clone(),
+                suggestions: offered.clone(),
+                prompt: "Choose one of the offered spellbook cards.".to_string(),
+            }),
+            options,
+        };
+        let selected = provider.choose_card_name(&self.state, &request)?;
+        let selected = selected.trim();
+        let name = offered
+            .iter()
+            .find(|name| name.as_str() == selected)
+            .cloned()
+            .ok_or_else(|| {
+                EngineError::new(format!(
+                    "{selected} is not one of the offered spellbook cards"
+                ))
+            })?;
+        self.record_event(
+            "resolutionChoiceMade",
+            Some(player_id.to_string()),
+            Some(source.card.instance_id.clone()),
+            json!({
+                "decisionId": choice_id,
+                "offered": offered,
+                "selected": [name.clone()],
+                "stackId": source.id,
+            }),
+        );
+        Ok(Some(name))
+    }
+}
+
 #[cfg(test)]
 #[path = "tokens_copies_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "conjure_tests.rs"]
+mod conjure_tests;

@@ -117,6 +117,13 @@ pub(in crate::oracle::canonical) enum ProhibitedPlayerActionNode {
         maximum: i64,
         objects: ObjectQueryNode,
     },
+    /// `attack with OBJECTS` / `block with OBJECTS` (CR 508.1a, 509.1a): the
+    /// players can't declare those objects, which they control, as
+    /// attackers or blockers.
+    CombatWith {
+        block: bool,
+        objects: ObjectQueryNode,
+    },
 }
 
 /// A change to a player's maximum hand size (CR 402.2).
@@ -146,6 +153,20 @@ pub(in crate::oracle::canonical) enum StaticPlayerPredicateNode {
     SkipDrawStep,
     /// `skip your untap step` (CR 500.11, 502).
     SkipUntapStep,
+    /// `can cast spells only TIMING`: every spell the affected players cast
+    /// keeps to one timing window (CR 101.2: a restriction on casting).
+    CastOnly(CastTimingNode),
+}
+
+/// The window a `can cast spells only ...` restriction keeps casting to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum CastTimingNode {
+    /// `any time they could cast a sorcery` (CR 307.1): during a main phase
+    /// of the player's own turn while the stack is empty.
+    SorceryTiming,
+    /// `during their own turns`, `during your turn` (CR 500): during a turn
+    /// of the casting player.
+    OwnTurns,
 }
 
 fn word_is(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
@@ -244,6 +265,7 @@ pub(in crate::oracle::canonical) fn static_player_predicate_starts(
 ) -> bool {
     (word_is(cursor, 0, "have") || word_is(cursor, 0, "has"))
         || player_prohibition_word_at(cursor, 0)
+        || cast_only_starts(cursor)
         || ((word_is(cursor, 0, "play") || word_is(cursor, 0, "plays"))
             && word_is(cursor, 1, "with")
             && (((word_is(cursor, 2, "their") || word_is(cursor, 2, "your"))
@@ -381,6 +403,10 @@ pub(in crate::oracle::canonical) fn recognize_static_player_predicate(
         ));
     }
     cursor.enter("static.player.predicate");
+    if cast_only_starts(cursor) {
+        return recognize_cast_timing_restriction(cursor, subject)
+            .map(StaticPlayerPredicateNode::CastOnly);
+    }
     if word_is(cursor, 0, "have") || word_is(cursor, 0, "has") {
         consume_agreeing_verb(cursor, number, "have", "has")?;
         return recognize_player_keyword_list(cursor);
@@ -457,6 +483,47 @@ pub(in crate::oracle::canonical) fn recognize_static_player_predicate(
     Err(cursor.fail(
         "a player predicate: `have` a keyword, `can't` an action, `play with hands` or `the top card` `revealed`, an additional land play, or a skipped draw or untap step",
     ))
+}
+
+/// `can cast spells only`. Lexical lookahead only.
+fn cast_only_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_is(cursor, 0, "can")
+        && word_is(cursor, 1, "cast")
+        && word_is(cursor, 2, "spells")
+        && word_is(cursor, 3, "only")
+}
+
+/// `can cast spells only (any time PRONOUN could cast a sorcery | during
+/// POSSESSIVE own turns | during your turn)`. The pronoun and the possessive
+/// restate the player subject (`they`/`their` for a population, `you`/`your`
+/// for you); any other window is not read and fails at its first word.
+fn recognize_cast_timing_restriction(
+    cursor: &mut OracleTokenCursor<'_>,
+    subject: StaticPlayerSubjectNode,
+) -> MachineResult<CastTimingNode> {
+    cursor.enter("static.player.cast-timing");
+    cursor.consume_phrase(&["can", "cast", "spells", "only"])?;
+    let you = subject == StaticPlayerSubjectNode::You;
+    if word_is(cursor, 0, "any") {
+        // CR 307.1: the timing of a sorcery.
+        cursor.enter("static.player.cast-timing.sorcery");
+        cursor.consume_phrase(&["any", "time"])?;
+        cursor.consume(if you { "you" } else { "they" })?;
+        cursor.consume_phrase(&["could", "cast", "a", "sorcery"])?;
+        return Ok(CastTimingNode::SorceryTiming);
+    }
+    cursor.enter("static.player.cast-timing.own-turns");
+    cursor.consume("during")?;
+    consume_possessive(cursor, subject)?;
+    if word_is(cursor, 0, "own") {
+        cursor.consume("own")?;
+    }
+    cursor.require(
+        word_is(cursor, 0, "turn") || word_is(cursor, 0, "turns"),
+        "`turn` or `turns` of the casting player",
+    )?;
+    consume_current(cursor)?;
+    Ok(CastTimingNode::OwnTurns)
 }
 
 /// `hexproof`, `shroud`, `hexproof and shroud`.
@@ -581,8 +648,20 @@ fn recognize_prohibited_player_action(
         consume_current(cursor)?;
         return Ok(ProhibitedPlayerActionNode::UntapMoreThan { maximum, objects });
     }
+    if (word_is(cursor, 0, "attack") || word_is(cursor, 0, "block")) && word_is(cursor, 1, "with") {
+        cursor.enter("static.player.prohibition.combat-objects");
+        let block = word_is(cursor, 0, "block");
+        cursor.consume(if block { "block" } else { "attack" })?;
+        cursor.consume("with")?;
+        let objects = recognize_object_collection(cursor)?;
+        cursor.require(
+            objects.controller.is_none() && !objects.exclude_source,
+            "a combatant collection without its own controller relation; the prohibited players control it",
+        )?;
+        return Ok(ProhibitedPlayerActionNode::CombatWith { block, objects });
+    }
     Err(cursor.fail(
-        "a prohibited player action: gain life, lose or win the game, play lands, draw cards, cast spells, activate abilities, draw or untap more than N",
+        "a prohibited player action: gain life, lose or win the game, play lands, draw cards, cast spells, activate abilities, draw or untap more than N, attack or block with OBJECTS",
     ))
 }
 

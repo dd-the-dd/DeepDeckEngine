@@ -547,7 +547,9 @@ fn read_condition_atom(
     }
     // Compare: the state of the player the binding environment names.
     if super::condition_player_reference_starts(cursor)
-        && (word_is(cursor, 2, "controls") || word_is(cursor, 2, "has"))
+        && (word_is(cursor, 2, "controls")
+            || word_is(cursor, 2, "has")
+            || super::past_cast_verb_at(cursor, 2).is_some())
     {
         return recognize_bound_player_state_atom(cursor);
     }
@@ -935,6 +937,15 @@ fn recognize_bound_player_state_atom(
         }
     };
     cursor.enter("condition.bound-player.verb");
+    // `that player didn't cast a spell this turn`: the simple past of the
+    // player's cast history (CR 601.2i).
+    if super::past_cast_verb_at(cursor, 0).is_some() {
+        let proposition = super::recognize_past_cast_proposition(cursor)?;
+        return Ok(player_state_atom(PlayerStateConditionNode {
+            subject,
+            proposition,
+        }));
+    }
     if word_is(cursor, 0, "has") {
         cursor.consume("has")?;
         let proposition = recognize_player_possession_proposition(cursor, subject)?;

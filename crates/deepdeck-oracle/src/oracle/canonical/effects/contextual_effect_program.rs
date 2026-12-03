@@ -744,6 +744,9 @@ fn activation_body_context(
     // A number the payer chose while paying (`remove any number of storage
     // counters`) is what `for each counter removed this way` restates.
     context.frame.cost_chosen_amount = costs.cost_chosen_amount_slot();
+    // The one object a chosen cost paid with (`Sacrifice another creature:
+    // ... that creature's power`), the farthest singular antecedent.
+    context.frame.cost_paid_object = cost_paid_object_slot(costs);
     // A permanent face's activation names its source; a cost that may move
     // the source keeps the reference (CR 113.7a) as `RetainedOrDeparted`.
     context.activation_source_availability = if permanent_face {

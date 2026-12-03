@@ -305,6 +305,14 @@ fn recognize_source_event_verb(
     if peek_is(cursor, 0, auxiliary) && peek_is(cursor, 1, "put") {
         // The passive of `put` (`is put into a graveyard from the battlefield`).
         cursor.enter("event.source.put-into-graveyard");
+        // CR 111.8: a token that left the battlefield can't move to another
+        // zone, so `this token is put into a graveyard` names only its
+        // departure from the battlefield.
+        let token_subject = cursor
+            .position()
+            .checked_sub(1)
+            .and_then(|previous| cursor.token_slice(previous, previous + 1).first())
+            .is_some_and(|token| token.raw.eq_ignore_ascii_case("token"));
         cursor.consume(auxiliary)?;
         consume_lemma(cursor, VerbLemma::Put, VerbAgreement::Base)?;
         cursor.consume("into")?;
@@ -339,6 +347,9 @@ fn recognize_source_event_verb(
             };
             cursor.consume(zone)?;
             return Ok(SourceEventVerb::PutIntoGraveyardFromZone(zone));
+        }
+        if token_subject && !own && !peek_is(cursor, 0, "from") {
+            return Ok(SourceEventVerb::PutIntoGraveyardFromBattlefield);
         }
         cursor.require(
             !own,
@@ -482,6 +493,70 @@ fn recognize_source_event_predicate_in(
         verbs,
         modifiers,
     })
+}
+
+/// `equipped|enchanted creature` `offset` tokens ahead: the attached
+/// creature as a coordinated event subject. A lexical probe.
+fn attached_creature_subject_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    (peek_is(cursor, offset, "equipped") || peek_is(cursor, offset, "enchanted"))
+        && peek_is(cursor, offset + 1, "creature")
+}
+
+/// `SOURCE or equipped|enchanted creature VERB-FRAME` (CR 603.2, 301.5a,
+/// 303.4a): two alternative subjects of one written verb frame, the ability
+/// source and the creature it is attached to. Each subject reads the frame
+/// with its own event atoms (the source's event verbs or damage predicate,
+/// the attached object's events); both must end where the frame ends. The
+/// occurrence is the flat `Compound` of the two subjects' events, in written
+/// order. The enclosing clause owns the trigger word and the comma.
+pub(in crate::oracle::canonical) fn recognize_source_or_attached_occurrence(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+) -> MachineResult<super::GenericTriggerEventNode> {
+    cursor.enter("event.source-or-attached.source");
+    let source = recognize_source_reference(cursor, name_links, name_failure)?;
+    cursor.enter("event.source-or-attached.connector");
+    cursor.require(
+        peek_is(cursor, 0, "or") && attached_creature_subject_at(cursor, 1),
+        "`or equipped creature` or `or enchanted creature` after the source",
+    )?;
+    cursor.consume("or")?;
+    // The source reads the same verb frame as the attached creature: the
+    // frame starts after the attached subject's two words.
+    let mut source_frame = cursor.clone();
+    source_frame.advance_to(source_frame.position() + 2)?;
+    cursor.enter("event.source-or-attached.attached");
+    let attached = super::recognize_attached_object_occurrence(cursor)?;
+    let end = cursor.position();
+    cursor.enter("event.source-or-attached.source-frame");
+    let source_event = match super::recognize_source_damage_predicate(&mut source_frame, source)? {
+        Some(event) => super::GenericTriggerEventNode::Local(event),
+        None => {
+            let event = recognize_source_event_predicate(&mut source_frame, source)?;
+            // A lone `attacks` keeps the source's established event atom.
+            if event.verbs == [SourceEventVerb::Attacked] && event.modifiers.is_empty() {
+                super::GenericTriggerEventNode::Local(
+                    super::LocalTriggerEventNode::SourceAttacked {
+                        source: event.source,
+                    },
+                )
+            } else {
+                super::GenericTriggerEventNode::SourceEvent(event)
+            }
+        }
+    };
+    cursor.enter("event.source-or-attached.shared-frame");
+    cursor.require(
+        source_frame.position() == end,
+        "one verb frame read alike by the source and the attached creature",
+    )?;
+    let mut members = vec![source_event];
+    match attached {
+        super::GenericTriggerEventNode::Compound(events) => members.extend(events),
+        event => members.push(event),
+    }
+    Ok(super::GenericTriggerEventNode::Compound(members))
 }
 
 /// Reads the state-trigger condition `SOURCE has no COUNTERS on it`,

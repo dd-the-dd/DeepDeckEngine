@@ -512,10 +512,10 @@
             "ruleAssertions": [
               {
                 "pointer": "/effects/0/kind",
-                "equals": "optionalAction"
+                "equals": "optionalPayCostPerformEffects"
               },
               {
-                "pointer": "/effects/0/onPerformed/0/count/kind",
+                "pointer": "/effects/0/effects/0/count/kind",
                 "equals": "powerOf"
               }
             ]
@@ -712,27 +712,6 @@
       }
     },
     {
-      "id": "mirkwood-elk-pinned-card-target-power-after-zone-change",
-      "request": {
-        "cardName": "Mirkwood Elk",
-        "typeLine": "Creature — Elk",
-        "manaCost": "{5}{G}",
-        "oracleText": "Trample\nWhenever this creature enters or attacks, return target Elf card from your graveyard to your hand. You gain life equal to that card's power.",
-        "layout": "normal",
-        "faces": []
-      },
-      "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "code": "oracle_machine_failure",
-            "state": "numeric.genitive.antecedent"
-          }
-        ]
-      }
-    },
-    {
       "id": "calibrated-blast-pinned-reveal-until-revealed-card",
       "request": {
         "cardName": "Calibrated Blast",
@@ -749,27 +728,6 @@
           {
             "code": "oracle_machine_failure",
             "state": "numeric.genitive.antecedent"
-          }
-        ]
-      }
-    },
-    {
-      "id": "second-harvest-pinned-for-each-collection-member",
-      "request": {
-        "cardName": "Second Harvest",
-        "typeLine": "Instant",
-        "manaCost": "{2}{G}{G}",
-        "oracleText": "For each token you control, create a token that's a copy of that permanent.",
-        "layout": "normal",
-        "faces": []
-      },
-      "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "code": "oracle_machine_failure",
-            "state": "permanent.subject.nominal-anaphor.antecedent"
           }
         ]
       }

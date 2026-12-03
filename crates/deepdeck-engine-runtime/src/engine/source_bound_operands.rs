@@ -46,6 +46,21 @@ pub(super) fn contains_source_operand(filter: &Value) -> bool {
     }
 }
 
+/// Whether `filter` compares with any operand the source binder reads: the
+/// source's power, toughness or named counters.
+pub(super) fn contains_bindable_source_operand(filter: &Value) -> bool {
+    match value_kind(filter) {
+        Some("compare") => {
+            source_operand(&filter["right"]) || source_counter_operand(&filter["right"])
+        }
+        Some("and" | "or") => filter["operands"]
+            .as_array()
+            .is_some_and(|operands| operands.iter().any(contains_bindable_source_operand)),
+        Some("not") => contains_bindable_source_operand(&filter["operand"]),
+        _ => false,
+    }
+}
+
 /// Replaces each source-bound comparison operand of `filter` with the value
 /// `value_of` reads. `None` when a value cannot be read.
 fn bind_filter(filter: &mut Value, value_of: &mut impl FnMut(&Value) -> Option<i32>) -> Option<()> {

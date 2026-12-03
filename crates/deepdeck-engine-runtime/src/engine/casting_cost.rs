@@ -1265,6 +1265,25 @@ impl GameEngine {
     }
 }
 
+/// The spell filter of a static casting-cost reduction. A printed card
+/// filter, or one whose relation leaves share a characteristic with an
+/// anchor the static source binds alone (`spells that share a card type
+/// with the exiled card`, `creature spells that share a creature type with
+/// this creature`, CR 105.4, 205.3). A relation is read on the spell being
+/// cast only: the cast-history scopes (`firstEachTurn`, `castOrdinal`) and a
+/// targeting reduction match earlier spells or targets without a source
+/// preparation, so they keep the printed filter alone.
+pub(super) fn reduction_spell_filter_supported(modifier: &Value) -> bool {
+    let filter = &modifier["where"];
+    if !object_relation_eval::filter_has_relation(filter) {
+        return card_filter_supported(filter);
+    }
+    described_object_anchor::static_spell_filter_supported(filter)
+        && modifier.get("firstEachTurn").is_none()
+        && modifier.get("castOrdinal").is_none()
+        && modifier.get("spellTarget").is_none()
+}
+
 /// A spell-target selector rides only on fixed generic deltas, which the
 /// targeting adjustment reads (`spellTarget`).
 pub(super) fn spell_target_modifier_supported(modifier: &Value) -> bool {
@@ -1278,6 +1297,7 @@ pub(super) fn spell_target_modifier_supported(modifier: &Value) -> bool {
                         && modifier.get("castOrdinal").is_none()
                         && modifier.get("sourceZone").is_none()
                         && modifier.get("sourceZoneNot").is_none()
+                        && modifier.get("spellOwner").is_none()
                 }
                 Some("additionalCastingCost") => value_kind(&modifier["cost"]) == Some("payMana"),
                 _ => false,

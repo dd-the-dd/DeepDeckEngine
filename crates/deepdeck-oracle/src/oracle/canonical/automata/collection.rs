@@ -9,6 +9,10 @@ pub(in crate::oracle::canonical) enum LibraryPosition {
     /// ORDINAL - 1 cards above it, `just beneath the top X cards of that
     /// library` has X. A library with fewer cards puts it at the bottom.
     BeneathTopCards(NumericAtom),
+    /// `on your choice of the top or bottom of LIBRARY`: the instruction's
+    /// controller picks one of the two positions while the effect resolves
+    /// (CR 608.2d); never a later or an owner's choice.
+    ControllerChoiceTopOrBottom,
 }
 
 impl LibraryPosition {
@@ -21,6 +25,7 @@ impl LibraryPosition {
             Self::Top => ("top", None),
             Self::Bottom => ("bottom", None),
             Self::BeneathTopCards(above) => ("top", Some(above)),
+            Self::ControllerChoiceTopOrBottom => ("controllerChoiceTopOrBottom", None),
         }
     }
 }

@@ -335,6 +335,54 @@ pub(in crate::oracle::canonical) enum ManaCostSymbolClass {
     VariableX,
 }
 
+/// `even` or `odd`: the parity of a number (CR 202.3 for mana value; zero is
+/// even).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum Parity {
+    Even,
+    Odd,
+}
+
+impl Parity {
+    pub(in crate::oracle::canonical) fn from_word(raw: &str) -> Option<Self> {
+        if raw.eq_ignore_ascii_case("even") {
+            Some(Self::Even)
+        } else if raw.eq_ignore_ascii_case("odd") {
+            Some(Self::Odd)
+        } else {
+            None
+        }
+    }
+
+    pub(in crate::oracle::canonical) const fn ir_name(self) -> &'static str {
+        match self {
+            Self::Even => "even",
+            Self::Odd => "odd",
+        }
+    }
+}
+
+/// A class of abilities an object may have (CR 113.1): any ability, a mana
+/// ability (CR 605.1), or an activated ability that isn't a mana ability
+/// (CR 602.1, 605.1a). `with no abilities` is the negation of `Any`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum AbilityClass {
+    Any,
+    Mana,
+    NonManaActivated,
+}
+
+impl AbilityClass {
+    /// The runtime atom of the class.
+    pub(in crate::oracle::canonical) const fn ir_kind(self) -> &'static str {
+        match self {
+            Self::Any => "hasAbility",
+            Self::Mana => "hasManaAbility",
+            Self::NonManaActivated => "hasActivatedAbility",
+        }
+    }
+}
+
 /// The value a set constraint compares between chosen objects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum DistinctProperty {
@@ -411,6 +459,15 @@ impl ExtremumPopulation {
 pub(in crate::oracle::canonical) enum ObjectQualifier {
     KeywordAbility(KeywordAbilityName),
     ManaCostSymbol(ManaCostSymbolClass),
+    /// `with an even|odd mana value` (CR 202.3).
+    ManaValueParity(Parity),
+    /// `with a mana ability`, `with an activated ability that isn't a mana
+    /// ability`, `with abilities` (CR 113.1); `with no abilities` is its
+    /// negation.
+    AbilityPresence(AbilityClass),
+    /// `with equal toughness` after a plural chosen set: every chosen object
+    /// has the same value of the property (CR 208.1).
+    EqualValues(SelectorNumericProperty),
     /// `dealt damage by this creature this turn` (CR 120.1): a damage event
     /// of this turn whose source is the ability source and whose recipient
     /// is this permanent.
@@ -468,6 +525,9 @@ impl ObjectQualifier {
         match self {
             Self::KeywordAbility(_)
             | Self::ManaCostSymbol(_)
+            | Self::ManaValueParity(_)
+            | Self::AbilityPresence(_)
+            | Self::EqualValues(_)
             | Self::DistinctValues(_)
             | Self::TotalAtMost { .. }
             | Self::SharedValue(_)
@@ -486,6 +546,7 @@ impl ObjectQualifier {
         matches!(
             self,
             Self::DistinctValues(_)
+                | Self::EqualValues(_)
                 | Self::TotalAtMost { .. }
                 | Self::SharedValue(_)
                 | Self::DistinctControllers
@@ -737,9 +798,12 @@ impl ObjectPredicate {
             Self::Designation(PermanentDesignation::Kicked) => {
                 matches!(domain, ObjectKind::Permanent | ObjectKind::Spell)
             }
-            Self::Designation(_) | Self::OwnedByAbilityController { .. } | Self::HasCounter(_) => {
-                domain == ObjectKind::Permanent
+            // CR 108.3: a spell has an owner too, the owner of its card
+            // (`spells you cast but don't own`).
+            Self::OwnedByAbilityController { .. } => {
+                matches!(domain, ObjectKind::Permanent | ObjectKind::Spell)
             }
+            Self::Designation(_) | Self::HasCounter(_) => domain == ObjectKind::Permanent,
             Self::Relation(relation) => relation.supports_domain(domain),
             Self::Qualifier(qualifier) => qualifier.supports_domain(domain),
             Self::PermanentCard => domain != ObjectKind::Permanent,

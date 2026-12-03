@@ -203,15 +203,14 @@ pub(in crate::oracle::canonical) fn recognize_selected_sacrifice_operand(
     )?;
     let mut object = query.into_object_query(cursor)?;
     object.exclude_source = exclude_source;
-    // The acting player restated (`half the creatures they control`) is the
-    // acting player's own permanents, the ones its count halves.
+    // The acting player restated (`half the creatures they control`, or
+    // inherited from a superlative population: `a creature with the
+    // greatest power among creatures they control`) is the acting player's
+    // own permanents, the only ones it can sacrifice (CR 701.21a).
     let acting_player = Some(ObjectControllerScope::Player(RelatedPlayer::Bound(
         BoundPlayerReference::ActingPlayer,
     )));
-    if partitive
-        && owner == SacrificeOperandOwner::ActingPlayer
-        && object.controller == acting_player
-    {
+    if owner == SacrificeOperandOwner::ActingPlayer && object.controller == acting_player {
         object.controller = None;
     }
     cursor.require(

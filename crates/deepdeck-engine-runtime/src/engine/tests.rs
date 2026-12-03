@@ -32,6 +32,9 @@ mod linked_duration_runtime;
 #[path = "tests/antecedent_producers_runtime.rs"]
 mod antecedent_producers_runtime;
 
+#[path = "tests/action_result_domains_countables_runtime.rs"]
+mod action_result_domains_countables_runtime;
+
 #[path = "tests/antecedent_producers_batch11_runtime.rs"]
 mod antecedent_producers_batch11_runtime;
 #[path = "tests/card_collections_lowering_batch13_runtime.rs"]
@@ -344,6 +347,8 @@ mod exalted_runtime;
 #[path = "tests/parameterized_keyword_runtime.rs"]
 mod parameterized_keyword_runtime;
 
+#[path = "tests/cast_play_permissions_mana_spending_runtime.rs"]
+mod cast_play_permissions_mana_spending_runtime;
 #[path = "tests/condition_duration_runtime.rs"]
 mod condition_duration_runtime;
 #[path = "tests/created_entry_replacement_runtime.rs"]
@@ -20630,6 +20635,9 @@ mod player_population_designation_runtime;
 #[path = "tests/resolution_object_choice_runtime.rs"]
 mod resolution_object_choice_runtime;
 
+#[path = "tests/choose_instruction_domains_runtime.rs"]
+mod choose_instruction_domains_runtime;
+
 #[path = "tests/chosen_operand_runtime.rs"]
 mod chosen_operand_runtime;
 
@@ -20674,6 +20682,8 @@ mod damage_prevention_runtime;
 mod described_object_anchor_runtime;
 #[path = "tests/engine_gaps_lane_b13_runtime.rs"]
 mod engine_gaps_lane_b13_runtime;
+#[path = "tests/engine_gaps_lane_b14_runtime.rs"]
+mod engine_gaps_lane_b14_runtime;
 #[path = "tests/engine_gaps_lane_runtime.rs"]
 mod engine_gaps_lane_runtime;
 #[path = "tests/equal_amount_reflexive_runtime.rs"]
@@ -20698,6 +20708,8 @@ mod object_relation_runtime;
 mod object_subject_effect_clauses_runtime;
 #[path = "tests/player_quantified_condition_runtime.rs"]
 mod player_quantified_condition_runtime;
+#[path = "tests/selector_qualifiers_relations_runtime.rs"]
+mod selector_qualifiers_relations_runtime;
 #[path = "tests/sequence_tails_durations_runtime.rs"]
 mod sequence_tails_durations_runtime;
 #[path = "tests/shared_object_query_atoms_runtime.rs"]

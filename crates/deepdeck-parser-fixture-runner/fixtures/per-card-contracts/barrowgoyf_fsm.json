@@ -83,35 +83,10 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "effect.optional-card-deployment.source-possessive",
-            "expected": "your",
-            "found": "among",
-            "tokenIndex": 28
-          },
-          {
-            "abilityIndex": 0,
-            "code": "oracle_candidate_machine_failure",
-            "automaton": "combat-damage-optional-bound-mill",
-            "state": "reference.bound-milled-cards.anaphor",
-            "expected": "those",
-            "found": "the",
-            "tokenIndex": 29
-          },
-          {
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "effect.optional-card-deployment.source-possessive",
-            "expected": "your",
-            "found": "among",
-            "tokenIndex": 28
-          },
-          {
-            "code": "oracle_candidate_machine_failure",
-            "automaton": "combat-damage-optional-bound-mill",
-            "state": "reference.bound-milled-cards.anaphor",
-            "expected": "those",
-            "found": "the",
-            "tokenIndex": 29
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "that",
+            "tokenIndex": 13
           }
         ],
         "resultAssertions": [

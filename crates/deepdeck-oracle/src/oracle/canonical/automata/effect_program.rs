@@ -91,6 +91,16 @@ pub(in crate::oracle::canonical) enum EffectProgramNode {
     OncePerTurn {
         body: Box<EffectProgramNode>,
     },
+    /// `When you do, choose one|two — • A • B`: the body of a reflexive
+    /// ability that is itself modal (CR 603.12, 700.2b). The modes are the
+    /// shared modal container; they are chosen as the reflexive ability is
+    /// put on the stack, with its own targets. Only a reflexive outcome body
+    /// is modal: `sentence` is its empty written sequence, like a created
+    /// replacement's, and the lowering visits `modal` instead.
+    Modal {
+        modal: Box<EffectSequenceModalNode>,
+        sentence: EffectSequenceNode,
+    },
 }
 
 /// The part of an instruction producer an outcome connector observes.
@@ -143,7 +153,7 @@ impl EffectProgramNode {
                 declined,
                 ..
             } => declined.as_ref().or(performed.as_ref()).unwrap_or(producer),
-            Self::CreatedReplacement { sentence, .. } => sentence,
+            Self::CreatedReplacement { sentence, .. } | Self::Modal { sentence, .. } => sentence,
             Self::OncePerTurn { body } => body.inner_sequence(),
         }
     }
@@ -193,6 +203,7 @@ impl EffectProgramNode {
             // The one rule-creating instruction of the sentence.
             Self::CreatedReplacement { .. } => 1,
             Self::OncePerTurn { body } => body.action_count(),
+            Self::Modal { modal, .. } => modal.action_count(),
         }
     }
 }
@@ -832,14 +843,20 @@ fn recognize_optional_cost_block(
     let outcome = recognize_outcome_connector_after(cursor, permission_performer(player))?;
     let guard = recognize_reflexive_guard(cursor, outcome, name_links, name_failure, context)?;
     let body_start = cursor.position();
+    // The object the payment moved is the body's producer result.
+    let body_context = with_resolution_cost_result(context.clone(), &cost, outcome);
     let body = recognize_outcome_body(
         cursor,
         "program.optional-cost.body",
         outcome,
         name_links,
         name_failure,
-        context,
+        &body_context,
     )?;
+    // Targets are declared for the whole ability (CR 601.2c): the other
+    // branch (`Otherwise, that creature gets +2/+2`) names the one target
+    // the written outcome declared.
+    let complement_context = with_prior_step_target(context.clone(), body.inner_sequence());
     let otherwise = recognize_complementary_outcome(
         cursor,
         permission_performer(player),
@@ -848,7 +865,7 @@ fn recognize_optional_cost_block(
         (body_start, &body),
         name_links,
         name_failure,
-        context,
+        &complement_context,
     )?;
     Ok(EffectProgramNode::Outcome {
         permission: Some(player),
@@ -1062,11 +1079,11 @@ fn recognize_optional_action_block(
         // `If you do|don't, that player ...`: a performed or declined outcome
         // sentence reads the player the producer declared (CR 608.2c).
         &match outcome {
-            PerformanceOutcome::Reflexive => with_prior_step_result(
+            PerformanceOutcome::Reflexive => super::with_prior_step_amount(with_prior_step_result(
                 reflexive_body_context(context, reading.result.as_ref()),
                 &action,
-            ),
-            PerformanceOutcome::Performed => with_prior_step_target(
+            )),
+            PerformanceOutcome::Performed => super::with_prior_step_amount(with_prior_step_target(
                 with_prior_step_result(
                     inherit_sequence_antecedents(
                         &inherit_producer_player_antecedent(context, &action),
@@ -1075,7 +1092,7 @@ fn recognize_optional_action_block(
                     &action,
                 ),
                 &action,
-            ),
+            )),
             PerformanceOutcome::Declined => inherit_sequence_antecedents(
                 &inherit_producer_player_antecedent(context, &action),
                 &action,
@@ -1296,11 +1313,11 @@ fn recognize_instruction_outcome_block(
         // `If you do|don't, that player ...`: a performed or declined outcome
         // sentence reads the player the producer declared (CR 608.2c).
         &match outcome {
-            PerformanceOutcome::Reflexive => with_prior_step_result(
+            PerformanceOutcome::Reflexive => super::with_prior_step_amount(with_prior_step_result(
                 reflexive_body_context(context, reading.result.as_ref()),
                 &action,
-            ),
-            PerformanceOutcome::Performed => with_prior_step_target(
+            )),
+            PerformanceOutcome::Performed => super::with_prior_step_amount(with_prior_step_target(
                 with_prior_step_result(
                     inherit_sequence_antecedents(
                         &inherit_producer_player_antecedent(context, &action),
@@ -1309,7 +1326,7 @@ fn recognize_instruction_outcome_block(
                     &action,
                 ),
                 &action,
-            ),
+            )),
             PerformanceOutcome::Declined => inherit_sequence_antecedents(
                 &inherit_producer_player_antecedent(context, &action),
                 &action,
@@ -1373,6 +1390,39 @@ fn recognize_outcome_body(
     context: &EffectRecognitionContext,
 ) -> MachineResult<EffectProgramNode> {
     cursor.enter(state);
+    // `When you do, choose one — • A • B`: the reflexive ability is modal
+    // (CR 603.12, 700.2b). It owns the rest of the enclosing ability, read
+    // by the shared modal container; the header and every mode fail in
+    // their own states once the `choose` head and a bullet commit it.
+    // Only a mode count after `choose` (`one`, `two`, `up to`, `any
+    // number`) opens the modal container; `choose target ...` stays the
+    // choose instruction of an ordinary body.
+    let mode_count_follows = cursor.peek_ahead(1).is_some_and(|raw| {
+        raw.eq_ignore_ascii_case("up")
+            || raw.eq_ignore_ascii_case("any")
+            || (!raw.eq_ignore_ascii_case("a")
+                && !raw.eq_ignore_ascii_case("an")
+                && super::super::parse_number_word(raw).is_some())
+    });
+    if outcome == PerformanceOutcome::Reflexive && mode_count_follows && modal_body_starts(cursor) {
+        cursor.enter("program.reflexive.modal");
+        let ability_end = reflexive_ability_end(cursor, context);
+        let modal = cursor.bounded(ability_end, |cursor| {
+            recognize_effect_sequence_modal_with_context(cursor, name_links, name_failure, context)
+        })?;
+        return Ok(EffectProgramNode::Modal {
+            modal: Box::new(modal),
+            sentence: EffectSequenceNode {
+                effects: Vec::new(),
+                connectors: Vec::new(),
+                where_x: Vec::new(),
+                conditionals: Vec::new(),
+                unless: Vec::new(),
+                delayed: Vec::new(),
+                iterations: Vec::new(),
+            },
+        });
+    }
     // `If you do, put a +1/+1 counter on it. If it's a Unicorn, put two
     // +1/+1 counters on it instead.`: the replacing sentence amends the
     // outcome's own sentence and belongs to the same outcome body.
@@ -1482,6 +1532,20 @@ fn complete_outcome_block(
         )?;
         cursor.enter("program.copy-new-targets.terminator");
         cursor.consume(".")?;
+        return complete_outcome_block(cursor, block, name_links, name_failure, context);
+    }
+    // CR 207.2: a reminder parenthetical after the block's last sentence
+    // (`You may choose new targets for the copies. (A copy of a permanent
+    // spell becomes a token.)`) is recorded and skipped whole, periods
+    // included, as the sequence does after a complete sentence. An activated
+    // ability's trailer validates its own parentheticals (annotations and
+    // owned reminders), so its program leaves them to it.
+    if cursor.peek() == Some("(")
+        && context.ability_restriction_owner != AbilityRestrictionOwner::Activated
+        && !super::parenthesized_restriction_starts(cursor)
+    {
+        cursor.enter("program.reminder-text");
+        super::skip_balanced_parenthetical(cursor)?;
         return complete_outcome_block(cursor, block, name_links, name_failure, context);
     }
     if super::type_retention_amendment_starts(cursor) {
@@ -1675,12 +1739,18 @@ struct ConnectorReading {
 }
 
 /// End (exclusive, absolute) of the current top-level sentence, including
-/// its period; `None` when no top-level period follows.
+/// its period; `None` when no top-level period follows. A quoted ability is
+/// a nested scope (CR 113.1): its own periods (`with "At the beginning of
+/// the end step, sacrifice this token."`) end none of this program's
+/// sentences.
 fn top_level_sentence_end(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
     let mut depth = 0usize;
+    let mut quoted = false;
     let mut offset = 0;
     while let Some(raw) = cursor.peek_ahead(offset) {
         match raw {
+            "\"" => quoted = !quoted,
+            _ if quoted => {}
             "(" => depth += 1,
             ")" => depth = depth.saturating_sub(1),
             "." if depth == 0 => return Some(cursor.position() + offset + 1),
@@ -1928,10 +1998,14 @@ pub(in crate::oracle::canonical) fn later_optional_outcome_block(
 /// parenthesized reminders that directly follow it (CR 207.2).
 fn sentence_end_with_reminders(cursor: &OracleTokenCursor<'_>) -> usize {
     let mut depth = 0usize;
+    // A quoted ability's periods are its own (CR 113.1), as above.
+    let mut quoted = false;
     let mut offset = 0;
     let mut end: Option<usize> = None;
     while let Some(raw) = cursor.peek_ahead(offset) {
-        if raw == "(" {
+        if quoted || (raw == "\"" && end.is_none()) {
+            quoted ^= raw == "\"";
+        } else if raw == "(" {
             depth += 1;
         } else if raw == ")" {
             depth = depth.saturating_sub(1);

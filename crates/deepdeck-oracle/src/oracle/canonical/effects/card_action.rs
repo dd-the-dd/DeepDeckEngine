@@ -299,6 +299,7 @@ impl CardCollectionMemory {
             CardActionNode::GrantKeyword(grant) => restore(&mut grant.cards),
             CardActionNode::Look { .. }
             | CardActionNode::ChooseFromZone(_)
+            | CardActionNode::ChooseHidden(_)
             | CardActionNode::ChooseTargetCards(_)
             | CardActionNode::RevealUntil { .. }
             | CardActionNode::Choose(_)
@@ -1420,11 +1421,48 @@ impl CardCollectionMemory {
     ) -> MachineResult<(Value, Option<i64>)> {
         let mut cursor = cursor.clone();
         cursor.enter("lower.card-action.hidden-choice");
+        // New cards created outside the game (`digital_card_lowering.rs`):
+        // the creation binds them, and the move that follows brings them in.
+        if let HiddenCardSourceNode::Created(created) = &choice.source {
+            let duplicated = match created {
+                CreatedCardSourceNode::Duplicate(operand) => Some(match operand.as_ref() {
+                    CardOperandNode::PermanentTargets(targets) => {
+                        super::declare_duplicated_permanents(
+                            &cursor,
+                            targets,
+                            &mut || self.allocate_selection_id("targetDuplicatedPermanent"),
+                            target_decisions,
+                        )?
+                    }
+                    operand => {
+                        self.operand(&cursor, operand, declarations, effects, target_decisions)?
+                    }
+                }),
+                CreatedCardSourceNode::Named(_) | CreatedCardSourceNode::Spellbook { .. } => None,
+            };
+            let id = self.allocate_selection_id("conjuredCards");
+            let (creation, fixed) = super::lower_created_cards(
+                &cursor,
+                choice,
+                created,
+                duplicated,
+                &id,
+                declarations,
+            )?;
+            effects.push(creation);
+            let result = decision_result(&id);
+            self.observe_value(result.clone(), fixed, None);
+            return Ok((result, fixed));
+        }
         validate_object_predicate_numeric_expressions(&choice.predicate, declarations)
             .map_err(|error| cursor.fail(error.expectation()))?;
         let (zone, view_zone) = match &choice.source {
             HiddenCardSourceNode::OutsideGame => {
                 (json!({"kind":"outsideGame", "player":controller()}), None)
+            }
+            // Lowered above, before any zone is read.
+            HiddenCardSourceNode::Created(_) => {
+                return Err(cursor.fail("created cards lowered by their own creation"));
             }
             HiddenCardSourceNode::Zone { zone, owner } => {
                 cursor.require(
@@ -1433,6 +1471,12 @@ impl CardCollectionMemory {
                 )?;
                 let player = self.zone_owner_player(&cursor, owner, target_decisions)?;
                 (json!({"kind":zone.ir_name(), "player":player}), Some(*zone))
+            }
+            HiddenCardSourceNode::LinkedExile => {
+                // The source's linked exile (CR 607.2a) is a bound object
+                // collection, not one player's zone: the random pick reads
+                // it through the bound selection's `from`.
+                return self.linked_exile_random_choice(&cursor, choice, declarations, effects);
             }
         };
         let literal = |amount: &NumericExpression| match amount {
@@ -1469,6 +1513,48 @@ impl CardCollectionMemory {
         effects.push(choose);
         let result = decision_result(&id);
         self.observe_value(result.clone(), fixed, view_zone);
+        Ok((result, fixed))
+    }
+
+    /// `choose a card at random exiled with SOURCE` (CR 607.2a, 608.2d): the
+    /// game picks an exact number of the cards the source's linked abilities
+    /// exiled, with the engine's replayable random source. The picked cards
+    /// are the observed collection, in exile.
+    fn linked_exile_random_choice(
+        &mut self,
+        cursor: &OracleTokenCursor<'_>,
+        choice: &HiddenCardChoiceNode,
+        declarations: TargetlessDeclarationSupport,
+        effects: &mut Vec<Value>,
+    ) -> MachineResult<(Value, Option<i64>)> {
+        let mut cursor = cursor.clone();
+        cursor.enter("lower.card-action.hidden-choice.linked-exile");
+        cursor.require(choice.random, "a random pick among the linked exile")?;
+        let CardSelectionQuantityNode::Exactly(amount) = &choice.quantity else {
+            return Err(cursor.fail("an exact number of cards picked at random"));
+        };
+        let count = lower_targetless_numeric_expression(amount, declarations)
+            .map_err(|error| cursor.fail(error.expectation()))?;
+        let fixed = match amount {
+            NumericExpression::Atom(NumericAtom::Integer(value)) => Some(*value),
+            _ => None,
+        };
+        if let Some(fixed) = fixed {
+            cursor.require(fixed > 0, "a positive number of chosen cards")?;
+        }
+        let id = fresh("chosenHiddenCards", &mut self.next_selection);
+        self.allocated_ids.insert(id.clone());
+        let mut choose = json!({"kind":"chooseCards", "id":id, "player":controller(),
+            "from":{"kind":"cardsExiledWithSource", "link":"face"},
+            "count":count, "selection":{"kind":"random"}});
+        if choice.predicate != ObjectPredicate::ObjectKind(ObjectKind::Card) {
+            validate_object_predicate_numeric_expressions(&choice.predicate, declarations)
+                .map_err(|error| cursor.fail(error.expectation()))?;
+            choose["where"] = lower_card_object_predicate(&choice.predicate);
+        }
+        effects.push(choose);
+        let result = decision_result(&id);
+        self.observe_value(result.clone(), fixed, Some(CardZoneName::Exile));
         Ok((result, fixed))
     }
 
@@ -1687,7 +1773,7 @@ impl CardCollectionMemory {
             "a cast while the effect resolves by the ability's controller",
         )?;
         cursor.require(
-            !permit.mana_of_any_type,
+            permit.spending.is_none(),
             "a spending policy only on a later casting permission",
         )?;
         // `you may play the exiled card` (CR 305.2, 305.3): a land among the
@@ -2225,6 +2311,12 @@ impl CardCollectionMemory {
                 let single_zone = zone.additional_zones.is_empty().then_some(zone.zone);
                 self.observe_chosen_cards(chosen, maximum, single_zone);
             }
+            CardActionNode::ChooseHidden(choice) => {
+                cursor.enter("lower.card-action.choose-hidden");
+                // The pick is the action (CR 608.2d): the hidden-source child
+                // emits `chooseCards` and observes the picked cards.
+                self.hidden_choice(cursor, choice, declarations, &mut effects, target_decisions)?;
+            }
             CardActionNode::ChooseTargetCards(targets) => {
                 cursor.enter("lower.card-action.choose-target-cards");
                 // The declaration is the action (CR 115.1): the card target
@@ -2387,7 +2479,7 @@ impl CardCollectionMemory {
                             && permit.duration == Some(EffectDurationNode::UntilEndOfCurrentTurn)
                             && permit.window.is_none()
                             && !permit.without_paying_mana_cost()
-                            && !permit.mana_of_any_type
+                            && permit.spending.is_none()
                             && permit.graveyard_exile.is_none(),
                         "every matching spell of your graveyard or exile, cast this turn at its usual cost, without a graveyard replacement",
                     )?;
@@ -2517,7 +2609,7 @@ impl CardCollectionMemory {
                         cursor.require(
                             !replace_from_source
                                 && permit.graveyard_exile.is_none()
-                                && !permit.mana_of_any_type,
+                                && permit.spending.is_none(),
                             "a look permission without a play or cast",
                         )?;
                         return Ok(effects);
@@ -2529,8 +2621,16 @@ impl CardCollectionMemory {
                 let mut action = json!({"kind":action_kind,
                     "card":card, "normalTimingApplies":true,
                     "normalCostsApply":normal_costs_apply});
-                if permit.mana_of_any_type {
-                    action["spendManaAsAnyType"] = json!(true);
+                // CR 609.4b: the allowance the permitted casts carry. `mana
+                // of any type` keeps its historical flag.
+                match permit.spending {
+                    Some(ManaSpendAllowanceNode::ANY_TYPE) => {
+                        action["spendManaAsAnyType"] = json!(true);
+                    }
+                    Some(allowance) => {
+                        action["spendManaAsThough"] = lower_mana_spend_allowance(&allowance);
+                    }
+                    None => {}
                 }
                 if let Some(replacement) = graveyard_exile {
                     action["exileInsteadOfGraveyard"] = replacement;
@@ -2903,6 +3003,25 @@ impl CardCollectionMemory {
 
 /// The player a bound reference names when the triggering event records it
 /// (`that player`, `defending player`, `that spell's controller`).
+/// The IR of a spending allowance (CR 609.4b): the mana that may be spent
+/// (`any` or a mana symbol letter) and what it may be spent as (`anyColor`,
+/// `anyType` or a mana symbol letter). The runtime refuses an allowance it
+/// cannot apply to a payment; nothing is approximated here.
+pub(in crate::oracle::canonical) fn lower_mana_spend_allowance(
+    allowance: &ManaSpendAllowanceNode,
+) -> Value {
+    let spent = match allowance.spent {
+        SpentManaNode::Any => "any",
+        SpentManaNode::OfType(mana_type) => mana_type.ir_symbol(),
+    };
+    let as_though = match allowance.as_though {
+        SpendAsThoughNode::AnyColor => "anyColor",
+        SpendAsThoughNode::AnyType => "anyType",
+        SpendAsThoughNode::OfType(mana_type) => mana_type.ir_symbol(),
+    };
+    json!({"spent": spent, "asThough": as_though})
+}
+
 fn lower_event_bound_player(player: &BoundPlayerReference) -> Option<Value> {
     match player {
         BoundPlayerReference::EventPlayer => Some(json!({"kind":"triggeringPlayer"})),

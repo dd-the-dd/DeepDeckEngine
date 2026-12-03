@@ -467,7 +467,7 @@ fn backend_returns_working_rules_even_when_other_oracle_text_is_unsupported() {
             "cardName": "Talon Gates of Madara",
             "typeLine": "Land - Gate",
             "manaCost": null,
-            "oracleText": "When Talon Gates of Madara enters the battlefield, up to one target creature phases out.\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\n{4}: Seek a creature card."
+            "oracleText": "When Talon Gates of Madara enters the battlefield, up to one target creature phases out.\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\n{4}: Heist target opponent's library."
         })
         .to_string(),
     );
@@ -478,8 +478,8 @@ fn backend_returns_working_rules_even_when_other_oracle_text_is_unsupported() {
     assert_eq!(body["status"], "unsupported");
     assert_eq!(body["engineStatus"], "incomplete");
     // The enters trigger phases its target out (CR 702.26b); the two mana
-    // abilities execute; a `{4}` ability without a grammar (seeking a card)
-    // stays unsupported. (The printed `{4}` put-from-hand activation is now
+    // abilities execute; a `{4}` ability without a grammar (a heist; the
+    // printed `Seek a creature card.` now compiles) stays unsupported. (The printed `{4}` put-from-hand activation is now
     // read by the shared source-move frame.)
     assert_eq!(rules.len(), 3);
     assert_eq!(rules[0]["kind"], "triggeredAbility");

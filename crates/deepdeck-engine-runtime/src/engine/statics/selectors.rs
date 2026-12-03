@@ -121,6 +121,10 @@ impl GameEngine {
         selector: &Value,
         permanent: &CardInstance,
     ) -> bool {
+        // `creatures blocking or blocked by this creature` (CR 509.1).
+        if static_related_selector::is_related_static_selector(selector) {
+            return self.related_static_selector_matches(source, selector, permanent);
+        }
         if value_kind(selector) == Some("spells") {
             let controller_matches = match value_kind(&selector["controller"]) {
                 None => true,

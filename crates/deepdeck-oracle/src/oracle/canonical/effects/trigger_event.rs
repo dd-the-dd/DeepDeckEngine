@@ -1776,6 +1776,33 @@ fn lower_damage_subject_query(
     Ok(source)
 }
 
+/// `a source [you control | an opponent controls]`, `another source` (CR
+/// 120.1: a source of damage is any object): the damage family's `objects`
+/// source, whose controller is the dealt-damage record's (its last known
+/// information). Only a controller relative to the ability controller is
+/// represented.
+fn lower_damage_source_subject(
+    cursor: &mut OracleTokenCursor<'_>,
+    subject: &DamageSourceSubject,
+) -> MachineResult<Value> {
+    cursor.enter("trigger.dealt-damage.source-objects");
+    let mut source = json!({"kind": "objects"});
+    match subject.controller {
+        None => {}
+        Some(ObjectControllerScope::AbilityController) => source["controller"] = controller(),
+        Some(ObjectControllerScope::OpponentOfAbilityController) => {
+            source["controller"] = json!({"kind": "opponentsOf", "player": controller()});
+        }
+        Some(_) => {
+            return Err(cursor.fail("a damage source controlled by you or by an opponent"));
+        }
+    }
+    if subject.exclude_source {
+        source["excludeSource"] = json!(true);
+    }
+    Ok(source)
+}
+
 /// A permanent query of a damage event: its effective-characteristics filter
 /// and its controller relation as a player reference.
 fn lower_damage_permanent_query(
@@ -2516,6 +2543,7 @@ fn lower_local_event(
                 DamageDealer::Attached(_) => {
                     json!({"kind": "attachedPermanent", "attachment": self_ref()})
                 }
+                DamageDealer::Sources(subject) => lower_damage_source_subject(cursor, subject)?,
             };
             lower_damage_dealt_event(cursor, source, complement)
         }

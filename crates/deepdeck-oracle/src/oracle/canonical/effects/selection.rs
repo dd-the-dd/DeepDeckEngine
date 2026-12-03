@@ -72,6 +72,13 @@ pub(in crate::oracle::canonical) fn lower_target_slot_candidates(
     if slot.exclude_source {
         crate::oracle::canonical::automata::mark_other_target_slot(&mut candidates);
     }
+    // `target opponent who has more life than you` (CR 115.1): the member
+    // restriction every declared player must satisfy. A restriction without
+    // a lowering leaves the slot unsupported, never unrestricted.
+    if let Some(restriction) = &slot.player_restriction {
+        let fields = super::lower_player_member_restriction(&restriction.predicate).ok()?;
+        candidates["memberRestriction"] = Value::Object(fields);
+    }
     if let Some(chooser) = super::lower_target_chooser(slot.chooser) {
         candidates[super::TARGET_CHOOSER_KEY] = chooser;
     }

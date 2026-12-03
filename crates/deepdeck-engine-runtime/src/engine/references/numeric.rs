@@ -29,6 +29,9 @@ impl GameEngine {
         if let Some(value) = random_outcome::random_outcome_value(expression, bindings) {
             return Some(value);
         }
+        if let Some(value) = self.member_record_numeric(expression, stack_object, bindings) {
+            return value;
+        }
         if let Some(value) = self.bound_object_numeric_read(expression, bindings, decisions) {
             return value;
         }
@@ -518,7 +521,11 @@ impl GameEngine {
                     let TargetRef::Permanent { instance_id } =
                         self.resolve_target(&expression["object"], stack_object, bindings)?
                     else {
-                        return None;
+                        return self.card_reference_printed_stat(
+                            expression,
+                            stack_object,
+                            bindings,
+                        );
                     };
                     self.permanent_position(&instance_id)
                         .map(|(player_index, card_index)| {
@@ -750,6 +757,8 @@ impl GameEngine {
                     | "singleBoundObject"
                     | "boundValue"
                     | "randomOutcomeValue"
+                    | "recordedMemberValue"
+                    | "greatestRecordedMemberValue"
                     | "countBoundObjects"
                     | "decisionResult"
                     | "countDecisionCardsMatching"

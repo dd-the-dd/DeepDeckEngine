@@ -101,6 +101,29 @@ fn spell_filtered_cast_prohibition_reads_the_card_and_its_population() {
 }
 
 #[test]
+fn sorcery_timing_restriction_allows_only_the_affected_players_own_empty_stack_main_phase() {
+    // `Each opponent can cast spells only any time they could cast a
+    // sorcery.` (CR 307.1)
+    let mut engine = engine_with_source(static_rule(json!([{
+        "kind": "castOnlyAtSorceryTiming",
+        "players": opponents(),
+    }])));
+    // Player 0 is active: the opponent is outside its own turn.
+    engine.state.active_player = 0;
+    engine.state.step = GameStep::PrecombatMain;
+    assert!(engine.spell_casting_prohibited("player-1"));
+    assert!(!engine.spell_casting_prohibited("player-0"));
+    // The opponent's own main phase with an empty stack is sorcery timing.
+    engine.state.active_player = 1;
+    assert!(!engine.spell_casting_prohibited("player-1"));
+    // Its own combat is not.
+    engine.state.step = GameStep::DeclareAttackers;
+    assert!(engine.spell_casting_prohibited("player-1"));
+    // The restriction never reaches the controller.
+    assert!(!engine.spell_casting_prohibited("player-0"));
+}
+
+#[test]
 fn combat_window_cast_prohibition_applies_only_during_combat() {
     // `Players can't cast spells during combat.`
     let mut engine = engine_with_source(static_rule(json!([{

@@ -1007,11 +1007,13 @@ fn read_occurrence_alternatives(
             Err(failure) => reading.reject(cursor, failure),
         }
     }
-    let local_readers: [LocalReader; 4] = [
+    let local_readers: [LocalReader; 5] = [
         recognize_source_attacked_event,
         recognize_combat_damage_to_player_event,
         recognize_source_dealt_damage_event,
         super::recognize_last_counter_removed_event,
+        // `a source you control deals damage ...` (CR 120.1).
+        super::recognize_damage_source_event,
     ];
     let player_readers: [PlayerReader; 6] = [
         recognize_ordinal_card_drawn_event,
@@ -1040,6 +1042,16 @@ fn read_occurrence_alternatives(
     // `you play a card [from exile]`: the land play or the spell cast of
     // one card (CR 305.1, 601.2a), one union of the two events.
     match super::recognize_card_played_event(cursor) {
+        Ok(event) => {
+            return reading
+                .finish(cursor, event, BoundaryPolicy::Commit)
+                .expect("a committed alternative always concludes");
+        }
+        Err(failure) => reading.reject(cursor, failure),
+    }
+    // `this creature or equipped creature attacks`: the source and the
+    // attached creature as alternative subjects of one verb frame.
+    match super::recognize_source_or_attached_occurrence(cursor, name_links, name_failure) {
         Ok(event) => {
             return reading
                 .finish(cursor, event, BoundaryPolicy::Commit)

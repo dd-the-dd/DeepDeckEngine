@@ -17,10 +17,14 @@ pub(in crate::engine) fn matches_card_filter_with_decisions<'a>(
     let view = view.into();
     let card = view.definition();
     match value_kind(filter) {
-        Some("manaValueParity") => filter["parity"]["decisionId"]
+        Some("manaValueParity") => filter["parity"]
             .as_str()
-            .and_then(|decision_id| decisions.get(decision_id))
-            .and_then(Value::as_str)
+            .or_else(|| {
+                filter["parity"]["decisionId"]
+                    .as_str()
+                    .and_then(|decision_id| decisions.get(decision_id))
+                    .and_then(Value::as_str)
+            })
             .is_some_and(|parity| match parity {
                 "odd" => mana_value(card) % 2 != 0,
                 "even" => mana_value(card) % 2 == 0,

@@ -45,6 +45,98 @@ pub(super) fn captured_references_supported(captures: &Value) -> bool {
     })
 }
 
+/// The binding of the object a captured reference named, while it is still
+/// that object (CR 400.7): a card collection operand (`return this card from
+/// your graveyard`) moves only that incarnation.
+fn current_object_key(binding_id: &str) -> String {
+    format!("{binding_id}#current")
+}
+
+/// The binding of the object a captured reference named as it was captured
+/// (CR 608.2h): a relation anchor (`all creatures it blocked this turn`)
+/// still reads the object after it left.
+fn last_known_object_key(binding_id: &str) -> String {
+    format!("{binding_id}#lastKnown")
+}
+
+/// The captured binding ids of `captures` whose reference names an object.
+fn captured_object_bindings(captures: &Value) -> Vec<String> {
+    captures
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|capture| value_kind(&capture["reference"]) != Some("triggeringPlayer"))
+        .filter_map(|capture| capture["binding"].as_str().map(str::to_owned))
+        .collect()
+}
+
+fn captured_value_id<'a>(value: &'a Value, captured: &[String]) -> Option<&'a str> {
+    (value_kind(value) == Some("boundValue"))
+        .then(|| value["id"].as_str())
+        .flatten()
+        .filter(|id| captured.iter().any(|binding| binding == id))
+}
+
+fn rewrite_captured_operands(value: &mut Value, captured: &[String], depth: usize) {
+    if depth >= 64 {
+        return;
+    }
+    if let Some(kind) = value_kind(value)
+        && let Some(id) = captured_value_id(&value["object"], captured)
+        && object_relation_eval::is_relation_kind(kind)
+    {
+        let binding = last_known_object_key(id);
+        value["object"] = json!({ "kind": "boundObjects", "binding": binding });
+    }
+    if value_kind(value) == Some("moveCards")
+        && let Some(id) = captured_value_id(&value["cards"], captured)
+    {
+        let binding = current_object_key(id);
+        value["cards"] = json!({ "kind": "boundObjects", "binding": binding });
+    }
+    match value {
+        Value::Object(map) => map
+            .values_mut()
+            .for_each(|child| rewrite_captured_operands(child, captured, depth + 1)),
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|child| rewrite_captured_operands(child, captured, depth + 1)),
+        _ => {}
+    }
+}
+
+/// The delayed or created program with each captured object read as an
+/// object collection where its operand takes one (CR 603.7c): a card move
+/// (`moveCards.cards`) reads the captured object while it is still that
+/// object; a relation anchor reads it as captured, its last known
+/// information. Every other captured operand keeps its `boundValue`, bound
+/// to the same object by `captured_reference_bindings`. Borrowed unchanged
+/// without captures or such operands.
+pub(super) fn bind_captured_operands<'a>(
+    effects: &'a Value,
+    captures: Option<&Value>,
+) -> std::borrow::Cow<'a, Value> {
+    let captured = captures.map(captured_object_bindings).unwrap_or_default();
+    if captured.is_empty() {
+        return std::borrow::Cow::Borrowed(effects);
+    }
+    let mut rewritten = effects.clone();
+    rewrite_captured_operands(&mut rewritten, &captured, 0);
+    if rewritten == *effects {
+        std::borrow::Cow::Borrowed(effects)
+    } else {
+        std::borrow::Cow::Owned(rewritten)
+    }
+}
+
+/// The program a delayed or created trigger installs (`effect["effects"]`),
+/// with its captured objects read as collections (`bind_captured_operands`
+/// over the trigger's `captureReferences`). The validator and the installer
+/// read the same form.
+pub(super) fn captured_program(effect: &Value) -> std::borrow::Cow<'_, Value> {
+    bind_captured_operands(&effect["effects"], effect.get("captureReferences"))
+}
+
 impl GameEngine {
     /// The identities of the objects a binding names, captured with them.
     pub(super) fn captured_object_identities(&self, instance_ids: &[String]) -> Value {
@@ -136,9 +228,10 @@ impl GameEngine {
                 }
                 Some(TargetRef::StackObject { .. }) | None => None,
             };
-            if let Some(record) = record {
-                captured.insert(binding_id.to_string(), record);
-            }
+            // A reference that named nothing is recorded empty: its
+            // collection operands then find no object, never an unbound
+            // binding.
+            captured.insert(binding_id.to_string(), record.unwrap_or_else(|| json!({})));
         }
         Value::Object(captured)
     }
@@ -166,15 +259,25 @@ impl GameEngine {
                 );
                 continue;
             }
-            let Some(instance_id) = record["object"].as_str() else {
+            let instance_id = record["object"].as_str();
+            // The object as captured, for a relation anchor (CR 608.2h).
+            bindings.insert(
+                last_known_object_key(binding_id),
+                RuntimeBinding::Objects(instance_id.map(str::to_string).into_iter().collect()),
+            );
+            let same_object = instance_id.filter(|instance_id| {
+                record["identity"].as_str().is_some()
+                    && self.current_object_incarnation(instance_id).as_deref()
+                        == record["identity"].as_str()
+            });
+            // The object while it is still that object; none once it left.
+            bindings.insert(
+                current_object_key(binding_id),
+                RuntimeBinding::Objects(same_object.map(str::to_string).into_iter().collect()),
+            );
+            let Some(instance_id) = same_object else {
                 continue;
             };
-            if record["identity"].as_str().is_none()
-                || self.current_object_incarnation(instance_id).as_deref()
-                    != record["identity"].as_str()
-            {
-                continue;
-            }
             let target = if self.permanent_position(instance_id).is_some() {
                 TargetRef::Permanent {
                     instance_id: instance_id.to_string(),

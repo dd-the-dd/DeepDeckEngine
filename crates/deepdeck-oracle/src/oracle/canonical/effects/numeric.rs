@@ -199,6 +199,9 @@ fn bind_pending_action_result_objects(
                 .and_then(Value::as_str)
                 .and_then(ActionResultVerb::from_ir_name)
                 .ok_or("a known restated verb")?;
+            // A sentence condition (no reader of its own) may restate the
+            // optional instruction just before it (`action_result_lowering.rs`).
+            let condition = map.get("reader").is_none() && reader.is_some();
             let reader = map
                 .get("reader")
                 .and_then(Value::as_u64)
@@ -217,8 +220,15 @@ fn bind_pending_action_result_objects(
                     .collect::<Vec<_>>();
                 (!producers.is_empty()).then_some((index, producers))
             });
-            let (previous, producers) =
-                producer.ok_or("an earlier action of this program that the phrase restates")?;
+            let Some((previous, producers)) = producer else {
+                // `You may reveal that card. If an instant card is revealed
+                // this way`: the program lowering absorbs the condition into
+                // that optional instruction, or fails there.
+                if condition && optional_result_may_precede(action_starts, effects, reader, verb) {
+                    return Ok(());
+                }
+                return Err("an earlier action of this program that the phrase restates");
+            };
             let [position] = producers.as_slice() else {
                 return Err(
                     "one preceding top-level runtime action recording the restated objects",
@@ -502,6 +512,27 @@ fn lower_numeric_expression_in_context(
             pending["reader"] = json!(reader_effect);
             Some(pending)
         }
+        // `the greatest number of OBJECTS a player VERBed this way`: bound
+        // by the population lowering to the preceding member action
+        // (`bind_member_step_quantities`). Its noun is re-read on the bound
+        // objects as a restated count's is; last known information of
+        // departed permanents is not read per member.
+        NumericExpression::ActionResultQuantity {
+            reader_effect,
+            quantity: quantity @ ActionResultQuantity::GreatestPerPlayer(reference),
+        } => {
+            let restated = lower_action_result_objects(reference).ok()?;
+            if restated.get(LAST_KNOWN_FIELD).is_some() {
+                return None;
+            }
+            Some(json!({
+                "kind": ACTION_RESULT_QUANTITY,
+                "reader": reader_effect,
+                "quantity": quantity.ir_name(),
+                "verb": restated["verb"].clone(),
+                "where": restated["where"].clone(),
+            }))
+        }
         // The latest random or contested outcome: its definite binding.
         NumericExpression::ActionResultQuantity {
             quantity: ActionResultQuantity::RandomResult(outcome),
@@ -765,7 +796,8 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
             Some(json!({
                 "kind": "countCountersOnPermanents",
                 "player": controller(),
-                "where": lower_card_object_predicate(&query.predicate),
+                // The holders are permanents (`permanents you control`).
+                "where": lower_permanent_object_predicate(&query.predicate),
                 "counter": counter.as_str(),
             }))
         }
@@ -872,6 +904,22 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
             "kind": "additionalCostPaymentCount",
             "spell": self_ref(),
         })),
+        // CR 607.2a: the cards exiled with the source, counted through the
+        // shared object count; card composition links the reader to the
+        // face's exiles (`cardsExiledWithSource`, every exile of the face).
+        NumericQuantity::LinkedExileCards { predicate } => {
+            let linked = json!({ "kind": "cardsExiledWithSource", "link": "face" });
+            let objects = if *predicate == ObjectPredicate::ObjectKind(ObjectKind::Card) {
+                linked
+            } else {
+                let filter = lower_card_object_predicate(predicate);
+                if filter.is_null() {
+                    return None;
+                }
+                json!({ "kind": "filterObjects", "objects": linked, "where": filter })
+            };
+            Some(json!({ "kind": "countObjects", "objects": objects }))
+        }
     }
 }
 

@@ -84,6 +84,12 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect
                     .get("selection")
                     .is_none_or(|selection| value_kind(selection) == Some("random"))
+                // `any number of creatures with total power 4 or less`: a
+                // constraint over the chosen set, checked by the chooser's
+                // own selection; a random pick states none.
+                && effect.get("setConstraints").is_none_or(|constraints| {
+                    set_constraints_supported(constraints) && effect.get("selection").is_none()
+                })
         }
         Some("chooseCardName") => {
             effect["id"].is_string()
@@ -98,6 +104,11 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && player_reference_supported(&effect["player"])
                 && effect.get("options").is_none_or(|options| {
                     nominal_choices::creature_type_options(Some(options)).is_ok()
+                })
+                // `a creature type other than Wall` (CR 205.3m): registry
+                // types removed from the admitted values.
+                && effect.get("excludedOptions").is_none_or(|excluded| {
+                    nominal_choices::creature_type_options(Some(excluded)).is_ok()
                 })
         }
         Some("choosePlayers") => {
@@ -567,12 +578,29 @@ impl GameEngine {
                 else {
                     return Ok(());
                 };
+                // An exclusion narrows the admitted values before the
+                // player chooses; the excluded types are never offered.
+                let narrowed = effect
+                    .get("excludedOptions")
+                    .map(|excluded| -> Result<Value, EngineError> {
+                        let excluded = nominal_choices::creature_type_options(Some(excluded))?;
+                        let admitted =
+                            nominal_choices::creature_type_options(effect.get("options"))?;
+                        Ok(Value::Array(
+                            admitted
+                                .into_iter()
+                                .filter(|creature_type| !excluded.contains(creature_type))
+                                .map(Value::String)
+                                .collect(),
+                        ))
+                    })
+                    .transpose()?;
                 let Some(chosen_type) = self.choose_creature_type_for_resolution(
                     stack_object,
                     provider,
                     &player_id,
                     "Choose a creature type.",
-                    effect.get("options"),
+                    narrowed.as_ref().or(effect.get("options")),
                 )?
                 else {
                     return Ok(());
@@ -692,6 +720,14 @@ impl GameEngine {
                         break;
                     }
                 }
+                // `with total power 4 or less`, `with different powers`: a
+                // constraint over the whole chosen set (CR 608.2d), applied
+                // to every offered selection and checked again on the
+                // returned one. The empty selection satisfies any total.
+                let constraints = effect.get("setConstraints");
+                if let Some(constraints) = constraints {
+                    values.retain(|selection| self.selection_satisfies(selection, constraints));
+                }
                 self.make_resolution_decision(
                     decision_id,
                     &choosing_player_id,
@@ -707,8 +743,28 @@ impl GameEngine {
                     decisions,
                     provider,
                 )?;
+                if let Some(constraints) = constraints {
+                    let selected = decisions
+                        .get(decision_id)
+                        .and_then(Value::as_array)
+                        .map(|ids| {
+                            ids.iter()
+                                .filter_map(Value::as_str)
+                                .map(ToOwned::to_owned)
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default();
+                    if !self.selection_satisfies(&selected, constraints) {
+                        return Err(EngineError::new(format!(
+                            "resolution decision {decision_id} violates its set constraint"
+                        )));
+                    }
+                }
             }
             Some("chooseCards") => {
+                let prepared =
+                    self.resolved_set_constraints(effect, stack_object, bindings, decisions)?;
+                let effect: &Value = &prepared;
                 if card_selection::ordinary_bound_selection(effect) {
                     return self.execute_bound_card_selection(
                         effect,
@@ -788,6 +844,14 @@ impl GameEngine {
                             Some("ownedBy") => required_owner_id
                                 .as_ref()
                                 .is_some_and(|owner_id| card.owner == *owner_id),
+                            // A share prepared on the resolving ability
+                            // (`resolution_card_share_filter_supported`).
+                            _ if object_relation_eval::filter_has_relation(where_filter) => self
+                                .card_matches_prepared_share_filter(
+                                    &card.definition,
+                                    where_filter,
+                                    decisions,
+                                ),
                             _ => matches_card_filter_with_decisions(
                                 &card.definition,
                                 where_filter,
@@ -1102,7 +1166,13 @@ impl GameEngine {
         fn reads_choice(value: &Value) -> bool {
             if matches!(
                 value_kind(value),
-                Some("chosenColor" | "chosenCardName" | "chosenCreatureType")
+                Some(
+                    "chosenColor"
+                        | "chosenCardName"
+                        | "chosenCreatureType"
+                        | "chosenCardType"
+                        | "chosenLandType"
+                )
             ) {
                 return true;
             }
@@ -1137,6 +1207,23 @@ impl GameEngine {
                     .map(str::to_owned);
                 if let Some(color) = color {
                     *value = json!({ "kind": "colorContains", "value": color });
+                }
+                return;
+            }
+            // A card type or land type chosen on resolution (CR 205.2a,
+            // 205.3i) reads as the characteristic predicate it names.
+            if let Some(kind @ ("chosenCardType" | "chosenLandType")) = value_kind(value) {
+                let chosen = value["decisionId"]
+                    .as_str()
+                    .and_then(|id| resolution_choice_text(decisions.get(id)))
+                    .map(str::to_owned);
+                if let Some(chosen) = chosen {
+                    let predicate = if kind == "chosenCardType" {
+                        "cardTypeContains"
+                    } else {
+                        "subtypeContains"
+                    };
+                    *value = json!({ "kind": predicate, "value": chosen });
                 }
                 return;
             }
@@ -1189,7 +1276,7 @@ fn set_constraints_supported(constraints: &Value) -> bool {
         !constraints.is_empty()
             && constraints
                 .iter()
-                .all(object_predicate_eval::set_constraint_supported)
+                .all(object_predicate_eval::resolution_set_constraint_supported)
     })
 }
 

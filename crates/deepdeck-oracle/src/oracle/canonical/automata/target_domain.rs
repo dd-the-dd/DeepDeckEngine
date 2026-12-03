@@ -1,6 +1,100 @@
 //! Bounded semantic domain projection of a shared ObjectQuery predicate.
 //! Characteristic predicates never establish a domain through negation.
-use super::{ObjectKind, ObjectPredicate, TargetSelector};
+//!
+//! A declared player target may also carry a relative predicate of the
+//! shared player-set grammar (CR 115.1, 601.2c):
+//!
+//! ```text
+//! PlayerTarget := "target" ("player" | "opponent") Restriction?
+//! Restriction  := ("who" | "with") MEMBER-PREDICATE DeclarationTime?
+//! DeclarationTime := "as" "you" ("activate" "this" "ability" | "cast" "this" "spell")
+//! ```
+//!
+//! MEMBER-PREDICATE is the predicate of a player population about one
+//! member (`player_set.rs`): a state (`with exactly ten poison counters`), a
+//! history of this turn (`who was dealt combat damage this turn`) or a
+//! comparison with you (`who has more life than you do`). A superlative, a
+//! performance or an exclusion names other players and is refused. The
+//! restriction is target legality: it is checked when the target is
+//! declared and again on resolution (CR 608.2b). `as you activate this
+//! ability` restates the declaration time and adds nothing else.
+use super::super::{MachineResult, OracleTokenCursor};
+use super::{ObjectKind, ObjectPredicate, PlayerPredicate, TargetSelector};
+
+/// The relative predicate every player a player target slot declares must
+/// satisfy (`target opponent who has more life than you`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct PlayerTargetRestriction {
+    pub predicate: super::PlayerRelativePredicate,
+}
+
+/// `who` or `with` right after a player target head. Lexical lookahead only.
+pub(in crate::oracle::canonical) fn player_target_restriction_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("who") || raw.eq_ignore_ascii_case("with"))
+}
+
+/// Reads the restriction of a player target slot whose role is `role`
+/// (`player`: every player, `opponent`: the controller's opponents). The
+/// predicate is the shared population grammar read about one member;
+/// `who` without a predicate the grammar types fails at its own state.
+pub(in crate::oracle::canonical) fn recognize_player_target_restriction(
+    cursor: &mut OracleTokenCursor<'_>,
+    role: PlayerPredicate,
+) -> MachineResult<PlayerTargetRestriction> {
+    cursor.enter("target-list.player-restriction");
+    let players = match role {
+        PlayerPredicate::Any => super::PlayerSetReferenceNode::EachPlayer,
+        PlayerPredicate::Opponent => super::PlayerSetReferenceNode::OpponentsOfAbilityController,
+    };
+    let query = super::recognize_player_population_restriction(
+        cursor,
+        players,
+        false,
+        &super::PlayerRelativeContext::default(),
+    )?;
+    cursor.enter("target-list.player-restriction.member-predicate");
+    cursor.require(
+        query.except.is_none() && !query.unique,
+        "a predicate of the declared player alone, without an excluded player",
+    )?;
+    let predicate = cursor.require_value(
+        query
+            .predicate
+            .filter(super::PlayerRelativePredicate::is_member_predicate),
+        "a state, a history or a comparison with you of the declared player (no superlative or performance)",
+    )?;
+    if declaration_time_starts(cursor) {
+        cursor.enter("target-list.player-restriction.declaration-time");
+        cursor.consume_phrase(&["as", "you"])?;
+        if cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("activate"))
+        {
+            cursor.consume_phrase(&["activate", "this", "ability"])?;
+        } else {
+            cursor.consume_phrase(&["cast", "this", "spell"])?;
+        }
+    }
+    Ok(PlayerTargetRestriction { predicate })
+}
+
+/// `as you activate this ability` / `as you cast this spell`. Lexical
+/// lookahead only.
+fn declaration_time_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    word(0, "as")
+        && word(1, "you")
+        && ((word(2, "activate") && word(3, "this") && word(4, "ability"))
+            || (word(2, "cast") && word(3, "this") && word(4, "spell")))
+}
 
 const MAX_DOMAIN_ALTERNATIVES: usize = 32;
 

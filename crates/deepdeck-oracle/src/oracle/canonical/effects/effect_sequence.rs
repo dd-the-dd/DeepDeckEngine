@@ -84,6 +84,9 @@ fn lower_duration(duration: &EffectDurationNode) -> Option<Value> {
         EffectDurationNode::WhileSourceOnBattlefield => {
             json!({ "kind": "whileSourceOnBattlefield" })
         }
+        // A counter on the affected object is watched per object; only the
+        // type-change primitives record one watch per object so far.
+        EffectDurationNode::WhileAffectedObjectHasCounter(_) => return None,
     })
 }
 
@@ -575,10 +578,16 @@ fn lower_local_effect_sequence_with_collections(
     // choice in program order (CR 608.2d); it is never borrowed backwards.
     let mut creature_type_chosen = false;
     let mut unbound_creature_type_from = 0_usize;
+    // A card-type or land-type choice owns the program's chosen-type
+    // references; they are rebound to it once the program is lowered.
+    let mut chosen_type_reader = None;
     // The same order holds for a color chosen on resolution, and every
     // player chosen on resolution is lowered as the value its choice binds.
     let mut color_chosen = false;
     let mut resolution_players = Vec::<String>::new();
+    // The declarations of `choose target spell|any target|two target
+    // players`: each must be read by a later instruction of the program.
+    let mut declared_choice_targets = Vec::<String>::new();
     // Permanents and numbers chosen on resolution, read through bindings;
     // `the rest` of a choice is acted on once every chooser has chosen.
     let mut chosen_object_bindings = Vec::<String>::new();
@@ -618,9 +627,10 @@ fn lower_local_effect_sequence_with_collections(
             pending_performer = Some((effects.len(), effect_index, performer.clone()));
         }
         if !creature_type_chosen
-            && effects[unbound_creature_type_from..]
-                .iter()
-                .any(references_resolution_creature_type)
+            && effects[unbound_creature_type_from..].iter().any(|effect| {
+                references_resolution_creature_type(effect)
+                    || super::resolution_type_choice::reads_program_chosen_type(effect)
+            })
         {
             cursor.enter("lower.choose.creature-type.binding");
             return Err(EffectSequenceLoweringFailure::FailedSupport(cursor.fail(
@@ -1274,6 +1284,14 @@ fn lower_local_effect_sequence_with_collections(
                     context,
                     collections,
                 )?;
+                // `you may choose a card type. If you do, ...`: the type the
+                // optional sentence chose is the one later sentences read.
+                if let Some(reader) =
+                    super::resolution_type_choice::nested_type_choice(&lowered.effects)
+                {
+                    creature_type_chosen = true;
+                    chosen_type_reader = chosen_type_reader.or(reader);
+                }
                 // CR 601.2c: the targets of an optional sentence are declared
                 // with the enclosing ability, whether or not the player later
                 // performs it; only execution is optional. A declaration
@@ -2486,7 +2504,9 @@ fn lower_local_effect_sequence_with_collections(
                                 cursor.fail("one declared player target slot"),
                             ));
                         };
-                        let (_, candidates) = lower_target_selector_candidates(&slot.selector)
+                        // The whole slot: its player restriction, if any,
+                        // is target legality on the candidates (CR 115.1).
+                        let (_, candidates) = lower_target_slot_candidates(slot)
                             .ok_or_else(|| cursor.fail("a supported player target selector"))?;
                         let ordinal = player_target_bindings
                             .iter()
@@ -2496,6 +2516,27 @@ fn lower_local_effect_sequence_with_collections(
                             player_target_id_for_ordinal(ordinal, player_target_bindings.len());
                         decisions.push(target_decision(&target_id, candidates, 1, 1));
                         declared_player_targets.push((binding, target_id));
+                    }
+                    ChoiceDomainNode::DeclaredTargets(targets) => {
+                        // Stack objects, `any target`, several players: one
+                        // declaration per slot (CR 115.1, 601.2c).
+                        cursor.enter("lower.choose.declared-targets");
+                        for (binding, decision) in
+                            super::choose_target_domain::lower_declared_choice_targets(
+                                targets,
+                                effect_index,
+                            )
+                            .map_err(|expected| {
+                                EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                                    cursor.fail(expected),
+                                )
+                            })?
+                        {
+                            let id = decision["id"].as_str().unwrap_or_default().to_string();
+                            decisions.push(decision);
+                            declared_choice_targets.push(id.clone());
+                            target_bindings.push((binding, id));
+                        }
                     }
                     ChoiceDomainNode::CreatureType => {
                         // CR 608.2d: the controller chooses while the program
@@ -2512,6 +2553,21 @@ fn lower_local_effect_sequence_with_collections(
                             "id": RESOLUTION_CREATURE_TYPE_DECISION,
                             "player": controller(),
                         }));
+                    }
+                    ChoiceDomainNode::Type(node) => {
+                        // CR 608.2d: one type of a class chosen while the
+                        // program resolves; `of the chosen type` reads it.
+                        cursor.enter("lower.choose.type");
+                        if creature_type_chosen {
+                            return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                                cursor.fail("one type choice per effect program"),
+                            ));
+                        }
+                        creature_type_chosen = true;
+                        let (choice, reader) =
+                            super::resolution_type_choice::lower_type_choice(node);
+                        effects.push(choice);
+                        chosen_type_reader = reader;
                     }
                     ChoiceDomainNode::Color => {
                         // CR 608.2d: one color decision per program, read
@@ -2662,6 +2718,16 @@ fn lower_local_effect_sequence_with_collections(
                 let mut lowered = json!({"kind": kind, "permanent": reference});
                 if destroy.cannot_regenerate {
                     lowered["cannotRegenerate"] = json!(true);
+                }
+                // CR 610.3: the shared permanent exile links the exiled
+                // object to the source and returns it when the source leaves.
+                if let Some(ZoneChangeUntilNode::SourceLeavesBattlefield) = destroy.until {
+                    cursor.enter("lower.destroy-reference.until");
+                    cursor.require(
+                        destroy.action == ReferencedPermanentAction::Exile,
+                        "an `until` duration only on an exile action",
+                    )?;
+                    lowered["until"] = json!({ "kind": "sourceLeavesBattlefield" });
                 }
                 effects.push(lowered);
             }
@@ -3467,6 +3533,15 @@ fn lower_local_effect_sequence_with_collections(
         &mut decisions,
         &mut effects,
     )?;
+    // A collection frame lowers its iterated query only now (`For each
+    // creature target player controls, ...`): the possessor it names is a
+    // player target of the program like any other (CR 115.1, 601.2c).
+    declare_query_possessor_targets(
+        cursor,
+        &mut effects,
+        &mut decisions,
+        &mut declared_player_targets,
+    )?;
     // Before the conditional instructions are wrapped, while every action
     // start is a top-level position: a binding precedes the sentences and
     // conditions that read it.
@@ -3479,6 +3554,13 @@ fn lower_local_effect_sequence_with_collections(
         &mut conditional_scopes.conditions,
         &mut effects,
     )?;
+    // `where X is the number of cards revealed this way`: a definition of X
+    // restating an earlier action's objects is bound like any other count
+    // read by its action (CR 608.2c).
+    install_action_result_object_counts(&action_starts, &mut effects).map_err(|expected| {
+        cursor.enter("lower.where-x.action-result");
+        EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
+    })?;
     conditional_scopes.wrap(
         cursor,
         sequence,
@@ -3491,6 +3573,12 @@ fn lower_local_effect_sequence_with_collections(
     for effect in &mut effects {
         super::resolution_choice::rebind_resolution_players(effect, &resolution_players);
         super::resolution_object_choice::rebind_chosen_objects(effect, &chosen_object_bindings);
+    }
+    if let Some(reader) = chosen_type_reader {
+        cursor.enter("lower.choose.type.consumer");
+        super::resolution_type_choice::bind_chosen_type_readers(&mut effects, reader).map_err(
+            |expected| EffectSequenceLoweringFailure::FailedSupport(cursor.fail(expected)),
+        )?;
     }
     cursor.enter("lower.choose.objects.consumer");
     if !super::resolution_object_choice::every_chosen_object_is_read(
@@ -3511,6 +3599,15 @@ fn lower_local_effect_sequence_with_collections(
     if !super::resolution_choice::every_resolution_player_is_read(&effects, &resolution_players) {
         return Err(EffectSequenceLoweringFailure::FailedSupport(cursor.fail(
             "a later instruction of the program that reads the player chosen on resolution",
+        )));
+    }
+    cursor.enter("lower.choose.declared-targets.consumer");
+    if !super::choose_target_domain::every_declared_choice_target_is_read(
+        &effects,
+        &declared_choice_targets,
+    ) {
+        return Err(EffectSequenceLoweringFailure::FailedSupport(cursor.fail(
+            "a later instruction of the program that reads the declared target",
         )));
     }
     cursor.enter("lower.ability-loss.later-grant");
@@ -3609,6 +3706,38 @@ impl ConditionalScopes {
             before: vec![None; count],
             after_then: vec![None; count],
         })
+    }
+
+    /// The program position a condition's restated result is read at.
+    /// After earlier conditions that themselves restate the result of the
+    /// optional instruction before them (`If a creature card is exiled this
+    /// way, ... If a noncreature card is exiled this way, ...`), it is the
+    /// position before the first of them: each is absorbed into that same
+    /// instruction (`absorb_optional_result_conditions`).
+    fn restated_result_reader(&self, sequence: &EffectSequenceNode, reader: usize) -> usize {
+        fn pending(value: &Value) -> bool {
+            match value {
+                Value::Object(map) => {
+                    map.get("kind").and_then(Value::as_str) == Some(ACTION_RESULT_OBJECTS)
+                        || map.values().any(pending)
+                }
+                Value::Array(items) => items.iter().any(pending),
+                _ => false,
+            }
+        }
+        let mut reader = reader;
+        while let Some(index) = sequence.conditionals.iter().position(|conditional| {
+            conditional.end() == reader
+                && conditional.then_first < reader
+                && conditional.replaced_first().is_none()
+                && conditional.otherwise_end().is_none()
+        }) {
+            if !self.conditions[index].as_ref().is_some_and(pending) {
+                break;
+            }
+            reader = sequence.conditionals[index].then_first;
+        }
+        reader
     }
 
     fn at_boundary(
@@ -3740,10 +3869,11 @@ impl ConditionalScopes {
                         }
                     };
                 // `if a land card was milled this way` reads the action before it.
+                let reader = self.restated_result_reader(sequence, effect_index);
                 bind_action_result_objects(
                     previous.action_starts,
                     previous.effects.as_mut_slice(),
-                    effect_index,
+                    reader,
                     &mut condition,
                 )
                 .map_err(|expected| {
@@ -4058,6 +4188,9 @@ fn collect_action_result_quantities(value: &Value, found: &mut Vec<(usize, Strin
                     map.get("reader").and_then(Value::as_u64),
                     map.get("quantity").and_then(Value::as_str),
                 )
+                // A producer quantity read across an outcome connector is
+                // bound by the outcome lowering (`resolve_prior_step_quantity_readers`).
+                && (reader as usize) < PRIOR_STEP_RESULT_OFFSET
             {
                 let entry = (reader as usize, quantity.to_string());
                 if !found.contains(&entry) {
@@ -5110,6 +5243,7 @@ fn apply_performer(
         }
         // `the player to your left|right` (CR 101.4).
         PerformerNode::SeatNeighbor(direction) => lower_seat_neighbor(*direction),
+        PerformerNode::LinkedExileOwner => super::linked_exile_owner_performer(),
         // CR 608.2d: the controller chooses one player of the population on
         // resolution; every primitive of the action (and of the verbs that
         // continue it) names the same choice. The choice is the shared

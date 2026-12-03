@@ -4,6 +4,21 @@ use super::super::super::*;
 use declaration_result::DeclarationReadFailure as Failure;
 
 impl GameEngine {
+    /// The cast origin of the card a declaration is read for: the zone it
+    /// is in and its owner (CR 601.2a); unknown without a casting card.
+    fn casting_source_origin<'a>(
+        &'a self,
+        casting_source: Option<&'a CardInstance>,
+    ) -> Option<SpellCastOrigin<'a>> {
+        casting_source.and_then(|source| {
+            self.card_outside_battlefield_zone(&source.instance_id)
+                .map(|zone| SpellCastOrigin {
+                    zone,
+                    owner: &source.owner,
+                })
+        })
+    }
+
     /// Expands declarations by every affordable value of a mana-cost X without an explicit declaration.
     pub(super) fn expand_mana_x_declarations<E, B>(
         &self,
@@ -182,7 +197,11 @@ impl GameEngine {
         casting_source: Option<&CardInstance>,
         mut assignments: Vec<CastingDeclaration>,
     ) -> Result<Vec<CastingDeclaration>, Failure<E>> {
-        if self.card_has_improvise(card, controller_id) {
+        if self.card_has_improvise(
+            card,
+            controller_id,
+            self.casting_source_origin(casting_source),
+        ) {
             let available_artifacts = self
                 .player_index(controller_id)
                 .ok()
@@ -234,9 +253,14 @@ impl GameEngine {
         &self,
         card: &CardDefinition,
         controller_id: &str,
+        casting_source: Option<&CardInstance>,
         mut assignments: Vec<CastingDeclaration>,
     ) -> Vec<CastingDeclaration> {
-        if self.card_has_convoke(card, controller_id) {
+        if self.card_has_convoke(
+            card,
+            controller_id,
+            self.casting_source_origin(casting_source),
+        ) {
             let available_creatures = self
                 .player_index(controller_id)
                 .ok()
@@ -708,9 +732,14 @@ impl GameEngine {
         &self,
         card: &CardDefinition,
         controller_id: &str,
+        casting_source: Option<&CardInstance>,
         mut assignments: Vec<CastingDeclaration>,
     ) -> Vec<CastingDeclaration> {
-        let conspire_instances = self.conspire_instance_count(card, controller_id);
+        let conspire_instances = self.conspire_instance_count(
+            card,
+            controller_id,
+            self.casting_source_origin(casting_source),
+        );
         let spell_colors = card_color_symbols(card);
         for conspire_index in 0..conspire_instances {
             let decision_id = format!("conspireCreatures:{conspire_index}");

@@ -129,7 +129,10 @@ fn supports_known_effect(effect: &Value) -> bool {
                     Some("library") => {
                         (player_reference_supported(&effect["to"]["player"])
                             || destination_uses_each_owner(&effect["to"]))
-                            && matches!(effect["to"]["position"].as_str(), Some("top" | "bottom"))
+                            && matches!(
+                                effect["to"]["position"].as_str(),
+                                Some("top" | "bottom" | "controllerChoiceTopOrBottom")
+                            )
                             // CR 401.2: `ORDINAL from the top` keeps N cards
                             // above the placed card.
                             && effect["to"].get("cardsAbove").is_none_or(|above| {
@@ -542,10 +545,27 @@ impl GameEngine {
                         {
                             moved.shuffle(&mut self.rng);
                         }
+                        // `on your choice of the top or bottom of LIBRARY`:
+                        // the controller picks while the effect resolves
+                        // (CR 608.2d).
+                        let chosen_position = if destination == "library"
+                            && effect["to"]["position"] == "controllerChoiceTopOrBottom"
+                            && !moved.is_empty()
+                        {
+                            self.choose_resolution_option(
+                                stack_object,
+                                provider,
+                                &stack_object.controller,
+                                vec!["top".to_string(), "bottom".to_string()],
+                                "Choose whether to put the cards on the top or bottom of the library.",
+                            )?
+                        } else {
+                            effect["to"]["position"].as_str().map(str::to_string)
+                        };
                         let zone = match destination.as_str() {
                             "hand" => PrivateZoneDestination::Hand,
                             "graveyard" => PrivateZoneDestination::Graveyard,
-                            "library" if effect["to"]["position"] == "bottom" => {
+                            "library" if chosen_position.as_deref() == Some("bottom") => {
                                 PrivateZoneDestination::LibraryBottom
                             }
                             _ => PrivateZoneDestination::LibraryTop,

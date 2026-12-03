@@ -48,6 +48,7 @@ fn targeted_random_discard_composes_random_selection_and_linked_consumer() {
                     exclude_source: false,
                     count: None,
                     chooser: Default::default(),
+                    player_restriction: None,
                 }],
             },
             binding,

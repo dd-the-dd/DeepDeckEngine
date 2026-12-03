@@ -24,11 +24,11 @@ fn rejected_candidate_rolls_back_after_a_successful_first_effect() {
     for (_case, v0) in [
         (
             "rejected_candidate_rolls_back_after_a_successful_first_effect",
-            "draw a card. seek a creature card.",
+            "draw a card. heist target opponent's library.",
         ),
         (
             "successful_draw_cut_does_not_leak_to_an_unsupported_following_child",
-            "draw a card and seek a creature card.",
+            "draw a card and heist target opponent's library.",
         ),
     ] {
         let text = v0;

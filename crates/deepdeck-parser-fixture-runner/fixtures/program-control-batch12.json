@@ -138,6 +138,29 @@
         "cardName": "Probe Warden",
         "typeLine": "Creature — Human Soldier",
         "manaCost": "{1}{W}",
+        "oracleText": "{T}: Target creature gets +1/+1 for as long as that creature remains tapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "duration.while-condition.subject"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-affected-object-counter-window-on-a-targeted-stat-bonus",
+      "request": {
+        "cardName": "Probe Warden",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{1}{W}",
         "oracleText": "{T}: Target creature gets +1/+1 for as long as it has a +1/+1 counter on it.",
         "layout": "normal",
         "faces": []
@@ -150,7 +173,8 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "traceContainsState": "duration.while-condition.subject"
+            "state": "lower.effect-sequence.actions",
+            "expectedContains": "a duration independent of a target binding"
           }
         ]
       }

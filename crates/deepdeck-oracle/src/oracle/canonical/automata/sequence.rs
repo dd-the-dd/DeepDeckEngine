@@ -302,6 +302,11 @@ struct SequenceMemory {
     /// The imperative lemma of the previous action of the sentence: a gapped
     /// conjunct (`destroy A and all B`) is an argument frame of it.
     elided_lemma: Option<VerbLemma>,
+    /// The index of the last action whose verb was written: the head of the
+    /// gapped coordination its later conjuncts continue.
+    gapped_run_head: Option<usize>,
+    /// The last action was a gapped conjunct of `gapped_run_head`'s verb.
+    last_from_ellipsis: bool,
     /// Where the connector after the previous action began; the gapped
     /// conjunct writes the elided verb in the conjunction's slot.
     connector_start: Option<super::super::machine::MachineCheckpoint>,
@@ -428,13 +433,18 @@ impl SequenceMemory {
     /// refused by the caller before the sentence closes.
     fn close_iteration(&mut self) {
         if let Some(open) = self.open_iteration.take() {
+            let object_member = matches!(
+                open.domain,
+                super::IterationDomain::DeclaredObjects(_)
+                    | super::IterationDomain::Collection { .. }
+            );
             self.iterations.push(super::IterationFrameNode {
                 first_effect: open.first_effect,
                 end_effect: self.effects.len(),
                 domain: open.domain,
             });
             self.last_player_target = open.shadowed_player_target;
-            if let super::IterationDomain::DeclaredObjects(_) = open.domain {
+            if object_member {
                 // The member named by the body is no antecedent after it.
                 self.permanent_subject_scope = open.shadowed_scope;
                 self.last_target = open.shadowed_target;
@@ -946,7 +956,7 @@ fn recognize_effect_sequence_attempt_scoped(
                 super::publish_installed_program_antecedents(cursor, &memory.effects);
                 super::publish_installed_unless_payer(cursor, &memory.unless);
                 if let Some(open) = &memory.open_iteration {
-                    install_iteration_environment(cursor, open.domain);
+                    install_iteration_environment(cursor, &open.domain);
                 }
                 let base_action_context = action_context;
                 let mut preposed_duration = memory.sentence_duration.clone();
@@ -1135,6 +1145,12 @@ fn recognize_effect_sequence_attempt_scoped(
                         if causative {
                             attempt.enter("effect.causative.verb");
                             attempt.consume("have")?;
+                        }
+                        // `create N of those tokens`: more tokens of the kind
+                        // an earlier creation of this program described.
+                        if !causative && super::token_count_anaphor_starts(attempt) {
+                            attempt_frame.commit();
+                            return super::recognize_token_count_anaphor(attempt, &memory.effects);
                         }
                         // `sacrifice A, B, and C`: one verb, independent
                         // headed objects, each its own sacrifice action. Any
@@ -1485,7 +1501,7 @@ fn recognize_effect_sequence_attempt_scoped(
                         match legacy {
                             Ok(effect) => Ok(effect),
                             Err(failure)
-                                if !memory.effects.is_empty() && {
+                                if {
                                     let head = super::read_effect_head(attempt);
                                     head.subject == super::EffectSubjectKind::Controller
                                         && head.modality == super::ClauseModality::May
@@ -1505,17 +1521,43 @@ fn recognize_effect_sequence_attempt_scoped(
                                     memory.last_player_target.map(|binding| {
                                         super::inherited_player_binding(binding.effect_index)
                                     });
-                                attempt
-                                    .attempt(|body| {
+                                // The permission reading owns the clause once
+                                // its body failed past the `you may` the
+                                // ordinary readers stopped at: that deeper
+                                // failure names the missing concept, never
+                                // the subject sink at `you`.
+                                if memory.effects.is_empty() {
+                                    // The program's first clause: the
+                                    // program-level permission frames (`You
+                                    // may X. If you do, Y.`) own its reading,
+                                    // so this sequence reads the permission
+                                    // body only to keep the failure that
+                                    // reached further; it never accepts it.
+                                    let mut probe = attempt.clone();
+                                    match probe.attempt(|body| {
                                         super::recognize_optional_sequence(
                                             body,
                                             name_links,
                                             name_failure,
                                             &permission_context,
                                         )
-                                    })
-                                    .map(LocalEffectNode::OptionalSequence)
-                                    .or(Err(failure))
+                                    }) {
+                                        Ok(_) => Err(failure),
+                                        Err(body) => Err(furthest_failure(failure, body)),
+                                    }
+                                } else {
+                                    attempt
+                                        .attempt(|body| {
+                                            super::recognize_optional_sequence(
+                                                body,
+                                                name_links,
+                                                name_failure,
+                                                &permission_context,
+                                            )
+                                        })
+                                        .map(LocalEffectNode::OptionalSequence)
+                                        .map_err(|body| furthest_failure(failure, body))
+                                }
                             }
                             Err(failure) => Err(failure),
                         }
@@ -2343,6 +2385,24 @@ fn recognize_effect_sequence_attempt_scoped(
                                         effect: Box::new(action),
                                     });
                                 }
+                                // `For each creature you control, create a
+                                // token that's a copy of that creature.`: a
+                                // body that names the member is performed
+                                // once per permanent (CR 608.2c), not scaled.
+                                if context.sentence_conditionals
+                                    && memory.open_iteration.is_none()
+                                    && let PreposedForEach::Count(amount) = &count
+                                    && let Some(domain) = super::collection_iteration_domain(
+                                        cursor,
+                                        amount,
+                                        memory.effects.len(),
+                                    )
+                                {
+                                    attempt_frame.commit();
+                                    open_iteration(&mut memory, domain);
+                                    attempt_frame.clear();
+                                    continue 'sequence;
+                                }
                                 preposed_for_each = Some(count);
                                 continue;
                             }
@@ -2364,6 +2424,24 @@ fn recognize_effect_sequence_attempt_scoped(
                             };
                             if trial.consume(",").is_err() {
                                 return Err(failure);
+                            }
+                            // `For as long as that creature has a COUNTER
+                            // counter on it, it ...` (CR 611.2b): the window
+                            // watches the object the scoped clause changes,
+                            // so that clause names it again by `it`.
+                            if matches!(
+                                duration,
+                                super::EffectDurationNode::WhileAffectedObjectHasCounter(_)
+                            ) && !trial.peek().is_some_and(|raw| {
+                                ["it", "it's", "it\u{2019}s"]
+                                    .iter()
+                                    .any(|word| raw.eq_ignore_ascii_case(word))
+                            }) {
+                                attempt_frame.commit();
+                                trial.enter("sequence.preposed-duration.affected-object");
+                                return Err(trial.fail(
+                                    "the object a preposed counter window watches, named again by `it` as the subject of the clause it scopes",
+                                ));
                             }
                             *cursor = trial;
                             attempt_frame.clear();
@@ -2613,10 +2691,14 @@ fn recognize_effect_sequence_attempt_scoped(
                         super::ChoiceDomainNode::CreatureType
                         | super::ChoiceDomainNode::Color
                         | super::ChoiceDomainNode::CardName(_)
-                        | super::ChoiceDomainNode::Number(_) => {}
+                        | super::ChoiceDomainNode::Number(_)
+                        | super::ChoiceDomainNode::Type(_) => {}
                         // Permanents chosen on resolution are no declared
                         // target: the permanent subject scope names them.
                         super::ChoiceDomainNode::Objects(_) => memory.last_target = None,
+                        // Stack objects, `any target` or several players
+                        // are no permanent antecedent of a later anaphor.
+                        super::ChoiceDomainNode::DeclaredTargets(_) => memory.last_target = None,
                     }
                 }
                 // `look at target player's hand`, `reveal the top card of
@@ -2756,7 +2838,9 @@ fn recognize_effect_sequence_attempt_scoped(
                 memory.causative_effect = causative.then_some(effect_index);
                 // A gapped conjunct keeps the lemma it elided for the next one
                 // (`A, B, and C`); any other action names its own.
+                memory.last_from_ellipsis = from_ellipsis;
                 if !from_ellipsis {
+                    memory.gapped_run_head = Some(effect_index);
                     memory.elided_lemma = super::imperative_lemma_at(cursor, effect_start);
                     // A finite clause of an explicit player subject names its
                     // written verb for a later gapped conjunct of its sentence.
@@ -3111,17 +3195,12 @@ fn recognize_effect_sequence_attempt_scoped(
                             cursor.enter("sequence.granted-keyword-cost.terminator");
                             cursor.consume(".")?;
                         }
+                        // The look an action of the program performs, also as
+                        // the body of a permission or of another performer
+                        // (`each player may scry 1. (To scry 1, ...)`).
                         if library_look_reminder_starts_at(cursor)
                             && let Some(reminded) =
-                                memory.effects.iter().rev().find_map(|effect| match effect {
-                                    LocalEffectNode::Scry(scry) => {
-                                        Some((LibraryLookAction::Scry, &scry.count))
-                                    }
-                                    LocalEffectNode::Surveil(surveil) => {
-                                        Some((LibraryLookAction::Surveil, &surveil.count))
-                                    }
-                                    _ => None,
-                                })
+                                memory.effects.iter().rev().find_map(reminded_library_look)
                         {
                             let (action, count) = reminded;
                             recognize_library_look_reminder(cursor, action, count)?;
@@ -3177,15 +3256,23 @@ fn recognize_effect_sequence_attempt_scoped(
                         // `manifest dread` restates its own look in its
                         // reminder (CR 701.62a); a library-look reminder is
                         // otherwise owned by the scry/surveil validation above.
-                        let reminder_owned_by_action = matches!(
-                            memory.effects.last(),
-                            Some(LocalEffectNode::ControllerKeywordAction(
-                                super::ControllerKeywordActionNode {
-                                    action: super::ControllerKeywordAction::ManifestDread,
-                                    ..
-                                }
-                            ))
-                        );
+                        // Any action of the closed sentence owns it (`manifest
+                        // dread, then attach this Equipment to that creature.
+                        // (Look at ...)`): the reminder follows the sentence.
+                        let reminder_owned_by_action = memory.effects
+                            [memory.sentence_start.min(memory.effects.len())..]
+                            .iter()
+                            .any(|effect| {
+                                matches!(
+                                    effect,
+                                    LocalEffectNode::ControllerKeywordAction(
+                                        super::ControllerKeywordActionNode {
+                                            action: super::ControllerKeywordAction::ManifestDread,
+                                            ..
+                                        }
+                                    )
+                                )
+                            });
                         if cursor.peek() == Some("(")
                             && !activation_annotation_follows
                             && (reminder_owned_by_action
@@ -3373,46 +3460,32 @@ fn recognize_effect_sequence_attempt_scoped(
                         });
                         SequenceState::ConnectorOrEnd
                     }
+                    // CR 610.3: `until EVENT` belongs to the exile it follows
+                    // (`exile target creature until ...`, `exile that creature
+                    // until ...`, `exile all artifacts your opponents control
+                    // until ...`); the child reads only the ending event. After
+                    // a gapped conjunct (`exile target permanent and all other
+                    // permanents with the same name as that permanent until
+                    // ...`) the adjunct modifies the shared verb, so it ends
+                    // the exile of every conjunct of the coordination.
                     Some("until")
                         if super::zone_change_until_starts(cursor)
-                            && matches!(
-                                memory.effects.last(),
-                                Some(LocalEffectNode::ZoneChange(zone_change))
-                                    if zone_change.action == super::ZoneChangeAction::Exile
-                                        && zone_change.until.is_none()
-                            ) =>
-                    {
-                        // CR 610.3: `until EVENT` belongs to the exile it
-                        // follows; the child reads only the ending event.
-                        attempt_frame.commit();
-                        let until =
-                            super::recognize_zone_change_until(cursor, name_links, name_failure)?;
-                        if let Some(LocalEffectNode::ZoneChange(zone_change)) =
-                            memory.effects.last_mut()
-                        {
-                            zone_change.until = Some(until);
-                        }
-                        SequenceState::ConnectorOrEnd
-                    }
-                    // The same adjunct after an exile of every permanent a
-                    // query matches (`exile all artifacts your opponents
-                    // control until this enchantment leaves the battlefield`).
-                    Some("until")
-                        if super::zone_change_until_starts(cursor)
-                            && matches!(
-                                memory.effects.last(),
-                                Some(LocalEffectNode::SelectedPermanents(selected))
-                                    if selected.action == super::SelectedPermanentAction::Exile
-                                        && selected.until.is_none()
-                            ) =>
+                            && memory.effects.last().is_some_and(accepts_exile_until) =>
                     {
                         attempt_frame.commit();
                         let until =
                             super::recognize_zone_change_until(cursor, name_links, name_failure)?;
-                        if let Some(LocalEffectNode::SelectedPermanents(selected)) =
-                            memory.effects.last_mut()
-                        {
-                            selected.until = Some(until);
+                        let run_start = memory
+                            .gapped_run_head
+                            .filter(|_| memory.last_from_ellipsis)
+                            .unwrap_or(memory.effects.len() - 1);
+                        cursor.enter("sequence.until.coordinated-exile");
+                        cursor.require(
+                            memory.effects[run_start..].iter().all(accepts_exile_until),
+                            "an exile of every conjunct the shared `until` adjunct ends",
+                        )?;
+                        for effect in &mut memory.effects[run_start..] {
+                            set_exile_until(effect, until);
                         }
                         SequenceState::ConnectorOrEnd
                     }
@@ -3590,10 +3663,95 @@ fn apply_player_action_multiplier(
     }
 }
 
-/// Consumes one parenthetical, including nested parentheses and quoted text.
+/// The library look an action performs, for the typed reminder that restates
+/// it (CR 701.22a scry, 701.25a surveil): the action itself, or the one
+/// action of a permission body or of a performed clause (`each player may
+/// scry 1`), whose reminder is written in the instruction's own second person.
+fn reminded_library_look(
+    effect: &LocalEffectNode,
+) -> Option<(LibraryLookAction, &super::NumericExpression)> {
+    match effect {
+        LocalEffectNode::Scry(scry) => Some((LibraryLookAction::Scry, &scry.count)),
+        LocalEffectNode::Surveil(surveil) => Some((LibraryLookAction::Surveil, &surveil.count)),
+        LocalEffectNode::Performed(performed) => reminded_library_look(&performed.effect),
+        LocalEffectNode::OptionalSequence(body) => match body.effects.as_slice() {
+            [only] => reminded_library_look(only),
+            _ => None,
+        },
+        _ => None,
+    }
+}
 
-fn skip_balanced_parenthetical(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+/// The failure that reached further in the written text: `candidate` when
+/// it stopped strictly after `original`, else `original`. A retry reads its
+/// body on a cursor of its own (`recognize_optional_sequence`), whose token
+/// indices restart at the body: the comparison uses the written span, which
+/// every cursor over the same text shares, never a token-index threshold.
+/// The kept failure's owner is assigned against the whole ability's tokens
+/// by the same span (`failure_owner.rs`).
+fn furthest_failure(original: MachineFailure, candidate: MachineFailure) -> MachineFailure {
+    if candidate.span_start > original.span_start {
+        candidate
+    } else {
+        original
+    }
+}
+
+/// Consumes one parenthetical, including nested parentheses and quoted text.
+/// Shared by every program frame that records a reminder parenthetical after
+/// a complete sentence (CR 207.2).
+pub(in crate::oracle::canonical) fn skip_balanced_parenthetical(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<()> {
     cursor.consume("(")?;
+    let mut depth = 1usize;
+    while depth > 0 {
+        match cursor.peek() {
+            None => return Err(cursor.fail("a closing parenthesis for the reminder text")),
+            Some("(") => depth += 1,
+            Some(")") => depth -= 1,
+            Some(_) => {}
+        }
+        cursor.advance_to(cursor.position() + 1)?;
+    }
+    Ok(())
+}
+
+/// Whether a parenthetical opening with an activation sentence stands at the
+/// cursor (`(Activate only as an instant. ...)`). Lexical lookahead only.
+pub(in crate::oracle::canonical) fn activation_parenthetical_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    cursor.peek() == Some("(")
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("activate"))
+}
+
+/// A reminder parenthetical whose first sentence restates the default
+/// timing of an activated ability (`(Activate only as an instant. To mill a
+/// card, put ...)`, CR 602.2, 207.2). The sentence is read by the shared
+/// restriction reader and must restrict nothing: `as an instant` alone. The
+/// parenthetical stays balanced across its inner periods: every later
+/// sentence up to its closing parenthesis is reminder text. Any other
+/// restriction (`only as a sorcery`, `only once each turn`) is a real
+/// restriction the caller must own, and fails here.
+pub(in crate::oracle::canonical) fn recognize_restating_activation_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<()> {
+    cursor.enter("sequence.activation-reminder.open");
+    cursor.consume("(")?;
+    cursor.enter("sequence.activation-reminder.restriction");
+    let restriction = super::recognize_activation_restriction_sentence(cursor, None)?;
+    cursor.require(
+        restriction
+            == super::ActivationRestrictionsNode {
+                timing: Some(super::ActivationTiming::Instant),
+                ..Default::default()
+            },
+        "an activation sentence restating the default timing (`Activate only as an instant.`)",
+    )?;
+    cursor.enter("sequence.activation-reminder.rest");
     let mut depth = 1usize;
     while depth > 0 {
         match cursor.peek() {
@@ -3972,6 +4130,11 @@ fn recognize_imperative_frame(
         VerbLemma::Exile => recognize_exile_frame(cursor, inputs, attempt_frame),
         VerbLemma::Return => recognize_return_frame(cursor, inputs, attempt_frame),
         VerbLemma::Create => recognize_token_creation_frame(cursor, inputs, attempt_frame),
+        // The digital card actions (`digital_card_action.rs`): each is the
+        // shared card move of a hidden choice.
+        VerbLemma::Conjure | VerbLemma::Seek | VerbLemma::Draft => {
+            super::recognize_digital_card_action(cursor, lemma, name_links, name_failure, context)
+        }
         VerbLemma::Switch => super::permanent_action::recognize_switch_power_toughness_effect(
             cursor,
             name_links,
@@ -4161,8 +4324,13 @@ fn recognize_put_frame(
         .map(LocalEffectNode::ReferencedPermanentAction);
     }
     // `put N cards from ZONE ...`: the counted move reads a card count first.
-    if put_card_count_follows(cursor) {
-        return recognize_move_cards_effect(cursor).map(LocalEffectNode::MoveCards);
+    // Any other quantified operand (`put a land card from their graveyard
+    // onto the battlefield`, `put two target lands on top of ...`) is the
+    // object-to-zone frame below, whose shared operand owns the failure.
+    if put_card_count_follows(cursor)
+        && let Ok(effect) = cursor.attempt(recognize_move_cards_effect)
+    {
+        return Ok(LocalEffectNode::MoveCards(effect));
     }
     // Every other head is the object-to-zone frame: the shared card operand
     // (a reference, a selection, a zone's cards, a restated antecedent),
@@ -4767,18 +4935,30 @@ fn performed_agreement_of_player(
 /// declared objects makes its member the singular object antecedent of the
 /// body (`that creature`, `it`).
 fn open_iteration(memory: &mut SequenceMemory, domain: super::IterationDomain) {
+    let shadowed_scope = memory.permanent_subject_scope;
+    match &domain {
+        super::IterationDomain::DeclaredObjects(binding) => {
+            memory.permanent_subject_scope = super::PermanentSubjectScope::Local(Some(
+                super::PermanentEffectReference::Target(*binding),
+            ));
+        }
+        // The loop variable of `For each OBJECTS,` (CR 608.2c).
+        super::IterationDomain::Collection { member, .. } => {
+            memory.permanent_subject_scope = super::PermanentSubjectScope::Local(Some(
+                super::collection_member_reference(*member),
+            ));
+        }
+        super::IterationDomain::Players(_) => {}
+    }
     let open = OpenIteration {
         first_effect: memory.effects.len(),
-        domain,
         shadowed_player_target: memory.last_player_target.take(),
-        shadowed_scope: memory.permanent_subject_scope,
+        shadowed_scope,
         shadowed_target: memory.last_target,
+        domain,
     };
-    if let super::IterationDomain::DeclaredObjects(binding) = domain {
-        memory.permanent_subject_scope = super::PermanentSubjectScope::Local(Some(
-            super::PermanentEffectReference::Target(binding),
-        ));
-        memory.last_target = Some(binding);
+    if let super::IterationDomain::DeclaredObjects(binding) = &open.domain {
+        memory.last_target = Some(*binding);
     }
     memory.open_iteration = Some(open);
 }
@@ -4789,8 +4969,11 @@ fn open_iteration(memory: &mut SequenceMemory, domain: super::IterationDomain) {
 /// declaration, unless payer or event player is a nearer antecedent.
 fn install_iteration_environment(
     cursor: &mut OracleTokenCursor<'_>,
-    domain: super::IterationDomain,
+    domain: &super::IterationDomain,
 ) {
+    // `For each OBJECTS, ... that NOUN`: the member is the body's nearest
+    // singular object antecedent.
+    super::install_collection_member(cursor, domain);
     let super::IterationDomain::Players(_) = domain else {
         return;
     };
@@ -4824,7 +5007,19 @@ fn tokens_created_per_member(memory: &SequenceMemory) -> bool {
 }
 
 fn iterated_object_set(memory: &SequenceMemory) -> Option<super::ObjectSetAntecedent> {
-    let mut set = super::permanent_subject::prior_object_set(&memory.effects)?;
+    let Some(mut set) = super::permanent_subject::prior_object_set(&memory.effects) else {
+        // A singular choice made once per member of the player frame that
+        // just closed with it: every member's chosen object.
+        return memory
+            .iterations
+            .last()
+            .filter(|frame| {
+                frame.end_effect == memory.effects.len()
+                    && frame.first_effect < frame.end_effect
+                    && matches!(frame.domain, super::IterationDomain::Players(_))
+            })
+            .and_then(|_| super::permanent_subject::per_member_choice_set(&memory.effects));
+    };
     // The tokens a frame's body created were created once per member: the
     // set stays plural after a later action on it (`Those tokens gain
     // haste. Exile them ...`).
@@ -5096,3 +5291,29 @@ mod sequence_attempt_tests;
 #[cfg(test)]
 #[path = "effect_dispatch_tests.rs"]
 mod effect_dispatch_tests;
+
+/// An exile action that a trailing `until EVENT` (CR 610.3) can end and that
+/// has no ending event yet.
+fn accepts_exile_until(effect: &LocalEffectNode) -> bool {
+    match effect {
+        LocalEffectNode::ZoneChange(zone_change) => {
+            zone_change.action == super::ZoneChangeAction::Exile && zone_change.until.is_none()
+        }
+        LocalEffectNode::ReferencedPermanentAction(action) => {
+            action.action == super::ReferencedPermanentAction::Exile && action.until.is_none()
+        }
+        LocalEffectNode::SelectedPermanents(selected) => {
+            selected.action == super::SelectedPermanentAction::Exile && selected.until.is_none()
+        }
+        _ => false,
+    }
+}
+
+fn set_exile_until(effect: &mut LocalEffectNode, until: super::ZoneChangeUntilNode) {
+    match effect {
+        LocalEffectNode::ZoneChange(zone_change) => zone_change.until = Some(until),
+        LocalEffectNode::ReferencedPermanentAction(action) => action.until = Some(until),
+        LocalEffectNode::SelectedPermanents(selected) => selected.until = Some(until),
+        _ => {}
+    }
+}

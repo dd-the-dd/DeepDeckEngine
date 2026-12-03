@@ -34,7 +34,17 @@ pub trait CardDefinitionSource: Send + Sync {
 
     /// The outside-game dungeons a player can venture into.
     fn builtin_dungeon_definitions(&self) -> Result<&[CardDefinition], String>;
+
+    /// The exact card names of a spellbook (Alchemy: the cards a `draft` or a
+    /// conjure from a spellbook selects among), keyed by the name of the card
+    /// it belongs to or by its own name. `Ok(None)` when this source knows no
+    /// such spellbook; a source without spellbook data answers an error.
+    fn spellbook_card_names(&self, _book: &str) -> Result<Option<Vec<String>>, String> {
+        Err(SPELLBOOK_DATA_UNAVAILABLE.to_string())
+    }
 }
+
+const SPELLBOOK_DATA_UNAVAILABLE: &str = "this card definition source carries no spellbook data";
 
 const ORACLE_COMPILATION_DISABLED: &str =
     "Oracle compilation is unavailable in the parser-free engine runtime";

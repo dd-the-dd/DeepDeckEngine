@@ -188,31 +188,9 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "state": "token.named.catalog-identity"
-          }
-        ],
-        "abilities": [
-          {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "/event/fromNot",
-                "equals": "battlefield"
-              },
-              {
-                "pointer": "/event/to",
-                "equals": "graveyard"
-              }
-            ]
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2
       }
     },
     {

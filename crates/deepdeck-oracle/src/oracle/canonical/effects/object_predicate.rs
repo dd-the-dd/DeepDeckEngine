@@ -328,6 +328,15 @@ fn lower_object_qualifier(qualifier: &ObjectQualifier, domain: ObjectPredicateDo
         ObjectQualifier::ManaCostSymbol(ManaCostSymbolClass::VariableX) => {
             json!({ "kind": "manaCostContainsX" })
         }
+        ObjectQualifier::ManaValueParity(parity) => json!({
+            "kind": "manaValueParity",
+            "parity": parity.ir_name(),
+        }),
+        ObjectQualifier::AbilityPresence(class) => json!({ "kind": class.ir_kind() }),
+        ObjectQualifier::EqualValues(property) => json!({
+            "kind": "equalValues",
+            "property": numeric_property_ir_name(*property),
+        }),
         ObjectQualifier::DamagedBySourceThisTurn => {
             json!({ "kind": "wasDealtDamageBySourceThisTurn" })
         }
@@ -443,6 +452,28 @@ fn is_set_constraint_atom(atom: &Value) -> bool {
     )
 }
 
+/// The candidate filter without its top-level set constraints: the domain
+/// a choice is made from (`the rest` of `any number of creatures you control
+/// with different names` is every creature you control not chosen; the set
+/// constraint checks the chosen set only, CR 608.2c). `None` when only set
+/// constraints were stated.
+pub(in crate::oracle::canonical) fn without_set_constraints(filter: &Value) -> Option<Value> {
+    let mut members = Vec::new();
+    conjunction_members(filter, &mut members);
+    if !members.iter().any(is_set_constraint_atom) {
+        return Some(filter.clone());
+    }
+    let rest: Vec<Value> = members
+        .into_iter()
+        .filter(|member| !is_set_constraint_atom(member))
+        .collect();
+    match rest.len() {
+        0 => None,
+        1 => rest.into_iter().next(),
+        _ => Some(json!({ "kind": "and", "operands": rest })),
+    }
+}
+
 /// Moves the set constraints a declared target slot's candidate filter
 /// states (`any number of target creature cards with total mana value 8 or
 /// less`, `up to three target cards with different names`) to the slot's
@@ -457,7 +488,13 @@ pub(in crate::oracle::canonical) fn lift_target_set_constraints(value: &mut Valu
             if map.get("kind").and_then(Value::as_str) == Some("chooseTargets") {
                 lift_slot_set_constraints(map);
             }
-            if map.get("kind").and_then(Value::as_str) == Some("chooseCards") {
+            // A resolution choice of permanents (`any number of creatures
+            // with total power 4 or less`) states its set constraints on
+            // its candidates like a card choice.
+            if matches!(
+                map.get("kind").and_then(Value::as_str),
+                Some("chooseCards" | "choosePermanents")
+            ) {
                 lift_choice_set_constraints(map);
             }
             map.values_mut().for_each(lift_target_set_constraints);
@@ -978,6 +1015,52 @@ pub(in crate::oracle::canonical) fn split_cast_origin(
         _ => ObjectPredicate::Intersection(rest),
     };
     Some((rest, origin))
+}
+
+/// The ownership of a spell query's card relative to the ability controller
+/// (`spells you cast but don't own`, CR 108.3), for a consumer that records
+/// the owner of the card being cast: the ownership must be one member of
+/// the top-level conjunction; nested under a union or a negation it has no
+/// single relation, and `None` is returned. The flag is `true` for `don't
+/// own`. The remaining filter is the whole spell domain when only the
+/// ownership was stated.
+pub(in crate::oracle::canonical) fn split_spell_owner(
+    predicate: &ObjectPredicate,
+) -> Option<(ObjectPredicate, Option<bool>)> {
+    fn contains_owner(predicate: &ObjectPredicate) -> bool {
+        match predicate {
+            ObjectPredicate::OwnedByAbilityController { .. } => true,
+            ObjectPredicate::Not(child) => contains_owner(child),
+            ObjectPredicate::Intersection(children) | ObjectPredicate::Union(children) => {
+                children.iter().any(contains_owner)
+            }
+            _ => false,
+        }
+    }
+    if !contains_owner(predicate) {
+        return Some((predicate.clone(), None));
+    }
+    let members = match predicate {
+        ObjectPredicate::Intersection(members) => members.as_slice(),
+        single => std::slice::from_ref(single),
+    };
+    let mut owner = None;
+    let mut rest = Vec::new();
+    for member in members {
+        match member {
+            ObjectPredicate::OwnedByAbilityController { negated } if owner.is_none() => {
+                owner = Some(*negated);
+            }
+            other if contains_owner(other) => return None,
+            other => rest.push(other.clone()),
+        }
+    }
+    let rest = match rest.len() {
+        0 => ObjectPredicate::ObjectKind(ObjectKind::Spell),
+        1 => rest.remove(0),
+        _ => ObjectPredicate::Intersection(rest),
+    };
+    Some((rest, owner))
 }
 
 /// The field of a pending restated result (`cards discarded this way`)

@@ -429,7 +429,12 @@ pub(in crate::oracle::canonical) fn try_parse_replacement_frame(
     input: &AbilityInput<'_>,
 ) -> ReplacementFrameAttempt {
     match try_parse_entry_frame(input) {
-        ReplacementFrameAttempt::NotClaimed => try_parse_event_replacement(input),
+        ReplacementFrameAttempt::NotClaimed => {
+            match try_parse_static_land_mana_replacement(input) {
+                ReplacementFrameAttempt::NotClaimed => try_parse_event_replacement(input),
+                outcome => outcome,
+            }
+        }
         outcome => outcome,
     }
 }

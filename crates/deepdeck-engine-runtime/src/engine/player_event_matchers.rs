@@ -649,7 +649,14 @@ impl GameEngine {
                 }
                 None => source.controller == mana_source.controller,
             };
-        player_matches && matches_card_filter(&mana_source.definition, &event["where"])
+        player_matches
+            && if object_relation_eval::filter_has_relation(&event["where"]) {
+                // `a land with the same name as the exiled card`, bound on
+                // the observer (CR 607.2a).
+                self.permanent_matches_source_related_filter(source, mana_source, &event["where"])
+            } else {
+                matches_card_filter(&mana_source.definition, &event["where"])
+            }
     }
 }
 

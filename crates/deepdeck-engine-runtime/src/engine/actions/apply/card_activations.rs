@@ -397,6 +397,14 @@ impl GameEngine {
             engine.stack_sequence += 1;
             let stack_id = format!("stack:{}", engine.stack_sequence);
             let stack_targets = Self::activated_effect_targets(&rule, &action.targets);
+            let stack_targets = engine.settle_activation_choosers(
+                provider,
+                &rule,
+                &source,
+                &action.player_id,
+                &stack_id,
+                stack_targets,
+            )?;
             engine.state.stack.push(StackObject {
                 id: stack_id.clone(),
                 controller: action.player_id.clone(),

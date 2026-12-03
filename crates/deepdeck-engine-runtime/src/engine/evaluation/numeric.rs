@@ -533,6 +533,9 @@ impl GameEngine {
         controller_id: &str,
         source: Option<&CardInstance>,
     ) -> Option<i32> {
+        if let Some(count) = self.linked_exile_count_with_source(expression, source) {
+            return count;
+        }
         if let Some(value) = self.source_numeric_aggregate(expression, controller_id, source) {
             return value;
         }

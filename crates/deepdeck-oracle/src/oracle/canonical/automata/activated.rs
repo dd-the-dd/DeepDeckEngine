@@ -83,6 +83,11 @@ pub(in crate::oracle::canonical) fn recognize_activated_mana_ability(
             }
             ActivationState::FollowupOrComplete => {
                 cursor.enter("activation.mana.followup-or-complete");
+                // A reminder that restates the default activation timing
+                // before its other reminder sentences (CR 207.2, 602.2).
+                if super::activation_parenthetical_starts(cursor) {
+                    super::recognize_restating_activation_reminder(cursor)?;
+                }
                 if cursor.peek().is_some() {
                     ActivationState::Followup
                 } else {

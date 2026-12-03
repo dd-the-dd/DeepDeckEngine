@@ -650,6 +650,8 @@ impl GameEngine {
                 }
             }
         }
+        // CR 106.8, 614.1a: what a tapped land produces instead.
+        let mut choices = self.apply_land_mana_replacements(permanent, ability_controller, choices);
         let produced_by_snow_source = type_line_contains(&permanent.definition.type_line, "Snow");
         for choice in &mut choices {
             choice.snow = produced_by_snow_source;

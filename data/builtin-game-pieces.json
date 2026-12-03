@@ -293,6 +293,138 @@
         "manaValue": 0,
         "urlFront": ""
       }
+    ],
+    "wicked role": [
+      {
+        "setCode": "builtin",
+        "collectorNumber": "wicked-role",
+        "isToken": true,
+        "isGamePiece": true,
+        "layout": "token",
+        "typeLine": "Token Enchantment - Aura Role",
+        "oracleText": "Enchant creature\nEnchanted creature gets +1/+1.\nWhen this token is put into a graveyard, each opponent loses 1 life.",
+        "manaValue": 0,
+        "urlFront": ""
+      }
+    ],
+    "cursed role": [
+      {
+        "setCode": "builtin",
+        "collectorNumber": "cursed-role",
+        "isToken": true,
+        "isGamePiece": true,
+        "layout": "token",
+        "typeLine": "Token Enchantment - Aura Role",
+        "oracleText": "Enchant creature\nEnchanted creature has base power and toughness 1/1.",
+        "manaValue": 0,
+        "urlFront": ""
+      }
+    ],
+    "gingerbrute": [
+      {
+        "setCode": "builtin",
+        "collectorNumber": "gingerbrute",
+        "isToken": true,
+        "isGamePiece": true,
+        "layout": "token",
+        "typeLine": "Token Artifact Creature - Food Golem",
+        "oracleText": "Haste\n{1}: This token can't be blocked this turn except by creatures with haste.\n{2}, {T}, Sacrifice this token: You gain 3 life.",
+        "manaCost": "{1}",
+        "manaValue": 1,
+        "power": "1",
+        "toughness": "1",
+        "urlFront": ""
+      }
+    ],
+    "tarmogoyf": [
+      {
+        "setCode": "builtin",
+        "collectorNumber": "tarmogoyf",
+        "isToken": true,
+        "isGamePiece": true,
+        "layout": "token",
+        "typeLine": "Token Creature - Lhurgoyf",
+        "oracleText": "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.",
+        "manaCost": "{1}{G}",
+        "manaValue": 2,
+        "power": "*",
+        "toughness": "1+*",
+        "urlFront": ""
+      }
+    ],
+    "mutavault": [
+      {
+        "setCode": "builtin",
+        "collectorNumber": "mutavault",
+        "isToken": true,
+        "isGamePiece": true,
+        "layout": "token",
+        "typeLine": "Token Land",
+        "oracleText": "{T}: Add {C}.\n{1}: This token becomes a 2/2 creature with all creature types until end of turn. It's still a land.",
+        "manaValue": 0,
+        "urlFront": ""
+      }
+    ],
+    "spellgorger weird": [
+      {
+        "setCode": "builtin",
+        "collectorNumber": "spellgorger-weird",
+        "isToken": true,
+        "isGamePiece": true,
+        "layout": "token",
+        "typeLine": "Token Creature - Weird",
+        "oracleText": "Whenever you cast a noncreature spell, put a +1/+1 counter on this creature.",
+        "manaCost": "{2}{R}",
+        "manaValue": 3,
+        "power": "2",
+        "toughness": "2",
+        "urlFront": ""
+      }
+    ],
+    "scryb sprites": [
+      {
+        "setCode": "builtin",
+        "collectorNumber": "scryb-sprites",
+        "isToken": true,
+        "isGamePiece": true,
+        "layout": "token",
+        "typeLine": "Token Creature - Faerie",
+        "oracleText": "Flying",
+        "manaCost": "{G}",
+        "manaValue": 1,
+        "power": "1",
+        "toughness": "1",
+        "urlFront": ""
+      }
+    ],
+    "giant badger": [
+      {
+        "setCode": "builtin",
+        "collectorNumber": "giant-badger",
+        "isToken": true,
+        "isGamePiece": true,
+        "layout": "token",
+        "typeLine": "Token Creature - Badger",
+        "oracleText": "Whenever this creature blocks, it gets +2/+2 until end of turn.",
+        "manaCost": "{1}{G}{G}",
+        "manaValue": 3,
+        "power": "2",
+        "toughness": "2",
+        "urlFront": ""
+      }
+    ],
+    "mana confluence": [
+      {
+        "setCode": "builtin",
+        "collectorNumber": "mana-confluence",
+        "isToken": true,
+        "isGamePiece": true,
+        "layout": "token",
+        "typeLine": "Token Land",
+        "oracleText": "{T}, Pay 1 life: Add one mana of any color.",
+        "manaValue": 0,
+        "urlFront": ""
+      }
     ]
   },
   "sets": {

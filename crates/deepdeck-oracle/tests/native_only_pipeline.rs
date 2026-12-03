@@ -138,7 +138,7 @@ fn native_only_preserves_overload_keyword_when_spell_sibling_is_unsupported() {
     let request = request(
         "Test Mind Rake",
         "Sorcery",
-        "Target player seeks two cards.\nOverload {1}{B} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")",
+        "Target player heists two cards.\nOverload {1}{B} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")",
     );
     let native = parse_oracle_card_native(request);
 

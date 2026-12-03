@@ -1,7 +1,7 @@
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     DestroyPermanentCollectionEffectNode, ObjectQueryContext, recognize_object_collection,
-    recognize_object_noun_query,
+    recognize_object_collection_in_context,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,29 +58,50 @@ pub(in crate::oracle::canonical) fn recognize_destroy_permanent_collection_effec
                 // resolving ability binds (`with that spell's mana value`),
                 // and the source's own counters only when the parent proves
                 // its source or last-known information.
-                let collection = match cursor.attempt(recognize_object_collection) {
+                // The ordinary reading may stop early at a coordinated
+                // branch whose shared qualifier only the resolution context
+                // reads (`each artifact and creature with mana value equal
+                // to the number of fuse counters on this artifact`): the
+                // reading that consumes more of the phrase is the collection.
+                let mut ordinary_trial = cursor.clone();
+                let ordinary = ordinary_trial.attempt(recognize_object_collection);
+                let mut longer_resolution = None;
+                if ordinary.is_ok() {
+                    let mut resolution_trial = cursor.clone();
+                    if let Ok(objects) = resolution_trial.attempt(|cursor| {
+                        recognize_object_collection_in_context(
+                            cursor,
+                            ObjectQueryContext::resolution(source_numeric_reads),
+                        )
+                    }) && resolution_trial.position() > ordinary_trial.position()
+                    {
+                        ordinary_trial = resolution_trial;
+                        longer_resolution = Some(objects);
+                    }
+                }
+                let ordinary = match longer_resolution {
+                    Some(objects) => Ok(objects),
+                    None => ordinary,
+                };
+                let collection = match ordinary.map(|objects| {
+                    *cursor = ordinary_trial;
+                    objects
+                }) {
                     Ok(objects) => objects,
                     Err(failure) => {
                         cursor.enter("destroy.collection.resolution-objects");
+                        // The same coordinated set (`each artifact and
+                        // creature with mana value equal to ...`), read
+                        // under the resolution context; `other` before a
+                        // relation anchored on another object names that
+                        // anchor, as in the ordinary reading.
                         let resolution = cursor.attempt(|cursor| {
-                            super::recognize_query_excluding_source(cursor, |cursor| {
-                                recognize_object_noun_query(
-                                    cursor,
-                                    ObjectQueryContext::resolution(source_numeric_reads),
-                                )?
-                                .into_object_query(cursor)
-                            })
+                            recognize_object_collection_in_context(
+                                cursor,
+                                ObjectQueryContext::resolution(source_numeric_reads),
+                            )
                         });
                         match resolution {
-                            // `other` before a relation anchored on another
-                            // object names that anchor (the ordinary
-                            // reading's refusal stands).
-                            Ok(objects)
-                                if objects.exclude_source
-                                    && super::relates_to_bound_non_source(&objects.predicate) =>
-                            {
-                                return Err(failure);
-                            }
                             Ok(objects) => objects,
                             // A proved source reports the resolution reading;
                             // otherwise the ordinary reading's diagnostic

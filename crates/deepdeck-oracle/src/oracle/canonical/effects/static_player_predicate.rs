@@ -81,6 +81,14 @@ pub(in crate::oracle::canonical) fn lower_static_player_predicate(
         StaticPlayerPredicateNode::SkipUntapStep => {
             vec![json!({ "kind": "skipUntapStep", "player": players.clone() })]
         }
+        // CR 307.1: the affected players cast spells only at sorcery timing.
+        StaticPlayerPredicateNode::CastOnly(CastTimingNode::SorceryTiming) => {
+            vec![json!({ "kind": "castOnlyAtSorceryTiming", "players": players.clone() })]
+        }
+        // CR 500: the affected players cast spells only during their turns.
+        StaticPlayerPredicateNode::CastOnly(CastTimingNode::OwnTurns) => {
+            vec![json!({ "kind": "castOnlyDuringOwnTurn", "players": players.clone() })]
+        }
     })
 }
 
@@ -173,6 +181,39 @@ fn lower_prohibited_player_action(
                     "where": lower_permanent_object_predicate(&objects.predicate),
                 },
                 "maximum": integer(*maximum),
+            })
+        }
+        // The players' own objects can't attack or block (CR 508.1a,
+        // 509.1a): the combat restriction marker on the objects they
+        // control, the one a `can't attack|block` object subject lowers to.
+        ProhibitedPlayerActionNode::CombatWith { block, objects } => {
+            cursor.enter("static.player.lowering.combat-objects");
+            cursor.require(
+                objects.predicate.supports_domain(ObjectKind::Permanent),
+                "combatants anchored in the battlefield-permanent domain",
+            )?;
+            let mut selector = json!({
+                "kind": "permanents",
+                "where": lower_permanent_object_predicate(&objects.predicate),
+            });
+            match players["kind"].as_str() {
+                Some("controllerOf" | "opponentsOf") => selector["controller"] = players.clone(),
+                Some("eachPlayer") => {}
+                _ => {
+                    return Err(cursor.fail(
+                        "a player population a static selector's controller relation names",
+                    ));
+                }
+            }
+            let keyword = if *block {
+                GrantedKeyword::CantBlock
+            } else {
+                GrantedKeyword::CantAttack
+            };
+            json!({
+                "kind": "grantKeyword",
+                "objects": selector,
+                "keyword": keyword.canonical_name(),
             })
         }
     })

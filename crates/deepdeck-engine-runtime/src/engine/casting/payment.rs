@@ -590,6 +590,26 @@ impl GameEngine {
         Ok(tapped_sources)
     }
 
+    /// The cast origin a cast action declares (CR 601.2a): its declared
+    /// source zone and the owner of the card still in that zone.
+    pub(in crate::engine) fn action_cast_origin<'a>(
+        &'a self,
+        action: &'a LegalAction,
+    ) -> Option<SpellCastOrigin<'a>> {
+        let card = action
+            .card_instance_id
+            .as_deref()
+            .and_then(|id| self.card_outside_battlefield(id))?;
+        Some(SpellCastOrigin {
+            zone: action
+                .decisions
+                .get("castSourceZone")
+                .and_then(Value::as_str)
+                .unwrap_or("hand"),
+            owner: &card.owner,
+        })
+    }
+
     pub(in crate::engine) fn validate_convoke_payment(
         &self,
         action: &LegalAction,
@@ -612,7 +632,7 @@ impl GameEngine {
         if requested_count == 0 && sources.is_empty() {
             return Ok(());
         }
-        if !self.card_has_convoke(card, &action.player_id) {
+        if !self.card_has_convoke(card, &action.player_id, self.action_cast_origin(action)) {
             return Err(EngineError::new("the spell does not have convoke"));
         }
         if sources.len() != requested_count
@@ -667,7 +687,7 @@ impl GameEngine {
         if requested_count == 0 && sources.is_empty() {
             return Ok(());
         }
-        if !self.card_has_improvise(card, &action.player_id) {
+        if !self.card_has_improvise(card, &action.player_id, self.action_cast_origin(action)) {
             return Err(EngineError::new("the spell does not have improvise"));
         }
         if sources.len() != requested_count

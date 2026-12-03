@@ -293,15 +293,15 @@ fn first_spell_grant_closes_after_a_matching_cast() {
     );
     let creature = test_definition("elf", "Creature - Elf");
     let sorcery = test_definition("ritual", "Sorcery");
-    assert!(engine.card_has_convoke(&creature, "player-0"));
-    assert!(!engine.card_has_convoke(&sorcery, "player-0"));
+    assert!(engine.card_has_convoke(&creature, "player-0", None));
+    assert!(!engine.card_has_convoke(&sorcery, "player-0", None));
     engine.record_event(
         "spellCast",
         Some("player-0".to_string()),
         Some("cast-elf".to_string()),
         json!({ "typeLine": "Creature - Elf", "cardName": "Elf" }),
     );
-    assert!(!engine.card_has_convoke(&creature, "player-0"));
+    assert!(!engine.card_has_convoke(&creature, "player-0", None));
 }
 
 /// Red Ward: the protection from red it grants doesn't remove Red Ward

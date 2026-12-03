@@ -1,0 +1,618 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "static/cast-play-permissions-mana-spending",
+  "cases": [
+    {
+      "id": "exact-festival-of-embers",
+      "request": {
+        "cardName": "Festival of Embers",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{R}",
+        "oracleText": "During your turn, you may cast instant and sorcery spells from your graveyard by paying 1 life in addition to their other costs.\nIf a card or token would be put into your graveyard from anywhere, exile it instead.\n{1}{R}: Sacrifice this enchantment.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "castingPermission"
+              },
+              {
+                "pointer": "/modifiers/0/sourceZone",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/modifiers/0/additionalCost/kind",
+                "equals": "payLife"
+              },
+              {
+                "pointer": "/modifiers/0/additionalCost/amount/value",
+                "equals": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "combination-creature-spells-graveyard-two-life",
+      "request": {
+        "cardName": "Graveyard Tithe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "You may cast creature spells from your graveyard by paying 2 life in addition to their other costs.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "castingPermission"
+              },
+              {
+                "pointer": "/modifiers/0/sourceZone",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/modifiers/0/asThoughFlash",
+                "equals": false
+              },
+              {
+                "pointer": "/modifiers/0/additionalCost/kind",
+                "equals": "payLife"
+              },
+              {
+                "pointer": "/modifiers/0/additionalCost/amount/value",
+                "equals": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-into-the-pit-sacrifice",
+      "request": {
+        "cardName": "Into the Pit",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "You may look at the top card of your library any time.\nYou may cast spells from the top of your library by sacrificing a nonland permanent in addition to paying their other costs.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "playCardsFromTopLibrary"
+              },
+              {
+                "pointer": "/modifiers/0/additionalCost/kind",
+                "equals": "sacrificePermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-falco-spara-remove-counter",
+      "request": {
+        "cardName": "Falco Spara, Pactweaver",
+        "typeLine": "Legendary Creature — Bird Demon",
+        "manaCost": "{1}{G}{W}{U}",
+        "oracleText": "You may cast spells from the top of your library by removing a counter from a creature you control in addition to paying their other costs.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "playCardsFromTopLibrary"
+              },
+              {
+                "pointer": "/modifiers/0/additionalCost/kind",
+                "equals": "removeCountersFromControlledCreatures"
+              },
+              {
+                "pointer": "/modifiers/0/additionalCost/count",
+                "equals": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-garruks-horde-library-top-reminder",
+      "request": {
+        "cardName": "Garruk's Horde",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{5}{G}{G}",
+        "oracleText": "You may cast creature spells from the top of your library. (Do this only any time you could cast that creature spell. You still pay the spell's costs.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "playCardsFromTopLibrary"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-elsha-flash-follow-up",
+      "request": {
+        "cardName": "Elsha of the Infinite",
+        "typeLine": "Legendary Creature — Djinn Monk",
+        "manaCost": "{2}{U}{R}{W}",
+        "oracleText": "You may cast noncreature spells from the top of your library. If you cast a spell this way, you may cast it as though it had flash.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "playCardsFromTopLibrary"
+              },
+              {
+                "pointer": "/modifiers/0/asThoughFlash",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-consume-spirit",
+      "request": {
+        "cardName": "Consume Spirit",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{1}{B}",
+        "oracleText": "Spend only black mana on X.\nConsume Spirit deals X damage to any target and you gain X life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/activeWhile/zone/kind",
+                "equals": "stackOrCast"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "restrictXManaType"
+              },
+              {
+                "pointer": "/modifiers/0/mana",
+                "equals": "B"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-x-restriction-without-x",
+      "request": {
+        "cardName": "Drain Flicker",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Spend only black mana on X.\nDrain Flicker deals 3 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.x-value.source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-siphon-insight",
+      "request": {
+        "cardName": "Siphon Insight",
+        "typeLine": "Instant",
+        "manaCost": "{U}{B}",
+        "oracleText": "Look at the top two cards of target opponent's library. Exile one of them face down and put the other on the bottom of that library. You may play the exiled card for as long as it remains exiled, and you may spend mana as though it were mana of any color to cast that spell.\nFlashback {1}{U}{B}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "spendManaAsThough"
+              },
+              {
+                "pointer": "",
+                "contains": "anyColor"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-scope-less-spend-as-though",
+      "request": {
+        "cardName": "Chromatic Orrery",
+        "typeLine": "Legendary Artifact",
+        "manaCost": "{7}",
+        "oracleText": "You may spend mana as though it were mana of any color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permission.spending.scope"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-pale-moon",
+      "request": {
+        "cardName": "Pale Moon",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Until end of turn, if a player taps a nonbasic land for mana, it produces colorless mana instead of any other type.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "installTemporaryStaticModifiers"
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/kind",
+                "equals": "replaceLandManaType"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/tapper",
+                "equals": "anyPlayer"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/mana/kind",
+                "equals": "type"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/mana/symbol",
+                "equals": "C"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/quantity",
+                "equals": "unchanged"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-pulse-of-llanowar-static",
+      "request": {
+        "cardName": "Pulse of Llanowar",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{G}",
+        "oracleText": "If a basic land you control is tapped for mana, it produces mana of a color of your choice instead of any other type.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/activeWhile/zone/kind",
+                "equals": "battlefield"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "replaceLandManaType"
+              },
+              {
+                "pointer": "/modifiers/0/tapper",
+                "equals": "anyPlayer"
+              },
+              {
+                "pointer": "/modifiers/0/objects/controller/kind",
+                "equals": "controllerOf"
+              },
+              {
+                "pointer": "/modifiers/0/mana/kind",
+                "equals": "chosenColor"
+              },
+              {
+                "pointer": "/modifiers/0/quantity",
+                "equals": "unchanged"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-contamination-symbol-and-amount",
+      "request": {
+        "cardName": "Contamination",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "If a land is tapped for mana, it produces {B} instead of any other type and amount.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "replaceLandManaType"
+              },
+              {
+                "pointer": "/modifiers/0/mana/symbol",
+                "equals": "B"
+              },
+              {
+                "pointer": "/modifiers/0/quantity",
+                "equals": "one"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-deep-water-activated",
+      "request": {
+        "cardName": "Deep Water",
+        "typeLine": "Enchantment",
+        "manaCost": "{U}{U}",
+        "oracleText": "{U}: Until end of turn, if you tap a land you control for mana, it produces {U} instead of any other type.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "installTemporaryStaticModifiers"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/tapper/kind",
+                "equals": "controllerOf"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/mana/symbol",
+                "equals": "U"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/quantity",
+                "equals": "unchanged"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-harvest-mage-one-chosen-color",
+      "request": {
+        "cardName": "Harvest Mage",
+        "typeLine": "Creature — Human Spellshaper",
+        "manaCost": "{G}",
+        "oracleText": "{G}, {T}, Discard a card: Until end of turn, if you tap a land for mana, it produces one mana of a color of your choice instead of any other type and amount.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/modifiers/0/kind",
+                "equals": "replaceLandManaType"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/mana/kind",
+                "equals": "chosenColor"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/quantity",
+                "equals": "one"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-one-mana-without-amount",
+      "request": {
+        "cardName": "Uneven Moon",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "If a land is tapped for mana, it produces one mana of a color of your choice instead of any other type.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "land-mana.amount"
+          }
+        ]
+      }
+    }
+  ]
+}

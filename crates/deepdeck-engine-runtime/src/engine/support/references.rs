@@ -114,7 +114,12 @@ pub(in crate::engine) fn card_choice_candidates_supported(candidates: &Value) ->
     };
     let filter_supported = match value_kind(&candidates["where"]) {
         Some("ownedBy") => player_reference_supported(&candidates["where"]["player"]),
-        _ => card_filter_supported(&candidates["where"]),
+        _ => {
+            card_filter_supported(&candidates["where"])
+                || object_predicate_eval::resolution_card_share_filter_supported(
+                    &candidates["where"],
+                )
+        }
     };
     zone_supported && filter_supported
 }
@@ -187,7 +192,8 @@ pub(in crate::engine) fn target_candidates_supported(candidates: &Value) -> bool
                     .get("uniqueNameAmongController")
                     .is_none_or(Value::is_boolean)
         }
-        Some("players" | "anyTarget") => true,
+        Some("players") => player_query::player_candidate_restriction_supported(candidates),
+        Some("anyTarget") => true,
         Some("spells") => {
             candidates
                 .get("where")
@@ -335,7 +341,7 @@ pub(in crate::engine) fn target_selection_constraint_supported(constraint: &Valu
             target_selection_constraint_supported,
         ),
         Some("distinctCardNames") => true,
-        Some("distinctValues" | "totalAtMost" | "sharedValue") => {
+        Some("distinctValues" | "totalAtMost" | "sharedValue" | "equalValues") => {
             object_predicate_eval::set_constraint_supported(constraint)
         }
         Some("shareCardType") => true,

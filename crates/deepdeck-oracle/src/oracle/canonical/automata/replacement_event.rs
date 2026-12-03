@@ -199,6 +199,14 @@ pub(in crate::oracle::canonical) enum CreatedReplacementRuleNode {
         replacement: CreatedEntryReplacementNode,
         lifetime: Option<CreatedRuleLifetime>,
     },
+    /// `Until end of turn, if a player taps a nonbasic land for mana, it
+    /// produces colorless mana instead of any other type.`: the shared land
+    /// mana replacement (`land_mana_replacement.rs`) for its lifetime
+    /// (CR 611.2a, 106.8).
+    LandMana {
+        replacement: LandManaReplacementNode,
+        lifetime: Option<CreatedRuleLifetime>,
+    },
 }
 
 /// The typed parts of an entry replacement a program creates: the entering
@@ -232,6 +240,7 @@ pub(in crate::oracle::canonical) fn created_replacement_sentence_starts(
     departure_replacement_starts(cursor)
         || created_damage_replacement_starts(cursor)
         || quantity_replacement_sentence_starts(cursor)
+        || land_mana_replacement_starts_at(cursor, preposed_end_of_turn_width(cursor))
         || entry_replacement_sentence_starts(cursor)
 }
 
@@ -346,6 +355,33 @@ pub(in crate::oracle::canonical) fn try_recognize_created_replacement_sentence(
         ChildOutcome::NoMatch(_) => {}
     }
     let checkpoint = cursor.checkpoint();
+    if land_mana_replacement_starts_at(cursor, preposed_end_of_turn_width(cursor)) {
+        cursor.enter("replacement.created-land-mana.lifetime");
+        let lifetime = if preposed_end_of_turn_width(cursor) > 0 {
+            match super::embedded_delayed_trigger::recognize_created_rule_lifetime(cursor)
+                .and_then(|lifetime| cursor.consume(",").map(|_| lifetime))
+            {
+                Ok(lifetime) => Some(lifetime),
+                Err(failure) => {
+                    cursor.rollback(checkpoint);
+                    return ChildOutcome::NoMatch(failure);
+                }
+            }
+        } else {
+            None
+        };
+        // `for mana, it produces` commits the frame.
+        return match recognize_land_mana_replacement(cursor) {
+            Ok(replacement) => ChildOutcome::Matched(CreatedReplacementRuleNode::LandMana {
+                replacement,
+                lifetime,
+            }),
+            Err(failure) => {
+                cursor.rollback(checkpoint);
+                ChildOutcome::Committed(failure)
+            }
+        };
+    }
     if entry_replacement_sentence_starts(cursor) {
         cursor.enter("replacement.created-entry.lifetime");
         let lifetime = if preposed_end_of_turn_width(cursor) > 0 {

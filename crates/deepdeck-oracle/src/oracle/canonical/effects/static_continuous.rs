@@ -511,6 +511,11 @@ struct StaticObjectSubject {
     possessive: bool,
     /// `it's`: the subject pronoun carried the copula of the first predicate.
     contracted_copula: bool,
+    /// The collection compares a candidate with an amount the engine binds
+    /// for the ability source as a combat restriction is checked (`creatures
+    /// with power greater than the number of cards in your hand`, CR 611.3a).
+    /// Only those combat clauses read such a subject.
+    source_bound_amounts: bool,
 }
 
 fn read_subject_predicates(
@@ -573,6 +578,7 @@ fn read_static_subject_list(
             number: TypeChangeNumber::Singular,
             possessive: false,
             contracted_copula,
+            source_bound_amounts: false,
         })]);
     }
     let mut items = Vec::new();
@@ -725,14 +731,26 @@ fn read_player_predicates(
         cursor.consume(".")?;
         break;
     }
-    if (keywords || condition.is_some()) && cursor.peek() == Some("(") {
-        // CR 207.2: the reminder of a granted player keyword or of the
-        // condition's term.
+    if (keywords || condition.is_some() || reads_mana_value_parity(&modifiers))
+        && cursor.peek() == Some("(")
+    {
+        // CR 207.2: the reminder of a granted player keyword, of the
+        // condition's term, or of a parity (`(Zero is even.)`, CR 202.3).
         read_closing_reminder(cursor)?;
     }
     cursor.enter("static.continuous.complete");
     cursor.finish()?;
     Ok((modifiers, condition))
+}
+
+/// Whether a modifier reads the parity of a mana value, whose printed
+/// reminder (`(Zero is even.)`) restates CR 202.3 without rules meaning.
+fn reads_mana_value_parity(modifiers: &[Value]) -> bool {
+    modifiers.iter().any(|modifier| {
+        modifier
+            .to_string()
+            .contains("\"kind\":\"manaValueParity\"")
+    })
 }
 
 /// One trailing, balanced parenthetical that closes the ability (CR 207.2).
@@ -813,6 +831,10 @@ fn read_object_predicates(
         } else {
             static_predicate_head(cursor)
         };
+        cursor.require(
+            !subject.source_bound_amounts || matches!(head, Some(StaticPredicateHead::Combat)),
+            "a combat restriction, the one predicate that binds the subject's source-relative amount",
+        )?;
         match head {
             Some(StaticPredicateHead::Combat) => {
                 // The shared combat clause (CR 508.1c-d, 509.1b-c) lowers on
@@ -826,6 +848,11 @@ fn read_object_predicates(
                     &mut None,
                 )?;
                 cursor.enter("static.continuous.combat-clause.lowering");
+                cursor.require(
+                    !subject.source_bound_amounts
+                        || clauses.iter().all(combat_clause_binds_source_amounts),
+                    "a combat clause whose objects the engine binds for the source",
+                )?;
                 for clause in &clauses {
                     modifiers.push(lower_static_combat_clause(cursor, objects, clause)?);
                 }
@@ -993,6 +1020,18 @@ fn read_object_predicates(
                     read_optional_color_predicate(cursor, objects, committed)?
                 {
                     modifiers.push(modifier);
+                } else if let Some(statistics) = read_bare_power_toughness_copula(cursor) {
+                    // `Enchanted creature is 1/1.`: a power and toughness
+                    // alone after the copula sets the base values (CR
+                    // 613.4b, layer 7b), as `has base power and toughness`.
+                    cursor.enter("static.continuous.bare-power-toughness");
+                    *committed = true;
+                    modifiers.push(json!({
+                        "kind": "setBasePowerToughness",
+                        "objects": objects.clone(),
+                        "power": integer(statistics.power),
+                        "toughness": integer(statistics.toughness),
+                    }));
                 } else if let Some(complement) = read_characteristic_copula(cursor, number) {
                     // A complement stating more than types (power and
                     // toughness, colors, granted abilities, a retained type)
@@ -1270,7 +1309,12 @@ fn read_object_predicates(
     let conditioned = sentences
         .iter()
         .any(|sentence| sentence.condition.is_some());
-    if (!granted.is_empty() || changes_types || goaded || conditioned) && cursor.peek() == Some("(")
+    if (!granted.is_empty()
+        || changes_types
+        || goaded
+        || conditioned
+        || reads_mana_value_parity(&modifiers))
+        && cursor.peek() == Some("(")
     {
         // CR 207.2: reminder text of a granted keyword or of a type change
         // (`They're still affected by summoning sickness.`) has no rules meaning.
@@ -1633,6 +1677,29 @@ fn read_characteristic_copula(
     }
     *cursor = trial;
     Some(complement)
+}
+
+/// A literal power and toughness that is the whole copula complement (`is
+/// 1/1.`, `is 1/1 and has ...`): no type noun follows, so it is no
+/// characteristic or type change. Consumed only when complete.
+fn read_bare_power_toughness_copula(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> Option<PowerToughnessNode> {
+    if !numeric_power_toughness_starts(cursor) {
+        return None;
+    }
+    let mut trial = cursor.clone();
+    let statistics = recognize_numeric_power_toughness(&mut trial)
+        .ok()?
+        .literal()?;
+    let complete = trial
+        .peek()
+        .is_none_or(|raw| raw == "." || raw.eq_ignore_ascii_case("and"));
+    if !complete {
+        return None;
+    }
+    *cursor = trial;
+    Some(statistics)
 }
 
 /// `KEYWORD ("," | "and" | ", and") KEYWORD …` lost by the subject's objects:
@@ -2650,6 +2717,7 @@ fn read_static_subject_reading(
                 number: TypeChangeNumber::Singular,
                 possessive: false,
                 contracted_copula: false,
+                source_bound_amounts: false,
             });
         }
         let word = attachment.expect("checked attachment word");
@@ -2671,6 +2739,7 @@ fn read_static_subject_reading(
             number: TypeChangeNumber::Singular,
             possessive,
             contracted_copula: false,
+            source_bound_amounts: false,
         });
     }
     // A sentence-initial word the name resolver could not link (`Nonblack
@@ -2707,6 +2776,7 @@ fn read_static_subject_reading(
             number: TypeChangeNumber::Singular,
             possessive: false,
             contracted_copula: false,
+            source_bound_amounts: false,
         });
     }
     read_static_collection_subject(cursor)
@@ -2730,7 +2800,33 @@ fn read_static_collection_subject(
         }
         _ => TypeChangeNumber::Plural,
     };
-    let query = recognize_object_collection(cursor)?;
+    // `creatures with power greater than the number of cards in your hand
+    // can't attack`: an ordinary collection compares with literals only. A
+    // combat restriction is checked for its source, which binds the amounts
+    // a source-bound query admits (the source's controller's counts, the
+    // source's counters and power); the subject is read so only when that
+    // clause follows, and the predicate list admits no other predicate.
+    let (query, source_bound_amounts) = match cursor.attempt(recognize_object_collection) {
+        Ok(query) => (query, false),
+        Err(ordinary) => {
+            let mut trial = cursor.clone();
+            match recognize_object_collection_in_context(
+                &mut trial,
+                ObjectQueryContext::SOURCE_BOUND_EVENT,
+            ) {
+                Ok(query)
+                    if matches!(
+                        static_predicate_head(&trial),
+                        Some(StaticPredicateHead::Combat)
+                    ) =>
+                {
+                    *cursor = trial;
+                    (query, true)
+                }
+                _ => return Err(ordinary),
+            }
+        }
+    };
     let objects = lower_static_permanent_query(cursor, &query)?;
     Ok(StaticObjectSubject {
         objects,
@@ -2738,7 +2834,28 @@ fn read_static_collection_subject(
         number,
         possessive: false,
         contracted_copula: false,
+        source_bound_amounts,
     })
+}
+
+/// The combat clauses whose objects the engine matches through its
+/// source-bound combat selector (`combat_restriction_selector_matches`,
+/// `block_restriction_selector_matches`), which binds a source-bound
+/// subject's amounts for the source.
+fn combat_clause_binds_source_amounts(clause: &CombatClause) -> bool {
+    matches!(
+        clause,
+        CombatClause::Prohibit(_)
+            | CombatClause::BlockedByAtMostOneCreature
+            | CombatClause::AttacksEachCombat
+            | CombatClause::BlocksEachCombat
+            | CombatClause::MustBeBlocked
+            | CombatClause::CantBeBlockedBy(_)
+            | CombatClause::CantBeBlockedExceptBy(_)
+            | CombatClause::CantBlockObjects(_)
+            | CombatClause::CantBlockSource
+            | CombatClause::BlockOnly(_)
+    )
 }
 
 /// A battlefield-permanent collection as a static object selector: its

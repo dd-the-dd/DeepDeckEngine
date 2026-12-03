@@ -16,6 +16,7 @@ use reminder::recognize_optional_keyword_reminder;
 pub(in crate::oracle::canonical) use quoted_ability::{
     GRANTED_OBJECT_TYPE_LINE, QuotedAbilityNode, quoted_ability_starts,
     quoted_sentence_just_closed, recognize_quoted_ability, recognize_quoted_single_item,
+    with_quoted_ability_holder_name,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -401,13 +402,18 @@ fn recognize_keyword_atom_list_with_choice(
                     {
                         trial.consume("and")?;
                     }
-                    if recognize_keyword_atoms(
-                        &mut trial,
-                        allow_parameterized,
-                        quoted_type_line,
-                        &mut KeywordResourceCommitment::None,
-                    )
-                    .is_err()
+                    // A quoted ability after the separator is an item of
+                    // this list (CR 113.1): its own failure is the list's,
+                    // never a connector handed back to the parent effect.
+                    let quoted_item = quoted_type_line.is_some() && quoted_ability_starts(&trial);
+                    if !quoted_item
+                        && recognize_keyword_atoms(
+                            &mut trial,
+                            allow_parameterized,
+                            quoted_type_line,
+                            &mut KeywordResourceCommitment::None,
+                        )
+                        .is_err()
                     {
                         state = KeywordListState::Complete;
                         continue;
@@ -683,6 +689,26 @@ pub(in crate::oracle::canonical) fn recognize_granted_list_before_connector(
     )
 }
 
+/// Whether the stative grant `has|have KEYWORDS|"ABILITY" WINDOW` starts at
+/// `offset` (the verb): the granted list reads and a written window
+/// (`until`, `for as long as`) follows it (CR 611.2b). Without a window the
+/// stative `has` is no resolving grant and this claims nothing. Lookahead
+/// only, on a trial cursor.
+pub(in crate::oracle::canonical) fn stative_grant_window_follows(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> bool {
+    let mut trial = cursor.clone();
+    trial.advance_to(trial.position() + offset).is_ok()
+        && trial.peek().is_some_and(|raw| {
+            is_verb_form(raw, VerbLemma::Have, VerbForm::Base)
+                || is_verb_form(raw, VerbLemma::Have, VerbForm::ThirdPersonSingular)
+        })
+        && trial.advance_to(trial.position() + 1).is_ok()
+        && recognize_granted_ability_list(&mut trial, GRANTED_OBJECT_TYPE_LINE).is_ok()
+        && super::effect_duration_starts(&trial)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum TemporaryKeywordGrantState {
     Objects,
@@ -734,6 +760,7 @@ pub(in crate::oracle::canonical) fn recognize_temporary_keyword_grant_subject<'t
     let mut keywords = None;
     let mut abilities = Vec::new();
     let mut duration = None;
+    let mut stative = false;
     loop {
         state = match state {
             TemporaryKeywordGrantState::Objects => {
@@ -753,16 +780,28 @@ pub(in crate::oracle::canonical) fn recognize_temporary_keyword_grant_subject<'t
             }
             TemporaryKeywordGrantState::Action => {
                 cursor.enter("effect.keyword-grant.action");
-                let action = cursor.consume_type("actionWord")?;
-                cursor.require(
-                    is_verb_form(&action.raw, VerbLemma::Gain, VerbForm::Base)
-                        || is_verb_form(
-                            &action.raw,
-                            VerbLemma::Gain,
-                            VerbForm::ThirdPersonSingular,
-                        ),
-                    "`gain` or `gains`",
-                )?;
+                // Within a stated window (`For as long as STATE, it has
+                // "..."`, `has trample for as long as ...`, CR 611.2b) the
+                // stative `has|have` states the grant; the window is
+                // required below.
+                if cursor.peek().is_some_and(|raw| {
+                    is_verb_form(raw, VerbLemma::Have, VerbForm::Base)
+                        || is_verb_form(raw, VerbLemma::Have, VerbForm::ThirdPersonSingular)
+                }) {
+                    cursor.advance_to(cursor.position() + 1)?;
+                    stative = true;
+                } else {
+                    let action = cursor.consume_type("actionWord")?;
+                    cursor.require(
+                        is_verb_form(&action.raw, VerbLemma::Gain, VerbForm::Base)
+                            || is_verb_form(
+                                &action.raw,
+                                VerbLemma::Gain,
+                                VerbForm::ThirdPersonSingular,
+                            ),
+                        "`gain` or `gains`",
+                    )?;
+                }
                 TemporaryKeywordGrantState::Keywords
             }
             TemporaryKeywordGrantState::Keywords => {
@@ -774,10 +813,12 @@ pub(in crate::oracle::canonical) fn recognize_temporary_keyword_grant_subject<'t
             }
             TemporaryKeywordGrantState::Duration => {
                 cursor.enter("effect.keyword-grant.duration");
-                duration = Some(recognize_trailing_or_supplied_duration(
-                    cursor,
-                    preposed_duration,
-                )?);
+                let stated = recognize_trailing_or_supplied_duration(cursor, preposed_duration)?;
+                cursor.require(
+                    !stative || stated != EffectDurationNode::Indefinite,
+                    "a stated window for the stative grant `has` (`for as long as`, `until`)",
+                )?;
+                duration = Some(stated);
                 TemporaryKeywordGrantState::Terminator
             }
             TemporaryKeywordGrantState::Terminator => {

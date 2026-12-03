@@ -47,6 +47,9 @@ pub(super) fn modifier_supported(modifier: &Value) -> Option<bool> {
                     .get("duringCombat")
                     .is_none_or(|combat| combat.as_bool() == Some(true)),
         ),
+        // CR 307.1: `PLAYERS can cast spells only any time they could cast a
+        // sorcery`.
+        Some("castOnlyAtSorceryTiming") => Some(population("players")),
         // CR 402.2: a signed adjustment of a maximum hand size.
         Some("modifyMaximumHandSize") => {
             Some(population("player") && integer_value(&modifier["amount"]).is_some_and(|a| a != 0))
@@ -176,6 +179,26 @@ impl GameEngine {
                 }
                 (Some(_), None) => false,
             }
+    }
+
+    /// CR 307.1: an active `castOnlyAtSorceryTiming` restriction includes
+    /// `player_id` while the player could not cast a sorcery now: outside a
+    /// main phase of their own turn or with a nonempty stack.
+    pub(super) fn static_sorcery_timing_restriction_applies(&self, player_id: &str) -> bool {
+        let sorcery_timing = self.state.players[self.state.active_player].id == player_id
+            && matches!(
+                self.state.step,
+                GameStep::PrecombatMain | GameStep::PostcombatMain
+            )
+            && self.state.stack.is_empty();
+        !sorcery_timing
+            && self
+                .battlefield_static_modifiers()
+                .iter()
+                .any(|(source, modifier)| {
+                    value_kind(modifier) == Some("castOnlyAtSorceryTiming")
+                        && self.static_population_includes(source, &modifier["players"], player_id)
+                })
     }
 
     /// CR 101.2: a spell-filtered static cast prohibition for this card.

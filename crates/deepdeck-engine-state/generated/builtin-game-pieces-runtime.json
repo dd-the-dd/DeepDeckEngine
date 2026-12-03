@@ -138,6 +138,65 @@
         }
       ]
     },
+    "cursed role": {
+      "id": "token:cursed role",
+      "name": "cursed role",
+      "typeLine": "Token Enchantment - Aura Role",
+      "isToken": true,
+      "isGamePiece": true,
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "rules": [
+        {
+          "ability": {
+            "kind": "enchant",
+            "where": {
+              "kind": "cardTypeContains",
+              "value": "Creature"
+            }
+          },
+          "kind": "keywordAbility",
+          "source": {
+            "kind": "self"
+          }
+        },
+        {
+          "activeWhile": {
+            "kind": "inZone",
+            "object": {
+              "kind": "self"
+            },
+            "zone": {
+              "kind": "battlefield"
+            }
+          },
+          "kind": "staticAbility",
+          "modifiers": [
+            {
+              "kind": "setBasePowerToughness",
+              "objects": {
+                "attachment": {
+                  "kind": "self"
+                },
+                "kind": "attachedPermanent"
+              },
+              "power": {
+                "kind": "integer",
+                "value": 1
+              },
+              "toughness": {
+                "kind": "integer",
+                "value": 1
+              }
+            }
+          ],
+          "source": {
+            "kind": "self"
+          }
+        }
+      ]
+    },
     "food": {
       "id": "token:food",
       "name": "food",
@@ -148,6 +207,182 @@
       "power": null,
       "toughness": null,
       "rules": [
+        {
+          "costs": [
+            {
+              "kind": "payMana",
+              "manaCost": "{2}"
+            },
+            {
+              "kind": "tap",
+              "object": {
+                "kind": "self"
+              }
+            },
+            {
+              "kind": "sacrificePermanent",
+              "permanent": {
+                "kind": "self"
+              }
+            }
+          ],
+          "declaration": {
+            "decisions": [],
+            "kind": "castingDeclaration"
+          },
+          "effects": [
+            {
+              "amount": {
+                "kind": "integer",
+                "value": 3
+              },
+              "kind": "gainLife",
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "kind": "self"
+                }
+              }
+            }
+          ],
+          "kind": "activatedAbility",
+          "source": {
+            "kind": "self"
+          }
+        }
+      ]
+    },
+    "giant badger": {
+      "id": "token:giant badger",
+      "name": "giant badger",
+      "typeLine": "Token Creature - Badger",
+      "isToken": true,
+      "isGamePiece": true,
+      "manaCost": "{1}{G}{G}",
+      "power": "2",
+      "toughness": "2",
+      "rules": [
+        {
+          "effects": [
+            {
+              "duration": {
+                "kind": "untilEndOfCurrentTurn"
+              },
+              "kind": "modifyPowerToughness",
+              "object": {
+                "kind": "self"
+              },
+              "power": {
+                "kind": "integer",
+                "value": 2
+              },
+              "toughness": {
+                "kind": "integer",
+                "value": 2
+              }
+            }
+          ],
+          "event": {
+            "kind": "declaredBlocker",
+            "object": {
+              "kind": "self"
+            }
+          },
+          "kind": "triggeredAbility",
+          "source": {
+            "kind": "self"
+          }
+        }
+      ]
+    },
+    "gingerbrute": {
+      "id": "token:gingerbrute",
+      "name": "gingerbrute",
+      "typeLine": "Token Artifact Creature - Food Golem",
+      "isToken": true,
+      "isGamePiece": true,
+      "manaCost": "{1}",
+      "power": "1",
+      "toughness": "1",
+      "rules": [
+        {
+          "ability": {
+            "kind": "haste"
+          },
+          "kind": "keywordAbility",
+          "source": {
+            "kind": "self"
+          }
+        },
+        {
+          "costs": [
+            {
+              "kind": "payMana",
+              "manaCost": "{1}"
+            }
+          ],
+          "declaration": {
+            "decisions": [],
+            "kind": "castingDeclaration"
+          },
+          "effects": [
+            {
+              "ability": {
+                "activeWhile": {
+                  "kind": "inZone",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "zone": {
+                    "kind": "battlefield"
+                  }
+                },
+                "kind": "staticAbility",
+                "modifiers": [
+                  {
+                    "attackers": {
+                      "kind": "self"
+                    },
+                    "blockers": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          },
+                          {
+                            "kind": "not",
+                            "operand": {
+                              "kind": "hasKeyword",
+                              "value": "haste"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "kind": "blockRestriction"
+                  }
+                ],
+                "source": {
+                  "kind": "self"
+                }
+              },
+              "duration": {
+                "kind": "untilEndOfCurrentTurn"
+              },
+              "kind": "grantAbility",
+              "object": {
+                "kind": "self"
+              }
+            }
+          ],
+          "kind": "activatedAbility",
+          "source": {
+            "kind": "self"
+          }
+        },
         {
           "costs": [
             {
@@ -500,6 +735,60 @@
             }
           ],
           "kind": "activatedAbility",
+          "source": {
+            "kind": "self"
+          }
+        }
+      ]
+    },
+    "mana confluence": {
+      "id": "token:mana confluence",
+      "name": "mana confluence",
+      "typeLine": "Token Land",
+      "isToken": true,
+      "isGamePiece": true,
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "rules": [
+        {
+          "costs": [
+            {
+              "kind": "tap",
+              "object": {
+                "kind": "self"
+              }
+            },
+            {
+              "amount": {
+                "kind": "integer",
+                "value": 1
+              },
+              "kind": "payLife",
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "kind": "self"
+                }
+              }
+            }
+          ],
+          "effects": [
+            {
+              "kind": "addMana",
+              "mana": {
+                "amount": 1,
+                "kind": "chooseColor"
+              },
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "kind": "self"
+                }
+              }
+            }
+          ],
+          "kind": "manaAbility",
           "source": {
             "kind": "self"
           }
@@ -894,6 +1183,101 @@
         }
       ]
     },
+    "mutavault": {
+      "id": "token:mutavault",
+      "name": "mutavault",
+      "typeLine": "Token Land",
+      "isToken": true,
+      "isGamePiece": true,
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "rules": [
+        {
+          "costs": [
+            {
+              "kind": "tap",
+              "object": {
+                "kind": "self"
+              }
+            }
+          ],
+          "effects": [
+            {
+              "kind": "addMana",
+              "mana": "{C}",
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "kind": "self"
+                }
+              }
+            }
+          ],
+          "kind": "manaAbility",
+          "source": {
+            "kind": "self"
+          }
+        },
+        {
+          "costs": [
+            {
+              "kind": "payMana",
+              "manaCost": "{1}"
+            }
+          ],
+          "declaration": {
+            "decisions": [],
+            "kind": "castingDeclaration"
+          },
+          "effects": [
+            {
+              "cardType": "Creature",
+              "duration": {
+                "kind": "untilEndOfCurrentTurn"
+              },
+              "kind": "addCardType",
+              "object": {
+                "kind": "self"
+              },
+              "retainExistingTypes": true
+            },
+            {
+              "duration": {
+                "kind": "untilEndOfCurrentTurn"
+              },
+              "kind": "modifySubtypeSet",
+              "mode": "all",
+              "object": {
+                "kind": "self"
+              },
+              "subtypeClass": "creature"
+            },
+            {
+              "duration": {
+                "kind": "untilEndOfCurrentTurn"
+              },
+              "kind": "setBasePowerToughness",
+              "object": {
+                "kind": "self"
+              },
+              "power": {
+                "kind": "integer",
+                "value": 2
+              },
+              "toughness": {
+                "kind": "integer",
+                "value": 2
+              }
+            }
+          ],
+          "kind": "activatedAbility",
+          "source": {
+            "kind": "self"
+          }
+        }
+      ]
+    },
     "powerstone": {
       "id": "token:powerstone",
       "name": "powerstone",
@@ -1008,6 +1392,27 @@
               }
             }
           ],
+          "source": {
+            "kind": "self"
+          }
+        }
+      ]
+    },
+    "scryb sprites": {
+      "id": "token:scryb sprites",
+      "name": "scryb sprites",
+      "typeLine": "Token Creature - Faerie",
+      "isToken": true,
+      "isGamePiece": true,
+      "manaCost": "{G}",
+      "power": "1",
+      "toughness": "1",
+      "rules": [
+        {
+          "ability": {
+            "kind": "flying"
+          },
+          "kind": "keywordAbility",
           "source": {
             "kind": "self"
           }
@@ -1403,6 +1808,109 @@
         }
       ]
     },
+    "spellgorger weird": {
+      "id": "token:spellgorger weird",
+      "name": "spellgorger weird",
+      "typeLine": "Token Creature - Weird",
+      "isToken": true,
+      "isGamePiece": true,
+      "manaCost": "{2}{R}",
+      "power": "2",
+      "toughness": "2",
+      "rules": [
+        {
+          "effects": [
+            {
+              "count": {
+                "kind": "integer",
+                "value": 1
+              },
+              "counter": "+1/+1",
+              "kind": "putCounters",
+              "permanent": {
+                "kind": "self"
+              }
+            }
+          ],
+          "event": {
+            "kind": "spellCast",
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            },
+            "where": {
+              "kind": "not",
+              "operand": {
+                "kind": "cardTypeContains",
+                "value": "Creature"
+              }
+            }
+          },
+          "kind": "triggeredAbility",
+          "source": {
+            "kind": "self"
+          }
+        }
+      ]
+    },
+    "tarmogoyf": {
+      "id": "token:tarmogoyf",
+      "name": "tarmogoyf",
+      "typeLine": "Token Creature - Lhurgoyf",
+      "isToken": true,
+      "isGamePiece": true,
+      "manaCost": "{1}{G}",
+      "power": "*",
+      "toughness": "1+*",
+      "rules": [
+        {
+          "activeWhile": {
+            "kind": "inZone",
+            "object": {
+              "kind": "self"
+            },
+            "zone": {
+              "kind": "battlefield"
+            }
+          },
+          "characteristicDefining": true,
+          "kind": "staticAbility",
+          "modifiers": [
+            {
+              "kind": "setBasePowerToughness",
+              "layer": "7a",
+              "objects": {
+                "kind": "self"
+              },
+              "power": {
+                "kind": "countDistinctCardTypes",
+                "zone": {
+                  "kind": "anyGraveyard"
+                }
+              },
+              "toughness": {
+                "kind": "add",
+                "left": {
+                  "kind": "countDistinctCardTypes",
+                  "zone": {
+                    "kind": "anyGraveyard"
+                  }
+                },
+                "right": {
+                  "kind": "integer",
+                  "value": 1
+                }
+              }
+            }
+          ],
+          "source": {
+            "kind": "self"
+          }
+        }
+      ]
+    },
     "treasure": {
       "id": "token:treasure",
       "name": "treasure",
@@ -1578,6 +2086,96 @@
               }
             }
           ],
+          "source": {
+            "kind": "self"
+          }
+        }
+      ]
+    },
+    "wicked role": {
+      "id": "token:wicked role",
+      "name": "wicked role",
+      "typeLine": "Token Enchantment - Aura Role",
+      "isToken": true,
+      "isGamePiece": true,
+      "manaCost": "",
+      "power": null,
+      "toughness": null,
+      "rules": [
+        {
+          "ability": {
+            "kind": "enchant",
+            "where": {
+              "kind": "cardTypeContains",
+              "value": "Creature"
+            }
+          },
+          "kind": "keywordAbility",
+          "source": {
+            "kind": "self"
+          }
+        },
+        {
+          "activeWhile": {
+            "kind": "inZone",
+            "object": {
+              "kind": "self"
+            },
+            "zone": {
+              "kind": "battlefield"
+            }
+          },
+          "kind": "staticAbility",
+          "modifiers": [
+            {
+              "kind": "modifyPowerToughness",
+              "objects": {
+                "attachment": {
+                  "kind": "self"
+                },
+                "kind": "attachedPermanent"
+              },
+              "power": {
+                "kind": "integer",
+                "value": 1
+              },
+              "toughness": {
+                "kind": "integer",
+                "value": 1
+              }
+            }
+          ],
+          "source": {
+            "kind": "self"
+          }
+        },
+        {
+          "effects": [
+            {
+              "amount": {
+                "kind": "integer",
+                "value": 1
+              },
+              "kind": "loseLife",
+              "player": {
+                "kind": "opponentsOf",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            }
+          ],
+          "event": {
+            "destination": "graveyard",
+            "kind": "permanentLeftBattlefield",
+            "object": {
+              "kind": "self"
+            }
+          },
+          "kind": "triggeredAbility",
           "source": {
             "kind": "self"
           }

@@ -185,7 +185,9 @@ pub(super) fn definition_atom_supported(predicate: &Value) -> bool {
             | "isLegendary"
             | "isBasic"
             | "isPermanentCard"
-            | "hasActivatedAbility"
+            | HAS_ABILITY
+            | HAS_MANA_ABILITY
+            | HAS_ACTIVATED_ABILITY
             | "hasKeyword"
             | "manaCostContainsX"
             | "manaCostEquals"
@@ -199,7 +201,119 @@ pub(super) fn definition_atom_supported(predicate: &Value) -> bool {
                 Some("manaValueOf" | "colorCountOf")
             ) && super::card_filter_supported(predicate)
         }
+        // Only a printed parity: a chosen one is a decision this view lacks.
+        Some(MANA_VALUE_PARITY) => literal_parity(predicate).is_some(),
         _ => false,
+    }
+}
+
+/// `with an even|odd mana value` (CR 202.3): the parity of the candidate's
+/// mana value. A literal parity is the string `even` or `odd`; a parity
+/// chosen as the ability resolves is a `decisionResult` read by the
+/// decision-aware matcher (`filters/cards.rs`).
+pub(in crate::engine) const MANA_VALUE_PARITY: &str = "manaValueParity";
+
+/// `Some(true)` for a literal even parity, `Some(false)` for odd.
+pub(in crate::engine) fn literal_parity(predicate: &Value) -> Option<bool> {
+    match predicate["parity"].as_str() {
+        Some("even") => Some(true),
+        Some("odd") => Some(false),
+        _ => None,
+    }
+}
+
+/// `with abilities` / `with no abilities` (negated): the object has at
+/// least one ability (CR 113.1).
+pub(in crate::engine) const HAS_ABILITY: &str = "hasAbility";
+/// `with a mana ability` (CR 605.1).
+pub(in crate::engine) const HAS_MANA_ABILITY: &str = "hasManaAbility";
+/// `with an activated ability that isn't a mana ability` (CR 602.1,
+/// 605.1a): the compiled `activatedAbility` kind is never a mana ability,
+/// which compiles as `manaAbility`.
+pub(in crate::engine) const HAS_ACTIVATED_ABILITY: &str = "hasActivatedAbility";
+
+/// The basic land types, each of which grants its land an intrinsic mana
+/// ability that is not printed as a rule (CR 305.6).
+const BASIC_LAND_TYPES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+
+/// Whether a compiled rule is an ability of its object (CR 113.1). A
+/// spell's instructions are its spell ability (CR 113.3a) and a
+/// replacement effect is printed as a static ability (CR 614.1); markers,
+/// dungeon rooms and the alternative spell of an adventure or prepare card
+/// are not abilities of the object as it is (CR 715.3).
+fn rule_is_ability(rule: &Value) -> bool {
+    matches!(
+        value_kind(rule),
+        Some(
+            "spellAbility"
+                | "activatedAbility"
+                | "manaAbility"
+                | "triggeredAbility"
+                | "staticAbility"
+                | "replacementEffect"
+                | "keywordAbility"
+                | "keywordAbilityGroup"
+        )
+    )
+}
+
+/// A triggered mana ability (CR 605.1b): it triggers from a mana ability
+/// and adds mana.
+fn rule_is_triggered_mana_ability(rule: &Value) -> bool {
+    value_kind(rule) == Some("triggeredAbility")
+        && matches!(
+            value_kind(&rule["event"]),
+            Some(
+                "attachedPermanentManaAbilityActivated" | "controlledPermanentManaAbilityActivated"
+            )
+        )
+        && rule_contains_kind(&rule["effects"], "addMana")
+}
+
+/// Whether `rules` (the object's abilities as its caller reads them) hold an
+/// ability of the class an ability-presence atom names. `intrinsic` is
+/// whether the object still has the intrinsic mana ability of its basic land
+/// types (it does unless it lost all abilities).
+pub(in crate::engine) fn rules_have_ability_class<'a>(
+    kind: &str,
+    card: &CardDefinition,
+    mut rules: impl Iterator<Item = &'a Value>,
+    intrinsic: bool,
+) -> bool {
+    let intrinsic_mana = intrinsic
+        && BASIC_LAND_TYPES
+            .iter()
+            .any(|land_type| has_card_subtype(card, land_type));
+    match kind {
+        HAS_ABILITY => intrinsic_mana || rules.any(rule_is_ability),
+        HAS_MANA_ABILITY => {
+            intrinsic_mana
+                || rules.any(|rule| {
+                    value_kind(rule) == Some("manaAbility") || rule_is_triggered_mana_ability(rule)
+                })
+        }
+        HAS_ACTIVATED_ABILITY => rules.any(|rule| value_kind(rule) == Some("activatedAbility")),
+        _ => false,
+    }
+}
+
+impl GameEngine {
+    /// An ability-presence atom over the abilities a permanent has now:
+    /// printed abilities that function, then granted ones; ability loss
+    /// removes them, the intrinsic mana ability of a basic land type
+    /// included (CR 613.1f).
+    pub(in crate::engine) fn permanent_has_ability_class(
+        &self,
+        permanent: &CardInstance,
+        kind: &str,
+    ) -> bool {
+        let rules = self.effective_rules(permanent);
+        rules_have_ability_class(
+            kind,
+            &permanent.definition,
+            rules.iter(),
+            !self.permanent_loses_all_abilities(permanent),
+        )
     }
 }
 
@@ -240,10 +354,19 @@ pub(super) fn matches_object_atom(view: DefinitionView<'_>, predicate: &Value) -
             let toughness = printed_stat(card.toughness.as_deref());
             power.saturating_add(toughness) <= maximum
         }
-        Some("hasActivatedAbility") => card
-            .printed_rules()
-            .iter()
-            .any(|rule| value_kind(rule) == Some("activatedAbility")),
+        Some(kind @ (HAS_ABILITY | HAS_MANA_ABILITY | HAS_ACTIVATED_ABILITY)) => {
+            rules_have_ability_class(
+                kind,
+                card,
+                card.printed_rules()
+                    .iter()
+                    .filter(|rule| view.rule_gate_open(rule)),
+                true,
+            )
+        }
+        Some(MANA_VALUE_PARITY) => {
+            literal_parity(predicate).is_some_and(|even| (mana_value(card) % 2 == 0) == even)
+        }
         Some("hasKeyword") => predicate["value"]
             .as_str()
             .is_some_and(|keyword| view.has_keyword(keyword)),

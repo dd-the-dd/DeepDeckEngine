@@ -148,6 +148,10 @@ pub(in crate::oracle::canonical) enum LocalTriggerEventNode {
 pub(in crate::oracle::canonical) enum DamageDealer {
     Source(LocalObjectReference),
     Attached(AttachedObjectRole),
+    /// `a source [you control | an opponent controls]`, `another source`:
+    /// any object dealing the damage (CR 120.1), read by
+    /// `damage_event::recognize_damage_source_event`.
+    Sources(super::DamageSourceSubject),
 }
 
 /// How the ability source is attached to the event subject.

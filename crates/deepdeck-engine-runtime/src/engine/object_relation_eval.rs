@@ -64,6 +64,7 @@ pub(super) fn is_relation_kind(kind: &str) -> bool {
             | "blockedBy"
             | "convoked"
             | "sharesCharacteristic"
+            | IS_ANCHOR
             | ENTERED_UNDER_CONTROL
             | ATTACKING_PLAYER
             | BLOCKED_ANCHOR_THIS_TURN
@@ -74,6 +75,11 @@ pub(super) fn is_relation_kind(kind: &str) -> bool {
             | super::object_predicate_eval::EXTREMUM_AMONG
     )
 }
+
+/// The candidate is one of the anchor objects themselves. The parser writes
+/// it negated for `other` before a collection related to a bound object
+/// (`all other creatures with the same name as that creature`).
+const IS_ANCHOR: &str = "isAnchor";
 
 /// `that dealt damage to that creature this turn` (CR 120.1): one of this
 /// turn's damage records names the candidate as the source and an anchor
@@ -160,6 +166,7 @@ pub(super) fn relation_atom_supported(atom: &Value) -> bool {
             | "blocking"
             | "blockedBy"
             | "convoked"
+            | IS_ANCHOR
             | BLOCKED_ANCHOR_THIS_TURN
             | BLOCKED_BY_ANCHOR_THIS_TURN
             | DEALT_DAMAGE_TO_ANCHOR_THIS_TURN
@@ -1067,6 +1074,9 @@ impl GameEngine {
                 .attached_to
                 .as_deref()
                 .is_some_and(|attached| anchored(attached)),
+            (Some(IS_ANCHOR), ObjectFilterView::Permanent(permanent)) => {
+                anchored(&permanent.instance_id)
+            }
             (Some("blocking"), ObjectFilterView::Permanent(permanent)) => {
                 self.state.combat.blockers.iter().any(|block| {
                     block.blocker_id == permanent.instance_id && anchored(&block.attacker_id)

@@ -90,7 +90,13 @@ pub(super) fn aggregate_objects_supported(expression: &Value) -> Option<bool> {
         .get("requireMembers")
         .is_none_or(Value::is_boolean);
     let operand = match (expression.get("objects"), expression.get("object")) {
-        (Some(objects), None) => object_expression_supported(objects),
+        // `the greatest mana value among Equipment attached to it`: a
+        // related collection, prepared by the runtime collection algebra or
+        // on the static source (`source_aggregate_collection`).
+        (Some(objects), None) => {
+            object_expression_supported(objects)
+                || object_relation_eval::related_collection_supported(objects)
+        }
         (None, Some(object)) => aggregate_reference_supported(object),
         _ => false,
     };
@@ -457,7 +463,19 @@ impl GameEngine {
                 if exclude_source && source.is_none() {
                     return None;
                 }
-                let filter = &objects["where"];
+                // A relation leaf is bound on the source; one it cannot bind
+                // leaves the collection unresolved, never empty.
+                let related = object_relation_eval::filter_has_relation(&objects["where"]);
+                let prepared = if related {
+                    self.prepare_relations_for_source(&objects["where"], source)?
+                } else {
+                    Value::Null
+                };
+                let filter = if related {
+                    &prepared
+                } else {
+                    &objects["where"]
+                };
                 Some(
                     self.state
                         .players
@@ -474,7 +492,11 @@ impl GameEngine {
                                 })
                         })
                         .filter(|permanent| {
-                            filter.is_null() || self.permanent_state_matches(permanent, filter)
+                            if related {
+                                self.permanent_matches_effective_filter(permanent, filter)
+                            } else {
+                                filter.is_null() || self.permanent_state_matches(permanent, filter)
+                            }
                         })
                         .map(Member::Permanent)
                         .collect(),

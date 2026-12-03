@@ -16,6 +16,7 @@
 //!   change of one target, `addSupertype` in a copy's exceptions;
 //! - a copy's name (CR 707.9b): `setName` in its exceptions only.
 use super::super::*;
+use crate::oracle::contextual_binding::RESOLUTION_CREATURE_TYPE_DECISION;
 
 fn lower_become_types_duration(duration: Option<&EffectDurationNode>) -> Option<Value> {
     match duration {
@@ -23,15 +24,39 @@ fn lower_become_types_duration(duration: Option<&EffectDurationNode>) -> Option<
         Some(EffectDurationNode::UntilEndOfCurrentTurn) => {
             Some(json!({ "kind": "untilEndOfCurrentTurn" }))
         }
+        // CR 611.2b: a watched state ends the change; the runtime records
+        // one watch per changed object (`engine/condition_durations.rs`).
+        Some(EffectDurationNode::WhileSourceControlled) => {
+            Some(json!({ "kind": "whileSourceControlled" }))
+        }
+        Some(EffectDurationNode::WhileSourceTapped) => Some(json!({ "kind": "whileSourceTapped" })),
+        Some(EffectDurationNode::WhileSourceOnBattlefield) => {
+            Some(json!({ "kind": "whileSourceOnBattlefield" }))
+        }
+        Some(EffectDurationNode::WhileAffectedObjectHasCounter(counter)) => Some(json!({
+            "kind": "whileAffectedObjectHasCounter",
+            "counter": counter.as_str(),
+        })),
         Some(
             EffectDurationNode::UntilNextTurn { .. }
             | EffectDurationNode::UntilEndOfNextTurn { .. }
-            | EffectDurationNode::Indefinite
-            | EffectDurationNode::WhileSourceControlled
-            | EffectDurationNode::WhileSourceTapped
-            | EffectDurationNode::WhileSourceOnBattlefield,
+            | EffectDurationNode::Indefinite,
         ) => None,
     }
+}
+
+/// Whether a lowered type-change duration is a watched state window (CR
+/// 611.2b) rather than a turn lifetime or none.
+fn watched_type_change_duration(duration: &Value) -> bool {
+    matches!(
+        duration["kind"].as_str(),
+        Some(
+            "whileSourceControlled"
+                | "whileSourceTapped"
+                | "whileSourceOnBattlefield"
+                | "whileAffectedObjectHasCounter"
+        )
+    )
 }
 
 /// CR 205.1b: `[creature types] artifact creature` retains every prior card
@@ -271,6 +296,11 @@ pub(in crate::oracle::canonical) fn lower_become_types_to_object_in_scope(
         Some("chosenTarget" | "self" | "abilitySource")
     );
     let until_end_of_turn = duration["kind"] == "untilEndOfCurrentTurn";
+    if node.copy_of.is_some() && watched_type_change_duration(&duration) {
+        // The copy runtime ends a copy only with the turn; a watched window
+        // would otherwise be dropped and the copy would last indefinitely.
+        return Err("a copy effect lasting until end of turn or indefinitely");
+    }
     if node.copy_of.is_some() {
         // CR 707.2: layer 1 copies the copiable values; the copy effect has
         // no other characteristic of its own.
@@ -383,12 +413,25 @@ pub(in crate::oracle::canonical) fn lower_become_types_to_object_in_scope(
             }));
         }
     }
-    if let Some(chosen) = node.chosen_subtype {
+    if node.chosen_subtype == Some(ChosenSubtypeClass::ProgramChoice) {
+        // `becomes that type`: the program's earlier type choice. It reads
+        // the shared chosen-type decision; the effect sequence proves the
+        // producer precedes it and rebinds a land-type producer's class.
+        effects.push(json!({
+            "kind": "modifySubtypeSet",
+            "object": object,
+            "subtypeClass": "creature",
+            "mode": mode,
+            "subtypes": decision_result(RESOLUTION_CREATURE_TYPE_DECISION),
+            "duration": duration,
+        }));
+    } else if let Some(chosen) = node.chosen_subtype {
         // The controller chooses as the effect resolves (CR 608.2d); the
         // subtype change reads that decision.
-        let (choice, class) = match chosen {
-            ChosenSubtypeClass::CreatureType => ("chooseCreatureType", "creature"),
-            ChosenSubtypeClass::BasicLandType => ("chooseBasicLandType", "land"),
+        let (choice, class) = if chosen == ChosenSubtypeClass::CreatureType {
+            ("chooseCreatureType", "creature")
+        } else {
+            ("chooseBasicLandType", "land")
         };
         let id = format!("{binding_id}:chosenSubtype");
         effects.push(json!({ "kind": choice, "id": id, "player": controller() }));

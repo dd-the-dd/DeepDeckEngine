@@ -1,6 +1,7 @@
 mod ability_frame_claim;
 mod ability_loss_destroy;
 mod ability_signal;
+mod action_result_lowering;
 mod activated_top_card_delayed_draw;
 mod activated_zone_change;
 mod activation_restriction;
@@ -12,6 +13,7 @@ mod card_action;
 mod card_type_partition;
 mod cast_quota;
 mod casting_reduction;
+mod choose_target_domain;
 mod chosen_card_name;
 mod chosen_creature_type;
 mod chosen_land_type;
@@ -37,6 +39,7 @@ mod delayed_blink;
 mod delayed_draw;
 mod delve;
 mod described_object_lowering;
+mod digital_card_lowering;
 mod draw_move;
 mod early_turn_entry;
 mod earthbend;
@@ -64,6 +67,7 @@ mod program_resolution;
 mod rebound;
 mod resolution_choice;
 mod resolution_object_choice;
+mod resolution_type_choice;
 mod sacrifice;
 mod sentence_condition;
 mod stack_copy_lowering;
@@ -91,6 +95,7 @@ mod library_search_partition;
 mod linked_exile_return;
 mod loyalty_ability;
 
+mod land_mana_replacement;
 mod mana_lowering;
 mod mana_program_support;
 mod mobilize;
@@ -164,6 +169,7 @@ mod zone_change_token;
 pub(super) use ability_frame_claim::*;
 pub(super) use ability_loss_destroy::*;
 pub(super) use ability_signal::*;
+pub(super) use action_result_lowering::*;
 pub(super) use activated_top_card_delayed_draw::*;
 pub(super) use activated_zone_change::*;
 pub(super) use activation_restriction::*;
@@ -198,6 +204,7 @@ pub(super) use delayed_blink::*;
 pub(super) use delayed_draw::*;
 pub(super) use delve::*;
 pub(super) use described_object_lowering::*;
+pub(super) use digital_card_lowering::*;
 pub(super) use draw_move::*;
 pub(super) use early_turn_entry::*;
 pub(super) use earthbend::*;
@@ -246,6 +253,7 @@ pub(super) use linked_exile_return::*;
 pub(super) use loyalty_ability::*;
 
 pub(super) use color_set_query::*;
+pub(super) use land_mana_replacement::*;
 pub(super) use mana_lowering::*;
 pub(super) use mana_program_support::*;
 pub(super) use mobilize::*;
@@ -324,7 +332,8 @@ pub(super) use trigger_program::*;
 mod permanent_subject;
 pub(in crate::oracle::canonical) use keyword_grant::lower_keyword_grant_to_object;
 pub(in crate::oracle::canonical) use permanent_subject::{
-    bound_permanent_reference_value, bound_player_reference_value, lower_bound_permanent_reference,
+    RESOLUTION_COST_PAID_OBJECT, bind_resolution_cost_readers, bound_permanent_reference_value,
+    bound_player_reference_value, lower_bound_permanent_reference,
     lower_ordinary_permanent_subject, ordinary_action_targets,
 };
 

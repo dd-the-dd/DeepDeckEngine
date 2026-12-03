@@ -43,11 +43,6 @@ pub(in crate::oracle::canonical) fn lower_selected_permanents_effects(
             }
         }]);
     };
-    // A chosen set is moved by the card mover, which links no exiled card
-    // to its source: a timed exile of a choice stays unsupported.
-    if effect.until.is_some() {
-        return Err(TargetlessLoweringError::UnsupportedEffect);
-    }
     let minimum = lower_targetless_numeric_expression(&bounds.minimum, declarations)?;
     let maximum = match &bounds.maximum {
         TargetCountBound::Amount(amount) => {
@@ -92,6 +87,18 @@ pub(in crate::oracle::canonical) fn lower_selected_permanents_effects(
             }
             SelectedPermanentAction::ReturnToOwnerHand => {
                 json!({"kind":"returnToOwnersHand", "object":decision_result(&id)})
+            }
+            // `until SOURCE leaves the battlefield` (CR 610.3): the shared
+            // permanent exile writer links each chosen permanent it exiled
+            // to the source, which returns them when it leaves.
+            SelectedPermanentAction::Exile
+                if matches!(
+                    effect.until,
+                    Some(ZoneChangeUntilNode::SourceLeavesBattlefield)
+                ) =>
+            {
+                json!({"kind":"exilePermanent", "permanent":decision_result(&id),
+                    "until":{"kind":"sourceLeavesBattlefield"}})
             }
             // A chosen set is an object collection: the card mover exiles
             // every chosen permanent, each in its owner's exile.

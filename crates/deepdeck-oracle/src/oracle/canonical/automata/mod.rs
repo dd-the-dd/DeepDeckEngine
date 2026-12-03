@@ -135,6 +135,7 @@ mod keyword_action_reminder;
 mod keyword_grant;
 mod keyword_template;
 mod labeled_activated_effect_sequence;
+mod land_mana_replacement;
 mod landfall_reflexive_counter;
 mod library_search;
 mod library_search_partition;
@@ -417,6 +418,7 @@ pub(super) use keyword_action_reminder::*;
 pub(super) use keyword_grant::*;
 pub(super) use keyword_template::*;
 pub(super) use labeled_activated_effect_sequence::*;
+pub(super) use land_mana_replacement::*;
 pub(super) use landfall_reflexive_counter::*;
 pub(super) use library_search::*;
 pub(super) use library_search_partition::*;
@@ -1544,6 +1546,13 @@ pub(super) enum EffectDurationNode {
     /// `for as long as SOURCE remains on the battlefield` (CR 611.2b): ends
     /// when that source object leaves the battlefield.
     WhileSourceOnBattlefield,
+    /// `for as long as it|that NOUN has a COUNTER counter on it` (CR 611.2b,
+    /// 122.1): ends the first time the object the effect changes has no
+    /// counter of that kind, or becomes a new object (CR 400.7). The written
+    /// object is an anaphor of that affected object. Produced only by
+    /// `recognize_condition_duration`; a consumer without a per-object watch
+    /// refuses it.
+    WhileAffectedObjectHasCounter(crate::oracle::counter_name::CounterName),
     /// No stated duration (CR 611.2a): the effect lasts indefinitely, and an
     /// effect on an object ends when that object becomes a new object
     /// (CR 400.7). Produced only at the end of a continuous-effect clause.
@@ -1647,6 +1656,10 @@ pub(super) struct TargetSlot {
     /// Who picks this slot's targets (`of an opponent's choice`, `chosen
     /// at random`); the controller by default.
     pub chooser: TargetChooser,
+    /// `target opponent who has more life than you` (CR 115.1): a relative
+    /// predicate every declared player must satisfy. Only a parent that
+    /// lowers it opts into reading one (`target_domain.rs`).
+    pub player_restriction: Option<PlayerTargetRestriction>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2747,9 +2760,14 @@ pub(in crate::oracle::canonical) use untap_restriction::{
     SubjectNumber, UntapRestrictionDuration, UntapRestrictionNode, UntapStepOwner,
     recognize_untap_restriction, untap_restriction_starts,
 };
+mod digital_card_action;
 mod permanent_subject;
 mod token_window;
 mod unsupported_word;
+pub(in crate::oracle::canonical) use digital_card_action::{
+    CreatedCardSourceNode, DRAFT_OFFERED_CARDS, SpellbookNode, SpellbookSelection,
+    recognize_digital_card_action, recognize_digital_card_action_reminder,
+};
 pub(in crate::oracle::canonical) use permanent_action::{
     PermanentActionAttempt, ordinary_keyword_subject, permanent_operand_is_plural,
     try_recognize_permanent_action,

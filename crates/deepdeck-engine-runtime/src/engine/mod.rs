@@ -35,6 +35,7 @@ const MAX_REPLICATE_PAYMENTS: usize = 20;
 const COMMANDER_DAMAGE_LIMIT: i32 = 21;
 
 mod ability_signals;
+mod action_result_readers;
 mod activated_rule_execution;
 mod additional_phase;
 mod adventure;
@@ -83,6 +84,7 @@ mod graveyard_departure_history;
 mod invariants;
 mod keyword_actions;
 mod keyword_programs;
+mod land_mana_replacement;
 mod landwalk;
 mod library_shuffle;
 mod life;
@@ -106,6 +108,7 @@ mod zone_change_events;
 #[cfg(test)]
 use mana_postcost_ordered::OrderedManaChoice;
 use mana_postcost_ordered::OrderedManaState;
+mod card_reference_stats;
 mod card_selection;
 mod color_set_query;
 mod entry_observation;
@@ -127,6 +130,7 @@ mod static_damage_prevention;
 mod static_modifier_site;
 mod static_object_prohibitions;
 mod static_player_permissions;
+mod static_related_selector;
 use granted_mana_program::ManaProgramOrigin;
 mod aura_entry;
 mod captured_binding;
@@ -194,6 +198,7 @@ mod rebound;
 mod referenced_object;
 mod resolution_casting;
 mod resolution_checkpoint;
+mod resolution_cost_paid_object;
 mod resolution_costs;
 mod resolution_permissions;
 mod resolution_preflight;
@@ -286,7 +291,9 @@ mod turn;
 mod zones;
 
 use card_facts::*;
-use casting::CastingDeclaration;
+use casting::{
+    CastingDeclaration, SpellCastOrigin, spell_grant_origin_admits, spell_grant_origin_supported,
+};
 use combat::*;
 pub use decisions::{
     DecisionProvider, RandomAi, decision_number_bounds, validate_decision_card_instance_ids,

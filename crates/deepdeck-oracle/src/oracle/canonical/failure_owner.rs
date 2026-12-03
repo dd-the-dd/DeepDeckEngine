@@ -70,25 +70,56 @@ pub(super) fn assign_failure_owner(
     if failure.is_engine_gap() {
         return failure;
     }
+    let index = anchored_index(&failure, tokens);
     let owner = match failure.state {
-        "effect.start" => {
-            diagnose_clause_head(tokens, failure.token_index).state(EFFECT_CLAUSE_FRAME)
-        }
+        "effect.start" => diagnose_clause_head(tokens, index).state(EFFECT_CLAUSE_FRAME),
         "event.ordinal-card-drawn.action"
         | "event.player.verb"
         | "event.player-attack.verb"
-        | "event.attack-declaration.verb" => event_verb_owner(tokens, failure.token_index),
-        "numeric.atom.start" => child_owner(&failure, tokens, ChildSink::Numeric),
-        "selector.predicate.start" => child_owner(&failure, tokens, ChildSink::ObjectPredicate),
-        "target-list.complete" => child_owner(&failure, tokens, ChildSink::TargetList),
-        "reference.source.unresolved-name" => child_owner(&failure, tokens, ChildSink::SourceName),
-        "sequence.connector-or-end" => continuation_owner(&failure, tokens),
+        | "event.attack-declaration.verb" => event_verb_owner(tokens, index),
+        "numeric.atom.start" => child_owner(&failure, tokens, index, ChildSink::Numeric),
+        "selector.predicate.start" => {
+            child_owner(&failure, tokens, index, ChildSink::ObjectPredicate)
+        }
+        "target-list.complete" => child_owner(&failure, tokens, index, ChildSink::TargetList),
+        "reference.source.unresolved-name" => {
+            child_owner(&failure, tokens, index, ChildSink::SourceName)
+        }
+        "sequence.connector-or-end" => continuation_owner(&failure, tokens, index),
         _ => return failure,
     };
     MachineFailure {
         owner: Some(owner),
         ..failure
     }
+}
+
+/// The index in the ability's `tokens` of the token a failure stopped at. A
+/// child read on a cursor of its own (an optional sentence body after `you
+/// may`, kept by the sequence when it reached further than the ordinary
+/// readers) numbers its tokens from its own start; its written span still
+/// names the token of the whole ability, so the owner is the concept the
+/// child really met. A failure at the end of the text is past every token.
+fn anchored_index(failure: &MachineFailure, tokens: &[RecognizedEntity]) -> usize {
+    if tokens
+        .get(failure.token_index)
+        .is_some_and(|token| token.span_start == failure.span_start)
+    {
+        return failure.token_index;
+    }
+    if let Some(index) = tokens
+        .iter()
+        .position(|token| token.span_start == failure.span_start)
+    {
+        return index;
+    }
+    if tokens
+        .last()
+        .is_some_and(|last| failure.span_start >= last.span_end)
+    {
+        return tokens.len();
+    }
+    failure.token_index
 }
 
 /// The deepest refusal of the transactional subject frames tried at one
@@ -564,10 +595,11 @@ fn calling_frame(failure: &MachineFailure, sink: ChildSink) -> &'static str {
 fn child_owner(
     failure: &MachineFailure,
     tokens: &[RecognizedEntity],
+    index: usize,
     sink: ChildSink,
 ) -> &'static str {
     let frame = calling_frame(failure, sink);
-    let class = match (sink, token_class(tokens.get(failure.token_index))) {
+    let class = match (sink, token_class(tokens.get(index))) {
         (ChildSink::SourceName, "capitalized-word") => "unlinked-name",
         (_, class) => class,
     };
@@ -580,9 +612,13 @@ fn child_owner(
 /// action, or the child that ended it, such as an object query) and the
 /// postposed modifier it did not read, named by its word. A missing sentence
 /// terminator is its own component.
-fn continuation_owner(failure: &MachineFailure, tokens: &[RecognizedEntity]) -> &'static str {
+fn continuation_owner(
+    failure: &MachineFailure,
+    tokens: &[RecognizedEntity],
+    index: usize,
+) -> &'static str {
     let frame = calling_frame(failure, ChildSink::Continuation);
-    let component = match tokens.get(failure.token_index) {
+    let component = match tokens.get(index) {
         None => "terminator.missing".to_string(),
         Some(token) => match token_class(Some(token)) {
             "capitalized-word" => "modifier.capitalized-word".to_string(),

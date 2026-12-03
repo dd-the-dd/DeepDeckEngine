@@ -42,6 +42,12 @@ fn lower_keyword_grant_duration(duration: EffectDurationNode) -> Option<Value> {
         EffectDurationNode::WhileSourceOnBattlefield => {
             json!({ "kind": "whileSourceOnBattlefield" })
         }
+        // CR 611.2b: a counter on each affected object, watched per object
+        // by the grant runtime (`engine/condition_durations.rs`).
+        EffectDurationNode::WhileAffectedObjectHasCounter(counter) => json!({
+            "kind": "whileAffectedObjectHasCounter",
+            "counter": counter.as_str(),
+        }),
         EffectDurationNode::UntilEndOfNextTurn { .. } => return None,
     })
 }
@@ -118,6 +124,53 @@ fn quoted_ability_grantable(rule: &Value, object: &Value, duration: &Value) -> b
     );
     let temporary = duration["kind"].as_str() == Some("untilEndOfCurrentTurn");
     let indefinite_single = duration["kind"].as_str() == Some("permanent") && single;
+    // A watched window (CR 611.2b) is recorded on one object with its watch:
+    // a target, the source, or the one permanent an earlier action of the
+    // program bound (`Return target creature card ... to the battlefield.
+    // For as long as that creature has a mannequin counter on it, it has`).
+    let watched_single = (single
+        || (object["kind"].as_str() == Some("singleBoundObject") && object["binding"].is_string()))
+        && matches!(
+            duration["kind"].as_str(),
+            Some(
+                "whileSourceControlled"
+                    | "whileSourceTapped"
+                    | "whileSourceOnBattlefield"
+                    | "whileAffectedObjectHasCounter"
+            )
+        );
+    if watched_single {
+        return matches!(
+            rule["kind"].as_str(),
+            Some(
+                "triggeredAbility"
+                    | "activatedAbility"
+                    | "manaAbility"
+                    | "keywordAbility"
+                    | "staticAbility"
+            )
+        );
+    }
+    // The permanents an earlier action of the program put onto the
+    // battlefield (`put all creature cards exiled with Gisa onto the
+    // battlefield ... They gain decayed`): an indefinite grant to each of
+    // them, fixed when the effect begins (CR 611.2c).
+    let bound = matches!(
+        object["kind"].as_str(),
+        Some("boundObjects" | "singleBoundObject" | "boundObject")
+    ) && object["binding"].is_string();
+    if bound && duration["kind"].as_str() == Some("permanent") {
+        return matches!(
+            rule["kind"].as_str(),
+            Some(
+                "triggeredAbility"
+                    | "activatedAbility"
+                    | "manaAbility"
+                    | "keywordAbility"
+                    | "staticAbility"
+            )
+        );
+    }
     (temporary || indefinite_single)
         && (single || object["kind"].as_str() == Some("eachPermanent"))
         && match rule["kind"].as_str() {

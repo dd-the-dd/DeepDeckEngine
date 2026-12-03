@@ -94,6 +94,21 @@ pub(super) fn cast_spell_filter_supported(filter: &Value) -> bool {
         }),
         Some("not") => cast_spell_filter_supported(&filter["operand"]),
         Some("hasDesignation") => filter["designation"].as_str() == Some("kicked"),
+        // `a spell that shares a creature type with it` (CR 205.3): a share
+        // with an anchor the observing source binds, prepared each time the
+        // event is matched.
+        Some(kind) if object_relation_eval::is_relation_kind(kind) => {
+            described_object_anchor::static_spell_filter_supported(filter)
+        }
+        // `a creature spell with mana value equal to this creature's power`:
+        // the source's amount is bound each time the event is matched
+        // (`bind_source_relative_filter`), so the support check reads it as
+        // the integer it becomes.
+        Some("compare") if source_bound_operands::contains_source_operand(filter) => {
+            card_filter_supported(
+                &source_bound_operands::with_placeholder_bindings(&json!({ "where": filter }))["where"],
+            )
+        }
         _ => card_filter_supported(filter),
     }
 }
@@ -137,6 +152,24 @@ pub(super) fn cast_decisions_kicked(decisions: &BTreeMap<String, Value>) -> bool
 }
 
 impl GameEngine {
+    /// The spell predicate of a cast event as `source` observes it now: its
+    /// source-relative comparison amounts read (`bind_source_relative_filter`)
+    /// and its relation leaves prepared on the source (`a spell that shares
+    /// a creature type with it`). `None` when a relation anchor cannot be
+    /// bound: the event then matches no spell.
+    fn cast_event_filter<'a>(
+        &self,
+        filter: &'a Value,
+        source: &CardInstance,
+    ) -> Option<std::borrow::Cow<'a, Value>> {
+        let bound = self.bind_source_relative_filter(filter, source);
+        if !object_relation_eval::filter_has_relation(&bound) {
+            return Some(bound);
+        }
+        self.prepare_relations_for_source(&bound, Some(source))
+            .map(std::borrow::Cow::Owned)
+    }
+
     /// Whether one target of the cast spell is one of the alternatives.
     fn cast_target_matches(
         &self,
@@ -225,6 +258,15 @@ impl GameEngine {
             Some("hasDesignation") if filter["designation"].as_str() == Some("kicked") => {
                 cast_decisions_kicked(record.decisions)
             }
+            // A share prepared on the observer (`cast_event_filter`); an
+            // unprepared relation matches no spell.
+            Some(kind) if object_relation_eval::is_relation_kind(kind) => self
+                .eval_object_relation(
+                    filter,
+                    runtime_object_filter::ObjectFilterView::Definition(
+                        object_predicate::DefinitionView::new(record.spell),
+                    ),
+                ),
             Some("compare") if value_kind(&filter["left"]["object"]) == Some("candidate") => {
                 let (Some(left), Some(right)) = (
                     Self::spell_numeric_property(record, &filter["left"]),
@@ -398,11 +440,11 @@ impl GameEngine {
             && single_target_matches
             && mana_symbol_matches
             && caster_matches
-            // A comparison amount relative to the source is read now.
-            && self.cast_spell_matches(
-                &self.bind_source_relative_filter(&event["where"], source),
-                record,
-            )
+            // A comparison amount and a relation anchor relative to the
+            // source are read now.
+            && self
+                .cast_event_filter(&event["where"], source)
+                .is_some_and(|filter| self.cast_spell_matches(&filter, record))
     }
 }
 

@@ -108,8 +108,10 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// sets it (`with_prior_step_result`), and only numeric property
     /// readers consume it; the outcome lowering binds the producer
     /// (`resolve_prior_step_result_readers`). A resolution cost (`you may
-    /// sacrifice a creature`) is no instruction and produces none: the
-    /// runtime records no paid object for it yet. `None` otherwise.
+    /// sacrifice a creature`) produces the object its payment moved
+    /// (`with_resolution_cost_result`); the optional-cost lowering binds it
+    /// to the object the runtime records when the cost is paid
+    /// (`bindPaidObject`). `None` otherwise.
     pub prior_step_result: Option<ActionResultObject>,
     /// The one permanent target the producing instruction of an `If you do`
     /// outcome declared (`you may put three +1/+1 counters on target land
@@ -120,6 +122,35 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// (`resolve_nominal_antecedent`, `resolve_pronoun_antecedent`). Only the
     /// outcome parent sets it (`with_prior_step_target`). `None` otherwise.
     pub prior_step_target: Option<DeclaredTargetAntecedent>,
+    /// The event is an object becoming the target of a spell or ability
+    /// (CR 115.1): its record names the targeting stack object and that
+    /// object's controller (`that spell or ability's controller`). Only the
+    /// trigger parent sets it.
+    pub targeting_stack: bool,
+    /// The one object a chosen cost of this activation paid with (`{T},
+    /// Sacrifice another creature: Draw X cards, where X is that
+    /// creature's power`, CR 602.2b, 608.2h): the farthest singular
+    /// antecedent of the activation's effect, named only when no object of
+    /// the program or the frame has the nominal. Only the activation parent
+    /// sets it from its own typed costs (`cost_paid_object_slot`); `None`
+    /// otherwise.
+    pub cost_paid_object: Option<super::CostPaidObjectSlot>,
+    /// The body of an `If you do` / `When you do` outcome is being read: the
+    /// producing instruction's measured amount (the number it chose, the
+    /// objects it affected) is the antecedent of a `that many` / `that much`
+    /// written by the body's first action (CR 608.2c, 603.12). Only the
+    /// outcome parent sets it (`with_prior_step_amount`); the outcome
+    /// lowering binds the reader or fails (`resolve_prior_step_quantity_readers`).
+    pub prior_step_amount: bool,
+    /// A later action of a population's coordinated action list is being
+    /// read (`Each player discards any number of cards, then draws that many
+    /// cards`): its `that many` / `that much` and `the greatest number of
+    /// NOUN a player VERBed this way` restate what each member's earlier
+    /// action produced (CR 608.2c, 101.4), not an action of the enclosing
+    /// program. Only the quantified-player parent sets it
+    /// (`read_member_step_action`); its lowering binds the reader to the
+    /// preceding member action or fails (`bind_member_step_quantities`).
+    pub member_step_amount: bool,
 }
 
 /// The index space of a producer result read across an outcome connector:
@@ -143,6 +174,74 @@ pub(in crate::oracle::canonical) fn with_prior_step_result(
                 result.reference.effect_index += PRIOR_STEP_RESULT_OFFSET;
                 result
             });
+    context
+}
+
+/// The producer index, in the `PRIOR_STEP_RESULT_OFFSET` space, of the one
+/// object a resolution cost paid with: disjoint from every action index of a
+/// producing instruction, so the outcome lowering of an instruction never
+/// claims it and the optional-cost lowering binds only it
+/// (`bind_resolution_cost_readers`).
+pub(in crate::oracle::canonical) const RESOLUTION_COST_PRODUCER: usize = 1 << 19;
+
+/// The one object a resolution cost moves out of its zone when it is paid
+/// (CR 118.3, 701.21a, 701.9a): a sacrificed or returned permanent the
+/// payer chose, a discarded or exiled card. Its selector is what the
+/// payment's choice guarantees. A sequence names one only when exactly one
+/// of its parts chooses an object; a payment of mana, life, counters or a
+/// tap moves nothing (a tapped permanent stays itself, its reader is
+/// `the tapped NOUN`).
+fn resolution_cost_result(cost: &super::ResolutionCostNode) -> Option<ActionResultObject> {
+    use super::ResolutionCostNode as Cost;
+    let card = |filter: &ObjectPredicate| {
+        TargetSelector::Object(ObjectPredicate::Intersection(vec![
+            ObjectPredicate::ObjectKind(ObjectKind::Card),
+            filter.clone(),
+        ]))
+    };
+    let (selector, verb) = match cost {
+        Cost::Sacrifice { object, .. } => (
+            TargetSelector::Object(object.predicate.clone()),
+            super::ActionResultVerb::Sacrificed,
+        ),
+        Cost::ReturnToHand { object, .. } => (
+            TargetSelector::Object(object.predicate.clone()),
+            super::ActionResultVerb::Returned,
+        ),
+        Cost::DiscardCard { filter } => (card(filter), super::ActionResultVerb::Discarded),
+        Cost::ExileCard { filter, .. } => (card(filter), super::ActionResultVerb::Exiled),
+        Cost::Sequence(parts) => {
+            let mut produced = parts.iter().filter_map(resolution_cost_result);
+            let one = produced.next()?;
+            return produced.next().is_none().then_some(one);
+        }
+        _ => return None,
+    };
+    Some(ActionResultObject {
+        reference: super::ActionResultReference {
+            effect_index: PRIOR_STEP_RESULT_OFFSET + RESOLUTION_COST_PRODUCER,
+            permanent: false,
+        },
+        selector,
+        number: GrammaticalNumber::Singular,
+        verb: Some(verb),
+    })
+}
+
+/// The context of the outcome body of an optional resolution cost (`you
+/// may sacrifice another creature. When you do, ... that creature's
+/// power`, CR 603.12, 608.2c): the object the payment moved is the
+/// producer result its numeric reads name, as an instruction's result is
+/// (`with_prior_step_result`). A declined outcome observes no payment and
+/// is given none; a cost that moves no object publishes nothing.
+pub(in crate::oracle::canonical) fn with_resolution_cost_result(
+    mut context: EffectRecognitionContext,
+    cost: &super::ResolutionCostNode,
+    outcome: PerformanceOutcome,
+) -> EffectRecognitionContext {
+    if outcome != PerformanceOutcome::Declined {
+        context.frame.prior_step_result = resolution_cost_result(cost);
+    }
     context
 }
 
@@ -223,6 +322,50 @@ pub(in crate::oracle::canonical) fn prior_step_possessive_antecedent(
     environment: &BindingEnvironment,
 ) -> Option<PermanentEffectReference> {
     prior_step_property_antecedent(environment, &[])
+}
+
+/// The object a chosen cost of the activation paid with, when the program
+/// and the frame left a property read unresolved (`unresolved` is the
+/// resolver's diagnostic): the farthest producer of the one registry order
+/// (CR 602.2b, 608.2h). A plural set nearer than it is a number mismatch,
+/// never skipped for the cost. `nominals` empty is the possessive `its`.
+pub(in crate::oracle::canonical) fn cost_paid_antecedent<'a>(
+    environment: &'a BindingEnvironment,
+    nominals: &[TargetNominal],
+    unresolved: &str,
+) -> Option<&'a super::CostPaidObjectSlot> {
+    if unresolved == PLURAL_SET_FOR_SINGULAR {
+        return None;
+    }
+    environment
+        .frame
+        .cost_paid_object
+        .as_ref()
+        .filter(|slot| nominals.is_empty() || slot.names(nominals))
+}
+
+/// The card target a card zone change of the program declared and moved
+/// (`program_card_target`), as the object that action moved: a reader of its
+/// characteristics names it by `card` or by a card type its declared
+/// predicate guarantees. A card keeps its characteristics outside the
+/// battlefield (CR 400.7 changes its identity, not what it is), so the move
+/// itself is the producer the lowering binds (`plan_action_result_objects`:
+/// the move's one declared card). A move onto the battlefield made it a
+/// permanent: that is the moved-permanent antecedent, never this one.
+fn moved_card_target_reference(
+    environment: &BindingEnvironment,
+    nominal: TargetNominal,
+) -> Option<PermanentEffectReference> {
+    let target = environment.card_target.as_ref()?;
+    let names = nominal == TargetNominal::Domain(ObjectKind::Card)
+        || (matches!(nominal, TargetNominal::CardType(_))
+            && selector_names_nominals(&target.selector, &[nominal]));
+    names.then_some(PermanentEffectReference::ActionResult(
+        super::ActionResultReference {
+            effect_index: target.binding.effect_index,
+            permanent: false,
+        },
+    ))
 }
 
 impl FrameBindings {
@@ -359,6 +502,11 @@ pub(in crate::oracle::canonical) enum ObjectProducer {
     /// object of that noun: the spell satisfies no such nominal, so this
     /// producer never replaces the singular object antecedent.
     CastFactSpell(super::LocalObjectReference),
+    /// `For each creature you control, create a token that's a copy of that
+    /// creature.`: the loop variable of a collection iteration, the nearest
+    /// singular antecedent of its body (CR 608.2c), registered with the
+    /// iterated query as its selector (`install_collection_member`).
+    IterationMember,
 }
 
 /// The payer of an `unless` frame as a later reference to that player: the
@@ -1699,6 +1847,21 @@ fn registered_nominal(surface: &str) -> Option<TargetNominal> {
     }
 }
 
+/// Whether the demonstrative nominal `raw` (`creature`, `creature's`,
+/// `permanent`) names a member of a collection of `predicate`: a nominal the
+/// predicate guarantees, or `permanent` for any battlefield collection.
+pub(in crate::oracle::canonical) fn member_nominal_names(
+    raw: &str,
+    predicate: &ObjectPredicate,
+) -> bool {
+    registered_nominal(raw)
+        .or_else(|| possessive_nominal(raw))
+        .is_some_and(|nominal| {
+            nominal == TargetNominal::Domain(ObjectKind::Permanent)
+                || predicate_names_nominal(predicate, nominal)
+        })
+}
+
 /// The registered nominal of a `this NOUN` source surface at the cursor
 /// (`this creature`), before it is read. Lexical lookahead only.
 pub(in crate::oracle::canonical) fn this_object_nominal_at(
@@ -3009,6 +3172,18 @@ pub(in crate::oracle::canonical) fn resolve_nominal_antecedent(
     departed_readable: bool,
 ) -> Result<PermanentEffectReference, &'static str> {
     let creature = TargetNominal::CardType(ObjectCardType::Creature);
+    // `For each creature you control, ... that creature`: the loop variable
+    // of the enclosing collection iteration is the nearest antecedent with a
+    // nominal its query guarantees (a battlefield permanent: `permanent`
+    // names it whatever the query is), before the program's results and the
+    // event's object (CR 608.2c).
+    if let Some(member) = environment.object.as_ref().filter(|member| {
+        super::iteration_member_of(member.reference).is_some()
+            && (antecedent_names(member, nominals)
+                || nominals.contains(&TargetNominal::Domain(ObjectKind::Permanent)))
+    }) {
+        return Ok(member.reference);
+    }
     if environment.frame.combat_counterpart
         && !environment.local_object_scope
         && nominals == [creature]
@@ -3911,8 +4086,29 @@ pub(in crate::oracle::canonical) fn recognize_bound_object_property(
         return bound_object_numeric_property(reference, property, nominal.as_predicate())
             .map_err(|expected| cursor.fail(expected));
     }
-    let reference = resolve_condition_antecedent(environment, &[nominal])
-        .map_err(|_| cursor.fail("a preceding target or an event object with this nominal"))?;
+    let reference = match resolve_condition_antecedent(environment, &[nominal]) {
+        Ok(reference) => reference,
+        // `Sacrifice another creature: Draw X cards, where X is that
+        // creature's power`: the object a cost of this activation paid
+        // with, the farthest producer (CR 602.2b, 608.2h).
+        Err(expected) => {
+            // `Return target Elf card from your graveyard to your hand. You
+            // gain life equal to that card's power`: the one card a card
+            // zone change of this program declared and moved, read by its
+            // characteristics wherever the move put it (CR 115.1, 608.2c).
+            if expected != PLURAL_SET_FOR_SINGULAR
+                && let Some(reference) = moved_card_target_reference(environment, nominal)
+            {
+                return bound_object_numeric_property(reference, property, nominal.as_predicate())
+                    .map_err(|expected| cursor.fail(expected));
+            }
+            return cost_paid_antecedent(environment, &[nominal], expected)
+                .map(|slot| slot.property(property))
+                .ok_or_else(|| {
+                    cursor.fail("a preceding target or an event object with this nominal")
+                });
+        }
+    };
     // An event's observed object is read only where the runtime records it.
     if let PermanentEffectReference::Observed(observed) = reference {
         cursor.require(
@@ -4219,3 +4415,7 @@ mod antecedent_producer_tests;
 #[cfg(test)]
 #[path = "antecedent_consumer_tests.rs"]
 mod antecedent_consumer_tests;
+
+#[cfg(test)]
+#[path = "antecedent_producer_batch14_tests.rs"]
+mod antecedent_producer_batch14_tests;

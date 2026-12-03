@@ -148,7 +148,15 @@ pub(super) fn spell_candidate_filter_supported(filter: &Value) -> bool {
 fn spell_definition_atom_supported(filter: &Value) -> bool {
     matches!(
         value_kind(filter),
-        Some("isPermanentCard" | "manaCostContainsX" | "historic")
+        Some(
+            "isPermanentCard"
+                | "manaCostContainsX"
+                | "historic"
+                | "manaValueParity"
+                | "hasAbility"
+                | "hasManaAbility"
+                | "hasActivatedAbility"
+        )
     ) && super::object_predicate::definition_atom_supported(filter)
 }
 
@@ -197,12 +205,54 @@ pub(super) fn set_constraint_supported(constraint: &Value) -> bool {
             SetProperty::from_ir(constraint["property"].as_str()).is_some()
                 && integer_value(&constraint["value"]).is_some()
         }
+        // `with equal toughness`: one value of a numeric property.
+        Some("equalValues") => SetProperty::from_ir(constraint["property"].as_str()).is_some(),
         // `that share a creature type` among the chosen set.
         Some("sharedValue") => super::object_relation_eval::shared_set_characteristic_supported(
             constraint["characteristic"].as_str(),
         ),
         _ => false,
     }
+}
+
+/// One set constraint of a choice made while an ability resolves (CR
+/// 608.2d). Its `totalAtMost` bound may be any numeric expression of the
+/// resolution (`total mana value X or less, where X is the total of those
+/// results`): it is evaluated once, before the selections are offered
+/// (`GameEngine::resolved_set_constraints`). Declared targets keep literal
+/// bounds (`set_constraint_supported`).
+pub(super) fn resolution_set_constraint_supported(constraint: &Value) -> bool {
+    match value_kind(constraint) {
+        Some("totalAtMost") if integer_value(&constraint["value"]).is_none() => {
+            SetProperty::from_ir(constraint["property"].as_str()).is_some()
+                && super::numeric_expression_supported(&constraint["value"])
+        }
+        _ => set_constraint_supported(constraint),
+    }
+}
+
+/// A card-candidate filter of a resolving choice with a characteristic
+/// share (`a card with the same name as the sacrificed creature`, CR 201.2):
+/// each share leaf's anchor is resolved by the resolving ability
+/// (`prepare_runtime_object_filter`), including a described anchor such as
+/// a cost-paid object; every other leaf is the printed card filter. A card
+/// in a hidden or public zone is a definition with no battlefield relation,
+/// so any other relation refuses.
+pub(super) fn resolution_card_share_filter_supported(filter: &Value) -> bool {
+    fn leaves_supported(filter: &Value) -> bool {
+        match value_kind(filter) {
+            Some("sharesCharacteristic") => {
+                super::object_relation_eval::relation_atom_supported(filter)
+            }
+            Some(kind) if super::object_relation_eval::is_relation_kind(kind) => false,
+            Some("and" | "or") => filter["operands"].as_array().is_some_and(|operands| {
+                !operands.is_empty() && operands.iter().all(leaves_supported)
+            }),
+            Some("not") => leaves_supported(&filter["operand"]),
+            _ => super::card_filter_supported(filter),
+        }
+    }
+    super::object_relation_eval::filter_has_relation(filter) && leaves_supported(filter)
 }
 
 /// `{ kind: allOf, constraints: [...] }`: every listed constraint, each
@@ -233,6 +283,41 @@ impl SetProperty {
 }
 
 impl GameEngine {
+    /// Whether a card definition matches a resolving choice's candidate
+    /// filter whose share leaves are prepared
+    /// (`resolution_card_share_filter_supported`); every other leaf is the
+    /// printed card filter with the resolution's decisions.
+    pub(super) fn card_matches_prepared_share_filter(
+        &self,
+        definition: &super::CardDefinition,
+        filter: &Value,
+        decisions: &BTreeMap<String, Value>,
+    ) -> bool {
+        match value_kind(filter) {
+            Some(kind) if super::object_relation_eval::is_relation_kind(kind) => self
+                .eval_object_relation(
+                    filter,
+                    super::runtime_object_filter::ObjectFilterView::Definition(
+                        super::object_predicate::DefinitionView::new(definition),
+                    ),
+                ),
+            Some("and") => filter["operands"].as_array().is_some_and(|operands| {
+                operands.iter().all(|operand| {
+                    self.card_matches_prepared_share_filter(definition, operand, decisions)
+                })
+            }),
+            Some("or") => filter["operands"].as_array().is_some_and(|operands| {
+                operands.iter().any(|operand| {
+                    self.card_matches_prepared_share_filter(definition, operand, decisions)
+                })
+            }),
+            Some("not") => {
+                !self.card_matches_prepared_share_filter(definition, &filter["operand"], decisions)
+            }
+            _ => super::matches_card_filter_with_decisions(definition, filter, decisions),
+        }
+    }
+
     /// Prepares an `ownedBy` relation for the resolving ability: its player
     /// resolved now. An unresolved player is an error, never an empty owner.
     pub(super) fn prepare_owned_by_relation(
@@ -384,6 +469,49 @@ impl GameEngine {
         }
     }
 
+    /// A resolving choice with its computed `totalAtMost` bounds evaluated
+    /// for this resolution, so every later reader of the constraints sees a
+    /// literal bound. An unevaluable bound is an error, never zero or no
+    /// bound. A choice without such a bound is borrowed unchanged.
+    pub(super) fn resolved_set_constraints<'a>(
+        &self,
+        effect: &'a Value,
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, super::RuntimeBinding>,
+        decisions: &BTreeMap<String, Value>,
+    ) -> Result<std::borrow::Cow<'a, Value>, super::EngineError> {
+        let Some(constraints) = effect.get("setConstraints").and_then(Value::as_array) else {
+            return Ok(std::borrow::Cow::Borrowed(effect));
+        };
+        let computed = |constraint: &Value| {
+            value_kind(constraint) == Some("totalAtMost")
+                && integer_value(&constraint["value"]).is_none()
+        };
+        if !constraints.iter().any(computed) {
+            return Ok(std::borrow::Cow::Borrowed(effect));
+        }
+        let mut resolved = Vec::with_capacity(constraints.len());
+        for constraint in constraints {
+            if !computed(constraint) {
+                resolved.push(constraint.clone());
+                continue;
+            }
+            let bound = self.checked_runtime_numeric_expression(
+                &constraint["value"],
+                stack_object,
+                bindings,
+                decisions,
+                "set constraint total bound",
+            )?;
+            let mut literal = constraint.clone();
+            literal["value"] = json!({ "kind": "integer", "value": bound });
+            resolved.push(literal);
+        }
+        let mut prepared = effect.clone();
+        prepared["setConstraints"] = Value::Array(resolved);
+        Ok(std::borrow::Cow::Owned(prepared))
+    }
+
     /// Whether a complete selection satisfies every set constraint of a
     /// choice (`setConstraints`): no two members share a name, power or mana
     /// value (`distinctValues`, CR 201.2 for names), and the members' total
@@ -434,6 +562,16 @@ impl GameEngine {
                         })
                         .is_some_and(|total| total <= i64::from(maximum))
                 }
+                // `with equal toughness` (CR 208.1): every member has the
+                // value of the first; an unreadable member fails it.
+                Some("equalValues") => SetProperty::from_ir(constraint["property"].as_str())
+                    .is_some_and(|property| {
+                        selection
+                            .iter()
+                            .map(|id| self.selected_numeric_property(id, property))
+                            .collect::<Option<Vec<_>>>()
+                            .is_some_and(|values| values.windows(2).all(|pair| pair[0] == pair[1]))
+                    }),
                 Some("sharedValue") => {
                     constraint["characteristic"]
                         .as_str()

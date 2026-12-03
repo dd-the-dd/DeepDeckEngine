@@ -579,7 +579,12 @@ pub(in crate::oracle::canonical) fn try_recognize_card_move_destination(
             Err(failure) => CollectionOperandAttempt::FailedCommitted(failure),
         };
     }
+    // `second from the top of its owner's library`: the place beneath the top
+    // cards written before its library (CR 401.2), the same position as
+    // `into its owner's library second from the top`.
+    let ordinal = ordinal_library_position_starts(&trial);
     let relation = match trial.peek().map(str::to_ascii_lowercase).as_deref() {
+        _ if ordinal => "",
         Some("into") => "into",
         Some("to") => "to",
         Some("on") => "on",
@@ -587,19 +592,35 @@ pub(in crate::oracle::canonical) fn try_recognize_card_move_destination(
         _ => return CollectionOperandAttempt::NotClaimed,
     };
     let result = (|| -> MachineResult<CardMoveDestinationNode> {
-        trial.enter("collection.destination.relation");
-        trial.consume(relation)?;
-        let surface = relation == "on" || relation == "onto";
-        if trial
-            .peek()
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("the"))
-        {
-            trial.consume("the")?;
+        let surface = ordinal || relation == "on" || relation == "onto";
+        if ordinal {
+            trial.enter("collection.destination.ordinal-position");
+        } else {
+            trial.enter("collection.destination.relation");
+            trial.consume(relation)?;
+            if trial
+                .peek()
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("the"))
+            {
+                trial.consume("the")?;
+            }
         }
-        let mut position = if surface
+        let mut position = if ordinal {
+            let position = super::collection::try_recognize_beneath_top_position(&mut trial)?
+                .ok_or_else(|| trial.fail("`ORDINAL from the top` before a library"))?;
+            trial.consume("of")?;
+            Some(position)
+        } else if relation == "on" && controller_position_choice_starts(&trial) {
+            // `on your choice of the top or bottom of LIBRARY`: the
+            // instruction's controller chooses the position (CR 608.2d).
+            trial.enter("collection.destination.position-choice");
+            trial.consume_phrase(&["your", "choice", "of", "the", "top", "or", "bottom", "of"])?;
+            Some(LibraryPosition::ControllerChoiceTopOrBottom)
+        } else if surface
             && trial.peek().is_some_and(|raw| {
                 raw.eq_ignore_ascii_case("top") || raw.eq_ignore_ascii_case("bottom")
-            }) {
+            })
+        {
             let position = recognize_library_position_kind(&mut trial)?;
             if relation == "on"
                 && !trial
@@ -819,6 +840,37 @@ pub(in crate::oracle::canonical) fn try_recognize_preposed_card_move_destination
 #[cfg(test)]
 #[path = "card_move_destination_tests.rs"]
 mod tests;
+
+/// `your choice of` at the cursor after `on`: a controller-chosen library
+/// position. The rest of the phrase is committed by the caller.
+fn controller_position_choice_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    ["your", "choice", "of"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| {
+            cursor
+                .peek_ahead(offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+        })
+}
+
+/// `ORDINAL from the top of` at the cursor: a library position written before
+/// its library. Pure lookahead; `second from the top` without `of` names no
+/// library and is not a destination this reader claims.
+fn ordinal_library_position_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor
+        .peek()
+        .and_then(super::super::numeric::parse_ordinal_word)
+        .is_some()
+        && ["from", "the", "top", "of"]
+            .iter()
+            .enumerate()
+            .all(|(offset, word)| {
+                cursor
+                    .peek_ahead(offset + 1)
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+            })
+}
 
 /// `its owner's` before a destination zone names each moved card's own owner
 /// (CR 400.3), not a player related to an antecedent in the binding

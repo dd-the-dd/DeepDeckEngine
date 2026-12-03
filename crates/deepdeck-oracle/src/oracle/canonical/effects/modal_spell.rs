@@ -32,8 +32,9 @@ pub(in crate::oracle::canonical) fn parse_promoted_effect_sequence_modal(
         )?
     };
     // A spell's modes are chosen as it is cast (CR 601.2b) through the
-    // casting declaration: neither a random pick nor a per-object mode
-    // history has a casting-time runtime.
+    // casting declaration: neither a random pick, a pick delegated to an
+    // opponent (CR 700.2e: the casting path offers modes to the caster
+    // only), nor a per-object mode history has a casting-time runtime.
     cursor.enter("modal.lower.spell-mode-choice");
     cursor.require(
         modal.chooser == ModeChooserNode::Controller && modal.history.is_none(),
@@ -226,8 +227,11 @@ fn lower_mode_minimum(
 /// its source object already chose (`history`, read by the engine from its
 /// record of earlier choices of the same ability of the same object).
 fn apply_mode_choice_attributes(decision: &mut Value, modal: &EffectSequenceModalNode) {
-    if modal.chooser == ModeChooserNode::Random {
-        decision["chooser"] = json!({ "kind": "random" });
+    match modal.chooser {
+        ModeChooserNode::Controller => {}
+        ModeChooserNode::Random => decision["chooser"] = json!({ "kind": "random" }),
+        // CR 700.2e: the controller names an opponent, who picks the modes.
+        ModeChooserNode::Opponent => decision["chooser"] = json!({ "kind": "anOpponent" }),
     }
     if let Some(history) = modal.history {
         decision["history"] = json!({

@@ -723,30 +723,6 @@
       }
     },
     {
-      "id": "exact-millikin-mill-cost",
-      "request": {
-        "cardName": "Millikin",
-        "typeLine": "Artifact Creature — Construct",
-        "manaCost": "{2}",
-        "oracleText": "{T}, Mill a card: Add {C}. (Activate only as an instant. To mill a card, put the top card of your library into your graveyard.)",
-        "layout": "normal",
-        "faces": []
-      },
-      "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 1,
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "effect.start",
-            "found": "("
-          }
-        ]
-      }
-    },
-    {
       "id": "sibling-millikin-mill-cost-without-reminder",
       "request": {
         "cardName": "Millikin",

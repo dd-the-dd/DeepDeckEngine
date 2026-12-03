@@ -267,6 +267,111 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-banishment-until-ends-every-gapped-exile",
+      "request": {
+        "cardName": "Banishment",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{W}",
+        "oracleText": "Flash\nWhen this enchantment enters, exile target nonland permanent an opponent controls and all other nonland permanents your opponents control with the same name as that permanent until this enchantment leaves the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/permanent",
+                "equals": {
+                  "id": "targetPermanent",
+                  "kind": "chosenTarget"
+                }
+              },
+              {
+                "pointer": "/effects/0/until/kind",
+                "equals": "sourceLeavesBattlefield"
+              },
+              {
+                "pointer": "/effects/1/permanent/kind",
+                "equals": "eachPermanent"
+              },
+              {
+                "pointer": "/effects/1/until/kind",
+                "equals": "sourceLeavesBattlefield"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-then-sequenced-exile-until-ends-only-its-own-clause",
+      "request": {
+        "cardName": "Probe Sequenced Until",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{W}",
+        "oracleText": "When this enchantment enters, exile target creature an opponent controls, then exile all artifacts your opponents control until this enchantment leaves the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0",
+                "equals": {
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/1/until/kind",
+                "equals": "sourceLeavesBattlefield"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-gapped-until-after-a-card-exile",
+      "request": {
+        "cardName": "Probe Gapped Card Until",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{W}",
+        "oracleText": "When this enchantment enters, exile target nonland permanent an opponent controls and all cards from that player's graveyard until this enchantment leaves the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "sequence.connector-or-end",
+            "found": "until"
+          }
+        ]
+      }
     }
   ]
 }

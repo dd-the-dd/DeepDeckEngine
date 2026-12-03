@@ -74,7 +74,12 @@ fn supports_known_effect(effect: &Value) -> bool {
         Some("installRuleModifier") => {
             (value_kind(&effect["modifier"]) == Some("damageCantBePrevented")
                 || (value_kind(&effect["modifier"]) == Some("reduceCastingCost")
-                    && battlefield_static_modifier_supported(&effect["modifier"])))
+                    && battlefield_static_modifier_supported(&effect["modifier"])
+                    // An installed reduction has no static source to bind a
+                    // relation anchor against.
+                    && !super::super::object_relation_eval::filter_has_relation(
+                        &effect["modifier"]["where"],
+                    )))
                 && matches!(
                     value_kind(&effect["duration"]),
                     Some("untilEndOfCurrentTurn" | "untilNextTurn" | "permanent")
@@ -98,9 +103,10 @@ fn supports_known_effect(effect: &Value) -> bool {
             (value_kind(&effect["amount"]) == Some("all")
                 || numeric_expression_supported(&effect["amount"]))
                 && effect.get("combatOnly").is_none_or(Value::is_boolean)
-                && effect
+                && (effect
                     .get("recipient")
                     .is_none_or(prevention_party_supported)
+                    || plural_prevention_recipient_supported(effect))
                 && effect.get("source").is_none_or(prevention_party_supported)
                 // `... is dealt to PARTY instead` (CR 614.9): a redirection
                 // shield over the same scope.
@@ -173,6 +179,21 @@ fn supports_known_effect(effect: &Value) -> bool {
 
 /// A damage source or recipient: the ability's own source, a target/bound
 /// object reference or a player reference.
+/// `those creatures` as the recipient of an `all` prevention (`prevent all
+/// combat damage that would be dealt to and dealt by those creatures`, CR
+/// 615.1a): one independent shield per legal target of the slot. A counted
+/// amount over a plural recipient is one shared shield, which this
+/// distribution does not express, so it refuses.
+fn plural_prevention_recipient_supported(effect: &Value) -> bool {
+    value_kind(&effect["recipient"]) == Some("chosenTargets")
+        && effect["recipient"]["id"].is_string()
+        && value_kind(&effect["amount"]) == Some("all")
+        && effect.get("redirectTo").is_none()
+        && effect
+            .get("nextTimeOnly")
+            .is_none_or(|next| next.as_bool() == Some(false))
+}
+
 fn prevention_party_supported(reference: &Value) -> bool {
     matches!(value_kind(reference), Some("self" | "abilitySource"))
         || target_reference_supported(reference)
@@ -401,6 +422,35 @@ impl GameEngine {
                         "permanentId": instance_id,
                         "expiresAfterTurn": self.state.turn_number,
                     }));
+                }
+            }
+            Some("preventDamage") if value_kind(&effect["recipient"]) == Some("chosenTargets") => {
+                // One shield per legal target of the slot, each with its own
+                // `dealt by` shield (`plural_prevention_recipient_supported`).
+                let id = effect["recipient"]["id"].as_str().unwrap_or_default();
+                let prefix = format!("{id}:");
+                let slots = stack_object
+                    .targets
+                    .iter()
+                    .filter(|(target_id, target)| {
+                        (target_id.as_str() == id || target_id.starts_with(&prefix))
+                            && self.target_is_legal_for_stack_object(
+                                target_id,
+                                target,
+                                stack_object,
+                            )
+                    })
+                    .map(|(target_id, _)| target_id.clone())
+                    .collect::<Vec<_>>();
+                for slot in slots {
+                    let mut single = effect.clone();
+                    single["recipient"] = json!({ "kind": "chosenTarget", "id": slot });
+                    self.execute_continuous_rules_domain_known(
+                        &single,
+                        stack_object,
+                        bindings,
+                        decisions,
+                    )?;
                 }
             }
             Some("preventDamage") => {

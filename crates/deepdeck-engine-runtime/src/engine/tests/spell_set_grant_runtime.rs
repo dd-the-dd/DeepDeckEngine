@@ -205,3 +205,128 @@ fn population_count_reads_each_members_own_history() {
     excluded["players"]["except"] = json!({ "kind": "triggeringPlayer" });
     assert!(!numeric_expression_supported(&excluded));
 }
+
+/// `Noncreature spells you cast from exile have convoke` (CR 601.2a,
+/// 702.51): the grant reads the zone the spell is cast from and the owner of
+/// its card, not a characteristic of the spell. A spell whose origin is
+/// unknown is never admitted by an origin-restricted grant.
+#[test]
+fn party_thrasher_grants_convoke_only_to_noncreature_spells_cast_from_exile() {
+    let mut engine = test_engine(2);
+    let mut thrasher = test_definition("thrasher", "Creature - Lizard Wizard");
+    thrasher.rules = parsed_rules(
+        "Party Thrasher",
+        "Creature — Lizard Wizard",
+        "Noncreature spells you cast from exile have convoke. (Each creature you tap while casting a noncreature spell from exile pays for {1} or one mana of that creature's color.)",
+    );
+    let modifier = thrasher.rules[0]["modifiers"][0].clone();
+    assert_eq!(modifier["kind"], "grantConvoke");
+    assert_eq!(modifier["sourceZone"], "exile");
+    assert!(modifier.get("sourceZoneOwner").is_none());
+    engine.state.players[0].battlefield = vec![test_instance("thrasher", thrasher, "player-0")];
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let sorcery = test_definition("sorcery", "Sorcery");
+    let creature = test_definition("bear", "Creature - Bear");
+    let exile = Some(SpellCastOrigin {
+        zone: "exile",
+        owner: "player-1",
+    });
+    let hand = Some(SpellCastOrigin {
+        zone: "hand",
+        owner: "player-0",
+    });
+    assert!(engine.card_has_convoke(&sorcery, "player-0", exile));
+    assert!(!engine.card_has_convoke(&sorcery, "player-0", hand));
+    assert!(!engine.card_has_convoke(&sorcery, "player-0", None));
+    assert!(!engine.card_has_convoke(&creature, "player-0", exile));
+    assert!(!engine.card_has_convoke(&sorcery, "player-1", exile));
+}
+
+/// `from your graveyard` names the caster's own graveyard (CR 400.3): the
+/// grant records the owner, and a negated origin excludes only its zone.
+#[test]
+fn spell_grant_origin_reads_zone_negation_and_caster_ownership() {
+    let own_graveyard = json!({
+        "kind": "grantConvoke",
+        "sourceZone": "graveyard",
+        "sourceZoneOwner": "caster",
+    });
+    let not_hand = json!({ "kind": "grantCascadeToSpells", "sourceZoneNot": "hand" });
+    let origin = |zone, owner| Some(SpellCastOrigin { zone, owner });
+    assert!(spell_grant_origin_supported(&own_graveyard));
+    assert!(spell_grant_origin_supported(&not_hand));
+    assert!(!spell_grant_origin_supported(
+        &json!({ "sourceZone": "library" })
+    ));
+    assert!(spell_grant_origin_admits(
+        &own_graveyard,
+        "p0",
+        origin("graveyard", "p0")
+    ));
+    assert!(!spell_grant_origin_admits(
+        &own_graveyard,
+        "p0",
+        origin("graveyard", "p1")
+    ));
+    assert!(spell_grant_origin_admits(
+        &not_hand,
+        "p0",
+        origin("exile", "p1")
+    ));
+    assert!(!spell_grant_origin_admits(
+        &not_hand,
+        "p0",
+        origin("hand", "p0")
+    ));
+    assert!(spell_grant_origin_admits(&json!({}), "p0", None));
+}
+
+/// `Spells you cast but don't own cost {1} less to cast` (CR 108.3,
+/// 601.2f): the reduction reads the owner of the casting card relative to
+/// its controller, never a characteristic of the spell.
+#[test]
+fn gonti_reduction_applies_only_to_spells_whose_card_the_caster_does_not_own() {
+    let mut engine = test_engine(2);
+    let mut gonti = test_definition("gonti", "Legendary Creature - Aetherborn Rogue");
+    gonti.rules = parsed_rules(
+        "Gonti, Canny Acquisitor",
+        "Legendary Creature — Aetherborn Rogue",
+        "Spells you cast but don't own cost {1} less to cast.",
+    );
+    assert_eq!(
+        gonti.rules[0]["modifiers"][0]["spellOwner"],
+        "notAbilityController"
+    );
+    engine.state.players[0].battlefield = vec![test_instance("gonti", gonti, "player-0")];
+    let mut spell = test_definition("spell", "Sorcery");
+    spell.mana_cost = "{3}".to_string();
+    let own = test_instance("own-card", spell.clone(), "player-0");
+    let foreign = test_instance("foreign-card", spell.clone(), "player-1");
+    let decisions = BTreeMap::new();
+    let reduction = |casting: &CardInstance, caster: &str| {
+        engine
+            .checked_global_casting_cost_reduction(
+                caster,
+                &spell,
+                "exile",
+                &decisions,
+                Some(casting),
+            )
+            .expect("checked reduction")
+    };
+    assert_eq!(reduction(&foreign, "player-0"), 1);
+    assert_eq!(reduction(&own, "player-0"), 0, "the caster owns this card");
+    assert_eq!(
+        reduction(&own, "player-1"),
+        0,
+        "only spells the reduction's controller casts"
+    );
+    assert!(
+        engine
+            .checked_global_casting_cost_reduction("player-0", &spell, "exile", &decisions, None)
+            .is_err(),
+        "an unknown casting card cannot prove its owner"
+    );
+}
