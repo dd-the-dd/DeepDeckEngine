@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn primitive_barrowgoyf_characteristic_and_bound_mill_execute_together() {
     let fixture: Value = serde_json::from_str(include_str!(
-        "../../../fixtures/oracle-ground-truth/cards/barrowgoyf.json"
+        "../../../../../fixtures/oracle-ground-truth/cards/barrowgoyf.json"
     ))
     .expect("Barrowgoyf ground-truth fixture is valid JSON");
     let mut source_definition = test_definition("barrowgoyf", "Creature - Lhurgoyf");

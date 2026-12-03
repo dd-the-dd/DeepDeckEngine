@@ -63,7 +63,7 @@ fn every_creature_type() -> &'static [String] {
             canonical: Vec<String>,
         }
         let registry: Registry = serde_json::from_str(include_str!(
-            "../../data/oracle-vocabulary/creature-subtypes-cr-205.3m-2026-11-06.json"
+            "../../../../data/oracle-vocabulary/creature-subtypes-cr-205.3m-2026-11-06.json"
         ))
         .expect("embedded creature-subtype registry must deserialize");
         registry

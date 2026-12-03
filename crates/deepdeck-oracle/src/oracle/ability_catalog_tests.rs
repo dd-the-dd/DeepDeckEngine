@@ -11,7 +11,7 @@ use serde_json::json;
 fn source_catalog() -> &'static serde_json::Value {
     static SOURCE: std::sync::LazyLock<serde_json::Value> = std::sync::LazyLock::new(|| {
         serde_json::from_str(include_str!(
-            "../../data/ability-catalog/ability-catalog-v1.json"
+            "../../../../data/ability-catalog/ability-catalog-v1.json"
         ))
         .expect("validated source catalog")
     });

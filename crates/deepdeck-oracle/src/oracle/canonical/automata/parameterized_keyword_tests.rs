@@ -344,7 +344,7 @@ fn afflict_triggers_when_its_source_becomes_blocked() {
 #[test]
 fn every_keyword_entry_names_its_official_comprehensive_rules_section() {
     let snapshot: Value = serde_json::from_str(include_str!(
-        "../../../../data/ability-catalog/official-ability-snapshot-v2.json"
+        "../../../../../../data/ability-catalog/official-ability-snapshot-v2.json"
     ))
     .expect("official ability snapshot");
     let abilities = snapshot["keywordAbilities"]

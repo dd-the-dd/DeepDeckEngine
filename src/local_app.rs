@@ -834,6 +834,15 @@ mod tests {
     use super::{LocalSession, compile_session_deck, merge_selected_card_with_fallback};
     use serde_json::json;
 
+    /// Without `data/cards-minimized.json` (CI), look printings up in the
+    /// checked-in fixture catalog.
+    fn use_fixture_catalog() {
+        crate::card_catalog::register_fixture_fallback_catalog(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("fixtures/card-catalog/named-tokens.json"),
+        );
+    }
+
     #[test]
     fn image_only_printings_inherit_missing_game_fields_without_losing_selected_art() {
         let card = json!({
@@ -865,6 +874,7 @@ mod tests {
 
     #[test]
     fn incomplete_saved_printing_compiles_with_the_catalog_game_definition() {
+        use_fixture_catalog();
         let session = LocalSession {
             id: "incomplete-printing-session".to_string(),
             name: "Incomplete printing".to_string(),
@@ -959,6 +969,7 @@ mod tests {
 
     #[test]
     fn deck_compilation_excludes_considering_cards_from_the_game() {
+        use_fixture_catalog();
         let session = LocalSession {
             id: "considering-session".to_string(),
             name: "Considering exclusion".to_string(),

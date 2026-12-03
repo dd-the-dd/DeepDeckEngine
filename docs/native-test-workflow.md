@@ -56,15 +56,15 @@ checkpoints and in CI. In particular, do not replace these unique edge proofs
 with card snapshots:
 
 - target multiplicity, selector composition, and transactional rollback in
-  `src/oracle/canonical/automata/tests.rs`;
+  `crates/deepdeck-oracle/src/oracle/canonical/automata/tests.rs`;
 - source binding and anaphora in
-  `src/oracle/canonical/automata/sequence_context_tests.rs`;
+  `crates/deepdeck-oracle/src/oracle/canonical/automata/sequence_context_tests.rs`;
 - arithmetic precedence and explicit rounding in
-  `src/oracle/canonical/automata/arithmetic_expression_tests.rs` and
-  `src/oracle/canonical/effects/numeric_tests.rs`;
-- atomic cost payment in `src/engine/cost_payment_tests.rs`;
-- live/snapshot/LKI behavior in `src/engine/tests/source_lki_runtime.rs` and
-  `src/engine/tests/snapshot_bindings.rs`.
+  `crates/deepdeck-oracle/src/oracle/canonical/automata/arithmetic_expression_tests.rs` and
+  `crates/deepdeck-oracle/src/oracle/canonical/effects/numeric_tests.rs`;
+- atomic cost payment in `crates/deepdeck-engine-runtime/src/engine/cost_payment_tests.rs`;
+- live/snapshot/LKI behavior in `crates/deepdeck-engine-runtime/src/engine/tests/source_lki_runtime.rs` and
+  `crates/deepdeck-engine-runtime/src/engine/tests/snapshot_bindings.rs`.
 
 No historical test file should be removed merely because a similarly named
 JSON fixture exists. Deletion requires semantic assertion equivalence,

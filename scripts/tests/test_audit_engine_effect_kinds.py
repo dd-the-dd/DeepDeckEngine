@@ -92,20 +92,20 @@ fn supports_known_effect(effect: &Value) -> bool {
         with self.assertRaises(ValueError):retired_list(Path('unused'),b'["retired","retired"]')
 
     def test_new_root_delegation_fails_closed_until_registered(self):
-        source=RustSource('src/engine/mod.rs',b'''
+        source=RustSource('crates/deepdeck-engine-runtime/src/engine/mod.rs',b'''
 fn effect_supported(effect: &Value) -> bool { new_domain::check(effect) }
 fn execute_effect(effect: &Value) -> Result<(), Error> { Ok(()) }
 ''')
         with self.assertRaisesRegex(ValueError,'unregistered root validator delegation'):
-            role_conformance({'src/engine/mod.rs':source})
+            role_conformance({'crates/deepdeck-engine-runtime/src/engine/mod.rs':source})
 
     def test_catalogue_cannot_hide_an_unscanned_executor_role(self):
         sources={
-            'src/engine/mod.rs':RustSource('src/engine/mod.rs',b'''
+            'crates/deepdeck-engine-runtime/src/engine/mod.rs':RustSource('crates/deepdeck-engine-runtime/src/engine/mod.rs',b'''
 fn effect_supported(effect: &Value) -> bool { false }
 fn execute_effect(effect: &Value) -> Result<(), Error> { Ok(()) }
 '''),
-            'src/engine/effect_domains/mod.rs':RustSource('src/engine/effect_domains/mod.rs',b'''
+            'crates/deepdeck-engine-runtime/src/engine/effect_domains/mod.rs':RustSource('crates/deepdeck-engine-runtime/src/engine/effect_domains/mod.rs',b'''
 fn domain(effect: &Value) -> Option<Domain> {
  match value_kind(effect) { Some("hidden") => Some(Domain::Hidden), _ => None }
 }
@@ -114,7 +114,7 @@ fn domain(effect: &Value) -> Option<Domain> {
             role_conformance(sources)
 
     def root_sources(self,in_batch,performer=None):
-        sources={'src/engine/mod.rs':RustSource('src/engine/mod.rs',b'''
+        sources={'crates/deepdeck-engine-runtime/src/engine/mod.rs':RustSource('crates/deepdeck-engine-runtime/src/engine/mod.rs',b'''
 fn effect_supported(effect: &Value) -> bool {
     if let Some(supported) = effect_performer::performer_effect_supported(effect) { return supported; }
     effect_domains::effect_domain_supported(effect).unwrap_or(false)
@@ -126,7 +126,7 @@ fn execute_effect(&mut self, effect: &Value) -> Result<(), Error> {
     result
 }
 '''+in_batch)}
-        sources['src/engine/effect_performer.rs']=RustSource('src/engine/effect_performer.rs',performer or b'''
+        sources['crates/deepdeck-engine-runtime/src/engine/effect_performer.rs']=RustSource('crates/deepdeck-engine-runtime/src/engine/effect_performer.rs',performer or b'''
 fn performer_effect_supported(effect: &Value) -> Option<bool> {
     let performer = effect.get("performer")?;
     let mut action = effect.clone();
@@ -156,7 +156,7 @@ fn execute_effect_in_batch(&mut self, effect: &Value) -> Result<(), Error> {
             role_conformance(hidden)
 
     def test_root_batch_executor_arms_are_attributed(self):
-        source=RustSource('src/engine/mod.rs',b'''
+        source=RustSource('crates/deepdeck-engine-runtime/src/engine/mod.rs',b'''
 fn execute_effect_in_batch(&mut self, effect: &Value) -> Result<(), Error> {
     match value_kind(effect) { Some("rootKind") => Ok(()), _ => Err(Error) }
 }
@@ -355,15 +355,15 @@ fn execute_effect_in_batch(&mut self, effect: &Value) -> Result<(), Error> {
         self.assertIn(('method','execute_hidden'),found)
 
     def test_lowering_may_not_emit_an_engine_synthesized_kind(self):
-        clean=RustSource('src/oracle/lowering.rs',b'fn lower() -> Value { json!({"kind": "drawCards"}) }')
-        MODULE.lowering_emits_engine_synthesized({'src/oracle/lowering.rs':clean})
-        leaking=RustSource('src/oracle/lowering.rs',b'fn lower() -> Value { json!({"kind": "castParadigmCopy"}) }')
+        clean=RustSource('crates/deepdeck-oracle/src/oracle/lowering.rs',b'fn lower() -> Value { json!({"kind": "drawCards"}) }')
+        MODULE.lowering_emits_engine_synthesized({'crates/deepdeck-oracle/src/oracle/lowering.rs':clean})
+        leaking=RustSource('crates/deepdeck-oracle/src/oracle/lowering.rs',b'fn lower() -> Value { json!({"kind": "castParadigmCopy"}) }')
         with self.assertRaisesRegex(ValueError,'emits an engine-synthesized kind'):
-            MODULE.lowering_emits_engine_synthesized({'src/oracle/lowering.rs':leaking})
+            MODULE.lowering_emits_engine_synthesized({'crates/deepdeck-oracle/src/oracle/lowering.rs':leaking})
 
     def test_gameplay_code_may_not_call_a_fixture_seam(self):
-        home=RustSource('src/engine/rule_execution.rs',b'pub fn resolve_canonical_spell(&mut self) {} fn f(&mut self) { self.canonical_spell_sources(); }')
-        MODULE.fixture_seam_callers({'src/engine/rule_execution.rs':home})
+        home=RustSource('crates/deepdeck-engine-runtime/src/engine/rule_execution.rs',b'pub fn resolve_canonical_spell(&mut self) {} fn f(&mut self) { self.canonical_spell_sources(); }')
+        MODULE.fixture_seam_callers({'crates/deepdeck-engine-runtime/src/engine/rule_execution.rs':home})
         caller=RustSource('src/game.rs',b'fn play(engine: &mut GameEngine) { engine.resolve_canonical_spell(execution, id, provider); }')
         with self.assertRaisesRegex(ValueError,'production code calls a fixture seam'):
             MODULE.fixture_seam_callers({'src/game.rs':caller})

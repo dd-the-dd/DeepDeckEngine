@@ -2,7 +2,7 @@
 //! qualifiers after `with`/`without`, keyword negation, the snow supertype,
 //! the `permanent card` category and the library-search reuse of the shared
 //! numeric qualifier. Parser-level evidence; runtime behavior is proved in
-//! `src/engine/tests/object_state_predicate_runtime.rs`.
+//! `crates/deepdeck-engine-runtime/src/engine/tests/object_state_predicate_runtime.rs`.
 use serde_json::{Value, json};
 
 use super::super::{CounterPresence, GrantedKeyword, ObjectStatus};

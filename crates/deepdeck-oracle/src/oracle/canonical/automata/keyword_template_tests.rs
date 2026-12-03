@@ -5,7 +5,7 @@ use crate::oracle::ability_catalog;
 
 /// The cached official rules text the template rows quote (CR 702).
 const CACHED_RULES_CATALOG: &str =
-    include_str!("../../../../data/ability-catalog/ability-catalog-v1.json");
+    include_str!("../../../../../../data/ability-catalog/ability-catalog-v1.json");
 
 fn normalized(text: &str) -> String {
     text.replace(['\u{2019}', '\u{2018}'], "'")

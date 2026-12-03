@@ -30,7 +30,7 @@
 //!   `discardCard`, `exileObject` or `revealCard` cost of the same ability
 //!   (or of the same spell face's additional costs) paid with, by its
 //!   printed characteristics recorded when the cost was paid
-//!   (`src/engine/cost_paid_card_properties.rs`). The binding environment
+//!   (`crates/deepdeck-engine-runtime/src/engine/cost_paid_card_properties.rs`). The binding environment
 //!   reads the participle against an earlier action of the program first
 //!   (`recognize_participle_object_property`); only without such an action
 //!   is the reference this symbolic cost read.

@@ -112,7 +112,7 @@ class RustSource:
 
 def sha(raw):return hashlib.sha256(raw).hexdigest().upper()
 def engine_files(repo):
-    return sorted(p for p in (repo/'src/engine').rglob('*.rs') if 'test' not in p.stem and 'tests' not in p.parts)
+    return sorted(p for p in (repo/'crates/deepdeck-engine-runtime/src/engine').rglob('*.rs') if 'test' not in p.stem and 'tests' not in p.parts)
 
 def retired_list(path,raw=None):
     data=json.loads(raw.decode('utf-8-sig') if raw is not None else path.read_text(encoding='utf-8-sig'))
@@ -139,7 +139,7 @@ def engine_synthesized_executors(executor_only):
 
 def lowering_files(repo):
     """Parser and lowering sources: the only code that may emit Oracle IR kinds."""
-    roots=[repo/'src/oracle',repo/'src/model.rs']
+    roots=[repo/'crates/deepdeck-oracle/src/oracle',repo/'crates/deepdeck-oracle-engine-contracts/src/model.rs']
     files=[]
     for root in roots:
         if root.is_file():files.append(root)
@@ -156,7 +156,7 @@ def lowering_emits_engine_synthesized(sources):
 # Fixture seams: public engine entry points that bypass casting. Only the engine module that
 # defines them and the fixture runner (outside src/) may call them; gameplay code never does.
 FIXTURE_SEAMS={'resolve_canonical_spell','canonical_spell_sources'}
-FIXTURE_SEAM_HOME='src/engine/rule_execution.rs'
+FIXTURE_SEAM_HOME='crates/deepdeck-engine-runtime/src/engine/rule_execution.rs'
 
 def production_files(repo):
     return sorted(p for p in (repo/'src').rglob('*.rs') if 'test' not in p.stem and 'tests' not in p.parts) if (repo/'src').is_dir() else []
@@ -174,32 +174,32 @@ def census(sources):
         for arm in sources[path].arms(name,role):
             for kind in arm['kinds']:target[kind].append(arm)
     # Explicit function roles; never a repository-wide Some/string census.
-    for path,name in [('src/engine/mod.rs','effect_supported'),('src/engine/life.rs','direct_life_effect_supported'),
-                      ('src/engine/validation/damage.rs','damage_effect_supported'),('src/engine/validation/tokens.rs','token_copy_effect_supported'),
-                      ('src/engine/zone_change_triggers.rs','zone_change_effect_supported')]:
+    for path,name in [('crates/deepdeck-engine-runtime/src/engine/mod.rs','effect_supported'),('crates/deepdeck-engine-runtime/src/engine/life.rs','direct_life_effect_supported'),
+                      ('crates/deepdeck-engine-runtime/src/engine/validation/damage.rs','damage_effect_supported'),('crates/deepdeck-engine-runtime/src/engine/validation/tokens.rs','token_copy_effect_supported'),
+                      ('crates/deepdeck-engine-runtime/src/engine/zone_change_triggers.rs','zone_change_effect_supported')]:
         add(accepted,path,name,'validator-branch')
     for path,source in sources.items():
-        if Path(path).parent.as_posix()=='src/engine/effect_domains' and 'supports_known_effect' in source.functions:
+        if Path(path).parent.as_posix()=='crates/deepdeck-engine-runtime/src/engine/effect_domains' and 'supports_known_effect' in source.functions:
             add(accepted,path,'supports_known_effect','domain-validator-branch')
             for name in source.functions:
                 if re.fullmatch('execute_[A-Za-z0-9_]+_known',name):add(executed,path,name,'domain-executor-branch')
     for path,name in [*((ROOT,name) for name in ROOT_EXECUTORS if name in sources[ROOT].functions),
-                      ('src/engine/zone_change_triggers.rs','execute_zone_change_effect')]:
+                      ('crates/deepdeck-engine-runtime/src/engine/zone_change_triggers.rs','execute_zone_change_effect')]:
         add(executed,path,name,'executor-branch')
-    for kind,path,name in [('forEachPlayer','src/engine/player_iteration.rs','player_iteration_supported'),
-                           ('emitAbilitySignal','src/engine/ability_signals.rs','ability_signal_effect_supported'),
-                           ('sacrificePermanents','src/engine/sacrifice.rs','explicit_object_sacrifice_supported'),
-                           ('modifySubtypeSet','src/engine/subtypes.rs','effect_supported')]:
+    for kind,path,name in [('forEachPlayer','crates/deepdeck-engine-runtime/src/engine/player_iteration.rs','player_iteration_supported'),
+                           ('emitAbilitySignal','crates/deepdeck-engine-runtime/src/engine/ability_signals.rs','ability_signal_effect_supported'),
+                           ('sacrificePermanents','crates/deepdeck-engine-runtime/src/engine/sacrifice.rs','explicit_object_sacrifice_supported'),
+                           ('modifySubtypeSet','crates/deepdeck-engine-runtime/src/engine/subtypes.rs','effect_supported')]:
         accepted[kind].append(sources[path].whole_function(name,[kind],'delegated-validator'))
-    for kinds,path,name in [(['forEachPlayer'],'src/engine/player_iteration.rs','execute_player_iteration'),
-                            (['emitAbilitySignal'],'src/engine/ability_signals.rs','execute_ability_signal_effect'),
-                            (['gainLife','loseLife'],'src/engine/life.rs','execute_direct_life_effect'),
-                            (['sacrificePermanents'],'src/engine/sacrifice.rs','execute_explicit_object_sacrifice')]:
+    for kinds,path,name in [(['forEachPlayer'],'crates/deepdeck-engine-runtime/src/engine/player_iteration.rs','execute_player_iteration'),
+                            (['emitAbilitySignal'],'crates/deepdeck-engine-runtime/src/engine/ability_signals.rs','execute_ability_signal_effect'),
+                            (['gainLife','loseLife'],'crates/deepdeck-engine-runtime/src/engine/life.rs','execute_direct_life_effect'),
+                            (['sacrificePermanents'],'crates/deepdeck-engine-runtime/src/engine/sacrifice.rs','execute_explicit_object_sacrifice')]:
         arm=sources[path].whole_function(name,kinds,'delegated-executor')
         for kind in kinds:executed[kind].append(arm)
     return accepted,executed
 
-ROOT='src/engine/mod.rs'
+ROOT='crates/deepdeck-engine-runtime/src/engine/mod.rs'
 # The root executor opens one simultaneous event batch (CR 603.2c) and routes inside it.
 ROOT_EXECUTORS=('execute_effect','execute_effect_in_batch')
 EVENT_BATCH_SCOPE={'begin_event_batch','end_event_batch'}
@@ -219,10 +219,10 @@ ROOT_METHOD_RECEIVERS={'self','Self','GameEngine','super::GameEngine','crate::en
 ENVELOPE_VALUE_METHODS={'get','clone','as_object_mut','remove','is_ok_and'}
 KEYED_VALUE_METHODS={'get','remove'}
 TRANSPARENT_VALIDATORS={'effect_performer::performer_effect_supported':{
-    'path':'src/engine/effect_performer.rs','function':'performer_effect_supported','reentry':('function','effect_supported'),
+    'path':'crates/deepdeck-engine-runtime/src/engine/effect_performer.rs','function':'performer_effect_supported','reentry':('function','effect_supported'),
     'helpers':{('function','singular_player_reference_supported')}}}
 TRANSPARENT_EXECUTORS={'execute_performed_effect':{
-    'path':'src/engine/effect_performer.rs','function':'execute_performed_effect','reentry':('method','execute_effect_in_batch'),
+    'path':'crates/deepdeck-engine-runtime/src/engine/effect_performer.rs','function':'execute_performed_effect','reentry':('method','execute_effect_in_batch'),
     'helpers':{('method','resolve_player'),('method','player_index')},
     # `self.state.players[index]`: a player index from player_index, never an effect key.
     'index_variables':{'index'}}}
@@ -339,12 +339,12 @@ def role_conformance(sources):
     if unregistered:raise ValueError(f'unregistered root executor delegation: {unregistered}')
     for form,name in executor_calls:
         if form=='method' and name in TRANSPARENT_EXECUTORS:transparent_wrapper(sources,name,TRANSPARENT_EXECUTORS[name])
-    catalog_path='src/engine/effect_domains/mod.rs'
+    catalog_path='crates/deepdeck-engine-runtime/src/engine/effect_domains/mod.rs'
     if catalog_path in sources:
         routed={k for a in sources[catalog_path].arms('domain','routing-only') for k in a['kinds']}
         local=set()
         for path,source in sources.items():
-            if Path(path).parent.as_posix()!='src/engine/effect_domains':continue
+            if Path(path).parent.as_posix()!='crates/deepdeck-engine-runtime/src/engine/effect_domains':continue
             for name in source.functions:
                 if re.fullmatch('execute_[A-Za-z0-9_]+_known',name):
                     local.update(k for a in source.arms(name,'executor') for k in a['kinds'])
@@ -376,9 +376,9 @@ def records(accepted,executed,sources,baseline):
                 if tokens[i].text=='self' and tokens[i+1].text=='.' and tokens[i+3].text=='(':
                     name=tokens[i+2].text;sites=methods.get(name,[])
                     # A root method wins over a same-named helper on a different struct.
-                    sites=[s for s in sites if s['file']=='src/engine/mod.rs'] or sites
+                    sites=[s for s in sites if s['file']=='crates/deepdeck-engine-runtime/src/engine/mod.rs'] or sites
                     for site in sites:
-                        if site['file']!='src/engine/mod.rs' and site not in delegates:delegates.append(site)
+                        if site['file']!='crates/deepdeck-engine-runtime/src/engine/mod.rs' and site not in delegates:delegates.append(site)
         row=dict(manual.get(kind,{}))
         row.update({'kind':kind,'accepted':bool(accepted[kind]),'executed':bool(executed[kind]),
                     'acceptedBy':locations(accepted[kind]),'executedBy':locations(executed[kind]),'delegatedDomains':delegates,
@@ -401,7 +401,7 @@ def main(argv=None):
     ap.add_argument('--expect-accepted',type=int);ap.add_argument('--expect-executed',type=int)
     args=ap.parse_args(argv);repo=args.repo_root.resolve();started=time.perf_counter()
     paths=engine_files(repo);raw={p.relative_to(repo).as_posix():p.read_bytes() for p in paths}
-    if args.expected_mod_sha and sha(raw['src/engine/mod.rs'])!=args.expected_mod_sha.upper():raise ValueError('mod.rs SHA differs from required source epoch')
+    if args.expected_mod_sha and sha(raw['crates/deepdeck-engine-runtime/src/engine/mod.rs'])!=args.expected_mod_sha.upper():raise ValueError('mod.rs SHA differs from required source epoch')
     sources={p:RustSource(p,b) for p,b in raw.items()};conformance=role_conformance(sources);accepted,executed=census(sources)
     counts={'acceptedKinds':len(accepted),'executedKinds':len(executed),'both':len(accepted.keys()&executed.keys()),
             'acceptedWithoutExecutor':sorted(accepted.keys()-executed.keys()),'executorWithoutAcceptance':sorted(executed.keys()-accepted.keys())}

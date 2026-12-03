@@ -183,7 +183,7 @@ impl CreatureSubtype {
 }
 
 const CREATURE_SUBTYPE_SNAPSHOT_JSON: &str =
-    include_str!("../../data/oracle-vocabulary/creature-subtypes-cr-205.3m-2026-11-06.json");
+    include_str!("../../../../data/oracle-vocabulary/creature-subtypes-cr-205.3m-2026-11-06.json");
 const CREATURE_SUBTYPE_SNAPSHOT_SCHEMA: &str = "deepdeck-creature-subtypes/v1";
 
 #[derive(Debug, Deserialize)]
@@ -805,8 +805,9 @@ pub(in crate::oracle) fn lookup_object_selector_lexeme(raw: &str) -> Option<Char
 #[path = "characteristic_vocabulary_tests.rs"]
 mod tests;
 
-const NONCREATURE_SUBTYPE_SNAPSHOT_JSON: &str =
-    include_str!("../../data/oracle-vocabulary/noncreature-subtypes-cr-205.3-2026-11-06.json");
+const NONCREATURE_SUBTYPE_SNAPSHOT_JSON: &str = include_str!(
+    "../../../../data/oracle-vocabulary/noncreature-subtypes-cr-205.3-2026-11-06.json"
+);
 
 static NONCREATURE_SUBTYPES: OnceLock<HashMap<String, &'static str>> = OnceLock::new();
 

@@ -31,8 +31,8 @@ Assert-True ($contractManifest -match 'deepdeck-engine-runtime\s*=\s*\{[^}]*defa
     'The contract crate must join the parser and parser-free runtime without compiling an embedded parser copy.'
 Assert-True ($contractLib -match 'pub use deepdeck_oracle::\{card_catalog, oracle\}' -and
     $contractLib -match 'pub use deepdeck_engine_runtime::engine' -and
-    $contractLib -match '#\[path\s*=\s*"../../../src/model.rs"\]\s*pub mod model;' -and
-    $contractLib -notmatch '#\[path\s*=\s*"[^"]*src/(oracle|engine)') `
+    $contractLib -match '(?m)^pub mod model;' -and
+    $contractLib -notmatch '#\[path') `
     'Contracts must join public parser/runtime re-exports and the shared model adapter without embedding a parser or runtime copy.'
 Assert-True ($oracleManifest -notmatch '(?m)^deepdeck-engine-runtime\s*=' -and
     $oracleLib -notmatch 'pub use deepdeck_engine_runtime::engine') `
@@ -77,7 +77,7 @@ Assert-True ($fixtureProof -match 'if\(-not\$SummaryOnly\).*Write-Host' -and
     'SummaryOnly must suppress successful proof chatter while proofs remain parsed and validated.'
 
 $proofProductionFiles = Get-FunctionText 'Get-ProofProductionFiles'
-Assert-True ($proofProductionFiles -match "src\\oracle" -and
+Assert-True ($proofProductionFiles -match "crates\\deepdeck-card-catalog\\src" -and
     $proofProductionFiles -match "crates\\deepdeck-oracle\\src") `
     'Contract harness proof fingerprints must invalidate when parser production sources change.'
 
@@ -157,7 +157,7 @@ Assert-True ($legacyHarnesses -match "@\('--features','oracle-compilation'\)" -a
     $legacyHarnesses -notmatch 'ci-unit-tests') `
     'Legacy runtime harnesses must retain Oracle compilation until their tests become fixtures.'
 $fixtureInputs = Get-FunctionText 'Get-FixtureRunnerInputs'
-Assert-True ($fixtureInputs -match 'src\\model_runtime\.rs' -and
+Assert-True ($fixtureInputs -match 'crates\\deepdeck-engine-runtime\\src' -and
     $fixtureInputs -match 'deepdeck-contract-fixture-runner' -and
     $fixtureInputs -match 'deepdeck-runtime-fixture-runner') `
     'Fixture runner fingerprints must include engine-only production and runner sources.'
@@ -202,8 +202,8 @@ foreach ($provider in @($componentInputs, $fixtureInputs, $proofProductionFiles)
 }
 Assert-True ($componentInputs -match "src\\lib\.rs") `
     'Parser fingerprint must include the crate entry point.'
-Assert-True ($componentInputs -match "src\\model_runtime\.rs" -and
-    $componentInputs -notmatch "src\\model\.rs") `
+Assert-True ($componentInputs -match "crates\\deepdeck-engine-runtime\\src" -and
+    $componentInputs -notmatch "'src\\model\.rs'") `
     'Parser-free runtime and contract fingerprints must use the runtime model boundary.'
 Assert-True ($componentInputs -match "build\.rs") `
     'Parser fingerprint must include applicable build scripts.'

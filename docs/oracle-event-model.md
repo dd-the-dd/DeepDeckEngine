@@ -11,7 +11,7 @@ Le moteur compare aujourd'hui chaque action à des `kind` d'événement en forme
 de phrase (`declaredAttacker`, `permanentBecameBlocked`,
 `controlledCreatureBecameBlocked`, `damageDealtBySource`, …). Chaque `kind` a
 son test d'admission dans `triggered_event_supported` et son test de
-correspondance écrit à la main au point où l'action a lieu (`src/engine/mod.rs`,
+correspondance écrit à la main au point où l'action a lieu (`crates/deepdeck-engine-runtime/src/engine/mod.rs`,
 `source_damage_observation.rs`, `counter_placement.rs`, …). Conséquences :
 
 - un modificateur (`alone`, `and isn't blocked`, `for the first time each
@@ -147,7 +147,7 @@ ajoute son lemme à l'enregistrement et au motif.
 
 ## Étape 1 réalisée : famille combat
 
-- `src/engine/event_model.rs` : `CombatEventRecord`, `CombatEventPattern`,
+- `crates/deepdeck-engine-runtime/src/engine/event_model.rs` : `CombatEventRecord`, `CombatEventPattern`,
   `combat_event_pattern` (alias + `eventPattern`), `combat_event_matches`,
   enregistrements d'attaque, de blocage et d'attaquant non bloqué, publication
   par groupe.
@@ -225,7 +225,7 @@ combat`, `defending player` hors des lecteurs qui l'acceptent, etc.
 
 ## Étape 2 réalisée : famille dégâts
 
-- `src/engine/damage_events.rs` : `DamageEventRecord` (source, contrôleur de
+- `crates/deepdeck-engine-runtime/src/engine/damage_events.rs` : `DamageEventRecord` (source, contrôleur de
   la source au moment des dégâts — information de dernier état fournie par la
   préparation des dégâts —, destinataire joueur ou permanent, montant,
   combat, événement simultané), `DamageEventPattern`, un seul correspondant
@@ -262,7 +262,7 @@ combat`, `defending player` hors des lecteurs qui l'acceptent, etc.
 
 ## Étape 3 réalisée : famille changements de zone
 
-- `src/engine/zone_change_events.rs` : `ZoneChangeRecord` (l'objet tel qu'il
+- `crates/deepdeck-engine-runtime/src/engine/zone_change_events.rs` : `ZoneChangeRecord` (l'objet tel qu'il
   existait en dernier dans la zone quittée — information de dernier état —,
   zone d'origine si connue, zone d'arrivée, cause de la mort),
   `ZoneChangePattern`, un seul correspondant `zone_change_matches`.
@@ -311,7 +311,7 @@ combat`, `defending player` hors des lecteurs qui l'acceptent, etc.
 
 ## Étape 4 réalisée : instantané des caractéristiques effectives, sacrifice
 
-- `src/engine/object_snapshot.rs` : `EffectiveCharacteristics` (types,
+- `crates/deepdeck-engine-runtime/src/engine/object_snapshot.rs` : `EffectiveCharacteristics` (types,
   sous-types, « tous les types de créature », couleurs, supertypes
   légendaire/de base/neige, jeton, capacités mot-clé), calculées avec tous
   les effets continus appliqués. `capture_pending_source_lki`, appelé par
@@ -360,7 +360,7 @@ combat`, `defending player` hors des lecteurs qui l'acceptent, etc.
 
 ## Étape 6 réalisée : famille lancement
 
-- `src/engine/cast_events.rs` : `CastEventRecord` (lanceur, définition du
+- `crates/deepdeck-engine-runtime/src/engine/cast_events.rs` : `CastEventRecord` (lanceur, définition du
   sort, décisions de lancement, cibles, historique des sorts du lanceur dans
   le tour) et un seul correspondant `spell_cast_matches` pour `spellCast`. La
   relation du sujet est typée : un sort quelconque observé par un permanent,

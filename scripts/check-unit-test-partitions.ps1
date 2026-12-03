@@ -6,7 +6,7 @@ $ErrorActionPreference = "Stop"
 # proving from `--list` that every compiled test runs exactly once. This script
 # proves that every test source is compiled into some binary:
 #   * no legacy partition feature/cfg remains (it would silently drop tests);
-#   * every dedicated engine test file is reachable from src/engine/mod.rs;
+#   * every dedicated engine test file is reachable from crates/deepdeck-engine-runtime/src/engine/mod.rs;
 #   * every integration-test file is registered in exactly one harness of a
 #     package that sets `autotests = false`;
 #   * the unit-test total matches the reviewed count (update it with the tests).
@@ -16,7 +16,7 @@ $expectedUnitTestCount = 2166
 $expectedDedicatedEngineTestFileCount = 348
 
 function Get-RelativePath([string]$Root,[string]$Path){return [IO.Path]::GetFullPath($Path).Substring([IO.Path]::GetFullPath($Root).Length).TrimStart([char[]]@('\','/')).Replace('\','/')}
-function Test-IsDedicatedEngineTest([string]$RelativePath){return $RelativePath.StartsWith('src/engine/tests/') -or [IO.Path]::GetFileName($RelativePath) -match '(^tests|_tests)\.rs$'}
+function Test-IsDedicatedEngineTest([string]$RelativePath){return $RelativePath.StartsWith('crates/deepdeck-engine-runtime/src/engine/tests/') -or [IO.Path]::GetFileName($RelativePath) -match '(^tests|_tests)\.rs$'}
 function Get-AttributeContext([string[]]$Lines,[int]$LineIndex){$attributes=@();$cursor=$LineIndex-1;$limit=[Math]::Max(0,$LineIndex-30);while($cursor-ge$limit){$trimmed=$Lines[$cursor].Trim();if($trimmed.StartsWith('#[')){$attributes=@($Lines[$cursor])+$attributes;$cursor--;continue};if($trimmed.EndsWith(']')){$block=@();while($cursor-ge$limit-and-not$Lines[$cursor].Trim().StartsWith('#[')){$block=@($Lines[$cursor])+$block;$cursor--};if($cursor-lt$limit){break};$block=@($Lines[$cursor])+$block;$attributes=$block+$attributes;$cursor--;continue};break};return($attributes-join"`n")}
 
 function Get-LegacyPartitionReferences([string]$Root){
@@ -37,7 +37,7 @@ function Get-LegacyPartitionReferences([string]$Root){
 }
 
 function Get-EngineDedicatedTestInventory([string]$Root){
-    $engineRoot=Join-Path $Root 'src/engine'
+    $engineRoot=Join-Path $Root 'crates/deepdeck-engine-runtime/src/engine'
     $files=@(Get-ChildItem -LiteralPath $engineRoot -Recurse -File -Filter '*.rs')
     $candidates=@($files|ForEach-Object{Get-RelativePath $Root $_.FullName}|Where-Object{Test-IsDedicatedEngineTest $_}|Sort-Object -Unique)
     $edges=@()
@@ -60,7 +60,7 @@ function Get-EngineDedicatedTestInventory([string]$Root){
     # dedicated tests part of a compiled harness. This keeps abandoned or
     # staged source files visible to ordinary source review without forcing the
     # test guard to wire them into production merely to satisfy inventory.
-    $reachableProduction=@{'src/engine/mod.rs'=$true}
+    $reachableProduction=@{'crates/deepdeck-engine-runtime/src/engine/mod.rs'=$true}
     do{
         $changed=$false
         foreach($edge in $edges|Where-Object{$reachableProduction.ContainsKey($_.Parent)-and-not(Test-IsDedicatedEngineTest $_.Child)}){
@@ -77,7 +77,7 @@ function Get-EngineDedicatedTestInventory([string]$Root){
     }while($changed)
     $relevantCandidates=@($candidates|Where-Object{
         if($included.ContainsKey($_)){return $true}
-        if($_.StartsWith('src/engine/tests/')-and$included.ContainsKey('src/engine/tests.rs')){return $true}
+        if($_.StartsWith('crates/deepdeck-engine-runtime/src/engine/tests/')-and$included.ContainsKey('crates/deepdeck-engine-runtime/src/engine/tests.rs')){return $true}
         $fileName=[IO.Path]::GetFileName($_)
         if($fileName-match'^(.*)_tests\.rs$'){
             $companion=(Join-Path ([IO.Path]::GetDirectoryName($_)) "$($Matches[1]).rs").Replace('\','/')
@@ -139,20 +139,24 @@ if($legacy.Count){throw "Compile-time ci-unit-tests partitions were replaced by 
 $coreTestModules = @(
     "src/agent_protocol.rs",
     "src/analytics.rs",
-    "src/card_catalog.rs",
-    "src/game_rules.rs",
     "src/history_queue.rs",
     "src/http.rs",
     "src/local_app.rs",
-    "src/model.rs",
     "src/observation_delta.rs",
     "src/pilot_catalog.rs",
     "src/punching_bag.rs",
     "src/remote_ai.rs",
-    "src/session.rs"
+    "src/session.rs",
+    "crates/deepdeck-card-catalog/src/lib.rs",
+    "crates/deepdeck-engine-runtime/src/game_rules.rs",
+    "crates/deepdeck-oracle-engine-contracts/src/model.rs"
 )
 
-$discoveredModules = Get-ChildItem (Join-Path $repoRoot "src") -Recurse -Filter "*.rs" |
+# The root package plus the crates that own the moved engine, Oracle,
+# catalog and card-model sources.
+$inlineTestRoots = @("src", "crates/deepdeck-card-catalog/src", "crates/deepdeck-engine-runtime/src",
+    "crates/deepdeck-oracle/src", "crates/deepdeck-oracle-engine-contracts/src")
+$discoveredModules = $inlineTestRoots | ForEach-Object { Get-ChildItem (Join-Path $repoRoot $_) -Recurse -Filter "*.rs" } |
     Where-Object {
         [System.IO.File]::ReadAllText($_.FullName) -match '(?m)^\s*mod tests\s*\{'
     } |

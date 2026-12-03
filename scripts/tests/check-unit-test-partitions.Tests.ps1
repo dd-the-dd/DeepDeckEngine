@@ -53,27 +53,27 @@ function Assert-Fails([scriptblock]$Action,[string]$Pattern,[string]$Label) {
 $fixtureRoot = Join-Path ([IO.Path]::GetTempPath()) `
     "deepdeck-partition-check-$PID-$([Guid]::NewGuid().ToString('N'))"
 try {
-    Write-Fixture 'src/engine/mod.rs' @'
+    Write-Fixture 'crates/deepdeck-engine-runtime/src/engine/mod.rs' @'
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
 '@
-    Write-Fixture 'src/engine/tests.rs' @'
+    Write-Fixture 'crates/deepdeck-engine-runtime/src/engine/tests.rs' @'
 #[path = "tests/good.rs"]
 mod good;
 '@
-    Write-Fixture 'src/engine/tests/good.rs' @'
+    Write-Fixture 'crates/deepdeck-engine-runtime/src/engine/tests/good.rs' @'
 #[test]
 fn good_test() {}
 '@
-    Write-Fixture 'src/engine/tests/orphan.rs' @'
+    Write-Fixture 'crates/deepdeck-engine-runtime/src/engine/tests/orphan.rs' @'
 #[test]
 fn orphan_test() {}
 '@
     Assert-Fails { Get-EngineDedicatedTestInventory $fixtureRoot } `
         'Orphan engine test files' 'Orphan dedicated module'
 
-    Write-Fixture 'src/engine/tests.rs' @'
+    Write-Fixture 'crates/deepdeck-engine-runtime/src/engine/tests.rs' @'
 #[path = "tests/good.rs"]
 mod good;
 #[path = "tests/orphan.rs"]
@@ -87,7 +87,7 @@ mod orphan;
         throw 'Clean fixture reported a legacy partition cfg.'
     }
 
-    Write-Fixture 'src/engine/tests/orphan.rs' @'
+    Write-Fixture 'crates/deepdeck-engine-runtime/src/engine/tests/orphan.rs' @'
 #[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn orphan_test() {}
@@ -96,7 +96,7 @@ fn orphan_test() {}
         throw 'A merged legacy ci-unit-tests cfg must be rejected.'
     }
 
-    Write-Fixture 'src/engine/tests.rs' @'
+    Write-Fixture 'crates/deepdeck-engine-runtime/src/engine/tests.rs' @'
 #[path = "tests/good.rs"]
 mod good;
 #[path = "tests/orphan.rs"]

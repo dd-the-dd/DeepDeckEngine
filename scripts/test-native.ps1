@@ -47,13 +47,13 @@ $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $powerShellExecutable = (Get-Process -Id $PID).Path
 $parserFixtureDirectory = Join-Path $repoRoot 'crates\deepdeck-parser-fixture-runner\fixtures'
 $edgeProofs = @(
-    'src/oracle/canonical/automata/tests.rs',
-    'src/oracle/canonical/automata/sequence_context_tests.rs',
-    'src/oracle/canonical/automata/arithmetic_expression_tests.rs',
-    'src/oracle/canonical/effects/numeric_tests.rs',
-    'src/engine/cost_payment_tests.rs',
-    'src/engine/tests/source_lki_runtime.rs',
-    'src/engine/tests/snapshot_bindings.rs'
+    'crates/deepdeck-oracle/src/oracle/canonical/automata/tests.rs',
+    'crates/deepdeck-oracle/src/oracle/canonical/automata/sequence_context_tests.rs',
+    'crates/deepdeck-oracle/src/oracle/canonical/automata/arithmetic_expression_tests.rs',
+    'crates/deepdeck-oracle/src/oracle/canonical/effects/numeric_tests.rs',
+    'crates/deepdeck-engine-runtime/src/engine/cost_payment_tests.rs',
+    'crates/deepdeck-engine-runtime/src/engine/tests/source_lki_runtime.rs',
+    'crates/deepdeck-engine-runtime/src/engine/tests/snapshot_bindings.rs'
 )
 
 function Get-RustTestInventory([string] $RelativeDirectory) {

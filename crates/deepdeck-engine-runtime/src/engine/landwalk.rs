@@ -7,8 +7,9 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-const SUBTYPE_SNAPSHOT_JSON: &str =
-    include_str!("../../data/oracle-vocabulary/noncreature-subtypes-cr-205.3-2026-11-06.json");
+const SUBTYPE_SNAPSHOT_JSON: &str = include_str!(
+    "../../../../data/oracle-vocabulary/noncreature-subtypes-cr-205.3-2026-11-06.json"
+);
 
 static LANDWALK_KEYWORDS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
 

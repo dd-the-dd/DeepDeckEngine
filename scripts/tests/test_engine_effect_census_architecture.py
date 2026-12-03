@@ -23,7 +23,7 @@ class ArchitectureCensusIntegrationTests(unittest.TestCase):
         # The architecture fingerprint hashes the shared card-domain manifest and vocabulary data.
         self.write_source('crates/deepdeck-card-domain/Cargo.toml','[package]\nname = "deepdeck-card-domain"\n')
         self.write_source('data/oracle-vocabulary/fixture.json','{}\n')
-        self.write_source('src/engine/mod.rs','''
+        self.write_source('crates/deepdeck-engine-runtime/src/engine/mod.rs','''
 pub fn effect_supported(effect: &Value) -> bool { false }
 fn execute_effect(effect: &Value) -> Result<(), Error> { Ok(()) }
 fn keyword_metadata(effect: &Value) -> bool {
@@ -41,10 +41,10 @@ fn keyword_metadata(effect: &Value) -> bool {
             'subtypes.rs':['effect_supported'],
         }
         for path,functions in simple.items():
-            self.write_source('src/engine/'+path,'\n'.join('fn '+fn+'(effect: &Value) -> bool { match value_kind(effect) { _ => false } }' for fn in functions))
+            self.write_source('crates/deepdeck-engine-runtime/src/engine/'+path,'\n'.join('fn '+fn+'(effect: &Value) -> bool { match value_kind(effect) { _ => false } }' for fn in functions))
         # The census attributes gainLife/loseLife to the delegated life executor, so this validator
         # accepts them as the real one does; an executor-only kind now fails the census.
-        self.write_source('src/engine/life.rs',
+        self.write_source('crates/deepdeck-engine-runtime/src/engine/life.rs',
             'fn direct_life_effect_supported(effect: &Value) -> bool { match value_kind(effect) { Some("gainLife" | "loseLife") => true, _ => false } }\n'
             'fn execute_direct_life_effect(effect: &Value) -> bool { match value_kind(effect) { _ => false } }')
 
@@ -59,8 +59,8 @@ fn keyword_metadata(effect: &Value) -> bool {
         catalog='Some('+literal+') => Some(Domain::Fixture),' if kind else ''
         validator='Some('+literal+') => true,' if kind else ''
         executor='Some('+literal+') => {},' if kind else ''
-        self.write_source('src/engine/effect_domains/mod.rs','fn domain(effect: &Value) -> Option<Domain> { match value_kind(effect) { '+catalog+' _ => None } }')
-        self.write_source('src/engine/effect_domains/fixture.rs',
+        self.write_source('crates/deepdeck-engine-runtime/src/engine/effect_domains/mod.rs','fn domain(effect: &Value) -> Option<Domain> { match value_kind(effect) { '+catalog+' _ => None } }')
+        self.write_source('crates/deepdeck-engine-runtime/src/engine/effect_domains/fixture.rs',
             'fn supports_known_effect(effect: &Value) -> bool { match value_kind(effect) { '+validator+' _ => false } }\n'
             'fn execute_fixture_domain_known(effect: &Value) -> Result<(), Error> { match value_kind(effect) { '+executor+' _ => {} } Ok(()) }')
 

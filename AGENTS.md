@@ -67,8 +67,17 @@ These rules apply to every agent working in this repository.
   game objects/players during execution. Never find verbs globally or infer the
   scope of a connector without its enclosing frame.
 - Keep parser, parser/runtime contracts, and engine runtime as separate compilation boundaries.
-- Prefer small domain modules with narrow interfaces. Do not add new responsibilities to `src/engine/mod.rs` when a domain module is appropriate.
-- Reuse `src/engine/mana.rs` for mana-cost parsing and transformations.
+- Each source file lives in the crate that compiles it: the engine in
+  `crates/deepdeck-engine-runtime/src/engine/`, the parser in
+  `crates/deepdeck-oracle/src/oracle/`, the card catalog in
+  `crates/deepdeck-card-catalog`, the Oracle-compiling card model in
+  `crates/deepdeck-oracle-engine-contracts/src/model.rs`. The root crate only
+  re-exports them. Never add a `#[path]` that points outside its own crate;
+  `scripts/check-engine-structure.ps1` rejects it. Rebase a branch from before
+  the move with `scripts/rebase-across-source-move.ps1`
+  (map: `docs/architecture/source-move-rename-map.tsv`).
+- Prefer small domain modules with narrow interfaces. Do not add new responsibilities to `crates/deepdeck-engine-runtime/src/engine/mod.rs` when a domain module is appropriate.
+- Reuse `crates/deepdeck-engine-runtime/src/engine/mana.rs` for mana-cost parsing and transformations.
 - Engine internals take `&mut dyn DecisionProvider`. Only the public `run*` and
   canonical-execution facade stays generic, as shims over `<name>_dyn`;
   `scripts/check-engine-structure.ps1` rejects any other provider generic.
@@ -80,7 +89,7 @@ These rules apply to every agent working in this repository.
 ## Card coverage
 
 - Start every card implementation with `plan_card_structure` in
-  `src/oracle/card_structure.rs`. Preserve complete ordered parts and metadata.
+  `crates/deepdeck-oracle/src/oracle/card_structure.rs`. Preserve complete ordered parts and metadata.
   Resolve `card_face_factory_missing` (unknown layout or alternative profile)
   or `card_face_structure_invalid` before extending ability grammar. A typed
   structural plan is not an executable-card coverage claim. Follow the

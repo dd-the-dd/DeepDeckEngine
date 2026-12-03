@@ -3,7 +3,7 @@
 Input: the JSONL written by `examples/league_support_probe.rs` (one card per
 line: oracle_id, name, supported, failures[{text, state, owner, code, message}]).
 A failure is ranked by its `owner` (the dispatcher's owner of a sink state,
-src/oracle/canonical/failure_owner.rs) and falls back to its `state`.
+crates/deepdeck-oracle/src/oracle/canonical/failure_owner.rs) and falls back to its `state`.
 Output: a Markdown ranking of parser states (and the token the parser found)
 by the number of complete cards each one blocks alone, plus the structural
 frame of abilities that no automaton claimed. This is a measurement tool for
@@ -20,7 +20,7 @@ import collections
 import json
 from pathlib import Path
 
-# Mirror of `failure_owner::SINK_STATES` (src/oracle/canonical/failure_owner.rs).
+# Mirror of `failure_owner::SINK_STATES` (crates/deepdeck-oracle/src/oracle/canonical/failure_owner.rs).
 # The dispatcher assigns an owner to each; a probe row still ranked under one of
 # these is a regression of the S0 sink-share metric (roadmap: 23.7% -> <10%).
 SINK_STATES = frozenset((

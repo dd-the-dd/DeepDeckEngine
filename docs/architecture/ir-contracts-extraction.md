@@ -1,7 +1,7 @@
 # Lightweight IR executability contracts
 
 Status: approved implementation plan. Extraction starts after the active
-Secret Invasion runtime changes have landed in `src/engine/mod.rs`.
+Secret Invasion runtime changes have landed in `crates/deepdeck-engine-runtime/src/engine/mod.rs`.
 
 ## Objective
 
@@ -142,7 +142,7 @@ parity. Timing improvements are reported as measured values, not estimates.
 ## Conflict policy
 
 The extraction begins only after Secret Invasion has finished modifying the
-validator and runtime sections of `src/engine/mod.rs`. During extraction, one
+validator and runtime sections of `crates/deepdeck-engine-runtime/src/engine/mod.rs`. During extraction, one
 agent owns a validator family at a time. Card migrations may continue in
 parser-only files and dedicated tests, but changes to validator-owned sections
 must be coordinated before editing.

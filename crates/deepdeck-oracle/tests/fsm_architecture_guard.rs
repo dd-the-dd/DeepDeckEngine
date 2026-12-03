@@ -4,27 +4,27 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 const PROTECTED_FILES: &[&str] = &[
-    "src/oracle/canonical/abilities/additional_cost_native.rs",
-    "src/oracle/canonical/abilities/alternative_cost_native.rs",
-    "src/oracle/canonical/abilities/activated_library_search_native.rs",
-    "src/oracle/canonical/abilities/activated_native.rs",
-    "src/oracle/canonical/abilities/keyword_native.rs",
-    "src/oracle/canonical/abilities/mana_native.rs",
-    "src/oracle/canonical/abilities/replicate_native.rs",
-    "src/oracle/canonical/abilities/scoped_mana_native.rs",
-    "src/oracle/canonical/effects/counter.rs",
-    "src/oracle/canonical/effects/casting_reduction.rs",
-    "src/oracle/canonical/effects/exile.rs",
-    "src/oracle/canonical/effects/activated_zone_change.rs",
-    "src/oracle/canonical/effects/hand_disruption.rs",
-    "src/oracle/canonical/effects/zone_change_search.rs",
-    "src/oracle/canonical/effects/top_card_partition.rs",
-    "src/oracle/canonical/machine.rs",
-    "src/oracle/syntax/name_resolver.rs",
-    "src/oracle/syntax/tokenizer.rs",
+    "crates/deepdeck-oracle/src/oracle/canonical/abilities/additional_cost_native.rs",
+    "crates/deepdeck-oracle/src/oracle/canonical/abilities/alternative_cost_native.rs",
+    "crates/deepdeck-oracle/src/oracle/canonical/abilities/activated_library_search_native.rs",
+    "crates/deepdeck-oracle/src/oracle/canonical/abilities/activated_native.rs",
+    "crates/deepdeck-oracle/src/oracle/canonical/abilities/keyword_native.rs",
+    "crates/deepdeck-oracle/src/oracle/canonical/abilities/mana_native.rs",
+    "crates/deepdeck-oracle/src/oracle/canonical/abilities/replicate_native.rs",
+    "crates/deepdeck-oracle/src/oracle/canonical/abilities/scoped_mana_native.rs",
+    "crates/deepdeck-oracle/src/oracle/canonical/effects/counter.rs",
+    "crates/deepdeck-oracle/src/oracle/canonical/effects/casting_reduction.rs",
+    "crates/deepdeck-oracle/src/oracle/canonical/effects/exile.rs",
+    "crates/deepdeck-oracle/src/oracle/canonical/effects/activated_zone_change.rs",
+    "crates/deepdeck-oracle/src/oracle/canonical/effects/hand_disruption.rs",
+    "crates/deepdeck-oracle/src/oracle/canonical/effects/zone_change_search.rs",
+    "crates/deepdeck-oracle/src/oracle/canonical/effects/top_card_partition.rs",
+    "crates/deepdeck-oracle/src/oracle/canonical/machine.rs",
+    "crates/deepdeck-oracle/src/oracle/syntax/name_resolver.rs",
+    "crates/deepdeck-oracle/src/oracle/syntax/tokenizer.rs",
 ];
 
-const PROTECTED_AUTOMATA_ROOT: &str = "src/oracle";
+const PROTECTED_AUTOMATA_ROOT: &str = "crates/deepdeck-oracle/src/oracle";
 
 const FORBIDDEN_REGEX_MARKERS: &[&str] = &["Regex::new", "regex::Regex", "regex!", "regex_cache"];
 
@@ -81,7 +81,13 @@ fn protected_sources() -> Vec<PathBuf> {
         .iter()
         .map(|relative| root.join(relative))
         .collect::<Vec<_>>();
-    rust_files_below(&root.join(PROTECTED_AUTOMATA_ROOT), &mut files);
+    let automata_root = root.join(PROTECTED_AUTOMATA_ROOT);
+    assert!(
+        automata_root.is_dir(),
+        "protected automata root {} must exist; update it when sources move",
+        automata_root.display()
+    );
+    rust_files_below(&automata_root, &mut files);
     files.sort();
     files.dedup();
     files
@@ -124,9 +130,9 @@ fn card_name_guard_requires_alphanumeric_phrase_boundaries() {
 #[test]
 fn dedicated_test_basenames_are_not_production_sources() {
     for path in [
-        "src/oracle/canonical/automata/tests.rs",
-        "src/oracle/canonical/machine_tests.rs",
-        "src/oracle/canonical/automata/foo_tests.rs",
+        "crates/deepdeck-oracle/src/oracle/canonical/automata/tests.rs",
+        "crates/deepdeck-oracle/src/oracle/canonical/machine_tests.rs",
+        "crates/deepdeck-oracle/src/oracle/canonical/automata/foo_tests.rs",
     ] {
         assert!(
             !is_production_source(Path::new(path)),
@@ -138,16 +144,16 @@ fn dedicated_test_basenames_are_not_production_sources() {
 #[test]
 fn ordinary_rust_basename_is_a_production_source() {
     assert!(is_production_source(Path::new(
-        "src/oracle/canonical/automata/foo.rs"
+        "crates/deepdeck-oracle/src/oracle/canonical/automata/foo.rs"
     )));
 }
 
 #[test]
 fn test_like_directories_do_not_exempt_production_basenames() {
     for path in [
-        "src/oracle/canonical/automata/tests/foo.rs",
-        "src/oracle/canonical/automata/foo_tests/helpers.rs",
-        "src/oracle/canonical/automata/tests.rs/foo.rs",
+        "crates/deepdeck-oracle/src/oracle/canonical/automata/tests/foo.rs",
+        "crates/deepdeck-oracle/src/oracle/canonical/automata/foo_tests/helpers.rs",
+        "crates/deepdeck-oracle/src/oracle/canonical/automata/tests.rs/foo.rs",
     ] {
         assert!(
             is_production_source(Path::new(path)),

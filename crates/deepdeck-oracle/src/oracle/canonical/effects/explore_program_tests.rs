@@ -74,8 +74,10 @@ fn scopes_are_independent_and_the_signal_names_the_exploring_object() {
 
 #[test]
 fn actual_map_compiler_keeps_costs_target_and_timing_but_emits_no_explore_opcode() {
-    let source: Value =
-        serde_json::from_str(include_str!("../../../../data/builtin-game-pieces.json")).unwrap();
+    let source: Value = serde_json::from_str(include_str!(
+        "../../../../../../data/builtin-game-pieces.json"
+    ))
+    .unwrap();
     let oracle = source["cards"]["map"][0]["oracleText"].as_str().unwrap();
     let rule = token_rule(oracle).expect("actual Map grammar");
     assert_eq!(rule["activationCondition"]["kind"], "sorceryTiming");
