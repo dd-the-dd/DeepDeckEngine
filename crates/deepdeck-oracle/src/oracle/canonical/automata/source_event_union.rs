@@ -305,6 +305,14 @@ fn recognize_source_event_verb(
     if peek_is(cursor, 0, auxiliary) && peek_is(cursor, 1, "put") {
         // The passive of `put` (`is put into a graveyard from the battlefield`).
         cursor.enter("event.source.put-into-graveyard");
+        // CR 111.8: a token that left the battlefield can't move to another
+        // zone, so `this token is put into a graveyard` names only its
+        // departure from the battlefield.
+        let token_subject = cursor
+            .position()
+            .checked_sub(1)
+            .and_then(|previous| cursor.token_slice(previous, previous + 1).first())
+            .is_some_and(|token| token.raw.eq_ignore_ascii_case("token"));
         cursor.consume(auxiliary)?;
         consume_lemma(cursor, VerbLemma::Put, VerbAgreement::Base)?;
         cursor.consume("into")?;
@@ -339,6 +347,9 @@ fn recognize_source_event_verb(
             };
             cursor.consume(zone)?;
             return Ok(SourceEventVerb::PutIntoGraveyardFromZone(zone));
+        }
+        if token_subject && !own && !peek_is(cursor, 0, "from") {
+            return Ok(SourceEventVerb::PutIntoGraveyardFromBattlefield);
         }
         cursor.require(
             !own,

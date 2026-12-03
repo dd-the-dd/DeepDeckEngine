@@ -4161,8 +4161,13 @@ fn recognize_put_frame(
         .map(LocalEffectNode::ReferencedPermanentAction);
     }
     // `put N cards from ZONE ...`: the counted move reads a card count first.
-    if put_card_count_follows(cursor) {
-        return recognize_move_cards_effect(cursor).map(LocalEffectNode::MoveCards);
+    // Any other quantified operand (`put a land card from their graveyard
+    // onto the battlefield`, `put two target lands on top of ...`) is the
+    // object-to-zone frame below, whose shared operand owns the failure.
+    if put_card_count_follows(cursor)
+        && let Ok(effect) = cursor.attempt(recognize_move_cards_effect)
+    {
+        return Ok(LocalEffectNode::MoveCards(effect));
     }
     // Every other head is the object-to-zone frame: the shared card operand
     // (a reference, a selection, a zone's cards, a restated antecedent),
