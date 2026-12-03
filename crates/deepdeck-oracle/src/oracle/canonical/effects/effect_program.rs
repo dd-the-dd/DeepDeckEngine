@@ -68,6 +68,11 @@ pub(in crate::oracle::canonical) fn lower_program_steps<E>(
     let mut lowered = Vec::with_capacity(steps.len());
     for (index, step) in steps.iter().enumerate() {
         scope.begin_program_step();
+        scope.set_later_step_shuffles_library(
+            steps[index + 1..]
+                .iter()
+                .any(program_step_shuffles_a_library),
+        );
         let later_reads_cards = steps.get(index + 1).is_some_and(step_reads_observed_cards);
         lowered.push(lower_program_step(
             cursor,
@@ -79,6 +84,34 @@ pub(in crate::oracle::canonical) fn lower_program_steps<E>(
         )?);
     }
     Ok(lowered)
+}
+
+/// Whether a program step shuffles a library whenever it runs: a `shuffle`
+/// instruction of its sentences, of an optional block of them, or of the
+/// action an outcome observes (CR 701.23a). An outcome body runs only on
+/// one path and is not counted.
+fn program_step_shuffles_a_library(step: &EffectProgramNode) -> bool {
+    match step {
+        EffectProgramNode::Sequence(sequence) => {
+            sequence.effects.iter().any(effect_shuffles_a_library)
+        }
+        EffectProgramNode::Optional { body, .. } | EffectProgramNode::OncePerTurn { body } => {
+            program_step_shuffles_a_library(body)
+        }
+        EffectProgramNode::Outcome {
+            producer: OutcomeProducer::Action(action),
+            ..
+        } => program_step_shuffles_a_library(action),
+        EffectProgramNode::Steps(steps) => steps.iter().any(program_step_shuffles_a_library),
+        EffectProgramNode::Outcome {
+            producer: OutcomeProducer::Cost(_),
+            ..
+        }
+        | EffectProgramNode::Alternatives { .. }
+        | EffectProgramNode::Offer { .. }
+        | EffectProgramNode::CreatedReplacement { .. }
+        | EffectProgramNode::Modal { .. } => false,
+    }
 }
 
 /// Whether the first card action a program step lowers reads the observed
@@ -130,11 +163,18 @@ fn lower_program_step<E>(
     // lowered as usual, then its one optional instruction is limited.
     if let EffectProgramNode::OncePerTurn { body } = step {
         let inner_steps = body.steps();
+        let outer_later_shuffles = scope.later_step_shuffles_library();
         let mut steps = Vec::new();
         for (index, inner) in inner_steps.iter().enumerate() {
             if index > 0 {
                 scope.begin_program_step();
             }
+            scope.set_later_step_shuffles_library(
+                outer_later_shuffles
+                    || inner_steps[index + 1..]
+                        .iter()
+                        .any(program_step_shuffles_a_library),
+            );
             let reads = inner_steps
                 .get(index + 1)
                 .map_or(later_reads_cards, step_reads_observed_cards);
