@@ -469,6 +469,142 @@ pub(in crate::oracle::canonical) fn recognize_linked_exile_cards(
     Ok(query.predicate)
 }
 
+/// Where a card population is (CR 400.1): the named zones of a holder
+/// population, or every zone but the battlefield of the cards' owner.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum CardPopulationLocationNode {
+    /// `in your graveyard`, `in graveyards`, `in each player's hand`, `in
+    /// your hand or graveyard`: the zones of a holder (CR 400.1). The holder
+    /// is access scope, never a test of the cards' owner or controller.
+    Zones {
+        holders: ZoneHolderQueryNode,
+        zones: Vec<CardZoneName>,
+    },
+    /// `you own that aren't on the battlefield` (CR 108.3): every zone but
+    /// the battlefield, for the cards the ability controller owns.
+    OwnedOutsideBattlefield,
+}
+
+/// A population of cards outside the battlefield named as a static subject
+/// (`each creature card in your graveyard`, `cards in graveyards`, `creature
+/// cards you own that aren't on the battlefield`): the shared card query
+/// and the location that scopes it. A population is a query, not a choice:
+/// every card that matches belongs to it while it is there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct CardPopulationNode {
+    pub predicate: ObjectPredicate,
+    pub location: CardPopulationLocationNode,
+    /// `each QUERY card`: the distributive singular (`has`); a bare plural
+    /// or `all` is plural (`have`).
+    pub distributive: bool,
+}
+
+impl CardPopulationNode {
+    /// The zones the population reads; `None` for every zone but the
+    /// battlefield.
+    pub(in crate::oracle::canonical) fn zones(&self) -> Option<&[CardZoneName]> {
+        match &self.location {
+            CardPopulationLocationNode::Zones { zones, .. } => Some(zones),
+            CardPopulationLocationNode::OwnedOutsideBattlefield => None,
+        }
+    }
+}
+
+fn population_word(cursor: &OracleTokenCursor<'_>, offset: usize, word: &str) -> bool {
+    cursor
+        .peek_ahead(offset)
+        .is_some_and(|raw| raw.replace('\u{2019}', "'").eq_ignore_ascii_case(word))
+}
+
+/// `that aren't|isn't|are not|is not on the battlefield` after an owned card
+/// noun: the location of the cards outside the battlefield (CR 400.1).
+fn recognize_outside_battlefield_location(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+    cursor.enter("card-population.outside-battlefield");
+    cursor.consume("that")?;
+    if population_word(cursor, 0, "aren't") || population_word(cursor, 0, "isn't") {
+        cursor.advance_to(cursor.position() + 1)?;
+    } else if population_word(cursor, 0, "are") || population_word(cursor, 0, "is") {
+        cursor.advance_to(cursor.position() + 1)?;
+        cursor.consume("not")?;
+    } else {
+        return Err(cursor.fail("`aren't` or `isn't` before `on the battlefield`"));
+    }
+    cursor.consume_phrase(&["on", "the", "battlefield"])
+}
+
+/// `[each|all] QUERY card(s) in HOLDER ZONE[S] [POSTNOMINAL]` or `QUERY
+/// card(s) you own that aren't on the battlefield`: a card population as a
+/// static subject. The card query is the shared coordinated object set (its
+/// heads, connectors and shared trailing qualifiers); the holder and zone
+/// list are the shared zone-holder children; a postnominal qualifier after
+/// the zone (`that's exactly two colors`, `without foretell`) is the shared
+/// postnominal continuation. Without a location the phrase is no population
+/// (a bare `creatures` stays a battlefield collection) and fails here; a
+/// control relation fails because a zone holder is not a controller.
+pub(in crate::oracle::canonical) fn recognize_card_population(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<CardPopulationNode> {
+    cursor.enter("card-population.quantifier");
+    let distributive = population_word(cursor, 0, "each");
+    if distributive || population_word(cursor, 0, "all") {
+        cursor.advance_to(cursor.position() + 1)?;
+    }
+    cursor.enter("card-population.cards");
+    let set = recognize_object_set_query(cursor)?;
+    cursor.require(
+        !set.exclude_source,
+        "a card population without a source exclusion",
+    )?;
+    let related = set.query.into_related_query(cursor)?;
+    cursor.enter("card-population.relation");
+    cursor.require(
+        related.objects.controller.is_none(),
+        "a card population without a control relation (a zone holder is no controller)",
+    )?;
+    let (location, predicate) = match related.ownership {
+        None => {
+            cursor.enter("card-population.location");
+            cursor.consume("in")?;
+            let holders = recognize_zone_holder_query(cursor)?;
+            let zones = recognize_card_zone_list(cursor)?;
+            cursor.enter("card-population.postnominal");
+            let predicate = continue_unrelated_predicate(
+                cursor,
+                ObjectQueryContext::ORDINARY,
+                related.objects.predicate,
+                !distributive,
+            )?;
+            (
+                CardPopulationLocationNode::Zones { holders, zones },
+                predicate,
+            )
+        }
+        Some(ObjectOwnershipScope::AbilityController) => {
+            recognize_outside_battlefield_location(cursor)?;
+            (
+                CardPopulationLocationNode::OwnedOutsideBattlefield,
+                related.objects.predicate,
+            )
+        }
+        Some(_) => {
+            return Err(cursor.fail(
+                "cards the ability controller owns, the one owner a population outside the battlefield names",
+            ));
+        }
+    };
+    cursor.enter("card-population.domain");
+    cursor.require(
+        predicate.is_in_domain(ObjectKind::Card)
+            && crate::oracle::canonical::effects::domain_filter_is_representable(&predicate),
+        "a card noun (`card`, `cards`) whose Boolean filter preserves its domain",
+    )?;
+    Ok(CardPopulationNode {
+        predicate,
+        location,
+        distributive,
+    })
+}
+
 #[cfg(test)]
 #[path = "card_zone_collection_tests.rs"]
 mod tests;

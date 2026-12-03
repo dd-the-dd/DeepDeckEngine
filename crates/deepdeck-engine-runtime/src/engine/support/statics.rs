@@ -495,9 +495,9 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                     || modifier["keyword"].as_str() == Some("myriad"))
                 && modifier.get("condition").is_none_or(condition_supported)
         }
-        Some("grantKeywordAbility" | "grantStaticAbility") => {
-            effective_rules::granted_rule_modifier_supported(modifier).unwrap_or(false)
-        }
+        Some(
+            "grantKeywordAbility" | "grantStaticAbility" | "grantCardRule" | "cardsCantBeTargeted",
+        ) => effective_rules::granted_rule_modifier_supported(modifier).unwrap_or(false),
         Some("grantKeywordToSpells") => {
             player_reference_supported(&modifier["player"])
                 && static_card_filter_supported(&modifier["where"])
