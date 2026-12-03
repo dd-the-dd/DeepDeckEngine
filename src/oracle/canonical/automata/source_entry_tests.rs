@@ -97,35 +97,36 @@ fn prepared_entry_still_accepts_the_absence_of_reminder_text() {
 
 #[test]
 fn altered_prepare_reminder_fails_inside_the_reminder_subautomaton() {
-    let tokens = recognize_entities(
-        "This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so prepares it.)",
-    );
-    let mut cursor = OracleTokenCursor::new("test.source-entry-altered-prepare-reminder", &tokens);
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2, v3, v4, v5) in [
+        (
+            "altered_prepare_reminder_fails_inside_the_reminder_subautomaton",
+            "This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so prepares it.)",
+            "test.source-entry-altered-prepare-reminder",
+            "altered Prepare reminder must not be silently accepted",
+            "replacement.source-entry-state.prepare-reminder.unprepare",
+            "unprepares",
+            "prepares",
+        ),
+        (
+            "prepare_reminder_is_not_accepted_for_other_entering_states",
+            "This land enters tapped. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)",
+            "test.tapped-entry-prepare-reminder",
+            "Prepare reminder is valid only for the prepared state",
+            "replacement.source-entry-state.complete",
+            "end of input",
+            "(",
+        ),
+    ] {
+        let tokens = recognize_entities(v0);
+        let mut cursor = OracleTokenCursor::new(v1, &tokens);
 
-    let failure = recognize_source_entry_state(&mut cursor, &[], None)
-        .expect_err("altered Prepare reminder must not be silently accepted");
+        let failure = recognize_source_entry_state(&mut cursor, &[], None).expect_err(v2);
 
-    assert_eq!(
-        failure.state,
-        "replacement.source-entry-state.prepare-reminder.unprepare"
-    );
-    assert_eq!(failure.expected, "unprepares");
-    assert_eq!(failure.actual.as_deref(), Some("prepares"));
-}
-
-#[test]
-fn prepare_reminder_is_not_accepted_for_other_entering_states() {
-    let tokens = recognize_entities(
-        "This land enters tapped. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)",
-    );
-    let mut cursor = OracleTokenCursor::new("test.tapped-entry-prepare-reminder", &tokens);
-
-    let failure = recognize_source_entry_state(&mut cursor, &[], None)
-        .expect_err("Prepare reminder is valid only for the prepared state");
-
-    assert_eq!(failure.state, "replacement.source-entry-state.complete");
-    assert_eq!(failure.expected, "end of input");
-    assert_eq!(failure.actual.as_deref(), Some("("));
+        assert_eq!(failure.state, v3);
+        assert_eq!(failure.expected, v4);
+        assert_eq!(failure.actual.as_deref(), Some(v5));
+    }
 }
 
 #[test]

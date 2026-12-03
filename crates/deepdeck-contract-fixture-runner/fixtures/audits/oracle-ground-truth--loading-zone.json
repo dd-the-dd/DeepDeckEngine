@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--loading-zone",
+  "cardName": "Loading Zone",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--loading-zone",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Loading Zone",
+      "typeLine": "Enchantment",
+      "manaCost": null,
+      "oracleText": "Warp {G} (You may cast this card from your hand for its warp cost. Exile this enchantment at the beginning of the next end step, then you may cast it from exile on a later turn.)",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

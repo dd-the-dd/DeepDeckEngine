@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--historic-flicker-creature",
+  "cardName": "Historic Flicker Creature",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--historic-flicker-creature",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Historic Flicker Creature",
+      "typeLine": "Creature - Merfolk Soldier",
+      "manaCost": "{4}{U}",
+      "oracleText": "When this creature enters, you may exile target historic permanent you control. If you do, return that card to the battlefield under its owner's control at the beginning of the next end step. (Artifacts, legendaries, and Sagas are historic.)",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

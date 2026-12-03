@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--meticulous-archive",
+  "cardName": "Meticulous Archive",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--meticulous-archive",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Meticulous Archive",
+      "typeLine": "Land - Plains Island",
+      "manaCost": null,
+      "oracleText": "When this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+      "layout": null,
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

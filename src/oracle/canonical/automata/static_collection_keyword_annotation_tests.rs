@@ -9,12 +9,22 @@ fn recognition(text: &str) -> StaticCollectionKeywordRecognition {
 
 #[test]
 fn trample_annotation_attaches_to_the_bound_creature_collection() {
-    assert!(matches!(
-        recognition(
-            "Creatures you control have trample. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)"
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0) in [
+        (
+            "trample_annotation_attaches_to_the_bound_creature_collection",
+            "Creatures you control have trample. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)",
         ),
-        StaticCollectionKeywordRecognition::Parsed(_)
-    ));
+        (
+            "inline_self_subject_reminders_are_preserved",
+            "Creatures you control have reach (This creature can block creatures with flying.).",
+        ),
+    ] {
+        assert!(matches!(
+            recognition(v0),
+            StaticCollectionKeywordRecognition::Parsed(_)
+        ));
+    }
 }
 
 #[test]
@@ -28,16 +38,6 @@ fn another_keyword_and_intersected_collection_reuse_the_subject_child() {
     assert!(matches!(
         recognition(
             "Artifact creatures you control have trample and reach. (Each of those creatures can block creatures with flying.)"
-        ),
-        StaticCollectionKeywordRecognition::Parsed(_)
-    ));
-}
-
-#[test]
-fn inline_self_subject_reminders_are_preserved() {
-    assert!(matches!(
-        recognition(
-            "Creatures you control have reach (This creature can block creatures with flying.)."
         ),
         StaticCollectionKeywordRecognition::Parsed(_)
     ));

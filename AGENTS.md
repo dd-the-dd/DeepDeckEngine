@@ -116,11 +116,14 @@ These rules apply to every agent working in this repository.
 - Split large test files by domain as production modules are extracted.
 - Integration tests are linked into one harness per package (`autotests = false`):
   a new `tests/<name>.rs` must be declared as `mod <name>;` in that package's
-  `tests/integration.rs` (root: `integration`, `audits` or its own `[[test]]`
-  when it mutates process-wide state). Select it with
+  `tests/integration.rs` (root: `integration`, `slow` for full-game
+  simulations, or its own `[[test]]` when it mutates process-wide state). Select it with
   `cargo test -p <pkg> --test integration <name>::`. Do not add
   `ci-unit-tests-N` cfgs; CI partitions unit tests at run time with
   `scripts/run-test-partitions.ps1`.
+- Record a grammar or engine gap as a known-gap fixture row that pins today's
+  diagnostic, never as an ignored Rust test. When a fixture replaces a Rust
+  test, add the mapping to `docs/test-migration-ledger.md` (CI checks it).
 - Follow the test tiers in `docs/oracle-compositional-compiler.md`. The local edit
   loop runs focused units/DATA; feature completion runs the meaningful advanced
   gates. Do not replay every heavyweight suite after every edit.

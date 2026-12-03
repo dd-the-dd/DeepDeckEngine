@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--innkeepers-talent",
+  "cardName": "Innkeeper's Talent",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--innkeepers-talent",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Innkeeper's Talent",
+      "typeLine": "Enchantment - Class",
+      "manaCost": null,
+      "oracleText": "At the beginning of combat on your turn, put a +1/+1 counter on target creature you control.",
+      "layout": null,
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

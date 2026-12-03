@@ -102,14 +102,39 @@ fn plain_cycling_expands_to_a_hand_discard_draw_and_composes_with_other_abilitie
 
 #[test]
 fn cycling_reminder_and_cost_contradictions_fail_explicitly() {
-    for text in [
-        "Cycling {3} ({3}, Discard this card: Draw two cards.)",
-        "Cycling {3} ({2}, Discard this card: Draw a card.)",
-        "Cycling {3} ({3}: Draw a card.)",
-        "Cycling—Pay 2 life.",
-        "Cycling {3}. Draw a card.",
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2, v3, v4, v5) in [
+        (
+            "cycling_reminder_and_cost_contradictions_fail_explicitly",
+            "Cycling {3} ({3}, Discard this card: Draw two cards.)",
+            "Cycling {3} ({2}, Discard this card: Draw a card.)",
+            "Cycling {3} ({3}: Draw a card.)",
+            "Cycling—Pay 2 life.",
+            "Cycling {3}. Draw a card.",
+            "Land",
+        ),
+        (
+            "malformed_color_distributions_fail_explicitly",
+            "{T}: Add three mana of any one colors.",
+            "{T}: Add two mana in any combination of color.",
+            "{T}: Add two mana in any combination colors.",
+            "{T}: Add three mana of any two color.",
+            "{T}: Add two mana in any combination of colors that a land an opponent controls could produce.",
+            "Artifact",
+        ),
+        (
+            "entering_tapped_exemption_near_misses_fail_explicitly",
+            "This land enters tapped unless you have two or more players.",
+            "This land enters tapped unless you have two or more cards.",
+            "This land enters tapped unless you have two opponents.",
+            "This land enters tapped unless you have two or more opponents and a Forest.",
+            "This land enters tapped unless an opponent has two or more opponents.",
+            "Land",
+        ),
     ] {
-        rejected("Land", text);
+        for text in [v0, v1, v2, v3, v4] {
+            rejected(v5, text);
+        }
     }
 }
 
@@ -144,19 +169,6 @@ fn mana_color_distribution_is_a_typed_choice_of_the_shared_any_color_child() {
     let add = &rules[0]["effects"][0];
     assert_eq!(add["mana"], json!({"kind": "chooseColors", "amount": 4}));
     assert_eq!(add["spendRestriction"]["kind"], "castSpell");
-}
-
-#[test]
-fn malformed_color_distributions_fail_explicitly() {
-    for text in [
-        "{T}: Add three mana of any one colors.",
-        "{T}: Add two mana in any combination of color.",
-        "{T}: Add two mana in any combination colors.",
-        "{T}: Add three mana of any two color.",
-        "{T}: Add two mana in any combination of colors that a land an opponent controls could produce.",
-    ] {
-        rejected("Artifact", text);
-    }
 }
 
 fn entry_condition(rules: &[Value]) -> &Value {
@@ -226,19 +238,6 @@ fn entering_tapped_exemptions_reuse_shared_count_and_presence_conditions() {
 }
 
 #[test]
-fn entering_tapped_exemption_near_misses_fail_explicitly() {
-    for text in [
-        "This land enters tapped unless you have two or more players.",
-        "This land enters tapped unless you have two or more cards.",
-        "This land enters tapped unless you have two opponents.",
-        "This land enters tapped unless you have two or more opponents and a Forest.",
-        "This land enters tapped unless an opponent has two or more opponents.",
-    ] {
-        rejected("Land", text);
-    }
-}
-
-#[test]
 fn devoid_and_umbra_armor_join_the_shared_keyword_vocabulary() {
     let rules = canonical_rules(
         "Hyena Umbra",
@@ -271,12 +270,26 @@ fn devoid_and_umbra_armor_join_the_shared_keyword_vocabulary() {
 
 #[test]
 fn keyword_reminder_mismatches_fail_explicitly() {
-    for text in [
-        "Devoid (This card is colorless.)",
-        "Umbra armor (If enchanted creature would be destroyed, instead destroy this Aura.)",
-        "Umbra",
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2, v3) in [
+        (
+            "keyword_reminder_mismatches_fail_explicitly",
+            "Devoid (This card is colorless.)",
+            "Umbra armor (If enchanted creature would be destroyed, instead destroy this Aura.)",
+            "Umbra",
+            "Enchantment — Aura",
+        ),
+        (
+            "token_characteristic_sentence_near_misses_fail_explicitly",
+            "Create two 1/1 white Soldier creature tokens. It has flying.",
+            "Create a 1/1 white Soldier creature token. They have flying.",
+            "Create two 1/1 white Soldier creature tokens. They have flying until end of turn.",
+            "Sorcery",
+        ),
     ] {
-        rejected("Enchantment — Aura", text);
+        for text in [v0, v1, v2] {
+            rejected(v3, text);
+        }
     }
 }
 
@@ -417,15 +430,4 @@ fn token_characteristic_sentence_adds_abilities_to_the_created_tokens() {
         "Create a 2/2 white Knight creature token. It has vigilance.",
     );
     assert_eq!(rules[0]["effects"][0]["kind"], "createTokens");
-}
-
-#[test]
-fn token_characteristic_sentence_near_misses_fail_explicitly() {
-    for text in [
-        "Create two 1/1 white Soldier creature tokens. It has flying.",
-        "Create a 1/1 white Soldier creature token. They have flying.",
-        "Create two 1/1 white Soldier creature tokens. They have flying until end of turn.",
-    ] {
-        rejected("Sorcery", text);
-    }
 }

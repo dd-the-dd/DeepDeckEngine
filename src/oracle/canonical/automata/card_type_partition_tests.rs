@@ -25,20 +25,25 @@ fn sequence_exports_the_shared_exhaustive_card_type_vocabulary() {
 
 #[test]
 fn invalid_selection_zone_reports_the_local_destination_state() {
-    let text = "When this creature enters, reveal the top three cards of your library. For each card type, you may put a card of that type from among the revealed cards into your graveyard. Put the rest on the bottom of your library in a random order.";
-    let tokens = recognize_entities(text);
-    let mut cursor = OracleTokenCursor::new("card-type-partition-test", &tokens);
-    let failure = recognize_card_type_partition_sequence(&mut cursor, &[], None)
-        .expect_err("wrong destination must fail");
-    assert_eq!(failure.state, "selection.per-card-type.destination");
-}
-
-#[test]
-fn duplicate_reminder_type_reports_the_typed_list_state() {
-    let text = "When this creature enters, reveal the top three cards of your library. For each card type, you may put a card of that type from among the revealed cards into your hand. Put the rest on the bottom of your library in a random order. (Artifact, artifact, and land are card types.)";
-    let tokens = recognize_entities(text);
-    let mut cursor = OracleTokenCursor::new("card-type-partition-test", &tokens);
-    let failure = recognize_card_type_partition_sequence(&mut cursor, &[], None)
-        .expect_err("duplicate reminder type must fail");
-    assert_eq!(failure.state, "reminder.card-types.unique");
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2) in [
+        (
+            "invalid_selection_zone_reports_the_local_destination_state",
+            "When this creature enters, reveal the top three cards of your library. For each card type, you may put a card of that type from among the revealed cards into your graveyard. Put the rest on the bottom of your library in a random order.",
+            "wrong destination must fail",
+            "selection.per-card-type.destination",
+        ),
+        (
+            "duplicate_reminder_type_reports_the_typed_list_state",
+            "When this creature enters, reveal the top three cards of your library. For each card type, you may put a card of that type from among the revealed cards into your hand. Put the rest on the bottom of your library in a random order. (Artifact, artifact, and land are card types.)",
+            "duplicate reminder type must fail",
+            "reminder.card-types.unique",
+        ),
+    ] {
+        let text = v0;
+        let tokens = recognize_entities(text);
+        let mut cursor = OracleTokenCursor::new("card-type-partition-test", &tokens);
+        let failure = recognize_card_type_partition_sequence(&mut cursor, &[], None).expect_err(v1);
+        assert_eq!(failure.state, v2);
+    }
 }

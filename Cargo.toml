@@ -18,10 +18,6 @@ members = [
 ]
 resolver = "3"
 
-[features]
-# Runs integration tests quarantined in docs/coverage-targets.md as ordinary tests.
-coverage-targets = []
-
 [dependencies]
 dotenvy = "0.15"
 rand = "0.8"
@@ -62,5 +58,5 @@ name = "playable_model"
 path = "tests/playable_model.rs"
 
 [[test]]
-name = "audits"
-path = "tests/audits.rs"
+name = "slow"
+path = "tests/slow.rs"

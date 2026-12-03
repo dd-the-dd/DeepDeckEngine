@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/hob-parser-batch--burn-burn-tree-and-fern",
+  "cardName": "Burn, Burn, Tree and Fern",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "hob-parser-batch--burn-burn-tree-and-fern",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Burn, Burn, Tree and Fern",
+      "typeLine": "Enchantment - Saga",
+      "manaCost": "{2}{R}",
+      "oracleText": "III, IV — Add {R}.",
+      "layout": null,
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

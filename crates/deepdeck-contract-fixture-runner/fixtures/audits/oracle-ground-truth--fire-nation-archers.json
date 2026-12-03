@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--fire-nation-archers",
+  "cardName": "Fire Nation Archers",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--fire-nation-archers",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Fire Nation Archers",
+      "typeLine": "Creature — Human Soldier Archer",
+      "manaCost": null,
+      "oracleText": "{5}: This creature deals 2 damage to each opponent. Create a 2/2 red Soldier creature token.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

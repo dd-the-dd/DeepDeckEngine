@@ -217,22 +217,26 @@ fn bare_ward_is_not_accepted_as_a_parameterless_keyword() {
 
 #[test]
 fn reminder_cannot_change_the_exalted_modifier() {
-    let failure = recognize(
-        "Exalted (Whenever a creature you control attacks alone, that creature gets +2/+2 until end of turn.)",
-    )
-    .expect_err("different modifier must fail");
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2, v3) in [
+        (
+            "reminder_cannot_change_the_exalted_modifier",
+            "Exalted (Whenever a creature you control attacks alone, that creature gets +2/+2 until end of turn.)",
+            "different modifier must fail",
+            "+2/+2",
+            "the Exalted +1/+1 modifier",
+        ),
+        (
+            "reminder_requires_the_attacks_alone_event",
+            "Exalted (Whenever a creature you control attacks together, that creature gets +1/+1 until end of turn.)",
+            "different attack cardinality must fail",
+            "together",
+            "alone",
+        ),
+    ] {
+        let failure = recognize(v0).expect_err(v1);
 
-    assert_eq!(failure.actual.as_deref(), Some("+2/+2"));
-    assert_eq!(failure.expected, "the Exalted +1/+1 modifier");
-}
-
-#[test]
-fn reminder_requires_the_attacks_alone_event() {
-    let failure = recognize(
-        "Exalted (Whenever a creature you control attacks together, that creature gets +1/+1 until end of turn.)",
-    )
-    .expect_err("different attack cardinality must fail");
-
-    assert_eq!(failure.actual.as_deref(), Some("together"));
-    assert_eq!(failure.expected, "alone");
+        assert_eq!(failure.actual.as_deref(), Some(v2));
+        assert_eq!(failure.expected, v3);
+    }
 }

@@ -9,13 +9,11 @@
 
 mod agent_manifest_contract;
 mod backend_contract;
-mod best_of_session;
 mod commander_qualification;
 mod deck_storage_sections;
 mod interactive_session;
-mod multiplayer_simulation;
+mod oracle_parser_architecture;
 mod outside_game_dungeons;
-mod random_game_engine;
 
 // `playable_model` stays a separate `[[test]]` binary: it points the card
 // catalog's process-wide `OnceLock` at a fixture through

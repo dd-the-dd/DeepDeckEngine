@@ -430,12 +430,23 @@ fn the_card_a_move_put_onto_the_battlefield_is_the_antecedent() {
 /// a move of several cards is no singular antecedent.
 #[test]
 fn the_moved_card_antecedent_near_misses() {
-    for oracle in [
-        "Return target creature card from your graveyard to the battlefield. That land gains haste until end of turn.",
-        "Return up to two target creature cards from your graveyard to the battlefield. It gains haste until end of turn.",
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1) in [
+        (
+            "the_moved_card_antecedent_near_misses",
+            "Return target creature card from your graveyard to the battlefield. That land gains haste until end of turn.",
+            "Return up to two target creature cards from your graveyard to the battlefield. It gains haste until end of turn.",
+        ),
+        (
+            "performer_near_misses",
+            "Each player create a 1/1 green Saproling creature token.",
+            "Its owner creates a 1/1 white Spirit creature token with flying.",
+        ),
     ] {
-        let (status, _, _) = parse(SORCERY, oracle);
-        assert_ne!(status, "canonical", "{oracle}");
+        for oracle in [v0, v1] {
+            let (status, _, _) = parse(SORCERY, oracle);
+            assert_ne!(status, "canonical", "{oracle}");
+        }
     }
 }
 
@@ -553,19 +564,6 @@ fn another_player_performs_the_ordinary_instruction() {
     // Unused recombination: an opponent population creating tokens.
     let tokens = effects(SORCERY, "Each opponent creates a Treasure token.");
     assert_eq!(tokens[0]["kind"], "forEachPlayer", "{tokens:#?}");
-}
-
-/// Near misses: the verb must agree with the performer, and a possessive
-/// performer needs its object.
-#[test]
-fn performer_near_misses() {
-    for oracle in [
-        "Each player create a 1/1 green Saproling creature token.",
-        "Its owner creates a 1/1 white Spirit creature token with flying.",
-    ] {
-        let (status, _, _) = parse(SORCERY, oracle);
-        assert_ne!(status, "canonical", "{oracle}");
-    }
 }
 
 /// A subjectless verb of the same sentence continues the performer of the

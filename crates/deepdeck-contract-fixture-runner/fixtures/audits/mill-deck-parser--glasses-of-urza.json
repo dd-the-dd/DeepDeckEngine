@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/mill-deck-parser--glasses-of-urza",
+  "cardName": "Glasses of Urza",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "mill-deck-parser--glasses-of-urza",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Glasses of Urza",
+      "typeLine": "Artifact",
+      "manaCost": "{1}",
+      "oracleText": "{T}: Look at target player's hand.",
+      "layout": null,
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

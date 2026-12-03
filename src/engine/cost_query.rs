@@ -460,23 +460,6 @@ impl GameEngine {
             .ok_or_else(|| EngineError::new("casting reduction total exceeds i32"))?;
         Ok((total.max(0), colored))
     }
-
-    #[cfg(test)]
-    pub(super) fn global_casting_cost_reduction(
-        &self,
-        player_id: &str,
-        card: &CardDefinition,
-        source_zone: &str,
-    ) -> i32 {
-        self.checked_global_casting_cost_reduction(
-            player_id,
-            card,
-            source_zone,
-            &BTreeMap::new(),
-            None,
-        )
-        .expect("historical cost fixture must have a supported checked query")
-    }
 }
 
 #[cfg(test)]

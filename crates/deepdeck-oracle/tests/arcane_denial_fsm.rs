@@ -163,34 +163,29 @@ fn missing_optional_draw_count_is_a_committed_native_failure() {
 
 #[test]
 fn unsupported_delayed_step_is_reported_by_the_shared_temporal_child() {
-    let parsed = parse(
-        "Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's draw step.",
-    );
-    let ability = &parsed.abilities[0];
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2) in [
+        (
+            "unsupported_delayed_step_is_reported_by_the_shared_temporal_child",
+            "Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's draw step.",
+            "effect.delayed-step.step",
+            "draw",
+        ),
+        (
+            "trailing_sentence_fails_full_consumption_in_the_sequence_parent",
+            "Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's upkeep. Draw a card.",
+            "sequence.counter-delayed-draw.complete",
+            "Draw",
+        ),
+    ] {
+        let parsed = parse(v0);
+        let ability = &parsed.abilities[0];
 
-    assert_eq!(ability.recognizer, RecognizerProvenance::Native);
-    assert_eq!(ability.status, "unsupported");
-    assert_eq!(
-        ability.diagnostics[0].state.as_deref(),
-        Some("effect.delayed-step.step")
-    );
-    assert_eq!(ability.diagnostics[0].found.as_deref(), Some("draw"));
-}
-
-#[test]
-fn trailing_sentence_fails_full_consumption_in_the_sequence_parent() {
-    let parsed = parse(
-        "Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's upkeep. Draw a card.",
-    );
-    let ability = &parsed.abilities[0];
-
-    assert_eq!(ability.recognizer, RecognizerProvenance::Native);
-    assert_eq!(ability.status, "unsupported");
-    assert_eq!(
-        ability.diagnostics[0].state.as_deref(),
-        Some("sequence.counter-delayed-draw.complete")
-    );
-    assert_eq!(ability.diagnostics[0].found.as_deref(), Some("Draw"));
+        assert_eq!(ability.recognizer, RecognizerProvenance::Native);
+        assert_eq!(ability.status, "unsupported");
+        assert_eq!(ability.diagnostics[0].state.as_deref(), Some(v1));
+        assert_eq!(ability.diagnostics[0].found.as_deref(), Some(v2));
+    }
 }
 
 #[test]

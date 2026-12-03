@@ -20,28 +20,27 @@ fn try_sequence<'a>(
 
 #[test]
 fn rejected_candidate_rolls_back_after_a_successful_first_effect() {
-    let text = "draw a card. seek a creature card.";
-    let tokens = recognize_entities(text);
-    let (outcome, cursor) = try_sequence(&tokens);
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0) in [
+        (
+            "rejected_candidate_rolls_back_after_a_successful_first_effect",
+            "draw a card. seek a creature card.",
+        ),
+        (
+            "successful_draw_cut_does_not_leak_to_an_unsupported_following_child",
+            "draw a card and seek a creature card.",
+        ),
+    ] {
+        let text = v0;
+        let tokens = recognize_entities(text);
+        let (outcome, cursor) = try_sequence(&tokens);
 
-    assert!(matches!(
-        outcome,
-        EffectSequenceParseAttempt::RejectedCandidate(_)
-    ));
-    assert_eq!(cursor.position(), 0);
-}
-
-#[test]
-fn successful_draw_cut_does_not_leak_to_an_unsupported_following_child() {
-    let text = "draw a card and seek a creature card.";
-    let tokens = recognize_entities(text);
-    let (outcome, cursor) = try_sequence(&tokens);
-
-    assert!(matches!(
-        outcome,
-        EffectSequenceParseAttempt::RejectedCandidate(_)
-    ));
-    assert_eq!(cursor.position(), 0);
+        assert!(matches!(
+            outcome,
+            EffectSequenceParseAttempt::RejectedCandidate(_)
+        ));
+        assert_eq!(cursor.position(), 0);
+    }
 }
 
 #[test]

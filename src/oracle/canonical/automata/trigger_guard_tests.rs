@@ -81,28 +81,30 @@ fn serial_boolean_commas_require_a_later_explicit_connector() {
 
 #[test]
 fn an_effect_with_its_own_and_is_not_a_condition_list_item() {
-    let tokens =
-        recognize_entities("if you control an artifact, you gain 1 life and you gain 2 life.");
-    let mut cursor = OracleTokenCursor::new("test.trigger-guard", &tokens);
-    let Some(BooleanConditionNode::Atom(_)) = guard(&mut cursor).unwrap() else {
-        panic!("the single presence condition remains atomic");
-    };
-    cursor.consume(",").unwrap();
-    assert_eq!(cursor.peek(), Some("you"));
-    assert_eq!(cursor.peek_ahead(1), Some("gain"));
-}
-
-#[test]
-fn bare_serial_comma_does_not_invent_boolean_meaning() {
-    let tokens =
-        recognize_entities("if you control an artifact, you control an enchantment, draw a card.");
-    let mut cursor = OracleTokenCursor::new("test.trigger-guard", &tokens);
-    let Some(BooleanConditionNode::Atom(_)) = guard(&mut cursor).unwrap() else {
-        panic!("an unresolved comma remains the parent's boundary");
-    };
-    cursor.consume(",").unwrap();
-    assert_eq!(cursor.peek(), Some("you"));
-    assert_eq!(cursor.peek_ahead(1), Some("control"));
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2) in [
+        (
+            "an_effect_with_its_own_and_is_not_a_condition_list_item",
+            "if you control an artifact, you gain 1 life and you gain 2 life.",
+            "the single presence condition remains atomic",
+            "gain",
+        ),
+        (
+            "bare_serial_comma_does_not_invent_boolean_meaning",
+            "if you control an artifact, you control an enchantment, draw a card.",
+            "an unresolved comma remains the parent's boundary",
+            "control",
+        ),
+    ] {
+        let tokens = recognize_entities(v0);
+        let mut cursor = OracleTokenCursor::new("test.trigger-guard", &tokens);
+        let Some(BooleanConditionNode::Atom(_)) = guard(&mut cursor).unwrap() else {
+            panic!("{v1}");
+        };
+        cursor.consume(",").unwrap();
+        assert_eq!(cursor.peek(), Some("you"));
+        assert_eq!(cursor.peek_ahead(1), Some(v2));
+    }
 }
 
 #[test]

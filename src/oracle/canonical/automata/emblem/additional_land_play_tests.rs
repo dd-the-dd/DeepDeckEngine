@@ -13,46 +13,58 @@ fn recognize(text: &str) -> super::super::super::super::MachineResult<PlayerModi
 
 #[test]
 fn controller_one_land_modifier_is_typed_and_consumed_completely() {
-    assert_eq!(
-        recognize("You may play an additional land on each of your turns.")
-            .expect("canonical modifier parses"),
-        PlayerModifierNode::AdditionalLandPlay {
-            player: LocalPlayerReference::Controller,
-            count: NumericExpression::Atom(NumericAtom::Integer(1)),
-        }
-    );
-}
-
-#[test]
-fn numeric_sibling_reuses_the_shared_expression_child() {
-    assert_eq!(
-        recognize("You may play two additional lands on each of your turns.")
-            .expect("plural numeric sibling parses"),
-        PlayerModifierNode::AdditionalLandPlay {
-            player: LocalPlayerReference::Controller,
-            count: NumericExpression::Atom(NumericAtom::Integer(2)),
-        }
-    );
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2) in [
+        (
+            "controller_one_land_modifier_is_typed_and_consumed_completely",
+            "You may play an additional land on each of your turns.",
+            "canonical modifier parses",
+            1,
+        ),
+        (
+            "numeric_sibling_reuses_the_shared_expression_child",
+            "You may play two additional lands on each of your turns.",
+            "plural numeric sibling parses",
+            2,
+        ),
+    ] {
+        assert_eq!(
+            recognize(v0).expect(v1),
+            PlayerModifierNode::AdditionalLandPlay {
+                player: LocalPlayerReference::Controller,
+                count: NumericExpression::Atom(NumericAtom::Integer(v2)),
+            }
+        );
+    }
 }
 
 #[test]
 fn temporary_duration_does_not_become_a_static_permission() {
-    let failure = recognize("You may play an additional land this turn.")
-        .expect_err("temporary permission requires a different parent");
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2, v3, v4) in [
+        (
+            "temporary_duration_does_not_become_a_static_permission",
+            "You may play an additional land this turn.",
+            "temporary permission requires a different parent",
+            "modifier.additional-land-play.period.on",
+            "this",
+            "on",
+        ),
+        (
+            "singular_plural_disagreement_is_a_structured_failure",
+            "You may play two additional land on each of your turns.",
+            "two requires the plural land noun",
+            "modifier.additional-land-play.land",
+            "land",
+            "lands",
+        ),
+    ] {
+        let failure = recognize(v0).expect_err(v1);
 
-    assert_eq!(failure.state, "modifier.additional-land-play.period.on");
-    assert_eq!(failure.actual.as_deref(), Some("this"));
-    assert_eq!(failure.expected, "on");
-}
-
-#[test]
-fn singular_plural_disagreement_is_a_structured_failure() {
-    let failure = recognize("You may play two additional land on each of your turns.")
-        .expect_err("two requires the plural land noun");
-
-    assert_eq!(failure.state, "modifier.additional-land-play.land");
-    assert_eq!(failure.actual.as_deref(), Some("land"));
-    assert_eq!(failure.expected, "lands");
+        assert_eq!(failure.state, v2);
+        assert_eq!(failure.actual.as_deref(), Some(v3));
+        assert_eq!(failure.expected, v4);
+    }
 }
 
 #[test]

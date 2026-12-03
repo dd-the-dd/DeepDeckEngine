@@ -28,7 +28,6 @@ mod blasphemous_act_fsm;
 mod boros_charm_fsm;
 mod boseiju_who_endures_fsm;
 mod brazen_borrower_fsm;
-mod card_coverage;
 mod cavern_of_souls_fsm;
 mod chaos_warp_fsm;
 mod chosen_land_type_fsm;

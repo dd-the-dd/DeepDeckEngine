@@ -85,32 +85,39 @@ fn numeric_digit_uses_the_shared_expression_grammar() {
 
 #[test]
 fn literal_one_requires_the_singular_card_noun() {
-    let failure = parse("Target opponent discards one cards.", None)
-        .expect_err("literal one with plural cards is a near miss");
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2, v3, v4) in [
+        (
+            "literal_one_requires_the_singular_card_noun",
+            "Target opponent discards one cards.",
+            "literal one with plural cards is a near miss",
+            "counted-card.noun",
+            "cards",
+            "agreement",
+        ),
+        (
+            "that_player_without_a_binding_is_a_committed_failure",
+            "That player discards two cards.",
+            "an unbound player reference must not become a target",
+            "player-subject.bound.resolve",
+            "That",
+            "prior player binding",
+        ),
+        (
+            "malformed_random_modifier_is_a_committed_near_miss",
+            "You discard a card at choice.",
+            "an `at` modifier must complete as `at random`",
+            "selection-method.random.mode",
+            "choice",
+            "random",
+        ),
+    ] {
+        let failure = parse(v0, None).expect_err(v1);
 
-    assert_eq!(failure.state, "counted-card.noun");
-    assert_eq!(failure.actual.as_deref(), Some("cards"));
-    assert!(failure.expected.contains("agreement"));
-}
-
-#[test]
-fn that_player_without_a_binding_is_a_committed_failure() {
-    let failure = parse("That player discards two cards.", None)
-        .expect_err("an unbound player reference must not become a target");
-
-    assert_eq!(failure.state, "player-subject.bound.resolve");
-    assert_eq!(failure.actual.as_deref(), Some("That"));
-    assert!(failure.expected.contains("prior player binding"));
-}
-
-#[test]
-fn malformed_random_modifier_is_a_committed_near_miss() {
-    let failure = parse("You discard a card at choice.", None)
-        .expect_err("an `at` modifier must complete as `at random`");
-
-    assert_eq!(failure.state, "selection-method.random.mode");
-    assert_eq!(failure.actual.as_deref(), Some("choice"));
-    assert!(failure.expected.contains("random"));
+        assert_eq!(failure.state, v2);
+        assert_eq!(failure.actual.as_deref(), Some(v3));
+        assert!(failure.expected.contains(v4));
+    }
 }
 
 #[test]

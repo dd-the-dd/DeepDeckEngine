@@ -1,0 +1,120 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "coverage-targets/oracle-engine-contracts",
+  "cases": [
+    {
+      "id": "linked-exile-copy--mandatory-artifact-variant-uses-the-same-executable-contract",
+      "request": {
+        "cardName": "Test Reflection",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{U}",
+        "oracleText": "Enchant artifact you control\nWhen this Aura enters, exile target artifact other than enchanted permanent until this Aura leaves the battlefield. Enchanted permanent becomes a copy of that permanent until this Aura leaves the battlefield.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "sequence.connector-or-end",
+            "found": "other"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linked-exile-copy--optional-linked-exile-and-attached-copy-are-executable-primitives",
+      "request": {
+        "cardName": "Test Reflection",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{U}",
+        "oracleText": "Enchant creature you control\nWhen this Aura enters, exile up to one target creature other than enchanted creature until this Aura leaves the battlefield. Enchanted creature becomes a copy of that creature until this Aura leaves the battlefield.\nEnchanted creature has ward {2}.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "sequence.connector-or-end",
+            "found": "other"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rest-in-peace--rest-in-peace-native-rules-are-primitive-and-executable",
+      "request": {
+        "cardName": "Rest in Peace",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this enchantment enters, exile all graveyards.\nIf a card or token would be put into a graveyard from anywhere, exile it instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ]
+      }
+    }
+  ]
+}

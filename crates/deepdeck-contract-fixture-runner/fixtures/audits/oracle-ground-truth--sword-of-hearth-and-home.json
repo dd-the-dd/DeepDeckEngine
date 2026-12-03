@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--sword-of-hearth-and-home",
+  "cardName": "Sword of Hearth and Home",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--sword-of-hearth-and-home",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Sword of Hearth and Home",
+      "typeLine": "Artifact - Equipment",
+      "manaCost": null,
+      "oracleText": "Equipped creature gets +2/+2 and has protection from green and from white.",
+      "layout": null,
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

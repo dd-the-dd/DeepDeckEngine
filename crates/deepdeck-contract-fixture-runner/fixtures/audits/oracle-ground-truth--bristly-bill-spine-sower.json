@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--bristly-bill-spine-sower",
+  "cardName": "Bristly Bill, Spine Sower",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--bristly-bill-spine-sower",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Bristly Bill, Spine Sower",
+      "typeLine": "Creature",
+      "manaCost": "{X}",
+      "oracleText": "Landfall â€” Whenever a land you control enters, put a +1/+1 counter on target creature.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

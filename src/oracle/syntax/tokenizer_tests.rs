@@ -195,36 +195,29 @@ fn ordinal_draw_and_source_transform_vocabulary_have_no_unknown_tokens() {
 
 #[test]
 fn rounded_library_count_vocabulary_has_no_unknown_tokens() {
-    let tokens = recognize_entities(
-        "Draw cards equal to half the number of cards in your library, rounded up.",
-    );
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0) in [
+        (
+            "rounded_library_count_vocabulary_has_no_unknown_tokens",
+            "Draw cards equal to half the number of cards in your library, rounded up.",
+        ),
+        (
+            "loyalty_composition_vocabulary_has_no_unknown_tokens",
+            "+2: Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -1/-0 until end of turn. −3: Return target instant or sorcery card from your graveyard to your hand. If it's a green card, add one mana of any color. −7: Draw cards equal to half the number of cards in your library, rounded up. You get an emblem with \"You have no maximum hand size.\"",
+        ),
+    ] {
+        let tokens = recognize_entities(v0);
 
-    assert!(
-        tokens.iter().all(|token| token.token_type != "unknown"),
-        "unexpected UNKNOWN tokens: {:?}",
-        tokens
-            .iter()
-            .filter(|token| token.token_type == "unknown")
-            .map(|token| token.raw.as_str())
-            .collect::<Vec<_>>()
-    );
-}
-
-#[test]
-fn loyalty_composition_vocabulary_has_no_unknown_tokens() {
-    let tokens = recognize_entities(
-        "+2: Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -1/-0 until end of turn. −3: Return target instant or sorcery card from your graveyard to your hand. If it's a green card, add one mana of any color. −7: Draw cards equal to half the number of cards in your library, rounded up. You get an emblem with \"You have no maximum hand size.\"",
-    );
-
-    assert!(
-        tokens.iter().all(|token| token.token_type != "unknown"),
-        "unexpected UNKNOWN tokens: {:?}",
-        tokens
-            .iter()
-            .filter(|token| token.token_type == "unknown")
-            .map(|token| token.raw.as_str())
-            .collect::<Vec<_>>()
-    );
+        assert!(
+            tokens.iter().all(|token| token.token_type != "unknown"),
+            "unexpected UNKNOWN tokens: {:?}",
+            tokens
+                .iter()
+                .filter(|token| token.token_type == "unknown")
+                .map(|token| token.raw.as_str())
+                .collect::<Vec<_>>()
+        );
+    }
 }
 
 #[test]

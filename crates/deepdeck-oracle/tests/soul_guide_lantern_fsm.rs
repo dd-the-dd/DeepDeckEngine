@@ -3,8 +3,6 @@ use deepdeck_oracle::oracle::{
 };
 use serde_json::{Value, json};
 
-const SOUL_GUIDE_LANTERN_ORACLE: &str = "When this artifact enters, exile target card from a graveyard.\n{T}, Sacrifice this artifact: Exile each opponent's graveyard.\n{1}, {T}, Sacrifice this artifact: Draw a card.";
-
 fn parse(name: &str, type_line: &str, mana_cost: &str, oracle_text: &str) -> OracleCardParseResult {
     parse_oracle_card(OracleCardParseRequest {
         card_name: name.to_string(),
@@ -18,10 +16,6 @@ fn parse(name: &str, type_line: &str, mana_cost: &str, oracle_text: &str) -> Ora
 
 fn self_ref() -> Value {
     json!({ "kind": "self" })
-}
-
-fn controller() -> Value {
-    json!({ "kind": "controllerOf", "object": self_ref() })
 }
 
 fn target_graveyard_card() -> Value {
@@ -68,74 +62,6 @@ fn entry_exile_rule() -> Value {
     })
 }
 
-#[cfg_attr(
-    not(feature = "coverage-targets"),
-    ignore = "coverage target: Soul-Guide Lantern; see docs/coverage-targets.md"
-)]
-#[test]
-fn soul_guide_lantern_is_fully_native_primitive_and_unlinked() {
-    let parsed = parse(
-        "Soul-Guide Lantern",
-        "Artifact",
-        "{1}",
-        SOUL_GUIDE_LANTERN_ORACLE,
-    );
-
-    assert_eq!(parsed.status, "canonical");
-    assert_eq!(parsed.abilities.len(), 3);
-    assert!(parsed.abilities.iter().all(|ability| {
-        ability.recognizer == RecognizerProvenance::Native
-            && ability
-                .entities
-                .iter()
-                .all(|entity| entity.token_type != "unknown")
-    }));
-    let rules = parsed
-        .abilities
-        .iter()
-        .map(|ability| ability.rule.clone().expect("native rule"))
-        .collect::<Vec<_>>();
-    assert_eq!(
-        rules,
-        vec![
-            entry_exile_rule(),
-            json!({
-                "kind": "activatedAbility",
-                "source": self_ref(),
-                "costs": [
-                    { "kind": "tap", "object": self_ref() },
-                    { "kind": "sacrificePermanent", "permanent": self_ref() },
-                ],
-                "declaration": { "kind": "castingDeclaration", "decisions": [] },
-                "effects": [{
-                    "kind": "exileAllGraveyards",
-                    "exceptPlayer": controller(),
-                }],
-            }),
-            json!({
-                "kind": "activatedAbility",
-                "source": self_ref(),
-                "costs": [
-                    { "kind": "payMana", "manaCost": "{1}" },
-                    { "kind": "tap", "object": self_ref() },
-                    { "kind": "sacrificePermanent", "permanent": self_ref() },
-                ],
-                "declaration": { "kind": "castingDeclaration", "decisions": [] },
-                "effects": [{
-                    "kind": "drawCards",
-                    "player": controller(),
-                    "count": { "kind": "integer", "value": 1 },
-                }],
-            }),
-        ]
-    );
-
-    let serialized = serde_json::to_string(&rules).expect("rules serialize");
-    assert!(!serialized.contains("exileTargetCardWithSource"));
-    assert!(!serialized.contains("exiledWithSource"));
-    assert!(!serialized.contains("linkId"));
-}
-
 #[test]
 fn source_entry_targeted_graveyard_exile_generalizes_across_source_kinds_and_articles() {
     for text in [
@@ -147,40 +73,6 @@ fn source_entry_targeted_graveyard_exile_generalizes_across_source_kinds_and_art
         assert_eq!(parsed.abilities[0].recognizer, RecognizerProvenance::Native);
         assert_eq!(parsed.abilities[0].rule.as_ref(), Some(&entry_exile_rule()));
     }
-}
-
-#[cfg_attr(
-    not(feature = "coverage-targets"),
-    ignore = "coverage target: Soul-Guide Lantern; see docs/coverage-targets.md"
-)]
-#[test]
-fn activated_zone_collection_generalizes_all_vs_opponents() {
-    let opponents = parse(
-        "Test Relic",
-        "Artifact",
-        "{1}",
-        "{T}, Sacrifice this artifact: Exile each opponent's graveyard.",
-    );
-    let all = parse(
-        "Test Vessel",
-        "Artifact",
-        "{1}",
-        "{1}, Sacrifice this artifact: Exile all graveyards.",
-    );
-
-    assert_eq!(
-        opponents.abilities[0].recognizer,
-        RecognizerProvenance::Native
-    );
-    assert_eq!(all.abilities[0].recognizer, RecognizerProvenance::Native);
-    assert_eq!(
-        opponents.abilities[0].rule.as_ref().unwrap()["effects"][0],
-        json!({ "kind": "exileAllGraveyards", "exceptPlayer": controller() })
-    );
-    assert_eq!(
-        all.abilities[0].rule.as_ref().unwrap()["effects"][0],
-        json!({ "kind": "exileAllGraveyards" })
-    );
 }
 
 #[test]

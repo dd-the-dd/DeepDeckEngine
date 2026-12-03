@@ -127,26 +127,33 @@ fn delve_without_reminder_is_a_generic_native_sibling() {
 
 #[test]
 fn malformed_delve_reminder_is_a_committed_native_failure() {
-    let parsed = parse(
-        "Test Delver",
-        "Creature",
-        "{4}{U}",
-        "Delve (Each card you exile from your graveyard while casting this spell pays for {2}.)",
-    );
-    let ability = &parsed.abilities[0];
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2, v3) in [
+        (
+            "malformed_delve_reminder_is_a_committed_native_failure",
+            "Delve (Each card you exile from your graveyard while casting this spell pays for {2}.)",
+            "keyword-delve",
+            "keyword.delve.reminder.payment",
+            "{2}",
+        ),
+        (
+            "entering_counter_decision_rejects_an_unbound_exile_anaphor",
+            "This creature enters with a +1/+1 counter on it for each instant or sorcery card exiled with them.",
+            "decision-entry-counters",
+            "replacement.decision-entry-counters.exile-reference",
+            "them",
+        ),
+    ] {
+        let parsed = parse("Test Delver", "Creature", "{4}{U}", v0);
+        let ability = &parsed.abilities[0];
 
-    assert_eq!(ability.recognizer, RecognizerProvenance::Native);
-    assert_eq!(ability.status, "unsupported");
-    assert!(ability.rule.is_none());
-    assert_eq!(
-        ability.diagnostics[0].automaton.as_deref(),
-        Some("keyword-delve")
-    );
-    assert_eq!(
-        ability.diagnostics[0].state.as_deref(),
-        Some("keyword.delve.reminder.payment")
-    );
-    assert_eq!(ability.diagnostics[0].found.as_deref(), Some("{2}"));
+        assert_eq!(ability.recognizer, RecognizerProvenance::Native);
+        assert_eq!(ability.status, "unsupported");
+        assert!(ability.rule.is_none());
+        assert_eq!(ability.diagnostics[0].automaton.as_deref(), Some(v1));
+        assert_eq!(ability.diagnostics[0].state.as_deref(), Some(v2));
+        assert_eq!(ability.diagnostics[0].found.as_deref(), Some(v3));
+    }
 }
 
 #[test]
@@ -166,30 +173,6 @@ fn delve_rejects_trailing_unconsumed_tokens_inside_the_native_family() {
         Some("keyword.delve.reminder-or-complete")
     );
     assert_eq!(ability.diagnostics[0].found.as_deref(), Some("flying"));
-}
-
-#[test]
-fn entering_counter_decision_rejects_an_unbound_exile_anaphor() {
-    let parsed = parse(
-        "Test Delver",
-        "Creature",
-        "{4}{U}",
-        "This creature enters with a +1/+1 counter on it for each instant or sorcery card exiled with them.",
-    );
-    let ability = &parsed.abilities[0];
-
-    assert_eq!(ability.recognizer, RecognizerProvenance::Native);
-    assert_eq!(ability.status, "unsupported");
-    assert!(ability.rule.is_none());
-    assert_eq!(
-        ability.diagnostics[0].automaton.as_deref(),
-        Some("decision-entry-counters")
-    );
-    assert_eq!(
-        ability.diagnostics[0].state.as_deref(),
-        Some("replacement.decision-entry-counters.exile-reference")
-    );
-    assert_eq!(ability.diagnostics[0].found.as_deref(), Some("them"));
 }
 
 #[test]

@@ -48,20 +48,33 @@ fn variable_and_zero_quantities_share_the_numeric_child() {
 
 #[test]
 fn unbound_variable_reports_the_local_binding_state() {
-    let text = "{G}, {T}: Earthbend X. Activate only as a sorcery.";
-    let tokens = recognize_entities(text);
-    let mut cursor = OracleTokenCursor::new("earthbend-test", &tokens);
-    let failure = recognize_earthbend_activation(&mut cursor).expect_err("unbound X fails");
-    assert_eq!(failure.state, "earthbend.action.variable-binding");
-}
-
-#[test]
-fn nonland_reminder_target_is_rejected_by_the_target_contract() {
-    let text = "{G}, {T}: Earthbend 2. Activate only as a sorcery. (Target creature you control becomes a 0/0 creature with haste that's still a land. Put two +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)";
-    let tokens = recognize_entities(text);
-    let mut cursor = OracleTokenCursor::new("earthbend-test", &tokens);
-    let failure = recognize_earthbend_activation(&mut cursor).expect_err("nonland fails");
-    assert_eq!(failure.state, "earthbend.reminder.target-shape");
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2) in [
+        (
+            "unbound_variable_reports_the_local_binding_state",
+            "{G}, {T}: Earthbend X. Activate only as a sorcery.",
+            "unbound X fails",
+            "earthbend.action.variable-binding",
+        ),
+        (
+            "nonland_reminder_target_is_rejected_by_the_target_contract",
+            "{G}, {T}: Earthbend 2. Activate only as a sorcery. (Target creature you control becomes a 0/0 creature with haste that's still a land. Put two +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)",
+            "nonland fails",
+            "earthbend.reminder.target-shape",
+        ),
+        (
+            "divergent_return_destination_reports_the_return_child",
+            "{G}, {T}: Earthbend 2. Activate only as a sorcery. (Target land you control becomes a 0/0 creature with haste that's still a land. Put two +1/+1 counters on it. When it dies or is exiled, return it to its owner's hand tapped.)",
+            "near miss fails",
+            "earthbend.reminder.return.action",
+        ),
+    ] {
+        let text = v0;
+        let tokens = recognize_entities(text);
+        let mut cursor = OracleTokenCursor::new("earthbend-test", &tokens);
+        let failure = recognize_earthbend_activation(&mut cursor).expect_err(v1);
+        assert_eq!(failure.state, v2);
+    }
 }
 
 #[test]
@@ -71,13 +84,4 @@ fn reminder_quantity_mismatch_reports_the_local_validation_state() {
     let mut cursor = OracleTokenCursor::new("earthbend-test", &tokens);
     let failure = recognize_earthbend_activation(&mut cursor).expect_err("mismatch fails");
     assert_eq!(failure.state, "earthbend.reminder.quantity-match");
-}
-
-#[test]
-fn divergent_return_destination_reports_the_return_child() {
-    let text = "{G}, {T}: Earthbend 2. Activate only as a sorcery. (Target land you control becomes a 0/0 creature with haste that's still a land. Put two +1/+1 counters on it. When it dies or is exiled, return it to its owner's hand tapped.)";
-    let tokens = recognize_entities(text);
-    let mut cursor = OracleTokenCursor::new("earthbend-test", &tokens);
-    let failure = recognize_earthbend_activation(&mut cursor).expect_err("near miss fails");
-    assert_eq!(failure.state, "earthbend.reminder.return.action");
 }

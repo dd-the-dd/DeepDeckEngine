@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--drown-in-dreams",
+  "cardName": "Drown in Dreams",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--drown-in-dreams",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Drown in Dreams",
+      "typeLine": "Sorcery",
+      "manaCost": "{X}",
+      "oracleText": "Choose one. If you control a commander as you cast this spell, you may choose both instead.\nâ€¢ Target player draws X cards.\nâ€¢ Target player mills twice X cards.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

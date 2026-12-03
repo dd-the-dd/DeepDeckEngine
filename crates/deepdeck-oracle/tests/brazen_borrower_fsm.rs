@@ -162,38 +162,27 @@ fn this_token_sibling_uses_the_same_native_restriction() {
 
 #[test]
 fn unknown_selector_keyword_reports_the_native_selector_state() {
-    let parsed = parse_single(
-        "Sky Watcher",
-        "Creature \u{2014} Bird",
-        "This creature can block only creatures with skybound.",
-    );
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1) in [
+        (
+            "unknown_selector_keyword_reports_the_native_selector_state",
+            "This creature can block only creatures with skybound.",
+            "selector.keyword-qualifier.keyword",
+        ),
+        (
+            "attack_near_miss_is_rejected_by_the_native_action_state",
+            "This creature can attack only creatures with flying.",
+            "block-restriction.action",
+        ),
+    ] {
+        let parsed = parse_single("Sky Watcher", "Creature \u{2014} Bird", v0);
 
-    assert_eq!(parsed.status, "unsupported", "{parsed:#?}");
-    assert_eq!(parsed.abilities[0].recognizer, RecognizerProvenance::Native);
-    let diagnostic = &parsed.abilities[0].diagnostics[0];
-    assert_eq!(diagnostic.automaton.as_deref(), Some("block-restriction"));
-    assert_eq!(
-        diagnostic.state.as_deref(),
-        Some("selector.keyword-qualifier.keyword")
-    );
-}
-
-#[test]
-fn attack_near_miss_is_rejected_by_the_native_action_state() {
-    let parsed = parse_single(
-        "Sky Watcher",
-        "Creature \u{2014} Bird",
-        "This creature can attack only creatures with flying.",
-    );
-
-    assert_eq!(parsed.status, "unsupported", "{parsed:#?}");
-    assert_eq!(parsed.abilities[0].recognizer, RecognizerProvenance::Native);
-    let diagnostic = &parsed.abilities[0].diagnostics[0];
-    assert_eq!(diagnostic.automaton.as_deref(), Some("block-restriction"));
-    assert_eq!(
-        diagnostic.state.as_deref(),
-        Some("block-restriction.action")
-    );
+        assert_eq!(parsed.status, "unsupported", "{parsed:#?}");
+        assert_eq!(parsed.abilities[0].recognizer, RecognizerProvenance::Native);
+        let diagnostic = &parsed.abilities[0].diagnostics[0];
+        assert_eq!(diagnostic.automaton.as_deref(), Some("block-restriction"));
+        assert_eq!(diagnostic.state.as_deref(), Some(v1));
+    }
 }
 
 #[test]

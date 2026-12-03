@@ -54,16 +54,23 @@ fn another_opponent_creature_is_the_same_frame() {
 
 #[test]
 fn another_verb_after_the_subject_is_a_mismatch_at_the_verb() {
-    let (failure, _) =
-        recognize("Whenever a creature you control fights, put a +1/+1 counter on it.");
-    let failure = failure.expect_err("`fights` is no object-action verb");
-    assert_eq!(failure.state, "event.object-action.verb");
-}
-
-#[test]
-fn a_plural_subject_is_not_one_acting_permanent() {
-    let (failure, _) =
-        recognize("Whenever one or more creatures you control exploit a creature, draw a card.");
-    let failure = failure.expect_err("a plural subject fails");
-    assert_eq!(failure.state, "event.object-action.subject");
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2) in [
+        (
+            "another_verb_after_the_subject_is_a_mismatch_at_the_verb",
+            "Whenever a creature you control fights, put a +1/+1 counter on it.",
+            "`fights` is no object-action verb",
+            "event.object-action.verb",
+        ),
+        (
+            "a_plural_subject_is_not_one_acting_permanent",
+            "Whenever one or more creatures you control exploit a creature, draw a card.",
+            "a plural subject fails",
+            "event.object-action.subject",
+        ),
+    ] {
+        let (failure, _) = recognize(v0);
+        let failure = failure.expect_err(v1);
+        assert_eq!(failure.state, v2);
+    }
 }

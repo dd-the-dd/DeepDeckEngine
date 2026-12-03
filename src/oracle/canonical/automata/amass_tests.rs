@@ -32,18 +32,26 @@ fn supported_amass_subtypes_lower_to_typed_singular_values() {
 
 #[test]
 fn amass_requires_the_oracle_plural_subtype_form() {
-    let failure = recognize("amass Orc 1").expect_err("singular subtype must fail");
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2) in [
+        (
+            "amass_requires_the_oracle_plural_subtype_form",
+            "amass Orc 1",
+            "singular subtype must fail",
+            "Orc",
+        ),
+        (
+            "amass_never_guesses_an_unknown_subtype",
+            "amass Elves 1",
+            "unknown subtype must fail",
+            "Elves",
+        ),
+    ] {
+        let failure = recognize(v0).expect_err(v1);
 
-    assert_eq!(failure.actual.as_deref(), Some("Orc"));
-    assert_eq!(failure.expected, "a plural supported amass subtype");
-}
-
-#[test]
-fn amass_never_guesses_an_unknown_subtype() {
-    let failure = recognize("amass Elves 1").expect_err("unknown subtype must fail");
-
-    assert_eq!(failure.actual.as_deref(), Some("Elves"));
-    assert_eq!(failure.expected, "a plural supported amass subtype");
+        assert_eq!(failure.actual.as_deref(), Some(v2));
+        assert_eq!(failure.expected, "a plural supported amass subtype");
+    }
 }
 
 #[test]

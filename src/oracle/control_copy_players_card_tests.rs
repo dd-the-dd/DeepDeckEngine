@@ -226,13 +226,28 @@ fn exchange_control_requires_one_pair_of_targets() {
 
 #[test]
 fn control_change_near_misses_fail_explicitly() {
-    for text in [
-        "Exchange control of target creature.",
-        "Exchange control of two target creatures until end of turn.",
-        "Gain control of target creature until end of your next turn.",
-        "Gain control of target player.",
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2, v3, v4) in [
+        (
+            "control_change_near_misses_fail_explicitly",
+            "Exchange control of target creature.",
+            "Exchange control of two target creatures until end of turn.",
+            "Gain control of target creature until end of your next turn.",
+            "Gain control of target player.",
+            "Sorcery",
+        ),
+        (
+            "copy_near_misses_fail_explicitly",
+            "Copy target creature.",
+            "You may choose new targets for the copy.",
+            "Copy target instant or sorcery spell. You may choose new targets for the copies.",
+            "Copy target instant spell. Draw a card. You may choose new targets for the copy.",
+            "Instant",
+        ),
     ] {
-        assert_not_canonical("Probe", "Sorcery", text);
+        for text in [v0, v1, v2, v3] {
+            assert_not_canonical("Probe", v4, text);
+        }
     }
 }
 
@@ -304,16 +319,4 @@ fn copy_target_spell_with_new_targets_permission() {
     );
     assert_eq!(rule["effects"][0]["mayChooseNewTargets"], false);
     assert_eq!(rule["effects"][1]["kind"], "drawCards");
-}
-
-#[test]
-fn copy_near_misses_fail_explicitly() {
-    for text in [
-        "Copy target creature.",
-        "You may choose new targets for the copy.",
-        "Copy target instant or sorcery spell. You may choose new targets for the copies.",
-        "Copy target instant spell. Draw a card. You may choose new targets for the copy.",
-    ] {
-        assert_not_canonical("Probe", "Instant", text);
-    }
 }

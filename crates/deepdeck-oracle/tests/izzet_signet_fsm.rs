@@ -63,38 +63,32 @@ fn sibling_compound_cost_and_fixed_output_use_the_same_automata() {
 
 #[test]
 fn unsupported_output_symbol_is_a_committed_shared_child_failure() {
-    let parsed = parse("{1}, {T}: Add {U}{X}.");
-    let ability = &parsed.abilities[0];
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2) in [
+        (
+            "unsupported_output_symbol_is_a_committed_shared_child_failure",
+            "{1}, {T}: Add {U}{X}.",
+            "mana.fixed.symbol",
+            "{X}",
+        ),
+        (
+            "dangling_compound_cost_does_not_fall_back",
+            "{1}, {T}, : Add {U}{R}.",
+            "cost.payment.verb",
+            ":",
+        ),
+    ] {
+        let parsed = parse(v0);
+        let ability = &parsed.abilities[0];
 
-    assert_eq!(ability.recognizer, RecognizerProvenance::Native);
-    assert_eq!(ability.status, "unsupported");
-    assert!(ability.rule.is_none());
-    assert_eq!(
-        ability.diagnostics[0].automaton.as_deref(),
-        Some("activated-mana-ability")
-    );
-    assert_eq!(
-        ability.diagnostics[0].state.as_deref(),
-        Some("mana.fixed.symbol")
-    );
-    assert_eq!(ability.diagnostics[0].found.as_deref(), Some("{X}"));
-}
-
-#[test]
-fn dangling_compound_cost_does_not_fall_back() {
-    let parsed = parse("{1}, {T}, : Add {U}{R}.");
-    let ability = &parsed.abilities[0];
-
-    assert_eq!(ability.recognizer, RecognizerProvenance::Native);
-    assert_eq!(ability.status, "unsupported");
-    assert!(ability.rule.is_none());
-    assert_eq!(
-        ability.diagnostics[0].automaton.as_deref(),
-        Some("activated-mana-ability")
-    );
-    assert_eq!(
-        ability.diagnostics[0].state.as_deref(),
-        Some("cost.payment.verb")
-    );
-    assert_eq!(ability.diagnostics[0].found.as_deref(), Some(":"));
+        assert_eq!(ability.recognizer, RecognizerProvenance::Native);
+        assert_eq!(ability.status, "unsupported");
+        assert!(ability.rule.is_none());
+        assert_eq!(
+            ability.diagnostics[0].automaton.as_deref(),
+            Some("activated-mana-ability")
+        );
+        assert_eq!(ability.diagnostics[0].state.as_deref(), Some(v1));
+        assert_eq!(ability.diagnostics[0].found.as_deref(), Some(v2));
+    }
 }

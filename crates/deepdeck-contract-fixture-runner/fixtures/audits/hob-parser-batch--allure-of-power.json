@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/hob-parser-batch--allure-of-power",
+  "cardName": "Allure of Power",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "hob-parser-batch--allure-of-power",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Allure of Power",
+      "typeLine": "Instant - Adventure",
+      "manaCost": "{1}{B}",
+      "oracleText": "As an additional cost to cast this spell, sacrifice a creature.\nDraw two cards.",
+      "layout": null,
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

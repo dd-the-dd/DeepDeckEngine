@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/hob-parser-batch--bombur-gentle-dreamer",
+  "cardName": "Bombur, Gentle Dreamer",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "hob-parser-batch--bombur-gentle-dreamer",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Bombur, Gentle Dreamer",
+      "typeLine": "Legendary Creature - Dwarf Citizen",
+      "manaCost": "{2}{R}",
+      "oracleText": "Bombur doesn't untap during your untap step unless you have an enduring story.",
+      "layout": null,
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

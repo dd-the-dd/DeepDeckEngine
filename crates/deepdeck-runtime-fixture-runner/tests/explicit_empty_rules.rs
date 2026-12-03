@@ -66,8 +66,22 @@ fn missing_rules_injects_the_fixture_rule_for_action_sources() {
 
 #[test]
 fn explicit_empty_rules_prevents_fixture_rule_injection() {
-    let result = run_fixture(fixture(Some(json!([])), 0));
+    // With the fixture rule injected the source is a castable draw spell
+    // (see the test above). An explicit empty rule list keeps the sorcery
+    // without a spell ability, so the engine offers no canonical cast for it.
+    let mut fixture = fixture(Some(json!([])), 0);
+    fixture.actions.clear();
+    fixture.assertions = vec![
+        serde_json::from_value(json!({
+            "kind": "spellCastAvailable",
+            "controllerId": "player-0",
+            "sourceDefinitionId": "fixture-source",
+            "equals": false
+        }))
+        .expect("availability assertion decodes"),
+    ];
+    let result = run_fixture(fixture);
 
-    assert!(matches!(result.status, FixtureStatus::Passed));
+    assert!(matches!(result.status, FixtureStatus::Passed), "{result:?}");
     assert!(result.assertions.iter().all(|assertion| assertion.passed));
 }

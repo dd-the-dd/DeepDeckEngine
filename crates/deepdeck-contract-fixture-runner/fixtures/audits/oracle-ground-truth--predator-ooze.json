@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--predator-ooze",
+  "cardName": "Predator Ooze",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--predator-ooze",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Predator Ooze",
+      "typeLine": "Creature — Ooze",
+      "manaCost": "{G}{G}{G}",
+      "oracleText": "Whenever a creature dealt damage by this creature this turn dies, put a +1/+1 counter on this creature.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

@@ -71,20 +71,24 @@ fn activated_ability_validates_the_surveil_reminder_before_the_annotation_stop()
 
 #[test]
 fn a_scry_worded_reminder_after_surveil_fails_in_the_surveil_destination_state() {
-    let failure = sequence(
-        "Surveil 1. (Look at the top card of your library. You may put that card on the bottom.)",
-    )
-    .expect_err("scry wording must not validate a surveil");
-    assert_eq!(failure.state, "effect.surveil.reminder.destination");
-}
-
-#[test]
-fn a_surveil_worded_reminder_after_scry_fails_in_the_scry_destination_state() {
-    let failure = sequence(
-        "Scry 1. (Look at the top card of your library. You may put it into your graveyard.)",
-    )
-    .expect_err("surveil wording must not validate a scry");
-    assert_eq!(failure.state, "effect.scry.reminder.destination");
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2) in [
+        (
+            "a_scry_worded_reminder_after_surveil_fails_in_the_surveil_destination_state",
+            "Surveil 1. (Look at the top card of your library. You may put that card on the bottom.)",
+            "scry wording must not validate a surveil",
+            "effect.surveil.reminder.destination",
+        ),
+        (
+            "a_surveil_worded_reminder_after_scry_fails_in_the_scry_destination_state",
+            "Scry 1. (Look at the top card of your library. You may put it into your graveyard.)",
+            "surveil wording must not validate a scry",
+            "effect.scry.reminder.destination",
+        ),
+    ] {
+        let failure = sequence(v0).expect_err(v1);
+        assert_eq!(failure.state, v2);
+    }
 }
 
 #[test]

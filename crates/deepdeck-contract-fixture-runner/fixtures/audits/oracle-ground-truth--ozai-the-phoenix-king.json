@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--ozai-the-phoenix-king",
+  "cardName": "Ozai, the Phoenix King",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--ozai-the-phoenix-king",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Ozai, the Phoenix King",
+      "typeLine": "Legendary Creature â€” Human Noble",
+      "manaCost": null,
+      "oracleText": "If you would lose unspent mana, that mana becomes red instead.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--elvish-reclaimer",
+  "cardName": "Elvish Reclaimer",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--elvish-reclaimer",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Elvish Reclaimer",
+      "typeLine": "Enchantment",
+      "manaCost": "{2}",
+      "oracleText": "This creature gets +2/+2 as long as there are three or more land cards in your graveyard.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

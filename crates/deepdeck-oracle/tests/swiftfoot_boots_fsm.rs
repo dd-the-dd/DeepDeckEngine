@@ -98,25 +98,6 @@ fn other_keyword_pairs_and_mana_costs_reuse_the_same_children() {
 }
 
 #[test]
-#[cfg_attr(
-    not(feature = "coverage-targets"),
-    ignore = "coverage target: granted-keyword reminder schema validation; see docs/coverage-targets.md"
-)]
-fn altered_attachment_keyword_reminder_is_never_accepted() {
-    // Reminder text is validated against the granted keyword; an altered body
-    // must not be discarded as an arbitrary parenthetical.
-    let parsed = parse_equipment(
-        "Test Malformed Equipment",
-        "Equipped creature has hexproof. (It can't be the target of spells or abilities your opponents own.)",
-    );
-    let ability = &parsed.abilities[0];
-    assert_eq!(ability.status, "unsupported");
-    assert!(ability.rule.is_none());
-    assert_eq!(ability.recognizer, RecognizerProvenance::Native);
-    assert_eq!(ability.diagnostics[0].found.as_deref(), Some("own"));
-}
-
-#[test]
 fn claimed_near_misses_fail_in_the_responsible_child_state() {
     for (oracle_text, automaton, state, found) in [
         // The static parent owns `and` between keyword and predicate lists,

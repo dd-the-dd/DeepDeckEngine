@@ -14,12 +14,20 @@ fn class_level_header_consumes_mana_colon_level_and_integer() {
 
 #[test]
 fn class_level_header_rejects_levels_below_two_and_non_integer_values() {
-    assert_eq!(recognize("{1}{B}: Level 1"), None);
-    assert_eq!(recognize("{1}{B}: Level X"), None);
-}
-
-#[test]
-fn class_level_header_requires_complete_token_consumption() {
-    assert_eq!(recognize("{1}{B}: Level 2 now"), None);
-    assert_eq!(recognize("{1}{B}: Level 2."), None);
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1) in [
+        (
+            "class_level_header_rejects_levels_below_two_and_non_integer_values",
+            "{1}{B}: Level 1",
+            "{1}{B}: Level X",
+        ),
+        (
+            "class_level_header_requires_complete_token_consumption",
+            "{1}{B}: Level 2 now",
+            "{1}{B}: Level 2.",
+        ),
+    ] {
+        assert_eq!(recognize(v0), None);
+        assert_eq!(recognize(v1), None);
+    }
 }
