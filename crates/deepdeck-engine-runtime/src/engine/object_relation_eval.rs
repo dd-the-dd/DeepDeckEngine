@@ -1110,7 +1110,6 @@ impl GameEngine {
                         })
                 })
             }
-
             (Some("blocking"), ObjectFilterView::Permanent(permanent)) => {
                 self.state.combat.blockers.iter().any(|block| {
                     block.blocker_id == permanent.instance_id && anchored(&block.attacker_id)

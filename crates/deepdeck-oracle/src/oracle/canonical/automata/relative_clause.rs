@@ -50,7 +50,6 @@
 //!             | Pronoun Share
 //!             | Pronoun "convoked" Anchor                CR 702.51c
 //!             | Pronoun "could" "enchant" Anchor         CR 303.4a, 303.4f
-
 //! Participle := "attached" "to"                        CR 301.5, 303.4
 //!             | "blocking" ["or" "blocked" "by"]        CR 509.1
 //!             | "blocked" "by"
