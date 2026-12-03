@@ -74,6 +74,7 @@ impl GameEngine {
                 GameStep::PrecombatMain | GameStep::PostcombatMain
             );
         self.push_companion_actions(&session, player_index, player, active_main, &mut actions)?;
+        self.push_planar_die_actions(&session, player_index, player, &mut actions)?;
         self.push_land_play_actions(
             player,
             active_main,

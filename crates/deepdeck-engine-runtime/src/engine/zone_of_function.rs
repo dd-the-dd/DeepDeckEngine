@@ -137,6 +137,9 @@ pub(super) fn trigger_zone_observed(rule: &Value) -> bool {
         ZoneOfFunction::Graveyard => triggered_event_variants(&rule["event"])
             .into_iter()
             .all(graveyard_event_observed),
+        ZoneOfFunction::Command => triggered_event_variants(&rule["event"])
+            .into_iter()
+            .all(command_zone::command_zone_event_observed),
         _ => true,
     }
 }
@@ -198,6 +201,9 @@ impl GameEngine {
                 source.controller = source.owner.clone();
                 (source, "graveyard")
             })
+            // Face-up planes, phenomena and schemes observe the same
+            // families from the command zone (`command_zone`).
+            .chain(self.command_zone_trigger_sources())
             .collect()
     }
 

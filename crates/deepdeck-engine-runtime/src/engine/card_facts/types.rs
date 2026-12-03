@@ -48,6 +48,7 @@ pub(in crate::engine) fn is_deck_library_card(card: &CardDefinition) -> bool {
         && !card.is_game_piece
         && !has_card_type(card, "token")
         && !is_commander_definition(card)
+        && !super::super::command_zone::is_variant_deck_card(card)
 }
 
 pub(in crate::engine) fn is_deck_library_card_for_mode(
@@ -55,7 +56,11 @@ pub(in crate::engine) fn is_deck_library_card_for_mode(
     game_mode: GameMode,
 ) -> bool {
     if game_mode == GameMode::Training {
-        !card.is_sideboard && !card.is_token && !card.is_game_piece && !has_card_type(card, "token")
+        !card.is_sideboard
+            && !card.is_token
+            && !card.is_game_piece
+            && !has_card_type(card, "token")
+            && !super::super::command_zone::is_variant_deck_card(card)
     } else {
         is_deck_library_card(card)
     }

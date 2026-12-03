@@ -141,6 +141,89 @@ pub(in crate::oracle::canonical) enum LocalTriggerEventNode {
         subject: DamageDealer,
         complement: super::DamageDealtComplement,
     },
+    /// An event of the command-zone variants (Planechase, Archenemy), read
+    /// by `recognize_command_zone_event`. Only an ability of a command-zone
+    /// face observes it (`trigger_program.rs`, CR 311.4, 314.4).
+    CommandZone(CommandZoneEventNode),
+}
+
+/// The events of planes, phenomena and schemes (CR 311.7, 312.5, 701.31,
+/// 701.32, 901.9). Each is one runtime event kind; the acting player of a
+/// player form is `you` (CR 701.31a, 701.32a: only the planar controller
+/// planeswalks or rolls the planar die, only the archenemy sets a scheme in
+/// motion), and the observed card, when there is one, is the ability's own
+/// source or a scheme predicate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum CommandZoneEventNode {
+    /// `chaos ensues` (CR 311.7, 901.9b): no actor; the chaos ability is
+    /// controlled by the planar controller.
+    ChaosEnsued,
+    /// `you roll the planar die` (CR 901.9, 901.9d).
+    PlanarDieRolled,
+    /// `you planeswalk to SOURCE`, `you planeswalk here` (CR 701.31d,
+    /// 901.11b): the source is the plane turned face up.
+    PlaneswalkedTo,
+    /// `you planeswalk away from SOURCE|here` (CR 701.31d, 901.11b): the
+    /// source is a plane turned face down.
+    PlaneswalkedAwayFrom,
+    /// `you encounter SOURCE` (CR 312.5): the source phenomenon is moved off
+    /// the planar deck and turned face up.
+    Encountered,
+    /// `you set this scheme in motion` (CR 701.32, 904.9).
+    SourceSchemeSetInMotion,
+    /// `you set a [non-ongoing|ongoing] scheme in motion` (CR 701.32b): any
+    /// scheme of the ability's controller, filtered by the Ongoing supertype
+    /// when written.
+    SchemeSetInMotion { ongoing: Option<bool> },
+}
+
+impl CommandZoneEventNode {
+    /// The events only a planar card (plane or phenomenon) observes.
+    pub(in crate::oracle::canonical) fn is_planar(self) -> bool {
+        matches!(
+            self,
+            Self::ChaosEnsued
+                | Self::PlanarDieRolled
+                | Self::PlaneswalkedTo
+                | Self::PlaneswalkedAwayFrom
+                | Self::Encountered
+        )
+    }
+
+    /// The events only a scheme observes.
+    pub(in crate::oracle::canonical) fn is_scheme(self) -> bool {
+        matches!(
+            self,
+            Self::SourceSchemeSetInMotion | Self::SchemeSetInMotion { .. }
+        )
+    }
+}
+
+/// `chaos ensues` (CR 311.7, 901.9b) or a player form of a command-zone
+/// event (`player_event.rs`). `chaos` is no subject article here: the
+/// complete two-word clause is the event, so `target chaos` and a card name
+/// containing `chaos` keep failing in their own readers.
+pub(in crate::oracle::canonical) fn recognize_command_zone_event(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+) -> MachineResult<LocalTriggerEventNode> {
+    cursor.enter("event.command-zone.start");
+    let chaos = cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("chaos"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("ensues"));
+    if chaos {
+        cursor.enter("event.command-zone.chaos");
+        cursor.consume_phrase(&["chaos", "ensues"])?;
+        return Ok(LocalTriggerEventNode::CommandZone(
+            CommandZoneEventNode::ChaosEnsued,
+        ));
+    }
+    super::recognize_command_zone_player_event(cursor, name_links, name_failure)
+        .map(LocalTriggerEventNode::CommandZone)
 }
 
 /// The object that deals the damage of a local damage event.

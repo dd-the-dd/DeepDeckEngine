@@ -20674,6 +20674,9 @@ mod verb_lexicon_rows_runtime;
 #[path = "tests/random_outcome_runtime.rs"]
 mod random_outcome_runtime;
 
+#[path = "tests/command_zone_variants_runtime.rs"]
+mod command_zone_variants_runtime;
+
 #[path = "tests/choice_quantity_runtime.rs"]
 mod choice_quantity_runtime;
 #[path = "tests/choose_instruction_runtime.rs"]

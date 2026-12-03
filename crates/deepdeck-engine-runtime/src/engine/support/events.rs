@@ -13,6 +13,9 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
     if let Some(supported) = observed_state_events::observed_state_event_supported(event) {
         return supported;
     }
+    if let Some(supported) = command_zone::command_zone_event_supported(event) {
+        return supported;
+    }
     if let Some(supported) = player_event_matchers::player_outcome_event_supported(event) {
         return supported;
     }
@@ -373,7 +376,14 @@ pub(in crate::engine) fn triggered_rule_supported(rule: &Value) -> bool {
         && rule.get("triggerZone").is_none_or(|zone| {
             matches!(
                 zone.as_str(),
-                Some("battlefield" | "graveyard" | "hand" | "exile" | "commandZoneOrBattlefield")
+                Some(
+                    "battlefield"
+                        | "graveyard"
+                        | "hand"
+                        | "exile"
+                        | "command"
+                        | "commandZoneOrBattlefield"
+                )
             )
         })
         && zone_of_function::trigger_zone_observed(rule)

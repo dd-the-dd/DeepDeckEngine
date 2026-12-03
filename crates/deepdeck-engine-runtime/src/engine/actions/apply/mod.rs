@@ -48,6 +48,9 @@ impl GameEngine {
         {
             return self.apply_companion_to_hand(action, player_index);
         }
+        if Self::is_planar_die_action(action) {
+            return self.apply_planar_die_action(action, player_index);
+        }
         if action
             .decisions
             .get("lifeForMana")

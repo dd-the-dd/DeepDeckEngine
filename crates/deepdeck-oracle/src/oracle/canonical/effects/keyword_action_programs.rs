@@ -737,6 +737,7 @@ pub(in crate::oracle::canonical) fn lower_controller_keyword_action(
         ControllerKeywordAction::ExchangeZones(ZoneExchange(None)) => {
             Err("the two zones of an exchange (CR 701.12a)".to_string())
         }
+        ControllerKeywordAction::CommandZone(action) => Ok(vec![lower_command_zone_action(action)]),
     }
 }
 

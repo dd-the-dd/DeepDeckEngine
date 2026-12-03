@@ -121,6 +121,12 @@ impl UnsupportedWord {
 /// Classifies the unlinked word at `start`: catalog mechanics first, then the
 /// tokenizer's action vocabulary and the shared verb lexicon (any inflection),
 /// then rules verbs without grammar.
+///
+/// The catalog keyword actions `planeswalk` and `abandon` (CR 701.31,
+/// 701.33) have controller-action frames (`command_zone_action.rs`) that the
+/// effect sequence reads before any name resolution; a remaining
+/// classification here labels only their forms without a frame
+/// (`planeswalk to it`, `abandon that scheme`).
 /// `None` keeps the name resolver's diagnostic.
 pub(in crate::oracle::canonical) fn classify_unsupported_word(
     tokens: &[RecognizedEntity],

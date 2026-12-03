@@ -1,6 +1,7 @@
 use super::super::*;
 use crate::oracle::{
-    characteristic_vocabulary::type_line_has_permanent_card_type, syntax::AbilityInput,
+    CommandZoneFace, characteristic_vocabulary::type_line_has_permanent_card_type,
+    command_zone_face, syntax::AbilityInput,
 };
 
 /// Outcomes preserve ownership from the typed event envelope. Cursor
@@ -59,6 +60,10 @@ fn compile_recognized_trigger_program(
     let battlefield_face = !envelope.event.requires_permanent_face()
         || envelope.event.functions_on_the_stack()
         || type_line_has_permanent_card_type(input.face_type_line);
+    // A plane, phenomenon or scheme functions from the command zone (CR
+    // 311.4, 312.4, 314.4); its command-zone events are observed only there.
+    let command_face = command_zone_face(input.face_type_line);
+    command_zone_events_fit_face(&face_cursor, &envelope.event, command_face)?;
     // CR 701.28: `transforms into FACE` is observed by the abilities of the
     // face the permanent turned to, so FACE must print this ability.
     cursor.enter("trigger.program.transformed-face");
@@ -186,12 +191,35 @@ fn compile_recognized_trigger_program(
             "a checked mana discovery for a triggered mana ability of the enchanted permanent",
         ));
     }
+    // `set that scheme in motion again` (CR 701.32b): `that scheme` is the
+    // scheme the triggering `set a scheme in motion` event binds.
+    if lowered.effects.iter().any(names_triggering_scheme) {
+        cursor.enter("trigger.program.triggering-scheme");
+        cursor.require(
+            event_binds_scheme(&event),
+            "a `you set a scheme in motion` event binding `that scheme` (CR 701.32b)",
+        )?;
+    }
     let trigger_zone = declared_trigger_zone(
         cursor,
         node.guard.as_ref().map(|guard| &guard.value),
         &lowered.effects,
         &node.event.value,
     )?;
+    let trigger_zone = match command_face {
+        Some(_) => {
+            // The command-zone card's zone of function replaces the
+            // battlefield; a card zone stated by the guard or the program is
+            // another zone this card never functions from.
+            cursor.enter("trigger.program.zone-of-function.command");
+            cursor.require(
+                trigger_zone == TriggerZone::Battlefield,
+                "no other zone of function for an ability of a plane, phenomenon or scheme (CR 311.4, 314.4)",
+            )?;
+            TriggerZone::Command
+        }
+        None => trigger_zone,
+    };
     if trigger_zone == TriggerZone::Battlefield && !battlefield_face {
         return Err(
             face_cursor.fail("a permanent source face for this battlefield triggered ability")
@@ -249,6 +277,8 @@ pub(in crate::oracle::canonical) enum TriggerZone {
     Graveyard,
     Hand,
     Exile,
+    /// A face-up plane, phenomenon or scheme (CR 311.4, 312.4, 314.4).
+    Command,
 }
 
 /// Lowered event kinds a card in a graveyard observes through the shared
@@ -305,6 +335,7 @@ impl TriggerZone {
             Self::Graveyard => Some("graveyard"),
             Self::Hand => Some("hand"),
             Self::Exile => Some("exile"),
+            Self::Command => Some("command"),
         }
     }
 
@@ -317,7 +348,158 @@ impl TriggerZone {
             Self::Battlefield | Self::Stack => true,
             Self::Graveyard => graveyard_observes(event),
             Self::Hand | Self::Exile => false,
+            Self::Command => command_zone_observes(event),
         }
+    }
+}
+
+/// Lowered event kinds a face-up command-zone card observes (CR 113.6): the
+/// command-zone events its own publication routine reads
+/// (`engine::command_zone`), and the families whose publication reads the
+/// card-zone trigger sources a face-up planar card or scheme joins (a step,
+/// a spell cast by a player, a draw, a life gain, an attack declaration
+/// batch, the player outcome events). Zone changes are read only from
+/// graveyards and fail as an engine gap here.
+const COMMAND_ZONE_OBSERVED_EVENT_KINDS: [&str; 16] = [
+    "chaosEnsued",
+    "planarDieRolled",
+    "planeswalked",
+    "phenomenonEncountered",
+    "schemeSetInMotion",
+    "stepBegan",
+    "spellCast",
+    "cardDrawn",
+    "lifeGained",
+    "controlledCreaturesAttacked",
+    "crimeCommitted",
+    "proliferated",
+    "dieRolled",
+    "coinFlipped",
+    "clashed",
+    "permanentExerted",
+];
+
+/// Whether a face-up command-zone card observes one lowered event (every
+/// alternative of a list); a spell's own cast is no command-zone event.
+fn command_zone_observes(event: &Value) -> bool {
+    match event["kind"].as_str() {
+        Some("oneOf") => event["events"]
+            .as_array()
+            .is_some_and(|events| !events.is_empty() && events.iter().all(command_zone_observes)),
+        Some("spellCast") => event["sourceIsSelf"].as_bool() != Some(true),
+        Some(kind) => COMMAND_ZONE_OBSERVED_EVENT_KINDS.contains(&kind),
+        None => false,
+    }
+}
+
+/// The command-zone events of a trigger condition list, in written order.
+fn command_zone_events(event: &GenericTriggerEventNode, events: &mut Vec<CommandZoneEventNode>) {
+    match event {
+        GenericTriggerEventNode::Local(LocalTriggerEventNode::CommandZone(event)) => {
+            events.push(*event);
+        }
+        GenericTriggerEventNode::Conditioned { event, .. } => command_zone_events(event, events),
+        GenericTriggerEventNode::Compound(members) => {
+            for member in members {
+                command_zone_events(member, events);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A command-zone event is observed only by the face it is about: chaos,
+/// the planar die and planeswalking by a plane (CR 311.7, 701.31, 901.9),
+/// an encounter by a phenomenon (CR 312.5), a scheme set in motion by a
+/// scheme (CR 701.32). On any other face (`When you planeswalk to this
+/// plane` printed on a creature) the event has no source to observe it.
+fn command_zone_events_fit_face(
+    face_cursor: &OracleTokenCursor<'_>,
+    event: &GenericTriggerEventNode,
+    face: Option<CommandZoneFace>,
+) -> MachineResult<()> {
+    let mut events = Vec::new();
+    command_zone_events(event, &mut events);
+    for event in events {
+        let fits = match (event, face) {
+            (_, None) => false,
+            (CommandZoneEventNode::Encountered, Some(face)) => face == CommandZoneFace::Phenomenon,
+            (event, Some(face)) if event.is_planar() => face == CommandZoneFace::Plane,
+            (event, Some(face)) => event.is_scheme() && face.is_scheme(),
+        };
+        if !fits {
+            let mut cursor = face_cursor.clone();
+            cursor.enter("trigger.program.command-zone-face");
+            return Err(cursor.fail(match event {
+                CommandZoneEventNode::Encountered => {
+                    "a phenomenon face for an encounter event (CR 312.5)"
+                }
+                event if event.is_planar() => {
+                    "a plane face for a chaos, planar die or planeswalking event (CR 311.7, 701.31)"
+                }
+                _ => "a scheme face for a set-in-motion event (CR 701.32)",
+            }));
+        }
+    }
+    Ok(())
+}
+
+/// The runtime event of one command-zone event. The acting player is the
+/// ability's controller (the planar controller, CR 311.5, or the scheme's
+/// owner, CR 314.5); the observed card is the ability's own source.
+pub(in crate::oracle::canonical) fn lower_command_zone_event(event: CommandZoneEventNode) -> Value {
+    match event {
+        // Every face-up plane's chaos ability triggers on the one roll (CR
+        // 311.7, 901.9b); the event names no card.
+        CommandZoneEventNode::ChaosEnsued => json!({"kind": "chaosEnsued"}),
+        CommandZoneEventNode::PlanarDieRolled => {
+            json!({"kind": "planarDieRolled", "player": controller()})
+        }
+        CommandZoneEventNode::PlaneswalkedTo => json!({
+            "kind": "planeswalked", "direction": "to", "object": self_ref(), "player": controller(),
+        }),
+        CommandZoneEventNode::PlaneswalkedAwayFrom => json!({
+            "kind": "planeswalked", "direction": "awayFrom", "object": self_ref(),
+            "player": controller(),
+        }),
+        CommandZoneEventNode::Encountered => json!({
+            "kind": "phenomenonEncountered", "object": self_ref(), "player": controller(),
+        }),
+        CommandZoneEventNode::SourceSchemeSetInMotion => json!({
+            "kind": "schemeSetInMotion", "object": self_ref(), "player": controller(),
+        }),
+        CommandZoneEventNode::SchemeSetInMotion { ongoing } => {
+            let mut lowered = json!({"kind": "schemeSetInMotion", "player": controller()});
+            if let Some(ongoing) = ongoing {
+                lowered["ongoing"] = json!(ongoing);
+            }
+            lowered
+        }
+    }
+}
+
+/// Whether a lowered program reads the triggering event's scheme.
+fn names_triggering_scheme(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => {
+            map.get("kind").and_then(Value::as_str) == Some("triggeringScheme")
+                || map.values().any(names_triggering_scheme)
+        }
+        Value::Array(items) => items.iter().any(names_triggering_scheme),
+        _ => false,
+    }
+}
+
+/// Whether every alternative of a lowered event is a `set a scheme in
+/// motion` event about another scheme than the source, which binds the
+/// scheme it sets in motion.
+fn event_binds_scheme(event: &Value) -> bool {
+    match event["kind"].as_str() {
+        Some("oneOf") => event["events"]
+            .as_array()
+            .is_some_and(|events| !events.is_empty() && events.iter().all(event_binds_scheme)),
+        Some("schemeSetInMotion") => event.get("object").is_none(),
+        _ => false,
     }
 }
 

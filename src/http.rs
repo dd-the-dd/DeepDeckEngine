@@ -3051,6 +3051,7 @@ mod tests {
                 ],
                 game_pieces: Vec::new(),
                 commanders: Vec::new(),
+                command_zone_variants: Default::default(),
                 stack: Vec::new(),
                 combat: Default::default(),
                 permissions: Vec::new(),

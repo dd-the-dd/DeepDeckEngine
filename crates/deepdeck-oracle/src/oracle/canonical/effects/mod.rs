@@ -20,6 +20,7 @@ mod chosen_land_type;
 mod chosen_operand;
 mod collection_destroy;
 mod color_set_query;
+mod command_zone_actions;
 mod condition;
 mod conditional_entry;
 mod conditional_top_card_partition;
@@ -253,6 +254,7 @@ pub(super) use linked_exile_return::*;
 pub(super) use loyalty_ability::*;
 
 pub(super) use color_set_query::*;
+pub(super) use command_zone_actions::*;
 pub(super) use land_mana_replacement::*;
 pub(super) use mana_lowering::*;
 pub(super) use mana_program_support::*;
