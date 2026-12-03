@@ -2,6 +2,8 @@
 name = "deepdeck-oracle"
 version = "0.1.0"
 edition = "2024"
+# Integration tests are linked into the explicit `[[test]]` harness(es) below.
+autotests = false
 # `examples/audit_parser_set_tests.rs` is a test module of the audit example,
 # not an example of its own.
 autoexamples = false
@@ -15,11 +17,6 @@ audit-cli = ["dep:ureq"]
 # Without it they are reported as ignored with their coverage-target reason;
 # CI executes them with `-- --ignored` in its continue-on-error step.
 coverage-targets = []
-ci-test-partition = []
-ci-unit-tests-1 = ["ci-test-partition"]
-ci-unit-tests-2 = ["ci-test-partition"]
-ci-unit-tests-3 = ["ci-test-partition"]
-ci-unit-tests-4 = ["ci-test-partition"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -46,3 +43,7 @@ path = "examples/debug_oracle.rs"
 [[example]]
 name = "export_traced_cards"
 path = "examples/export_traced_cards.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"

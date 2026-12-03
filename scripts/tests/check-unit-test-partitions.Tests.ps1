@@ -26,9 +26,9 @@ foreach ($name in @(
     'Get-RelativePath',
     'Test-IsDedicatedEngineTest',
     'Get-AttributeContext',
-    'Get-PartitionFeatures',
-    'Add-FeatureSet',
-    'Get-EngineDedicatedTestInventory'
+    'Get-LegacyPartitionReferences',
+    'Get-EngineDedicatedTestInventory',
+    'Get-IntegrationHarnessInventory'
 )) {
     Invoke-Expression (Get-FunctionText $name)
 }
@@ -54,45 +54,19 @@ $fixtureRoot = Join-Path ([IO.Path]::GetTempPath()) `
     "deepdeck-partition-check-$PID-$([Guid]::NewGuid().ToString('N'))"
 try {
     Write-Fixture 'src/engine/mod.rs' @'
-#[cfg(all(
-    test,
-    any(
-        not(feature = "ci-test-partition"),
-        feature = "ci-unit-tests-1",
-        feature = "ci-unit-tests-2",
-        feature = "ci-unit-tests-3",
-        feature = "ci-unit-tests-4"
-    )
-))]
+#[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
 '@
     Write-Fixture 'src/engine/tests.rs' @'
 #[path = "tests/good.rs"]
 mod good;
-#[path = "tests/missing_cfg.rs"]
-mod missing_cfg;
 '@
     Write-Fixture 'src/engine/tests/good.rs' @'
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
-fn good_partitioned_test() {}
-'@
-    Write-Fixture 'src/engine/tests/missing_cfg.rs' @'
-#[test]
-fn missing_partition_cfg() {}
-'@
-
-    Assert-Fails { Get-EngineDedicatedTestInventory $fixtureRoot } `
-        'must resolve to exactly one CI partition' 'Dedicated test without cfg'
-
-    Write-Fixture 'src/engine/tests/missing_cfg.rs' @'
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
-#[test]
-fn now_partitioned() {}
+fn good_test() {}
 '@
     Write-Fixture 'src/engine/tests/orphan.rs' @'
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn orphan_test() {}
 '@
@@ -102,24 +76,29 @@ fn orphan_test() {}
     Write-Fixture 'src/engine/tests.rs' @'
 #[path = "tests/good.rs"]
 mod good;
-#[path = "tests/missing_cfg.rs"]
-mod missing_cfg;
 #[path = "tests/orphan.rs"]
 mod orphan;
 '@
     $inventory = Get-EngineDedicatedTestInventory $fixtureRoot
-    if ($inventory.Files.Count -ne 4 -or
-        $inventory.Counts['ci-unit-tests-2'] -ne 1 -or
-        $inventory.Counts['ci-unit-tests-3'] -ne 1 -or
-        $inventory.Counts['ci-unit-tests-4'] -ne 1) {
-        throw 'Valid recursive fixture produced incorrect files or partition counts.'
+    if ($inventory.Files.Count -ne 3 -or $inventory.Count -ne 2) {
+        throw 'Valid recursive fixture produced incorrect files or test count.'
+    }
+    if (@(Get-LegacyPartitionReferences $fixtureRoot).Count -ne 0) {
+        throw 'Clean fixture reported a legacy partition cfg.'
+    }
+
+    Write-Fixture 'src/engine/tests/orphan.rs' @'
+#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
+#[test]
+fn orphan_test() {}
+'@
+    if (@(Get-LegacyPartitionReferences $fixtureRoot).Count -ne 1) {
+        throw 'A merged legacy ci-unit-tests cfg must be rejected.'
     }
 
     Write-Fixture 'src/engine/tests.rs' @'
 #[path = "tests/good.rs"]
 mod good;
-#[path = "tests/missing_cfg.rs"]
-mod missing_cfg;
 #[path = "tests/orphan.rs"]
 mod orphan;
 #[path = "tests/does_not_exist.rs"]
@@ -127,6 +106,45 @@ mod missing_file;
 '@
     Assert-Fails { Get-EngineDedicatedTestInventory $fixtureRoot } `
         'declared test module is missing' 'Missing declared module'
+
+    Write-Fixture 'Cargo.toml' @'
+[package]
+name = "fixture"
+autotests = false
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+[[test]]
+name = "isolated"
+path = "tests/isolated.rs"
+'@
+    Write-Fixture 'tests/integration.rs' @'
+mod alpha;
+'@
+    Write-Fixture 'tests/alpha.rs' "#[test]`nfn alpha() {}`n"
+    Write-Fixture 'tests/isolated.rs' "#[test]`nfn isolated() {}`n"
+    $harness = Get-IntegrationHarnessInventory $fixtureRoot
+    if ($harness.Harnesses -ne 2 -or $harness.Modules -ne 1) {
+        throw 'Valid harness fixture produced incorrect counts.'
+    }
+    Write-Fixture 'tests/beta.rs' "#[test]`nfn beta() {}`n"
+    Assert-Fails { Get-IntegrationHarnessInventory $fixtureRoot } `
+        'not registered in any \[\[test\]\] harness' 'Unregistered integration file'
+    Write-Fixture 'tests/integration.rs' "mod alpha;`nmod beta;`nmod gamma;`n"
+    Assert-Fails { Get-IntegrationHarnessInventory $fixtureRoot } `
+        'module file tests/gamma.rs is missing' 'Missing harness module'
+    Write-Fixture 'tests/integration.rs' "mod alpha;`nmod beta;`n"
+    Write-Fixture 'tests/isolated.rs' "mod alpha;`n"
+    Assert-Fails { Get-IntegrationHarnessInventory $fixtureRoot } `
+        'registered by both' 'Doubly registered integration file'
+    Write-Fixture 'Cargo.toml' @'
+[package]
+name = "fixture"
+'@
+    Assert-Fails { Get-IntegrationHarnessInventory $fixtureRoot } `
+        'without `autotests = false`' 'Per-file integration binaries'
 }
 finally {
     if (Test-Path -LiteralPath $fixtureRoot) {
@@ -134,4 +152,4 @@ finally {
     }
 }
 
-Write-Host 'Unit-test partition inventory harness passed.'
+Write-Host 'Unit-test inventory harness passed.'

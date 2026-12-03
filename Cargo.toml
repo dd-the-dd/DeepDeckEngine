@@ -2,6 +2,8 @@
 name = "mtg-engine"
 version = "0.1.6"
 edition = "2024"
+# Integration tests are linked into the explicit `[[test]]` harnesses below.
+autotests = false
 
 [workspace]
 members = [
@@ -17,14 +19,6 @@ members = [
 resolver = "3"
 
 [features]
-# CI enables exactly one of these internal features at a time so the private-
-# access unit tests link as bounded binaries. Normal `cargo test` enables none
-# of them and continues to compile and run the complete unit-test suite.
-ci-test-partition = ["deepdeck-engine-runtime/ci-test-partition"]
-ci-unit-tests-1 = ["ci-test-partition", "deepdeck-engine-runtime/ci-unit-tests-1"]
-ci-unit-tests-2 = ["ci-test-partition", "deepdeck-engine-runtime/ci-unit-tests-2"]
-ci-unit-tests-3 = ["ci-test-partition", "deepdeck-engine-runtime/ci-unit-tests-3"]
-ci-unit-tests-4 = ["ci-test-partition", "deepdeck-engine-runtime/ci-unit-tests-4"]
 # Runs integration tests quarantined in docs/coverage-targets.md as ordinary tests.
 coverage-targets = []
 
@@ -58,3 +52,15 @@ incremental = true
 [profile.test]
 debug = 0
 incremental = true
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+[[test]]
+name = "playable_model"
+path = "tests/playable_model.rs"
+
+[[test]]
+name = "audits"
+path = "tests/audits.rs"

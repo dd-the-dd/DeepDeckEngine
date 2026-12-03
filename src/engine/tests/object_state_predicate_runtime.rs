@@ -76,7 +76,6 @@ fn battlefield_ids(engine: &GameEngine, player: usize) -> Vec<String> {
         .collect()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn untapped_status_and_snow_supertype_filter_a_destroyed_collection() {
     let untapped = parsed_rules(
@@ -118,7 +117,6 @@ fn untapped_status_and_snow_supertype_filter_a_destroyed_collection() {
     assert_eq!(battlefield_ids(&engine, 1), ["plain-bear", "snow-land"]);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn counter_qualifiers_read_live_counters_with_and_without() {
     let with_kind = parsed_rules(
@@ -169,7 +167,6 @@ fn counter_qualifiers_read_live_counters_with_and_without() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn other_excludes_only_the_ability_source() {
     let rules = parsed_rules(
@@ -190,7 +187,6 @@ fn other_excludes_only_the_ability_source() {
     assert!(battlefield_ids(&engine, 1).is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn permanent_card_search_shares_the_numeric_qualifier() {
     let rules = parsed_rules(
@@ -222,7 +218,6 @@ fn permanent_card_search_shares_the_numeric_qualifier() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn counter_qualified_target_candidates_read_the_permanents_live_counters() {
     let rules = parsed_rules(

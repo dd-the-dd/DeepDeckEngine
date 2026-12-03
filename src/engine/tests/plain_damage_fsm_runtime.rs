@@ -26,7 +26,6 @@ fn lightning_bolt_rule() -> Value {
     rule
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn parsed_lightning_bolt_deals_three_damage_to_the_single_chosen_target() {
     let rule = lightning_bolt_rule();

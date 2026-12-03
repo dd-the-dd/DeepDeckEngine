@@ -20,7 +20,6 @@ fn count(engine: &GameEngine, expression: &Value) -> Option<i32> {
     engine.event_history_count(expression, "player-0", None)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_event_count_reads_its_type_filter_and_its_player_population() {
     let mut engine = test_engine(2);
@@ -63,7 +62,6 @@ fn an_event_count_reads_its_type_filter_and_its_player_population() {
     assert_eq!(count(&engine, &subtype), Some(0));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_event_count_refuses_a_filter_it_cannot_read() {
     // Near misses: an unknown measure or aggregate, an owner relation on an
@@ -105,7 +103,6 @@ fn an_event_count_refuses_a_filter_it_cannot_read() {
     })));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_event_count_reads_phrases_last_known_status_and_the_owner_relation() {
     let mut engine = test_engine(2);
@@ -175,7 +172,6 @@ fn an_event_count_reads_phrases_last_known_status_and_the_owner_relation() {
     assert_eq!(count(&engine, &controlled), Some(1));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn morbid_reads_a_creature_death_this_turn_from_oracle_text() {
     // Hollowhenge Scavenger: `if a creature died this turn` compiles to the
@@ -246,7 +242,6 @@ fn morbid_reads_a_creature_death_this_turn_from_oracle_text() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn players_except_is_a_supported_player_set_but_not_a_single_player() {
     // CR 102.3: every player but the controller, teammates included

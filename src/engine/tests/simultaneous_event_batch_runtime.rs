@@ -38,7 +38,6 @@ fn lethal_creature(engine: &mut GameEngine, id: &str) -> CardInstance {
     card
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn one_state_based_pass_is_one_event_and_separate_passes_are_two() {
     let mut engine = test_engine(2);

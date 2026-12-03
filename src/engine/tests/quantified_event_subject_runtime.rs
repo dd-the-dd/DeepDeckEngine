@@ -41,7 +41,6 @@ fn two_effects_of_three_cards(text: &str) -> usize {
     engine.state.stack.len()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn one_or_more_triggers_once_per_event_and_a_card_once_per_card() {
     assert_eq!(

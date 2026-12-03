@@ -42,7 +42,6 @@ fn resolve_stack(engine: &mut GameEngine) {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn that_player_is_the_player_the_draw_event_records() {
     // Underworld Dreams: the drawing opponent is dealt the damage; a draw by
@@ -66,7 +65,6 @@ fn that_player_is_the_player_the_draw_event_records() {
     assert_eq!(engine.state.players[0].life, 20);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn possessive_controller_of_a_destroyed_target_is_its_last_known_controller() {
     // Consign to the Pit: the creature owned by player-1 and controlled by
@@ -125,7 +123,6 @@ fn admit(engine: &mut GameEngine) {
         .expect("fixture objects are admitted");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn event_object_controller_is_its_last_known_controller() {
     // Dingus Staff: the creature owned by player-1 and controlled by
@@ -150,7 +147,6 @@ fn event_object_controller_is_its_last_known_controller() {
     assert_eq!(engine.state.players[1].life, 20, "not the owner");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn event_object_is_only_the_incarnation_the_event_saw() {
     // Stinkweed Imp: `that creature` is the damaged creature, and only while
@@ -195,7 +191,6 @@ fn event_object_is_only_the_incarnation_the_event_saw() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn it_is_the_attacking_creature_the_event_records() {
     // Fervent Charge: the attacker the record binds gets +2/+2.
@@ -241,7 +236,6 @@ fn it_is_the_attacking_creature_the_event_records() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn genitive_power_of_a_dead_creature_is_its_last_known_power() {
     // Kresh-like: the dying creature's power is read as it last existed on
@@ -269,7 +263,6 @@ fn genitive_power_of_a_dead_creature_is_its_last_known_power() {
     assert_eq!(engine.state.players[0].life, expected);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn it_is_the_card_the_death_put_into_the_graveyard() {
     // Endless Cockroaches: the card returns from the graveyard to its
@@ -304,7 +297,6 @@ fn it_is_the_card_the_death_put_into_the_graveyard() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn the_exiled_card_returns_through_the_linked_ability() {
     // Journey to Nowhere's shape: the entry exile records the link; leaving
@@ -369,7 +361,6 @@ fn the_exiled_card_returns_through_the_linked_ability() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn where_x_reads_the_destroyed_targets_last_known_mana_value() {
     // Death Mutation's shape: X is read after the target was destroyed.
@@ -425,7 +416,6 @@ fn where_x_reads_the_destroyed_targets_last_known_mana_value() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn from_among_them_reads_the_milled_cards() {
     // Vastlands Scavenger's shape: the milled creature card is put into the
@@ -481,7 +471,6 @@ fn from_among_them_reads_the_milled_cards() {
     assert!(!in_hand("old-bear"), "not a card milled by this spell");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn the_cast_spells_controller_is_its_caster_once_it_left_the_stack() {
     // The spell already resolved: its controller is the caster the cast
@@ -531,7 +520,6 @@ impl DecisionProvider for RecordingProvider {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn another_players_permission_is_that_players_choice() {
     // `that player may discard a card`: the drawing opponent, not the

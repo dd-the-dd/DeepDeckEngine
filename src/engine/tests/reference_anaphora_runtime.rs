@@ -110,7 +110,6 @@ fn resolve_against_borrowed_creature(oracle: &str) -> GameEngine {
     engine
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn destroyed_target_controller_is_last_known_controller() {
     let hands = |engine: &GameEngine| {
@@ -134,7 +133,6 @@ fn destroyed_target_controller_is_last_known_controller() {
     assert_eq!(after[0], before[0]);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn exiled_target_owner_and_controller_stay_distinct() {
     let engine =
@@ -151,7 +149,6 @@ fn exiled_target_owner_and_controller_stay_distinct() {
     assert_eq!(engine.state.players[1].life, 20);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn countered_spell_controller_is_read_from_its_counter_event() {
     let rule = spell_rule("Counter target spell. Its controller mills two cards.");
@@ -196,7 +193,6 @@ fn countered_spell_controller_is_read_from_its_counter_event() {
     assert_eq!(engine.state.players[0].graveyard.len(), 0);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn enchanted_creature_is_the_permanent_the_aura_is_attached_to() {
     let rules = parsed_rules(
@@ -238,7 +234,6 @@ fn enchanted_creature_is_the_permanent_the_aura_is_attached_to() {
     assert_eq!(power(&engine, "other-bear"), 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn defending_player_reads_the_attack_triggering_player() {
     let rules = parsed_rules(

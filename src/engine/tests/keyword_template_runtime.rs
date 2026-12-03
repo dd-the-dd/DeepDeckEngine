@@ -52,7 +52,6 @@ fn power_toughness(engine: &GameEngine, id: &str) -> (i32, i32) {
     )
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn accorder_paladin_battle_cry_pumps_each_other_attacker_once() {
     let paladin = compiled(
@@ -99,7 +98,6 @@ fn accorder_paladin_battle_cry_pumps_each_other_attacker_once() {
     assert_eq!(power_toughness(&engine, "opposing-attacker"), (2, 2));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn migrated_afterlife_creates_its_spirits_when_its_creature_is_destroyed() {
     // CR 702.135a: the definition's zone-change wording still triggers on a
@@ -186,7 +184,6 @@ fn activate(engine: &mut GameEngine, source_id: &str) -> bool {
     true
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn outlast_and_reinforce_activate_from_their_definitions_zones() {
     // Outlast {1}{G} (CR 702.107a): tap and pay on the battlefield.
@@ -259,7 +256,6 @@ fn enter_and_resolve(engine: &mut GameEngine, card: CardInstance) {
         .expect("the entry trigger resolves");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn entry_keywords_create_and_attach_or_grow_from_their_definitions() {
     // For Mirrodin! (CR 702.163a): a 2/2 red Rebel equipped by the source.
@@ -316,7 +312,6 @@ fn entry_keywords_create_and_attach_or_grow_from_their_definitions() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn modular_moves_the_last_known_counters_of_its_dead_source() {
     // CR 702.43a and 603.10a: the death trigger counts the counters the
@@ -386,7 +381,6 @@ impl DecisionProvider for Optional {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn exploit_publishes_its_keyword_action_only_when_a_creature_is_sacrificed() {
     // An unused combination: exploit with a life-gain exploit trigger.
@@ -434,7 +428,6 @@ fn exploit_publishes_its_keyword_action_only_when_a_creature_is_sacrificed() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn bloodthirst_counters_depend_on_damage_dealt_to_an_opponent_this_turn() {
     // CR 702.54a: checked as the creature enters; damage to a permanent or to
@@ -468,7 +461,6 @@ fn bloodthirst_counters_depend_on_damage_dealt_to_an_opponent_this_turn() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn counter_possession_gates_triggers_when_put_on_the_stack_and_after_death() {
     // CR 603.4: an intervening `if` over the source is checked as the trigger
@@ -536,7 +528,6 @@ fn counter_possession_gates_triggers_when_put_on_the_stack_and_after_death() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn vanishing_removes_a_time_counter_each_upkeep_and_sacrifices_at_the_last() {
     // CR 702.63a: enters with N time counters; each upkeep removes one; the
@@ -590,7 +581,6 @@ fn vanishing_removes_a_time_counter_each_upkeep_and_sacrifices_at_the_last() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn evolve_checks_the_entering_creature_against_its_source_when_it_triggers() {
     // CR 702.100a/603.4: the intervening `if` compares the entering
@@ -651,7 +641,6 @@ fn evolve_checks_the_entering_creature_against_its_source_when_it_triggers() {
     assert!(engine.state.stack.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn mentor_targets_only_attackers_with_less_power_than_its_source() {
     // CR 702.134a: the target filter compares each candidate's power with
@@ -733,7 +722,6 @@ fn mentor_targets_only_attackers_with_less_power_than_its_source() {
     assert_ne!(compilation.engine_status, "executable");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn death_trigger_guards_read_the_dead_creature_through_the_trigger_frame() {
     // CR 603.4/603.10a: `it` / `its` in the intervening `if` is the event's
@@ -797,7 +785,6 @@ fn death_trigger_guards_read_the_dead_creature_through_the_trigger_frame() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn designations_are_given_once_and_read_by_conditions_selectors_and_last_known_deaths() {
     // Renown 1 (CR 702.112a-b): the trigger's `if it isn't renowned` and
@@ -903,7 +890,6 @@ impl DecisionProvider for EntryChoice {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn unleash_lets_its_controller_choose_the_counter_that_stops_it_blocking() {
     // CR 702.98a: an optional entry replacement and a static ability whose
@@ -940,7 +926,6 @@ fn unleash_lets_its_controller_choose_the_counter_that_stops_it_blocking() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn source_counter_possession_gates_statics_and_activations_without_new_code() {
     // The static condition `this PERMANENT has N or more KIND counters on it`
@@ -986,7 +971,6 @@ fn source_counter_possession_gates_statics_and_activations_without_new_code() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn melee_counts_the_opponents_attacked_this_combat() {
     // CR 702.121a: +1/+1 for each opponent the controller attacked with a
@@ -1041,7 +1025,6 @@ fn melee_counts_the_opponents_attacked_this_combat() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn the_life_lost_this_way_is_the_total_the_earlier_loss_recorded() {
     // CR 608.2c, 702.101a: `the total life lost this way` reads the life the
@@ -1092,7 +1075,6 @@ fn the_life_lost_this_way_is_the_total_the_earlier_loss_recorded() {
     assert_eq!(extort.rules[0]["keywordProvenance"]["keyword"], "extort");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn fading_sacrifices_when_it_cannot_remove_a_fade_counter() {
     // CR 702.32a: each upkeep removes a fade counter; `If you can't` reads
@@ -1140,7 +1122,6 @@ fn fading_sacrifices_when_it_cannot_remove_a_fade_counter() {
     assert!(engine.permanent_position("blastoderm").is_none());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn graft_moves_a_counter_only_when_it_could_be_removed() {
     // CR 702.58a, 122.5: the removal records whether it happened; only then

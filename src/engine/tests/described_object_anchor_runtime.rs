@@ -171,7 +171,6 @@ fn sacrifice_and_resolve(
 
 /// Endemic Plague: the creatures sharing a creature type with the creature
 /// sacrificed as the additional cost are destroyed; the others survive.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn endemic_plague_destroys_by_the_sacrificed_creatures_recorded_types() {
     let rules = rules(
@@ -216,7 +215,6 @@ fn endemic_plague_destroys_by_the_sacrificed_creatures_recorded_types() {
 /// Sanguine Praetor (activated): the mana value is the sacrificed
 /// creature's as its cost recorded it; the sibling relation shares no
 /// characteristic with the graveyard card's new object.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn sanguine_praetor_destroys_by_the_sacrificed_creatures_mana_value() {
     let rules = rules(
@@ -268,7 +266,6 @@ fn sanguine_praetor_destroys_by_the_sacrificed_creatures_mana_value() {
 /// Ixalan's Binding: the static prohibition reads the card its linked
 /// exile recorded, for opponents only; another name, and the same name
 /// once nothing is exiled, are castable.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_static_prohibition_reads_the_linked_exiled_cards_name() {
     let text = "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.\nYour opponents can't cast spells with the same name as the exiled card.";
@@ -297,7 +294,6 @@ fn a_static_prohibition_reads_the_linked_exiled_cards_name() {
 
 /// `the toughness of the creature sacrificed this way`: the earlier
 /// action's result, read as last known information once it left.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn the_creature_sacrificed_this_way_is_read_as_last_known_information() {
     let rule = rules(

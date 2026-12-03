@@ -85,7 +85,6 @@ fn drawn(engine: &GameEngine, library: usize) -> usize {
     library - engine.state.players[0].library.len()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn opponents_counts_and_greatest_mana_value_read_the_right_permanents() {
     // `for each creature your opponents control`: two opposing creatures,
@@ -129,7 +128,6 @@ fn opponents_counts_and_greatest_mana_value_read_the_right_permanents() {
     assert_eq!(drawn(&engine, 8), 3);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn basic_land_types_among_lands_you_control_count_distinct_types() {
     let spell = compiled(
@@ -153,7 +151,6 @@ fn basic_land_types_among_lands_you_control_count_distinct_types() {
     assert_eq!(drawn(&engine, 5), 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_condition_comma_returned_to_its_clause_gates_that_clause() {
     // `If you control an artifact, creatures or planeswalkers you control

@@ -824,9 +824,6 @@ pub(super) fn graveyard_replacement_detail(
     detail
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "replacement_pipeline_tests.rs"]
 mod tests;

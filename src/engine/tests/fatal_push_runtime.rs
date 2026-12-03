@@ -103,7 +103,6 @@ fn target_was_destroyed(engine: &GameEngine) -> bool {
         .any(|card| card.instance_id == "fatal-push-target-instance")
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn fatal_push_runtime_discriminates_base_and_revolt_thresholds() {
     assert!(

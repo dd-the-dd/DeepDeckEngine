@@ -17,7 +17,6 @@ fn parsed_counter_rule() -> Value {
     rule
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn parsed_simple_counter_moves_the_chosen_noncreature_spell_to_its_owners_graveyard() {
     let rule = parsed_counter_rule();

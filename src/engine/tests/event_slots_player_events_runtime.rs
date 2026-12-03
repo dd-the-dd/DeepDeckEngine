@@ -102,7 +102,6 @@ fn resolve_spell_effects(engine: &mut GameEngine, controller: &str, oracle: &str
     .expect("the spell's effects resolve");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn one_discard_instruction_is_one_batch_with_its_card_count() {
     let mut engine = test_engine(2);
@@ -153,7 +152,6 @@ fn one_discard_instruction_is_one_batch_with_its_card_count() {
     assert_eq!(engine.state.players[0].life, 22);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_cost_discard_is_its_own_discard_batch() {
     let mut engine = test_engine(2);
@@ -188,7 +186,6 @@ fn a_cost_discard_is_its_own_discard_batch() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_caused_self_discard_triggers_only_for_an_opponents_spell() {
     const PURGE: &str = "Psychic Purge deals 1 damage to any target.\nWhen a spell or ability an opponent controls causes you to discard this card, that player loses 5 life.";
@@ -226,7 +223,6 @@ fn a_caused_self_discard_triggers_only_for_an_opponents_spell() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_player_dealt_damage_is_observed_through_the_written_relation() {
     let mut engine = test_engine(2);
@@ -282,7 +278,6 @@ fn a_player_dealt_damage_is_observed_through_the_written_relation() {
     assert_eq!(droplet.counters.get("charge"), Some(&2), "that many");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_activation_is_observed_by_its_source_object_and_binds_the_activating_player() {
     let mut engine = test_engine(2);
@@ -332,7 +327,6 @@ fn an_activation_is_observed_by_its_source_object_and_binds_the_activating_playe
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_opponent_attacking_you_is_one_event_of_that_declaration() {
     let mut engine = test_engine(2);
@@ -376,7 +370,6 @@ fn an_opponent_attacking_you_is_one_event_of_that_declaration() {
     assert_eq!(triggers_from(&engine, "ward"), 1, "one declaration");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_spell_you_control_countering_a_spell_is_observed_by_its_controller() {
     let counter_rule = parsed_rules("Test Counterspell", "Instant", "Counter target spell.")
@@ -453,7 +446,6 @@ fn a_spell_you_control_countering_a_spell_is_observed_by_its_controller() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_labelled_activation_is_observed_by_its_ability_class() {
     let mut engine = test_engine(2);

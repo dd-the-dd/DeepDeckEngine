@@ -190,7 +190,6 @@ fn grima_armies(victim_type_line: &str) -> usize {
         .count()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn grima_reads_legendary_from_the_sacrificed_creatures_last_known_information() {
     assert_eq!(grima_armies("Legendary Creature — Human Noble"), 1);
@@ -241,14 +240,12 @@ fn anarch_damage(mana_cost: &str) -> i32 {
     20 - engine.state.players[1].life
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn stormscale_anarch_deals_four_only_for_a_multicolored_discarded_card() {
     assert_eq!(anarch_damage("{R}{G}"), 4);
     assert_eq!(anarch_damage("{R}"), 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_cost_paid_object_without_its_record_is_an_error() {
     let rule = rules("Stormscale Anarch", "Creature — Viashino Shaman", ANARCH).remove(0);
@@ -273,7 +270,6 @@ fn a_cost_paid_object_without_its_record_is_an_error() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_shared_creature_type_reads_the_looked_at_card_against_the_source() {
     let mut engine = engine();
@@ -348,7 +344,6 @@ fn a_shared_creature_type_reads_the_looked_at_card_against_the_source() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn possessed_characteristics_and_relations_compile_to_executable_rules() {
     // Each rule is asserted canonical and executable by `rules`.

@@ -613,10 +613,7 @@ fn display_colors(colors: &BTreeSet<char>) -> String {
     }
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

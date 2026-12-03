@@ -1,9 +1,6 @@
 use super::*;
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 #[path = "mana_object_choice_tests.rs"]
 mod mana_object_choice_tests;
 

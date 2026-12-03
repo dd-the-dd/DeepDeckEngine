@@ -27,7 +27,6 @@ fn changeling(id: &str, controller: &str) -> CardInstance {
     test_instance(id, definition, controller)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_member_of_two_coordinated_subjects_gets_the_bonus_once() {
     let parsed = parse_static(
@@ -69,7 +68,6 @@ fn a_member_of_two_coordinated_subjects_gets_the_bonus_once() {
     assert_eq!(engine.current_power(&lord), 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn overlapping_coordinated_subjects_that_cannot_merge_are_refused() {
     // Death Baron: `other` excludes the source from one branch only, so the
@@ -90,7 +88,6 @@ fn overlapping_coordinated_subjects_that_cannot_merge_are_refused() {
     assert_ne!(mixed_controllers.status, "canonical");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn disjoint_controller_populations_lower_separately() {
     let parsed = parse_static(

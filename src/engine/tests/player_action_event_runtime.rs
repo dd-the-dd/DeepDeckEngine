@@ -55,7 +55,6 @@ fn triggers_from(engine: &GameEngine, instance_id: &str) -> usize {
         .count()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_opponent_discard_binds_the_discarding_player_and_filters_the_card() {
     // Liliana's Caress, plus an unused combination: any player, a creature card.
@@ -111,7 +110,6 @@ fn an_opponent_discard_binds_the_discarding_player_and_filters_the_card() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn cycling_discards_its_card_and_triggers_cycle_or_discard_once() {
     let mut engine = test_engine(2);
@@ -178,7 +176,6 @@ fn cycling_discards_its_card_and_triggers_cycle_or_discard_once() {
     assert_eq!(engine.state.players[0].hand.len(), 1, "cycling drew");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_completed_scry_triggers_observers_of_the_scrying_player() {
     for (scrying, own_triggers, opponent_triggers) in [(0, 1_i32, 0_i32), (1, 0, 1)] {

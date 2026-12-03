@@ -32,7 +32,6 @@ fn compiled_saga() -> CardDefinition {
     compilation.card
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn each_crossed_chapter_resolves_its_own_shared_program() {
     let mut engine = test_engine(2);
@@ -69,7 +68,6 @@ fn creature(id: &str, controller: &str) -> CardInstance {
     test_instance(id, definition, controller)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn a_targeted_grouped_chapter_declares_its_target_each_time_it_triggers() {
     // CR 715.2c: `I, II` is two chapter abilities; each one declares its
@@ -162,7 +160,6 @@ impl DecisionProvider for SecondMode {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn a_modal_chapter_declares_and_honours_its_chosen_mode() {
     // CR 700.2b: the mode of a modal triggered ability is chosen as it is

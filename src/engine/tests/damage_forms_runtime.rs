@@ -101,7 +101,6 @@ fn declared_target_ids(rule: &Value) -> Vec<String> {
         .collect()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn rocky_rebuke_target_source_deals_its_power_and_an_illegal_source_deals_none() {
     let rule = parsed_rule(
@@ -130,7 +129,6 @@ fn rocky_rebuke_target_source_deals_its_power_and_an_illegal_source_deals_none()
     assert_eq!(damage_on(&engine, "bitten"), Some(0));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn epic_confrontation_modifies_then_its_target_fights_the_second_target() {
     let rule = parsed_rule(
@@ -152,7 +150,6 @@ fn epic_confrontation_modifies_then_its_target_fights_the_second_target() {
 
 /// Unused sibling combination: a player-set group and a controller-scoped
 /// permanent collection in one damage conjunction.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn conjunction_reaches_each_opponent_and_only_their_creatures() {
     let rule = parsed_rule(

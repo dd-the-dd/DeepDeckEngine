@@ -170,7 +170,6 @@ fn gain_one_life() -> Value {
     })
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_repeated_process_is_performed_again_up_to_its_bound() {
     let mut engine = test_engine(2);
@@ -222,7 +221,6 @@ fn a_repeated_process_is_performed_again_up_to_its_bound() {
     assert_eq!(engine.state.players[0].life, life + 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn an_unbounded_repetition_past_the_resource_limit_is_refused() {
     let mut engine = test_engine(2);
@@ -249,7 +247,6 @@ fn an_unbounded_repetition_past_the_resource_limit_is_refused() {
     assert!(!effect_supported(&unresolved));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn cultivator_colossus_repeats_while_a_land_card_is_put_onto_the_battlefield() {
     let rule = parsed_rule(
@@ -289,7 +286,6 @@ fn cultivator_colossus_repeats_while_a_land_card_is_put_onto_the_battlefield() {
     assert_eq!(engine.state.players[0].hand.len(), 3);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_body_without_a_member_reference_is_performed_once_per_opponent() {
     let card = compile(
@@ -304,7 +300,6 @@ fn a_body_without_a_member_reference_is_performed_once_per_opponent() {
     assert_eq!(tokens_named(&engine, 0, "Villain Token"), 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_per_player_target_admits_one_permanent_of_each_opponent() {
     let card = compile(
@@ -360,7 +355,6 @@ fn a_per_player_target_admits_one_permanent_of_each_opponent() {
     assert!(on_battlefield(&engine, "own-relic"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn each_declared_member_gets_its_own_copy_and_a_departed_member_none() {
     let card = compile(
@@ -400,7 +394,6 @@ fn each_declared_member_gets_its_own_copy_and_a_departed_member_none() {
     assert_eq!(tokens_named(&engine, 0, "opp-giant-b"), 0);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_member_relation_reads_each_member_in_turn() {
     // A combination of supported concepts not used to design the frame:

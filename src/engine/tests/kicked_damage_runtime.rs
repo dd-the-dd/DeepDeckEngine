@@ -65,7 +65,6 @@ fn resolve_burst_lightning(rule: &Value, kicked: bool) -> GameEngine {
     engine
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn the_same_rule_deals_the_base_or_kicked_amount_to_the_single_chosen_target() {
     let rule = burst_lightning_rule();
@@ -195,7 +194,6 @@ fn damage_received(engine: &GameEngine, id: &str) -> i32 {
         .map_or(2, |card| card.damage_marked)
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_kicked_pronoun_damage_source_is_the_spell_not_the_earlier_target() {
     // Jilt (CR 120.3, 608.2c): `it` after `If this spell was kicked` names
@@ -245,7 +243,6 @@ fn a_kicked_pronoun_damage_source_is_the_spell_not_the_earlier_target() {
     assert_eq!(engine.state.players[0].life, 20);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_kicked_spell_deals_damage_read_from_a_destroyed_target() {
     // Orim's Thunder: the spell deals the damage (CR 120.3) although the
@@ -286,7 +283,6 @@ fn a_kicked_spell_deals_damage_read_from_a_destroyed_target() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_kicked_nominal_card_anaphor_keeps_the_declared_card_target() {
     // Zuko's Conviction: `that card` names the graveyard target in both

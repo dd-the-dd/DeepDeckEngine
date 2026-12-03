@@ -78,7 +78,6 @@ fn execute(
 
 /// Ageless Entity: the life-gain occurrence records its amount, and `that
 /// many` reads it, so gaining 3 life puts three counters (CR 119.10).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn gaining_three_life_puts_that_many_counters() {
     let mut definition = test_definition("entity", "Creature — Elemental");
@@ -109,7 +108,6 @@ fn gaining_three_life_puts_that_many_counters() {
 }
 
 /// Cruel Bargain: half of 7 rounded up is 4, so the player goes to 3.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn half_of_an_odd_life_total_rounds_up_as_written() {
     let rules = parse_rules(
@@ -132,7 +130,6 @@ fn half_of_an_odd_life_total_rounds_up_as_written() {
 
 /// `remove all KIND counters from OBJECT` removes that object's own count of
 /// the kind, on the source and on a declared target alike; other kinds stay.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn removing_all_counters_of_a_kind_reads_the_recipient_count() {
     let mut source = test_instance(
@@ -206,7 +203,6 @@ fn removing_all_counters_of_a_kind_reads_the_recipient_count() {
 
 /// Rites of Spring: `Discard any number of cards` is a choice of zero to
 /// every card in hand, then a discard of exactly the chosen cards.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn any_number_discard_discards_exactly_the_chosen_cards() {
     let rules = parse_rules("Discard Probe", "Sorcery", "Discard any number of cards.");

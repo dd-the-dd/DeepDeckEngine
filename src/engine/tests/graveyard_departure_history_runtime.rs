@@ -65,7 +65,6 @@ fn flying_while(condition: Value) -> Value {
     })
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_card_leaving_its_owners_graveyard_is_recorded_for_that_owner() {
     // Relic Retriever's intervening condition.

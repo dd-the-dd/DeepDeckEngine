@@ -102,7 +102,6 @@ impl DecisionProvider for AcceptAndCast {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn isochron_scepter_casts_a_copy_of_the_linked_card_that_leaves_no_card_behind() {
     let rules = parsed_rules(
@@ -177,7 +176,6 @@ fn isochron_scepter_casts_a_copy_of_the_linked_card_that_leaves_no_card_behind()
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_linked_card_exile_records_its_source_and_an_unlinked_one_does_not() {
     let mut engine = test_engine(2);
@@ -247,7 +245,6 @@ fn a_linked_card_exile_records_its_source_and_an_unlinked_one_does_not() {
     assert!(!effect_supported(&to_hand));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_linked_exile_of_a_permanent_records_its_source_like_a_card() {
     // CR 607.2a: `moveCards` that exiles a battlefield permanent with
@@ -316,7 +313,6 @@ fn a_linked_exile_of_a_permanent_records_its_source_like_a_card() {
     assert_eq!(linked, vec!["linked-permanent".to_string()]);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_selection_from_the_milled_cards_puts_exactly_one_matching_card_into_hand() {
     // Seed of Hope: `the milled cards` restate the mill (CR 608.2c); only

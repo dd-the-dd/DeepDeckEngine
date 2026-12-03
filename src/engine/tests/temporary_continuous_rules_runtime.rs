@@ -84,7 +84,6 @@ fn power_toughness(engine: &GameEngine, instance_id: &str) -> (i32, i32) {
 
 const NIMBUS_NAIAD: &str = "Bestow {4}{U} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached.)\nFlying\nEnchanted creature gets +2/+2 and has flying.";
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_bestow_static_applies_only_while_attached_as_an_aura() {
     // CR 702.103b: `enchanted creature` names the creature the bestowed
@@ -112,7 +111,6 @@ fn a_bestow_static_applies_only_while_attached_as_an_aura() {
     assert!(engine.permanent_has_keyword(&bear, "flying"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_named_players_next_untap_step_is_the_only_one_it_restricts() {
     // Kefnet's Last Word's second sentence: `your next untap step` names
@@ -156,7 +154,6 @@ fn a_named_players_next_untap_step_is_the_only_one_it_restricts() {
 
 const RUST_TICK: &str = "You may choose not to untap this creature during your untap step.\n{1}, {T}: Tap target artifact. It doesn't untap during its controller's untap step for as long as this creature remains tapped.";
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_remains_tapped_window_ends_for_good_when_its_source_untaps() {
     // CR 611.2b: the restriction lasts while the same source stays tapped;
@@ -205,7 +202,6 @@ fn a_remains_tapped_window_ends_for_good_when_its_source_untaps() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_created_entry_rule_taps_entering_permanents_until_the_turn_ends() {
     // Due Respect (CR 611.2a, 614.1c): the rule applies to permanents that
@@ -240,7 +236,6 @@ fn a_created_entry_rule_taps_entering_permanents_until_the_turn_ends() {
     assert!(!later.tapped, "the created rule ended with its turn");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_created_graveyard_allowance_expires_with_the_turn() {
     // Yawgmoth's Will's allowance (CR 611.2a, 601.3): the controller may
@@ -276,7 +271,6 @@ fn a_created_graveyard_allowance_expires_with_the_turn() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_legend_rule_waiver_keeps_both_legendary_twins() {
     // Mirror Gallery (CR 704.5j): the legend rule ignores the waived
@@ -315,7 +309,6 @@ fn a_legend_rule_waiver_keeps_both_legendary_twins() {
     assert_eq!(ruled.state.players[0].battlefield.len(), 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn no_more_than_one_creature_attacks_each_combat() {
     // Silent Arbiter (CR 508.1c): once one attacker is selected, no other
@@ -349,7 +342,6 @@ fn no_more_than_one_creature_attacks_each_combat() {
     assert!(offered(&BTreeSet::from(["first".to_string()])).is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn players_skip_their_untap_steps_and_cant_draw_or_win() {
     // Stasis, Omen Machine and Platinum Angel: player rules over a
@@ -388,7 +380,6 @@ fn players_skip_their_untap_steps_and_cant_draw_or_win() {
     assert!(engine.player_can_win("player-0"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_haste_permission_lets_summoning_sick_creatures_pay_tap_costs() {
     // Thousand-Year Elixir (CR 302.6): only creatures its controller
@@ -412,7 +403,6 @@ fn a_haste_permission_lets_summoning_sick_creatures_pay_tap_costs() {
     assert!(engine.permanent_cannot_pay_tap_symbol(&theirs));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_preposed_lifetime_scopes_an_entry_rule_and_a_draw_prohibition() {
     // An unused combination of the frame's rules under one preposed
@@ -456,7 +446,6 @@ fn a_preposed_lifetime_scopes_an_entry_rule_and_a_draw_prohibition() {
     assert_eq!(engine.state.players[0].library.len(), library);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn control_lasts_while_the_source_remains_on_the_battlefield() {
     // Sower of Temptation's window (CR 611.2b, 613.1b): control returns to
@@ -572,7 +561,6 @@ fn stack_spell(id: &str, definition: CardDefinition, controller: &str) -> StackO
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_temporary_spell_cost_reduction_expires_with_the_turn() {
     // Armor Wars II's body (`Artifact spells you cast this turn cost {1}
@@ -619,7 +607,6 @@ fn a_temporary_spell_cost_reduction_expires_with_the_turn() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_temporary_uncounterable_marker_protects_only_its_spells() {
     // Domri, Anarch of Bolas's +1 body: `Creature spells you cast this turn
@@ -656,7 +643,6 @@ fn a_temporary_uncounterable_marker_protects_only_its_spells() {
     assert!(!engine.stack_object_cant_be_countered(&creature));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_static_counter_prohibition_reads_the_cast_relation() {
     // Unused combination: an instant spell query with the `you cast`
@@ -683,7 +669,6 @@ fn a_static_counter_prohibition_reads_the_cast_relation() {
     assert!(!engine.stack_object_cant_be_countered(&opposing));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn an_untimed_next_spell_reduction_waits_for_its_spell() {
     // Xho Cai's body: `the next noncreature spell you cast costs {1} less
@@ -722,7 +707,6 @@ fn an_untimed_next_spell_reduction_waits_for_its_spell() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn an_ordinal_spell_reduction_counts_the_casters_earlier_spells() {
     // Raging Battle Mouse: `The second spell you cast each turn costs {1}
@@ -757,7 +741,6 @@ fn an_ordinal_spell_reduction_counts_the_casters_earlier_spells() {
     assert_eq!(cost(&engine), 3, "the third spell");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn an_equip_reduction_applies_only_when_targeting_its_source() {
     // Fervent Champion: `Equip abilities you activate that target this
@@ -802,7 +785,6 @@ fn an_equip_reduction_applies_only_when_targeting_its_source() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_loyalty_tax_and_a_floored_cycling_reduction_keep_their_populations() {
     // Eidolon of Obstruction: `Loyalty abilities of planeswalkers your
@@ -870,7 +852,6 @@ fn a_loyalty_tax_and_a_floored_cycling_reduction_keep_their_populations() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn a_targeting_spell_tax_reads_the_chosen_targets() {
     // Syr Elenora's sibling: `Spells your opponents cast that target this

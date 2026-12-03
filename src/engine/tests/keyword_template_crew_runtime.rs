@@ -103,7 +103,6 @@ fn dreadnought_engine(crew: &[(&str, &str)]) -> GameEngine {
     engine
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn crew_taps_creatures_with_enough_total_power_and_animates_the_vehicle() {
     // Total power 4 cannot crew 6: the ability is not offered.
@@ -147,7 +146,6 @@ fn crew_taps_creatures_with_enough_total_power_and_animates_the_vehicle() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn crew_rejects_a_declared_set_below_the_total_power() {
     let mut engine = dreadnought_engine(&[("bear-a", "2"), ("bear-b", "2"), ("ogre", "3")]);

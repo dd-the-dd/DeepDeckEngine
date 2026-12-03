@@ -25,7 +25,6 @@ fn spell_definition() -> CardDefinition {
     definition
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn reduction_applies_only_while_the_controller_controls_a_matching_permanent() {
     let definition = spell_definition();

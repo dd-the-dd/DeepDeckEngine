@@ -11,14 +11,12 @@ mod bound_object_zone_identity;
 #[path = "tests/landwalk_runtime.rs"]
 mod landwalk_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/keyword_expansion_runtime.rs"]
 mod keyword_expansion_runtime;
 
 #[path = "tests/league_regression_runtime.rs"]
 mod league_regression_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/control_copy_players_runtime.rs"]
 mod control_copy_players_runtime;
 
@@ -28,81 +26,61 @@ mod league_permission_selection_runtime;
 #[path = "tests/league_reference_runtime.rs"]
 mod league_reference_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/linked_duration_runtime.rs"]
 mod linked_duration_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/antecedent_producers_runtime.rs"]
 mod antecedent_producers_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/antecedent_producers_batch11_runtime.rs"]
 mod antecedent_producers_batch11_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/card_zone_operands_runtime.rs"]
 mod card_zone_operands_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/rebound_runtime.rs"]
 mod rebound_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/object_to_zone_frame_runtime.rs"]
 mod object_to_zone_frame_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/zone_move_collections_runtime.rs"]
 mod zone_move_collections_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/effect_coordination_runtime.rs"]
 mod effect_coordination_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/reference_anaphora_runtime.rs"]
 mod reference_anaphora_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/antecedent_continuation_runtime.rs"]
 mod antecedent_continuation_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/binding_environment_runtime.rs"]
 mod binding_environment_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/condition_guards_runtime.rs"]
 mod condition_guards_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/measured_instruction_runtime.rs"]
 mod measured_instruction_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/zone_of_function_trigger_runtime.rs"]
 mod zone_of_function_trigger_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/effect_subject_runtime.rs"]
 mod effect_subject_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/player_slot_performer_runtime.rs"]
 mod player_slot_performer_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/library_search_bound_runtime.rs"]
 mod library_search_bound_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/source_lki_runtime.rs"]
 mod source_lki_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/destroy_permanent_contract.rs"]
 mod destroy_permanent_contract;
 
 #[path = "tests/token_runtime.rs"]
 mod token_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/suspend_keyword_runtime.rs"]
 mod suspend_keyword_runtime;
 
@@ -151,11 +129,9 @@ mod local_damage_life_fsm_runtime;
 #[path = "tests/plain_damage_fsm_runtime.rs"]
 mod plain_damage_fsm_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/damage_forms_runtime.rs"]
 mod damage_forms_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/dismember_runtime.rs"]
 mod dismember_runtime;
 
@@ -165,89 +141,69 @@ mod counter_spell_fsm_runtime;
 #[path = "tests/arcane_denial_runtime.rs"]
 mod arcane_denial_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/effect_created_rules_runtime.rs"]
 mod effect_created_rules_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/replacement_vocabulary_runtime.rs"]
 mod replacement_vocabulary_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/counter_protection_runtime.rs"]
 mod counter_protection_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/riot_runtime.rs"]
 mod riot_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/entry_frame_runtime.rs"]
 mod entry_frame_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/conditional_static_runtime.rs"]
 mod conditional_static_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/condition_atom_language_runtime.rs"]
 mod condition_atom_language_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/state_condition_atoms_runtime.rs"]
 mod state_condition_atoms_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/static_characteristics_runtime.rs"]
 mod static_characteristics_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/static_continuous_family_runtime.rs"]
 mod static_continuous_family_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/animation_layers_runtime.rs"]
 mod animation_layers_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/characteristic_change_frame_runtime.rs"]
 mod characteristic_change_frame_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/mobilize_primitives_runtime.rs"]
 mod mobilize_primitives_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/earthbend_primitives_runtime.rs"]
 mod earthbend_primitives_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/empower_jace_runtime.rs"]
 mod empower_jace_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/keyword_actions_runtime.rs"]
 mod keyword_actions_runtime;
 
 #[path = "tests/library_top_runtime.rs"]
 mod library_top_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/where_x_binding_runtime.rs"]
 mod where_x_binding_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/earthbender_reflexive_runtime.rs"]
 mod earthbender_reflexive_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[path = "tests/saga_runtime.rs"]
 mod saga_runtime;
 
 #[path = "tests/force_of_negation_runtime.rs"]
 mod force_of_negation_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/cyclonic_rift_overload_runtime.rs"]
 mod cyclonic_rift_overload_runtime;
 
@@ -263,27 +219,21 @@ mod requiting_hex_runtime;
 #[path = "tests/fatal_push_runtime.rs"]
 mod fatal_push_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/trigger_frame_runtime.rs"]
 mod trigger_frame_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/player_action_event_runtime.rs"]
 mod player_action_event_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/event_slots_player_events_runtime.rs"]
 mod event_slots_player_events_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/trigger_event_language_runtime.rs"]
 mod trigger_event_language_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/source_damage_event_runtime.rs"]
 mod source_damage_event_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/counter_event_runtime.rs"]
 mod counter_event_runtime;
 
@@ -305,7 +255,6 @@ mod coordinated_static_subject_runtime;
 #[path = "tests/alternative_life_payment_runtime.rs"]
 mod alternative_life_payment_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/static_player_permissions_runtime.rs"]
 mod static_player_permissions_runtime;
 
@@ -330,117 +279,88 @@ mod subtype_replacement_runtime;
 #[path = "tests/turn_count_runtime.rs"]
 mod turn_count_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/conditional_casting_reduction_runtime.rs"]
 mod conditional_casting_reduction_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/target_conditional_casting_reduction_runtime.rs"]
 mod target_conditional_casting_reduction_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/eddymurk_crab_runtime.rs"]
 mod eddymurk_crab_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/tormods_crypt_runtime.rs"]
 mod tormods_crypt_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/sages_row_denizen_runtime.rs"]
 mod sages_row_denizen_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/optional_cost_outcome_runtime.rs"]
 mod optional_cost_outcome_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/payment_instruction_runtime.rs"]
 mod payment_instruction_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/optional_action_outcome_runtime.rs"]
 mod optional_action_outcome_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/player_performer_cells_runtime.rs"]
 mod player_performer_cells_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/tap_objects_cost_runtime.rs"]
 mod tap_objects_cost_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/payment_cost_contexts_runtime.rs"]
 mod payment_cost_contexts_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/unless_payment_runtime.rs"]
 mod unless_payment_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/permanent_attacks_event_runtime.rs"]
 mod permanent_attacks_event_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/combat_event_model_runtime.rs"]
 mod combat_event_model_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/damage_event_model_runtime.rs"]
 mod damage_event_model_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/zone_change_event_model_runtime.rs"]
 mod zone_change_event_model_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/event_slot_tails_runtime.rs"]
 mod event_slot_tails_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/cast_event_model_runtime.rs"]
 mod cast_event_model_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/exalted_runtime.rs"]
 mod exalted_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/parameterized_keyword_runtime.rs"]
 mod parameterized_keyword_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/condition_duration_runtime.rs"]
 mod condition_duration_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/created_entry_replacement_runtime.rs"]
 mod created_entry_replacement_runtime;
 #[path = "tests/event_count_runtime.rs"]
 mod event_count_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/graveyard_departure_history_runtime.rs"]
 mod graveyard_departure_history_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/graveyard_source_return_runtime.rs"]
 mod graveyard_source_return_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/keyword_template_batch7_runtime.rs"]
 mod keyword_template_batch7_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/keyword_template_crew_runtime.rs"]
 mod keyword_template_crew_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/keyword_template_rows_runtime.rs"]
 mod keyword_template_rows_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/keyword_template_runtime.rs"]
 mod keyword_template_runtime;
 #[path = "tests/numeric_expression_runtime.rs"]
 mod numeric_expression_runtime;
 #[path = "tests/object_qualifier_runtime.rs"]
 mod object_qualifier_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/player_quantity_replacement_runtime.rs"]
 mod player_quantity_replacement_runtime;
 #[path = "tests/plural_effect_subject_runtime.rs"]
@@ -449,14 +369,12 @@ mod plural_effect_subject_runtime;
 mod runtime_smoke;
 #[path = "tests/target_collection_runtime.rs"]
 mod target_collection_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/temporary_continuous_rules_runtime.rs"]
 mod temporary_continuous_rules_runtime;
 
 #[path = "tests/alternative_additional_cost_runtime.rs"]
 mod alternative_additional_cost_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[path = "tests/activated_rule_execution.rs"]
 mod activated_rule_execution;
 
@@ -490,7 +408,6 @@ mod graveyard_destination_replacement_runtime;
 #[path = "tests/owner_library_reveal_sequence_runtime.rs"]
 mod owner_library_reveal_sequence_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/object_predicate_golden.rs"]
 mod object_predicate_golden;
 
@@ -500,39 +417,30 @@ mod plan_counter_reflexive_runtime;
 #[path = "tests/linked_exile_copy_runtime.rs"]
 mod linked_exile_copy_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/disruptor_flute_runtime.rs"]
 mod disruptor_flute_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/spell_cast_player_scope_runtime.rs"]
 mod spell_cast_player_scope_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/cards_left_graveyard_aggregation.rs"]
 mod cards_left_graveyard_aggregation;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/quantified_event_subject_runtime.rs"]
 mod quantified_event_subject_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/received_damage_trigger_runtime.rs"]
 mod received_damage_trigger_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/simultaneous_event_batch_runtime.rs"]
 mod simultaneous_event_batch_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "channel_tests.rs"]
 mod channel;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "phasing_priority_tests.rs"]
 mod phasing_priority;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Ant-Man, Colony Commander, Knight of Wundagore; see docs/coverage-targets.md"
@@ -624,7 +532,6 @@ fn counter_placement_triggers_use_the_placing_player_and_respect_source_exclusio
     assert!(knight_engine.state.stack.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Kid Loki, The Wondrous Wasp; see docs/coverage-targets.md"
@@ -755,7 +662,6 @@ fn counter_history_selectors_and_linked_ability_loss_execute_and_expire() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn parsed_filtered_discard_alternative_executes_available_and_fallback_modes() {
     struct PreferFilteredDiscard;
@@ -882,7 +788,6 @@ fn parsed_filtered_discard_alternative_executes_available_and_fallback_modes() {
     assert_eq!(fallback_engine.state.players[0].graveyard.len(), 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Captain America, Super-Soldier; see docs/coverage-targets.md"
@@ -1058,7 +963,6 @@ fn parsed_shield_counter_and_conditional_shared_hexproof_execute() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Crowd of True Believers; see docs/coverage-targets.md"
@@ -1168,7 +1072,6 @@ fn parsed_attacking_alone_activation_filters_target_and_executes_sequence() {
     assert_eq!(engine.state.players[0].life, 21);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Super Intelligence; see docs/coverage-targets.md"
@@ -1483,7 +1386,6 @@ fn parsed_attachment_upkeep_counter_history_and_effect_choice_execute() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Avengers Assemble!; see docs/coverage-targets.md"
@@ -1617,7 +1519,6 @@ fn parsed_temporal_conditions_conditional_flash_and_attachment_counts_execute() 
     assert_eq!(whiplash_engine.state.players[1].life, opponent_life - 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: War Machine, Legacy of Iron; see docs/coverage-targets.md"
@@ -1684,7 +1585,6 @@ fn parsed_named_source_stat_expression_executes() {
     assert_eq!(engine.current_toughness(target), 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: HYDRA Troopers; see docs/coverage-targets.md"
@@ -1767,7 +1667,6 @@ fn parsed_graveyard_threshold_selects_the_runtime_branch() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Red Guardian, Super-Soldier; see docs/coverage-targets.md"
@@ -1903,7 +1802,6 @@ fn parsed_object_history_filters_target_runtime_candidates() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn parsed_singular_cast_or_activation_mana_restriction_executes() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -1978,7 +1876,6 @@ fn parsed_singular_cast_or_activation_mana_restriction_executes() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Misty Knight, Hero for Hire; see docs/coverage-targets.md"
@@ -2170,7 +2067,6 @@ fn parsed_turn_history_scaling_and_temporary_reduction_execute() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: The Sentry, Golden Guardian; see docs/coverage-targets.md"
@@ -2298,7 +2194,6 @@ fn parsed_targeted_token_keeps_keywords_and_compiled_quoted_rule() {
     assert_eq!(alien_invasion.counters.get("invasion"), Some(&3));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn mana_value_parity_filter_uses_the_declared_choice() {
     let mut odd = test_definition("odd-card", "Creature - Hero");
@@ -2344,7 +2239,6 @@ fn mana_value_parity_filter_uses_the_declared_choice() {
     ));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn power_up_cost_modifier_and_per_ability_limit_are_executable() {
     let mut definition = test_definition("test-hero", "Creature - Human Hero");
@@ -2466,7 +2360,6 @@ fn power_up_cost_modifier_and_per_ability_limit_are_executable() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn teamwork_payment_context_only_enqueues_the_qualified_tap_trigger() {
     let mut definition = test_definition("teamwork-agent", "Creature - Human Hero");
@@ -2496,7 +2389,6 @@ fn teamwork_payment_context_only_enqueues_the_qualified_tap_trigger() {
     assert_eq!(engine.state.stack.len(), 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn loop_shortcut_missing_reused_choice_falls_back_without_panicking() {
     let reused_action = LegalAction {
@@ -2545,7 +2437,6 @@ fn loop_shortcut_missing_reused_choice_falls_back_without_panicking() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn linked_exiled_card_mana_value_fixes_activated_x_declarations() {
     let mut engine = test_engine(2);
@@ -2591,7 +2482,6 @@ fn linked_exiled_card_mana_value_fixes_activated_x_declarations() {
     assert_eq!(declarations[0].decisions["xValue"], 3);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn hob_batch10_conditional_flash_requires_the_declared_permanent() {
     let mut spell = test_definition("company", "Creature - Human Citizen");
@@ -2616,7 +2506,6 @@ fn hob_batch10_conditional_flash_requires_the_declared_permanent() {
     assert!(!engine.card_casts_with_static_flash("player-0", &spell, "graveyard"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn hob_batch10_attack_restriction_counts_other_matching_permanents() {
     let mut company = test_definition("warg-company", "Creature - Wolf");
@@ -2678,7 +2567,6 @@ fn hob_batch10_attack_restriction_counts_other_matching_permanents() {
     assert!(can_attack(&engine));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn hob_batch10_counter_trigger_without_a_counter_name_matches_any_counter() {
     let mut source = test_definition("counter-watcher", "Creature - Goblin");
@@ -2714,7 +2602,6 @@ fn hob_batch10_counter_trigger_without_a_counter_name_matches_any_counter() {
     assert_eq!(engine.state.stack[0].decisions["counterCount"], 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn hob_batch10_card_candidates_can_match_a_controlled_legendarys_name() {
     let mut engine = test_engine(2);
@@ -2749,7 +2636,6 @@ fn hob_batch10_card_candidates_can_match_a_controlled_legendarys_name() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn hob_batch10_parsed_typecycling_searches_for_the_declared_subtype() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -2835,7 +2721,6 @@ fn hob_batch10_parsed_typecycling_searches_for_the_declared_subtype() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn canonical_gap_selectors_are_supported() {
     let stack_objects = json!({
@@ -2865,7 +2750,6 @@ fn canonical_gap_selectors_are_supported() {
     })));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn hob_batch9_optional_payment_performs_effects_without_an_extra_trigger() {
     let mut engine = test_engine(2);
@@ -2930,7 +2814,6 @@ fn hob_batch9_optional_payment_performs_effects_without_an_extra_trigger() {
     assert!(engine.state.stack.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn hob_batch9_graveyard_trigger_can_pay_and_return_its_source_to_hand() {
     let mut engine = test_engine(2);
@@ -2989,7 +2872,6 @@ fn hob_batch9_graveyard_trigger_can_pay_and_return_its_source_to_hand() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn hob_batch9_returned_source_replaces_types_and_preserves_supertypes() {
     let mut engine = test_engine(2);
@@ -3035,7 +2917,6 @@ fn hob_batch9_returned_source_replaces_types_and_preserves_supertypes() {
     assert_eq!(permanent.definition.toughness, None);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn hob_batch9_bound_damage_recipient_is_filtered_before_destruction() {
     let mut engine = test_engine(2);
@@ -3594,7 +3475,6 @@ fn test_engine(player_count: usize) -> GameEngine {
     .expect("test setup is valid")
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn revealed_hand_memory_persists_until_a_hidden_hand_to_library_move() {
     let mut engine = test_engine(2);
@@ -3710,7 +3590,6 @@ fn revealed_hand_memory_persists_until_a_hidden_hand_to_library_move() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn looked_at_hand_memory_is_private_to_the_viewer_and_tracks_existing_cards() {
     let mut engine = test_engine(2);
@@ -3743,7 +3622,6 @@ fn looked_at_hand_memory_is_private_to_the_viewer_and_tracks_existing_cards() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn alternative_hand_exile_cast_actions_name_their_distinct_payment_choices() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -3834,7 +3712,6 @@ fn alternative_hand_exile_cast_actions_name_their_distinct_payment_choices() {
     assert_eq!(labels.len(), cast_actions.len());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Gandalf, Party Guest; see docs/coverage-targets.md"
@@ -3929,7 +3806,6 @@ fn parsed_bounded_free_hand_cast_evaluates_the_current_permanent_count() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn parsed_counted_lord_bonus_tracks_only_matching_controlled_permanents() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -4004,7 +3880,6 @@ fn parsed_counted_lord_bonus_tracks_only_matching_controlled_permanents() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Winter Soldier, Icy Assassin; see docs/coverage-targets.md"
@@ -4094,7 +3969,6 @@ fn parsed_source_bonuses_count_other_permanents_and_matching_attachments() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Bilbo, Fellow Conspirator; see docs/coverage-targets.md"
@@ -4162,7 +4036,6 @@ fn parsed_named_token_supplement_preserves_quantity_without_recursing() {
     assert_eq!(names.len(), 4);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn parsed_linked_global_destruction_gains_life_for_actual_destructions_only() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -4271,7 +4144,6 @@ fn parsed_linked_global_destruction_gains_life_for_actual_destructions_only() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn parsed_controller_turn_equipped_keywords_follow_turn_and_attachment_state() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -4323,7 +4195,6 @@ fn parsed_controller_turn_equipped_keywords_follow_turn_and_attachment_state() {
     assert!(!engine.permanent_has_keyword(&engine.state.players[0].battlefield[1], "vigilance"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn parsed_temporary_and_noncombat_damage_triggers_execute_with_correct_lifetimes() {
     let hall = parse_oracle_card(OracleCardParseRequest {
@@ -4471,7 +4342,6 @@ fn parsed_temporary_and_noncombat_damage_triggers_execute_with_correct_lifetimes
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Bilbo's Burglaring; see docs/coverage-targets.md"
@@ -4614,7 +4484,6 @@ fn parsed_multiplayer_control_and_dynamic_fixed_mana_mutate_live_state() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Necklace of Girion; see docs/coverage-targets.md"
@@ -4676,7 +4545,6 @@ fn parsed_alternative_cast_and_land_entry_events_share_one_live_effect() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn life_loss_trigger_mills_the_triggering_player_by_the_actual_amount() {
     let mut engine = test_engine(2);
@@ -4721,7 +4589,6 @@ fn life_loss_trigger_mills_the_triggering_player_by_the_actual_amount() {
     assert_eq!(engine.state.players[0].graveyard.len(), 0);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn optional_sacrifice_binds_last_known_power_before_moving_the_card() {
     let mut engine = test_engine(2);
@@ -4790,7 +4657,6 @@ fn optional_sacrifice_binds_last_known_power_before_moving_the_card() {
     assert_eq!(source.counters.get("+1/+1"), Some(&4));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Supper for Spiders; see docs/coverage-targets.md"
@@ -4893,7 +4759,6 @@ fn recent_opponent_graveyard_cards_enter_with_replaced_characteristics() {
     assert_eq!(returned[1].definition.type_line, "Artifact - Food");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn dredge_replaces_each_draw_only_when_the_full_mill_is_possible() {
     struct ChooseDredge;
@@ -4994,7 +4859,6 @@ fn dredge_replaces_each_draw_only_when_the_full_mill_is_possible() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn saga_chapter_can_permanently_grant_a_canonical_mana_ability() {
     let mut engine = test_engine(2);
@@ -5042,7 +4906,6 @@ fn saga_chapter_can_permanently_grant_a_canonical_mana_ability() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn saga_is_sacrificed_only_after_its_final_chapter_ability_leaves_the_stack() {
     let mut saga_definition = test_definition("completed-saga", "Enchantment - Saga");
@@ -5102,7 +4965,6 @@ fn saga_is_sacrificed_only_after_its_final_chapter_ability_leaves_the_stack() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn parsed_multi_chapter_saga_adds_fixed_mana_when_each_chapter_resolves() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -5146,7 +5008,6 @@ fn parsed_multi_chapter_saga_adds_fixed_mana_when_each_chapter_resolves() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: DÃ¡in Ironfoot; see docs/coverage-targets.md"
@@ -5253,7 +5114,6 @@ fn parsed_reflexive_equipment_attaches_then_filters_attacking_creatures() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn parsed_restricted_color_combination_mana_retains_its_spending_filter() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -5311,7 +5171,6 @@ fn parsed_restricted_color_combination_mana_retains_its_spending_filter() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Dwarven Mauler; see docs/coverage-targets.md"
@@ -5384,7 +5243,6 @@ fn parsed_equip_targeting_reduction_changes_the_payable_equip_cost() {
     assert_eq!(axe.attached_to.as_deref(), Some("dwarven-mauler"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn multi_kicker_declarations_cover_every_subset_and_charge_only_selected_costs() {
     let engine = test_engine(2);
@@ -5429,7 +5287,6 @@ fn multi_kicker_declarations_cover_every_subset_and_charge_only_selected_costs()
     ));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn escalate_repeats_the_shared_cost_for_each_extra_selected_mode() {
     let mut engine = test_engine(2);
@@ -5518,7 +5375,6 @@ fn escalate_repeats_the_shared_cost_for_each_extra_selected_mode() {
     assert_eq!(engine.state.players[0].graveyard.len(), 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn repeatable_modal_declarations_generate_multisets_and_count_occurrences() {
     let engine = test_engine(2);
@@ -5562,7 +5418,6 @@ fn repeatable_modal_declarations_generate_multisets_and_count_occurrences() {
     ));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn eligible_companion_can_move_from_sideboard_to_hand_once_at_sorcery_timing() {
     let mut engine = test_engine(2);
@@ -5622,7 +5477,6 @@ fn eligible_companion_can_move_from_sideboard_to_hand_once_at_sorcery_timing() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn nonmana_flashback_cost_is_declared_and_paid_compositionally() {
     let mut engine = test_engine(2);
@@ -5697,7 +5551,6 @@ fn nonmana_flashback_cost_is_declared_and_paid_compositionally() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn splice_adds_effects_to_the_receiving_spell_and_keeps_its_card_in_hand() {
     let mut engine = test_engine(2);
@@ -5803,7 +5656,6 @@ fn splice_adds_effects_to_the_receiving_spell_and_keeps_its_card_in_hand() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn escape_selects_an_aggregate_card_type_cost_and_casts_from_the_graveyard() {
     let mut engine = test_engine(2);
@@ -5904,7 +5756,6 @@ fn escape_selects_an_aggregate_card_type_cost_and_casts_from_the_graveyard() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn impending_uses_an_alternative_cost_and_removes_creature_type_until_time_expires() {
     let mut engine = test_engine(2);
@@ -5988,7 +5839,6 @@ fn impending_uses_an_alternative_cost_and_removes_creature_type_until_time_expir
     assert!(engine.permanent_is_creature(permanent));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn graveyard_destination_replacement_applies_from_any_zone_without_death_triggers() {
     let mut engine = test_engine(2);
@@ -6073,7 +5923,6 @@ fn graveyard_destination_replacement_applies_from_any_zone_without_death_trigger
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn stacked_mill_multipliers_apply_to_opponents_only() {
     let mut engine = test_engine(2);
@@ -6124,7 +5973,6 @@ fn stacked_mill_multipliers_apply_to_opponents_only() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn profane_memento_triggers_once_for_each_matching_milled_card() {
     let mut engine = test_engine(2);
@@ -6179,7 +6027,6 @@ fn profane_memento_triggers_once_for_each_matching_milled_card() {
     assert_eq!(engine.state.players[0].life, life_before + 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn linked_exiled_creatures_return_with_entering_characteristics() {
     let mut engine = test_engine(2);
@@ -6272,7 +6119,6 @@ fn linked_exiled_creatures_return_with_entering_characteristics() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn high_tide_adds_blue_mana_only_to_tapped_islands() {
     let mut engine = test_engine(2);
@@ -6346,7 +6192,6 @@ fn high_tide_adds_blue_mana_only_to_tapped_islands() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Doomsday Excruciator; see docs/coverage-targets.md"
@@ -6411,7 +6256,6 @@ fn doomsday_exiles_each_library_except_its_bottom_cards() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn trap_alternative_cost_conditions_use_turn_history() {
     let mut engine = test_engine(2);
@@ -6488,7 +6332,6 @@ fn trap_alternative_cost_conditions_use_turn_history() {
     assert!(!engine.condition_value(&summoning_condition, "player-1", &BTreeMap::new()));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn superior_spider_man_copies_and_exiles_a_graveyard_creature() {
     let mut engine = test_engine(2);
@@ -6554,7 +6397,6 @@ fn superior_spider_man_copies_and_exiles_a_graveyard_creature() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn zone_enchant_reanimates_its_linked_card_and_sacrifices_it_when_the_aura_leaves() {
     let mut engine = test_engine(2);
@@ -6695,7 +6537,6 @@ fn zone_enchant_reanimates_its_linked_card_and_sacrifices_it_when_the_aura_leave
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn linked_exile_grants_activated_abilities_and_flexible_activation_mana() {
     let mut engine = test_engine(2);
@@ -6826,7 +6667,6 @@ fn linked_exile_grants_activated_abilities_and_flexible_activation_mana() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Thranduil, the Elvenking; see docs/coverage-targets.md"
@@ -6899,7 +6739,6 @@ fn parsed_zone_ability_inheritance_tracks_matching_graveyard_cards() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn energy_cascade_exiles_to_nonland_and_casts_by_mana_value() {
     struct CastRevealedCard;
@@ -7049,7 +6888,6 @@ fn energy_cascade_exiles_to_nonland_and_casts_by_mana_value() {
     assert_eq!(engine.state.players[0].life, 21);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn split_second_leaves_only_mana_abilities_and_pass_priority() {
     let mut engine = test_engine(2);
@@ -7124,7 +6962,6 @@ fn split_second_leaves_only_mana_abilities_and_pass_priority() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn variable_mana_value_destruction_resolves_against_the_cast_x_value() {
     let mut engine = test_engine(2);
@@ -7189,7 +7026,6 @@ fn variable_mana_value_destruction_resolves_against_the_cast_x_value() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn multi_target_permanent_effects_mutate_every_chosen_target() {
     let mut engine = test_engine(2);
@@ -7291,7 +7127,6 @@ fn multi_target_permanent_effects_mutate_every_chosen_target() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn generic_legacy_static_and_sacrifice_primitives_use_live_state() {
     let mut engine = test_engine(2);
@@ -7415,7 +7250,6 @@ fn generic_legacy_static_and_sacrifice_primitives_use_live_state() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn players_keep_quantity_filtered_permanents_and_sacrifice_the_relative_rest() {
     let mut engine = test_engine(2);
@@ -7604,7 +7438,6 @@ fn players_keep_quantity_filtered_permanents_and_sacrifice_the_relative_rest() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn activated_declarations_bind_source_counter_variables_before_filtering_cards() {
     let mut engine = test_engine(2);
@@ -7687,7 +7520,6 @@ fn activated_declarations_bind_source_counter_variables_before_filtering_cards()
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn card_type_threshold_static_modifiers_follow_live_graveyard_contents() {
     let mut engine = test_engine(2);
@@ -7762,7 +7594,6 @@ fn card_type_threshold_static_modifiers_follow_live_graveyard_contents() {
     assert!(!engine.permanent_has_self_static_modifier(&source, "attackEachCombatIfAble"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn off_battlefield_mana_ability_exiles_its_source_and_resolves_without_the_stack() {
     let mut engine = test_engine(2);
@@ -7820,7 +7651,6 @@ fn off_battlefield_mana_ability_exiles_its_source_and_resolves_without_the_stack
     assert_eq!(engine.state.players[0].mana_pool[0].symbol, "R");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn target_groups_can_be_constrained_to_one_zone_owner() {
     let mut engine = test_engine(2);
@@ -7902,7 +7732,6 @@ fn target_groups_can_be_constrained_to_one_zone_owner() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn off_battlefield_activation_costs_use_numeric_reductions() {
     let mut engine = test_engine(2);
@@ -8037,7 +7866,6 @@ fn off_battlefield_activation_costs_use_numeric_reductions() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn targeted_player_can_copy_the_resolving_spell() {
     let mut engine = test_engine(2);
@@ -8108,7 +7936,6 @@ fn targeted_player_can_copy_the_resolving_spell() {
     assert!(is_spell_copy(&engine.state.stack[0].card));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn optional_library_shuffle_publishes_distinct_keep_and_shuffle_actions() {
     struct ShuffleChoiceProvider {
@@ -8184,7 +8011,6 @@ fn optional_library_shuffle_publishes_distinct_keep_and_shuffle_actions() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn conditional_draw_replacements_add_to_the_draw_event() {
     let mut engine = test_engine(2);
@@ -8237,7 +8063,6 @@ fn conditional_draw_replacements_add_to_the_draw_event() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn source_limited_variable_mana_counts_the_target_opponents_permanents() {
     let mut engine = test_engine(2);
@@ -8320,7 +8145,6 @@ fn source_limited_variable_mana_counts_the_target_opponents_permanents() {
     ));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn dungeon_effects_persist_to_the_right_turn_and_link_drawn_cards() {
     let mut engine = test_engine(2);
@@ -8476,7 +8300,6 @@ fn dungeon_effects_persist_to_the_right_turn_and_link_drawn_cards() {
     assert_eq!(engine.state.players[0].hand.len(), 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn dungeon_entry_procedures_and_final_room_effects_are_data_driven() {
     let mut restricted = test_definition("restricted-dungeon", "Dungeon - Test");
@@ -8666,7 +8489,6 @@ fn dungeon_entry_procedures_and_final_room_effects_are_data_driven() {
     assert!(effect_engine.permanent_has_keyword(permanent, "hexproof"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn acererak_returns_to_hand_and_enters_a_dungeon_until_tomb_is_completed() {
     let trigger = json!({
@@ -8731,7 +8553,6 @@ fn acererak_returns_to_hand_and_enters_a_dungeon_until_tomb_is_completed() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn copying_a_permanent_retains_the_resolving_ability_and_object_state() {
     let retained_rule = json!({
@@ -8813,7 +8634,6 @@ fn copying_a_permanent_retains_the_resolving_ability_and_object_state() {
     assert_eq!(copied.counters.get("storage"), Some(&2));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn minimum_casting_mana_applies_after_other_cost_changes_only_while_untapped() {
     let mut floor_definition = test_definition("mana-floor", "Artifact");
@@ -8860,7 +8680,6 @@ fn minimum_casting_mana_applies_after_other_cost_changes_only_while_untapped() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Fen Hauler; see docs/coverage-targets.md"
@@ -9082,7 +8901,6 @@ fn parsed_improvise_taps_only_artifacts_and_respects_granted_spell_filter() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn shared_casting_permission_controls_both_flash_timing_and_free_cost() {
     let mut source_definition = test_definition("shared-permission", "Enchantment");
@@ -9146,7 +8964,6 @@ fn shared_casting_permission_controls_both_flash_timing_and_free_cost() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn variable_player_counter_payment_drives_the_following_sweep() {
     struct MaximumNumberProvider;
@@ -9267,7 +9084,6 @@ fn variable_player_counter_payment_drives_the_following_sweep() {
     assert!(engine.permanent_position(&land.instance_id).is_some());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn colors_spent_counts_activated_and_pooled_mana_for_conditional_effects() {
     let mana_payment = json!([
@@ -9338,7 +9154,6 @@ fn colors_spent_counts_activated_and_pooled_mana_for_conditional_effects() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn targeted_player_sacrifice_discard_life_and_controller_value_mutate_live_state() {
     let mut engine = test_engine(2);
@@ -9420,7 +9235,6 @@ fn targeted_player_sacrifice_discard_life_and_controller_value_mutate_live_state
     assert_eq!(engine.state.players[0].life, controller_life_before + 3);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn targeted_temporary_protection_affects_live_target_legality_for_the_turn() {
     let mut engine = test_engine(2);
@@ -9476,7 +9290,6 @@ fn targeted_temporary_protection_affects_live_target_legality_for_the_turn() {
     ));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn damage_count_mill_binding_only_recovers_a_matching_milled_card() {
     let mut engine = test_engine(2);
@@ -9566,7 +9379,6 @@ fn damage_count_mill_binding_only_recovers_a_matching_milled_card() {
     assert_eq!(engine.state.players[0].graveyard.len(), 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn delayed_blink_rewards_source_only_when_returned_permanent_is_controlled_by_controller() {
     let mut engine = test_engine(2);
@@ -9636,7 +9448,6 @@ fn delayed_blink_rewards_source_only_when_returned_permanent_is_controlled_by_co
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn optional_entry_discard_either_pays_from_hand_or_replaces_the_entry() {
     struct DeclineReplacement;
@@ -9743,7 +9554,6 @@ impl DecisionProvider for KeepLegendDecisionProvider {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn legend_rule_lets_the_controller_choose_one_and_moves_the_rest_to_graveyard() {
     let mut engine = test_engine(2);
@@ -9793,7 +9603,6 @@ fn legend_rule_lets_the_controller_choose_one_and_moves_the_rest_to_graveyard() 
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn tokens_reach_nonbattlefield_zones_before_ceasing_to_exist() {
     let mut engine = test_engine(2);
@@ -9887,7 +9696,6 @@ fn tokens_reach_nonbattlefield_zones_before_ceasing_to_exist() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Redoubled Stormsinger, Blade of Selves; see docs/coverage-targets.md"
@@ -9988,7 +9796,6 @@ fn creatures_put_onto_the_battlefield_attacking_do_not_trigger_attack_abilities(
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn training_anchor_opening_hand_is_chosen_from_published_pool() {
     let mut engine = test_engine(2);
@@ -10041,7 +9848,6 @@ fn training_anchor_opening_hand_is_chosen_from_published_pool() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn deterministic_puzzle_can_configure_an_exact_opening_hand() {
     let mut engine = test_engine(2);
@@ -10079,7 +9885,6 @@ fn deterministic_puzzle_can_configure_an_exact_opening_hand() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn compare_condition_reads_numeric_decision_results() {
     let engine = test_engine(2);
@@ -10160,7 +9965,6 @@ fn retained_card_ids(engine: &GameEngine, player_index: usize) -> BTreeSet<Strin
         .collect()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn training_mode_keeps_seeded_twenty_card_decks_and_draws_five() {
     let first = GameEngine::new_with_mode(training_setup(), 73, GameMode::Training).unwrap();
@@ -10184,7 +9988,6 @@ fn training_mode_keeps_seeded_twenty_card_decks_and_draws_five() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn training2_mode_keeps_commander_and_seeded_forty_card_libraries() {
     let first = GameEngine::new_with_mode(training2_setup(), 73, GameMode::Training2).unwrap();
@@ -10231,7 +10034,6 @@ impl DecisionProvider for AlwaysMulliganProvider {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn maximum_mulligans_removes_the_fourth_mulligan_option() {
     let mut engine = GameEngine::new_with_mode(training_setup(), 73, GameMode::Training).unwrap();
@@ -10263,7 +10065,6 @@ fn maximum_mulligans_removes_the_fourth_mulligan_option() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn variable_entering_counters_use_the_cast_x_value() {
     let mut engine = test_engine(2);
@@ -10292,7 +10093,6 @@ fn variable_entering_counters_use_the_cast_x_value() {
     assert_eq!(card.counters.get("+1/+1"), Some(&4));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn sunburst_counts_distinct_paid_colors_not_x_or_colorless_mana() {
     for (payments, expected) in [
@@ -10334,7 +10134,6 @@ fn sunburst_counts_distinct_paid_colors_not_x_or_colorless_mana() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn sunburst_noncast_entry_gets_no_counters_and_multiple_instances_stack() {
     let mut engine = test_engine(2);
@@ -10356,7 +10155,6 @@ fn sunburst_noncast_entry_gets_no_counters_and_multiple_instances_stack() {
     assert_eq!(card.counters.get("charge"), Some(&4));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn engineered_explosives_resolution_uses_sacrificed_sources_charge_counters() {
     let mut engine = test_engine(2);
@@ -10450,7 +10248,6 @@ fn engineered_explosives_resolution_uses_sacrificed_sources_charge_counters() {
     assert!(engine.permanent_position("land").is_some());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn entering_counter_arithmetic_uses_the_cast_x_value() {
     let mut engine = test_engine(2);
@@ -10482,7 +10279,6 @@ fn entering_counter_arithmetic_uses_the_cast_x_value() {
     assert_eq!(card.counters.get("stun"), Some(&2));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1"))]
 #[test]
 fn numeric_operations_compose_and_apply_explicit_rounding() {
     let engine = test_engine(2);
@@ -10514,7 +10310,6 @@ fn numeric_operations_compose_and_apply_explicit_rounding() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn broodguard_elite_warp_pays_x_and_exiles_at_the_next_end_step() {
     let mut engine = test_engine(2);
@@ -10611,7 +10406,6 @@ fn broodguard_elite_warp_pays_x_and_exiles_at_the_next_end_step() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn created_token_binding_can_receive_a_mandatory_source_attachment() {
     let mut engine = test_engine(2);
@@ -10681,7 +10475,6 @@ fn created_token_binding_can_receive_a_mandatory_source_attachment() {
     assert!(has_card_type_name(&token.definition.type_line, "Dwarf"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn created_equipment_token_applies_its_embedded_static_ability() {
     let mut engine = test_engine(2);
@@ -10781,7 +10574,6 @@ fn created_equipment_token_applies_its_embedded_static_ability() {
     assert_eq!(engine.current_power(creature), 3);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn kicked_owned_targets_expand_and_delayed_effect_uses_only_returned_cards() {
     let mut engine = test_engine(2);
@@ -10970,7 +10762,6 @@ fn kicked_owned_targets_expand_and_delayed_effect_uses_only_returned_cards() {
     assert_eq!(delayed["effects"][0]["quantity"]["value"], 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn chosen_name_activation_tax_changes_opponent_nonmana_payment() {
     let mut engine = test_engine(2);
@@ -11056,7 +10847,6 @@ fn chosen_name_activation_tax_changes_opponent_nonmana_payment() {
     assert_eq!(activation.payment_sources.len(), 3);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn graveyard_entry_event_and_optional_discard_draw_mutate_live_state() {
     let mut engine = test_engine(2);
@@ -11159,7 +10949,6 @@ fn graveyard_entry_event_and_optional_discard_draw_mutate_live_state() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Spoils of the Vault; see docs/coverage-targets.md"
@@ -11223,7 +11012,6 @@ fn chosen_name_reveal_until_moves_cards_and_loses_life_per_exile() {
     assert!(engine.state.players[0].library.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn wither_damage_places_minus_counters_instead_of_marking_creature_damage() {
     let mut engine = test_engine(2);
@@ -11259,7 +11047,6 @@ fn wither_damage_places_minus_counters_instead_of_marking_creature_damage() {
     assert_eq!(target.damage_marked, 0);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn fear_and_flying_only_block_restrictions_are_enforced() {
     let mut engine = test_engine(2);
@@ -11337,7 +11124,6 @@ fn fear_and_flying_only_block_restrictions_are_enforced() {
     assert!(!engine.can_block(&white_blocker, &swampwalker));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn horsemanship_intimidate_and_skulk_block_restrictions_are_enforced() {
     let engine = test_engine(2);
@@ -11424,7 +11210,6 @@ fn horsemanship_intimidate_and_skulk_block_restrictions_are_enforced() {
     assert!(!engine.can_block(&large_blocker, &skulk));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn infect_deals_poison_to_players_and_minus_counters_to_creatures() {
     let mut engine = test_engine(2);
@@ -11493,7 +11278,6 @@ fn infect_deals_poison_to_players_and_minus_counters_to_creatures() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn toxic_adds_fixed_poison_only_after_combat_damage_to_a_player() {
     let mut engine = test_engine(2);
@@ -11533,7 +11317,6 @@ fn toxic_adds_fixed_poison_only_after_combat_damage_to_a_player() {
     assert_eq!(engine.state.players[1].counters.get("poison"), Some(&3));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn generic_reflexive_trigger_freezes_bound_numeric_values_on_the_stack() {
     let mut engine = test_engine(2);
@@ -11603,7 +11386,6 @@ fn generic_reflexive_trigger_freezes_bound_numeric_values_on_the_stack() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn bound_discard_action_feeds_a_reflexive_trigger() {
     let mut engine = test_engine(2);
@@ -11690,7 +11472,6 @@ fn bound_discard_action_feeds_a_reflexive_trigger() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn top_matching_graveyard_card_is_exiled_as_an_activated_cost() {
     let mut engine = test_engine(2);
@@ -11758,7 +11539,6 @@ fn top_matching_graveyard_card_is_exiled_as_an_activated_cost() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Lluwen, Exchange Student // Pest Friend; see docs/coverage-targets.md"
@@ -11894,7 +11674,6 @@ fn shared_move_operation_pays_graveyard_exile_prepare_activation() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn casting_discard_cost_moves_the_declared_hand_card_to_graveyard() {
     let mut engine = test_engine(2);
@@ -11970,7 +11749,6 @@ fn casting_discard_cost_moves_the_declared_hand_card_to_graveyard() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Dawnhand Dissident; see docs/coverage-targets.md"
@@ -12174,7 +11952,6 @@ fn parsed_blight_costs_offer_only_controlled_creatures_and_place_counters_when_p
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn parsed_unnamed_counter_cost_offers_each_payable_source_counter_kind() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -12236,7 +12013,6 @@ fn parsed_unnamed_counter_cost_offers_each_payable_source_counter_kind() {
     assert_eq!(source.counters.get("quest"), Some(&2));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn opening_hand_metrics_are_recorded_once_with_land_count() {
     let mut engine = test_engine(2);
@@ -12255,7 +12031,6 @@ fn opening_hand_metrics_are_recorded_once_with_land_count() {
     assert!(events.iter().all(|event| event.detail["landCount"] == 7));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn attack_outcome_marks_only_empty_combat_trades_as_suicidal() {
     let mut engine = test_engine(2);
@@ -12303,7 +12078,6 @@ fn attack_outcome_marks_only_empty_combat_trades_as_suicidal() {
     assert_eq!(outcome.detail["suicidal"], true);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn repeated_priority_choice_is_replaced_by_pass() {
     let mut engine = test_engine(2);
@@ -12336,7 +12110,6 @@ fn repeated_priority_choice_is_replaced_by_pass() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn repeated_priority_action_uses_the_chosen_iteration_count() {
     let mut engine = test_engine(2);
@@ -12383,7 +12156,6 @@ fn repeated_priority_action_uses_the_chosen_iteration_count() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn recurrent_free_cast_with_draw_and_life_loss_uses_a_bounded_loop_count() {
     let mut engine = test_engine(2);
@@ -12507,7 +12279,6 @@ fn recurrent_free_cast_with_draw_and_life_loss_uses_a_bounded_loop_count() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn repeated_action_that_consumes_tokens_is_finite_not_a_loop() {
     let mut engine = test_engine(2);
@@ -12579,7 +12350,6 @@ fn repeated_action_that_consumes_tokens_is_finite_not_a_loop() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn token_replacement_returns_to_an_equivalent_unbounded_state() {
     let mut engine = test_engine(2);
@@ -12661,7 +12431,6 @@ fn token_replacement_returns_to_an_equivalent_unbounded_state() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn direct_game_loss_completes_a_two_player_game() {
     let mut engine = test_engine(2);
@@ -12683,7 +12452,6 @@ fn direct_game_loss_completes_a_two_player_game() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn resolution_selections_prune_impossible_combination_suffixes() {
     let objects = (0..46)
@@ -12696,7 +12464,6 @@ fn resolution_selections_prune_impossible_combination_suffixes() {
     assert!(selections.iter().all(|selection| selection.len() == 45));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn direct_card_selection_accepts_a_legal_combination_outside_precomputed_options() {
     struct DirectSelectionProvider {
@@ -12771,7 +12538,6 @@ fn direct_card_selection_accepts_a_legal_combination_outside_precomputed_options
     assert_eq!(decisions["landsToFind"], json!(selected));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn draw_then_choose_from_hand_and_order_for_library_resolves_in_sequence() {
     struct HandThenOrderProvider {
@@ -12932,7 +12698,6 @@ fn draw_then_choose_from_hand_and_order_for_library_resolves_in_sequence() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn searched_card_is_put_on_top_after_the_library_is_shuffled() {
     struct SearchSelectionProvider;
@@ -13059,7 +12824,6 @@ fn searched_card_is_put_on_top_after_the_library_is_shuffled() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn split_library_search_moves_one_selected_card_to_each_destination() {
     struct SplitSearchSelectionProvider {
@@ -13231,7 +12995,6 @@ fn split_library_search_moves_one_selected_card_to_each_destination() {
     assert_eq!(engine.state.players[0].library[0].instance_id, "other-card");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn ordinal_triggered_effect_applies_one_branch_per_resolution() {
     let mut engine = test_engine(2);
@@ -13333,7 +13096,6 @@ fn ordinal_triggered_effect_applies_one_branch_per_resolution() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn promised_gift_effect_uses_the_bound_recipient_and_restricts_each_player() {
     let mut engine = test_engine(2);
@@ -13713,7 +13475,6 @@ fn test_commander_engine() -> GameEngine {
     .expect("commander setup is valid")
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn enter_trigger_scry_three_inspects_the_top_three_cards() {
     let mut engine = test_engine(2);
@@ -13766,7 +13527,6 @@ fn enter_trigger_scry_three_inspects_the_top_three_cards() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn scry_two_uses_one_grouped_selection_then_orders_the_kept_cards() {
     #[derive(Default)]
@@ -13863,7 +13623,6 @@ fn scry_two_uses_one_grouped_selection_then_orders_the_kept_cards() {
     assert_eq!(library, ["scry-top", "library-bottom", "scry-second"]);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn looked_at_library_top_is_remembered_until_that_library_changes() {
     let mut engine = test_engine(2);
@@ -13938,7 +13697,6 @@ fn looked_at_library_top_is_remembered_until_that_library_changes() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Ms. Marvel, Kamala Khan; see docs/coverage-targets.md"
@@ -14055,7 +13813,6 @@ fn parsed_targeted_spell_trigger_grants_dynamic_hand_size_power_until_cleanup() 
     assert_eq!(engine.current_power(hero), 5);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Namor the Sub-Mariner; see docs/coverage-targets.md"
@@ -14138,7 +13895,6 @@ fn parsed_mana_symbol_cast_trigger_filters_and_uses_the_symbol_count_for_tokens(
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Swordsman, Sharp Scoundrel; see docs/coverage-targets.md"
@@ -14207,7 +13963,6 @@ fn filtered_attacker_connive_targets_the_triggering_permanent() {
     assert_eq!(source.counters.get("+1/+1"), None);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn starfield_shepherd_moves_the_selected_library_card_to_hand() {
     let mut engine = test_engine(2);
@@ -14309,7 +14064,6 @@ fn starfield_shepherd_moves_the_selected_library_card_to_hand() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn opponent_library_cards_move_across_players_and_keep_linked_permissions() {
     let target_opponent = json!({ "kind": "chosenTarget", "id": "targetOpponent" });
@@ -14475,7 +14229,6 @@ fn opponent_library_cards_move_across_players_and_keep_linked_permissions() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn card_choice_uses_the_player_named_by_the_candidate_zone() {
     struct TargetHandProvider {
@@ -14627,7 +14380,6 @@ fn card_choice_uses_the_player_named_by_the_candidate_zone() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn protection_quality_prevents_matching_targets_damage_and_blockers() {
     let mut engine = test_engine(2);
@@ -14719,7 +14471,6 @@ fn protection_quality_prevents_matching_targets_damage_and_blockers() {
     assert_eq!(engine.state.players[0].battlefield[0].damage_marked, 0);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn generic_control_blink_and_each_player_sacrifice_mutate_the_right_zones() {
     let mut control_engine = test_engine(2);
@@ -14878,7 +14629,6 @@ fn generic_control_blink_and_each_player_sacrifice_mutate_the_right_zones() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn repeated_mass_blink_reuses_the_selected_permanents_each_iteration() {
     let mut engine = test_engine(2);
@@ -14949,7 +14699,6 @@ fn repeated_mass_blink_reuses_the_selected_permanents_each_iteration() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Yenna, Redtooth Regent; see docs/coverage-targets.md"
@@ -15054,7 +14803,6 @@ fn yenna_aura_copy_uses_composed_untap_and_scry_effects() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn commander_starts_in_command_zone_and_accumulates_cast_tax() {
     let mut engine = test_commander_engine();
@@ -15120,7 +14868,6 @@ fn commander_starts_in_command_zone_and_accumulates_cast_tax() {
     assert!(taxed_cast.label.contains("commander tax {2}"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn black_phyrexian_mana_prefers_black_mana_and_falls_back_to_two_life() {
     let requirement =
@@ -15144,7 +14891,6 @@ fn black_phyrexian_mana_prefers_black_mana_and_falls_back_to_two_life() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn snow_cost_requires_mana_produced_by_a_snow_source() {
     let requirement =
@@ -15169,7 +14915,6 @@ fn snow_cost_requires_mana_produced_by_a_snow_source() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn omnath_can_pay_black_phyrexian_mana_with_two_life_from_the_command_zone() {
     let mut engine = test_commander_engine();
@@ -15258,7 +15003,6 @@ fn omnath_can_pay_black_phyrexian_mana_with_two_life_from_the_command_zone() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn commander_owner_can_move_it_back_to_command_zone() {
     let mut engine = test_commander_engine();
@@ -15287,7 +15031,6 @@ fn commander_owner_can_move_it_back_to_command_zone() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn twenty_one_combat_damage_from_one_commander_eliminates_a_player() {
     let mut engine = test_commander_engine();
@@ -15321,7 +15064,6 @@ fn twenty_one_combat_damage_from_one_commander_eliminates_a_player() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn omnath_converts_unspent_mana_to_black_between_steps() {
     let mut engine = test_engine(2);
@@ -15367,7 +15109,6 @@ fn omnath_converts_unspent_mana_to_black_between_steps() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn transform_cards_switch_characteristics_and_active_rules() {
     let mut engine = test_engine(2);
@@ -15463,7 +15204,6 @@ fn ecc_test_stack(card_name: &str) -> StackObject {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn tamiyo_returns_transformed_with_printed_starting_loyalty() {
     let definition = compile_playable_card(PlayableCardInput {
@@ -15553,7 +15293,6 @@ fn tamiyo_returns_transformed_with_printed_starting_loyalty() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn tamiyo_returns_transformed_after_her_controllers_third_draw() {
     let mut engine = test_engine(2);
@@ -15646,7 +15385,6 @@ fn tamiyo_returns_transformed_after_her_controllers_third_draw() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn tamiyo_investigates_when_she_attacks_without_an_external_card_catalog() {
     let rules = no_lands_rules(
@@ -16086,7 +15824,6 @@ fn floating_mana(symbols: &[&str]) -> Vec<FloatingMana> {
         .collect()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn endrek_sahr_creature_spell_trigger_creates_tokens_from_mana_value() {
     let mut engine = test_engine(2);
@@ -16131,7 +15868,6 @@ fn endrek_sahr_creature_spell_trigger_creates_tokens_from_mana_value() {
     assert_eq!(engine.state.stack[0].card.instance_id, "three-drop");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn endrek_sahr_threshold_trigger_is_deduplicated_and_sacrifices_source() {
     let mut engine = test_engine(2);
@@ -16205,7 +15941,6 @@ fn endrek_sahr_threshold_trigger_is_deduplicated_and_sacrifices_source() {
     assert_eq!(engine.state.stack.len(), 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn smothering_abomination_upkeep_sacrifices_then_draws_from_its_trigger() {
     let mut engine = test_engine(2);
@@ -16265,7 +16000,6 @@ fn smothering_abomination_upkeep_sacrifices_then_draws_from_its_trigger() {
     assert_eq!(engine.state.players[0].library.len(), library_size - 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn smothering_abomination_self_sacrifice_still_draws_a_card() {
     let mut engine = test_engine(2);
@@ -16286,7 +16020,6 @@ fn smothering_abomination_self_sacrifice_still_draws_a_card() {
     assert_eq!(engine.state.players[0].hand.len(), hand_size + 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn talon_gates_pays_one_then_adds_the_chosen_color_without_using_the_stack() {
     let mut engine = test_engine(2);
@@ -16358,7 +16091,6 @@ fn talon_gates_pays_one_then_adds_the_chosen_color_without_using_the_stack() {
     assert!(engine.state.stack.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn talon_gates_makes_a_white_spell_castable_through_its_activation_cost() {
     let mut engine = test_engine(2);
@@ -16417,7 +16149,6 @@ fn talon_gates_makes_a_white_spell_castable_through_its_activation_cost() {
     assert_eq!(engine.state.stack[0].card.instance_id, "white-spell");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn sacrifice_cost_mana_ability_resolves_immediately_without_tapping_source() {
     let mut engine = test_engine(2);
@@ -16474,7 +16205,6 @@ fn sacrifice_cost_mana_ability_resolves_immediately_without_tapping_source() {
     assert!(engine.state.stack.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn basic_land_subtype_does_not_duplicate_its_parsed_mana_ability() {
     let engine = test_engine(2);
@@ -16487,7 +16217,6 @@ fn basic_land_subtype_does_not_duplicate_its_parsed_mana_ability() {
     assert_eq!(choices[0].native_rule_index(), Some(0));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn reflecting_pool_derives_unique_types_without_recursive_bootstrap() {
     let mut engine = test_engine(2);
@@ -16523,7 +16252,6 @@ fn reflecting_pool_derives_unique_types_without_recursive_bootstrap() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn enchanted_land_mana_triggers_are_folded_into_the_mana_action() {
     let mut engine = test_engine(2);
@@ -16588,7 +16316,6 @@ fn enchanted_land_mana_triggers_are_folded_into_the_mana_action() {
     assert!(engine.state.stack.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn continuous_power_bonus_updates_topiary_lecturer_stats_and_mana() {
     let mut engine = test_engine(2);
@@ -16640,7 +16367,6 @@ fn continuous_power_bonus_updates_topiary_lecturer_stats_and_mana() {
     assert!(choices.iter().any(|choice| choice.symbols == ["G", "G"]));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn exotic_orchard_requires_colors_from_opposing_lands_on_the_battlefield() {
     let mut engine = test_engine(3);
@@ -16687,7 +16413,6 @@ fn exotic_orchard_requires_colors_from_opposing_lands_on_the_battlefield() {
     assert_eq!(orchard_outputs(&engine), vec![json!(["U"]), json!(["R"])]);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn reflecting_pool_activates_and_pays_from_a_tapped_lands_mana_type() {
     let mut engine = test_engine(2);
@@ -16753,7 +16478,6 @@ fn reflecting_pool_activates_and_pays_from_a_tapped_lands_mana_type() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn impossible_payment_with_many_flexible_sources_is_pruned() {
     let mut engine = test_engine(2);
@@ -16772,7 +16496,6 @@ fn impossible_payment_with_many_flexible_sources_is_pruned() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn city_of_brass_mana_activation_puts_its_damage_trigger_on_the_stack() {
     let mut engine = test_engine(2);
@@ -16803,7 +16526,6 @@ fn city_of_brass_mana_activation_puts_its_damage_trigger_on_the_stack() {
     assert_eq!(engine.state.players[0].life, 19);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn city_of_brass_payment_trigger_is_above_the_spell() {
     let mut engine = test_engine(2);
@@ -16855,7 +16577,6 @@ fn city_of_brass_payment_trigger_is_above_the_spell() {
     assert_eq!(engine.state.stack[0].card.instance_id, "white-spell");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn payment_spends_floating_mana_before_tapping_a_source() {
     let mut engine = test_engine(2);
@@ -16883,7 +16604,6 @@ fn payment_spends_floating_mana_before_tapping_a_source() {
     assert!(payment.activations.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn payment_prefers_matching_restricted_sources() {
     let mut engine = test_engine(2);
@@ -16919,7 +16639,6 @@ fn payment_prefers_matching_restricted_sources() {
     assert_eq!(payment.activations[0].source_id, "tablet");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn ally_encampment_and_plains_cast_great_divide_guide() {
     let mut engine = test_engine(2);
@@ -16964,7 +16683,6 @@ fn ally_encampment_and_plains_cast_great_divide_guide() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn great_divide_guide_grants_mana_ability_to_mature_allies_only() {
     let mut engine = test_engine(2);
@@ -17052,7 +16770,6 @@ fn great_divide_guide_grants_mana_ability_to_mature_allies_only() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn parsed_shared_mana_abilities_apply_their_selector_and_spending_restriction() {
     let parse_static_rule = |name: &str, oracle_text: &str| {
@@ -17140,7 +16857,6 @@ fn parsed_shared_mana_abilities_apply_their_selector_and_spending_restriction() 
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn parsed_variable_tribal_bonus_executes_with_counter_value_and_keyword_quantity() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -17216,7 +16932,6 @@ fn parsed_variable_tribal_bonus_executes_with_counter_value_and_keyword_quantity
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn payment_uses_animated_lands_only_after_other_sources() {
     let mut engine = test_engine(2);
@@ -17261,7 +16976,6 @@ fn payment_uses_animated_lands_only_after_other_sources() {
     assert!(!source_ids.contains(&"animated"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn firebending_lesson_is_offered_with_a_creature_target_and_kicker() {
     let mut engine = test_engine(2);
@@ -17363,7 +17077,6 @@ fn firebending_lesson_is_offered_with_a_creature_target_and_kicker() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn offspring_offers_one_optional_cost_and_creates_a_one_one_copy_on_entry() {
     let decision_id = offspring_decision_id(0);
@@ -17447,7 +17160,6 @@ fn offspring_offers_one_optional_cost_and_creates_a_one_one_copy_on_entry() {
     assert!(paid_engine.state.stack.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn countered_offspring_spell_never_creates_a_copy() {
     let decision_id = offspring_decision_id(0);
@@ -17485,7 +17197,6 @@ fn countered_offspring_spell_never_creates_a_copy() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn ward_is_paid_on_resolution_or_counters_the_targeting_stack_object() {
     let mut declined_engine = engine_with_targeted_ward_permanent();
@@ -17530,7 +17241,6 @@ fn ward_is_paid_on_resolution_or_counters_the_targeting_stack_object() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn ward_can_be_paid_with_generic_sacrifice_or_discard_costs() {
     let mut sacrifice_engine = engine_with_targeted_ward_permanent();
@@ -17661,7 +17371,6 @@ fn ward_can_be_paid_with_generic_sacrifice_or_discard_costs() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn counter_unless_paid_uses_the_target_controller_and_exiles_when_declined() {
     let counter_rule = json!({
@@ -17767,7 +17476,6 @@ fn counter_unless_paid_uses_the_target_controller_and_exiles_when_declined() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn cycling_pays_and_discards_from_hand_before_drawing_on_resolution() {
     let mut engine = test_engine(2);
@@ -17887,7 +17595,6 @@ fn cycling_pays_and_discards_from_hand_before_drawing_on_resolution() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn graveyard_cast_reanimation_can_copy_and_retarget_the_resolving_spell() {
     let mut engine = test_engine(2);
@@ -17992,7 +17699,6 @@ fn graveyard_cast_reanimation_can_copy_and_retarget_the_resolving_spell() {
     assert!(engine.state.stack.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Adagia, Windswept Bastion; see docs/coverage-targets.md"
@@ -18145,7 +17851,6 @@ fn station_requires_an_untapped_creature_and_unlocks_adagias_copy_ability() {
     assert!(copy_action(&engine).is_some());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn global_mana_value_destruction_preserves_lands_and_larger_permanents() {
     let mut engine = test_engine(2);
@@ -18227,7 +17932,6 @@ fn global_mana_value_destruction_preserves_lands_and_larger_permanents() {
     assert!(engine.state.players[1].battlefield.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Outrageous Robbery; see docs/coverage-targets.md"
@@ -18405,7 +18109,6 @@ fn outrageous_robbery_pays_x_and_grants_cross_owner_exile_casting() {
     assert_eq!(engine.state.stack[0].controller, "player-0");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Inside Information; see docs/coverage-targets.md"
@@ -18553,7 +18256,6 @@ fn exiled_spell_life_alternative_uses_its_mana_value_and_no_mana() {
     assert_eq!(engine.state.stack[0].controller, "player-0");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn parsed_optional_sacrifice_draws_and_creates_a_treasure_when_performed() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -18634,7 +18336,6 @@ fn parsed_optional_sacrifice_draws_and_creates_a_treasure_when_performed() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Getaway Barrel; see docs/coverage-targets.md"
@@ -18721,7 +18422,6 @@ fn parsed_random_revealed_creature_moves_to_battlefield_without_a_player_choice(
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Radagast of Rhosgobel; see docs/coverage-targets.md"
@@ -18784,7 +18484,6 @@ fn parsed_first_creature_reduction_and_flash_stop_after_the_first_cast() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Part in Friendship; see docs/coverage-targets.md"
@@ -18878,7 +18577,6 @@ fn parsed_reveal_threshold_moves_the_creature_to_battlefield_or_hand() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: The Misty Mountains Cold; see docs/coverage-targets.md"
@@ -18989,7 +18687,6 @@ fn parsed_conditional_source_sacrifice_only_creates_the_reward_after_sacrifice()
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Petrified Hamlet; see docs/coverage-targets.md"
@@ -19172,7 +18869,6 @@ fn petrified_hamlet_stores_a_land_name_and_applies_both_static_modifiers() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn negate_targets_and_counters_only_a_noncreature_spell() {
     let mut engine = test_engine(2);
@@ -19302,7 +18998,6 @@ fn negate_targets_and_counters_only_a_noncreature_spell() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn counter_spell_effect_cannot_counter_a_triggered_ability() {
     let mut engine = test_engine(2);
@@ -19364,7 +19059,6 @@ fn counter_spell_effect_cannot_counter_a_triggered_ability() {
     assert!(engine.state.players[1].graveyard.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn treasure_token_has_and_executes_its_intrinsic_mana_ability() {
     let mut engine = test_engine(2);
@@ -19411,7 +19105,6 @@ fn treasure_token_has_and_executes_its_intrinsic_mana_ability() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn lotus_petal_makes_a_colored_spell_playable_and_is_sacrificed_for_payment() {
     let mut lotus_definition = test_definition("lotus-petal", "Artifact");
@@ -19480,7 +19173,6 @@ fn lotus_petal_makes_a_colored_spell_playable_and_is_sacrificed_for_payment() {
     assert_eq!(engine.state.stack[0].card.instance_id, "black-spell");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn lifelink_and_deathtouch_apply_to_damage_while_indestructible_survives_lethal_damage() {
     let mut engine = test_engine(2);
@@ -19562,7 +19254,6 @@ fn lifelink_and_deathtouch_apply_to_damage_while_indestructible_survives_lethal_
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn multiversal_passage_chooses_a_basic_land_type_before_optional_life_payment() {
     let mut engine = test_engine(2);
@@ -19639,7 +19330,6 @@ fn multiversal_passage_chooses_a_basic_land_type_before_optional_life_payment() 
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn cavern_of_souls_offers_creature_subtypes_from_oracle_type_lines() {
     struct EldraziDecisionProvider;
@@ -19697,7 +19387,6 @@ fn cavern_of_souls_offers_creature_subtypes_from_oracle_type_lines() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn self_dies_trigger_fires_only_when_its_source_dies() {
     let mut engine = test_engine(2);
@@ -19791,7 +19480,6 @@ fn self_dies_trigger_fires_only_when_its_source_dies() {
     assert_eq!(insects, 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn sekkuar_creates_a_hasty_graveborn_for_another_nontoken_creature_death() {
     let mut engine = test_engine(2);
@@ -19860,7 +19548,6 @@ fn sekkuar_creates_a_hasty_graveborn_for_another_nontoken_creature_death() {
     assert_eq!(graveborn.definition.toughness.as_deref(), Some("1"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Sneak Attack; see docs/coverage-targets.md"
@@ -19990,7 +19677,6 @@ fn sneak_attack_keeps_the_creature_until_its_delayed_trigger_resolves() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn attached_permanent_attack_trigger_uses_the_equipped_attacker() {
     let mut engine = test_engine(2);
@@ -20046,7 +19732,6 @@ fn attached_permanent_attack_trigger_uses_the_equipped_attacker() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn spell_cast_trigger_can_filter_by_distinct_color_count() {
     let mut engine = test_engine(2);
@@ -20088,7 +19773,6 @@ fn spell_cast_trigger_can_filter_by_distinct_color_count() {
     assert_eq!(engine.state.stack.len(), 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn static_permission_allows_playing_a_land_from_graveyard() {
     let mut engine = test_engine(2);
@@ -20157,7 +19841,6 @@ fn static_permission_allows_playing_a_land_from_graveyard() {
     assert!(engine.state.players[0].graveyard.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn graveyard_reanimation_resets_the_old_permanent_before_adding_requested_counters() {
     let mut engine = test_engine(2);
@@ -20236,7 +19919,6 @@ fn graveyard_reanimation_resets_the_old_permanent_before_adding_requested_counte
     assert!(!permanent.flags.contains_key("attacking"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn another_land_play_trigger_ignores_its_source_but_observes_a_later_land() {
     let mut engine = test_engine(2);
@@ -20318,7 +20000,6 @@ fn another_land_play_trigger_ignores_its_source_but_observes_a_later_land() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn power_of_a_chosen_target_is_evaluated_during_resolution() {
     let mut engine = test_engine(2);
@@ -20386,7 +20067,6 @@ fn power_of_a_chosen_target_is_evaluated_during_resolution() {
     assert_eq!(engine.current_power(creature), 6);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn self_leave_trigger_can_require_the_graveyard_destination() {
     let mut engine = test_engine(2);
@@ -20428,7 +20108,6 @@ fn self_leave_trigger_can_require_the_graveyard_destination() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn self_counter_effects_execute_after_a_sacrifice_cost() {
     let mut engine = test_engine(2);
@@ -20511,7 +20190,6 @@ fn self_counter_effects_execute_after_a_sacrifice_cost() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn fetch_land_activation_pays_its_costs_and_finds_either_named_land_subtype() {
     let mut engine = test_engine(2);
@@ -20638,7 +20316,6 @@ fn fetch_land_activation_pays_its_costs_and_finds_either_named_land_subtype() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn counter_then_token_quantity_uses_the_updated_source_counter() {
     let mut engine = test_engine(2);
@@ -20707,7 +20384,6 @@ fn counter_then_token_quantity_uses_the_updated_source_counter() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn day_of_judgment_casts_without_targets_and_destroys_every_players_creatures() {
     let mut engine = test_engine(3);
@@ -20789,7 +20465,6 @@ fn day_of_judgment_casts_without_targets_and_destroys_every_players_creatures() 
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn spell_self_exile_instruction_moves_card_to_exile_after_resolution() {
     let mut engine = test_engine(2);
@@ -20845,7 +20520,6 @@ fn spell_self_exile_instruction_moves_card_to_exile_after_resolution() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn variable_combat_bonus_uses_cast_x_and_grants_both_keywords() {
     let mut engine = test_engine(2);
@@ -20947,7 +20621,6 @@ fn variable_combat_bonus_uses_cast_x_and_grants_both_keywords() {
     assert!(engine.permanent_has_keyword(target, "trample"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn creature_entered_during_combat_trigger_ignores_main_phase_entries() {
     let mut engine = test_engine(2);
@@ -21099,7 +20772,6 @@ fn emeritus_definition(include_attack_trigger: bool) -> CardDefinition {
 }
 
 /// Feature: Casting a preparation permanent never declares the linked spell's target.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn preparation_permanent_cast_creates_a_separate_prepared_spell_copy() {
     let mut engine = test_engine(2);
@@ -21212,7 +20884,6 @@ fn preparation_permanent_cast_creates_a_separate_prepared_spell_copy() {
 }
 
 /// Feature: Emeritus pays its optional eight-card attack instruction during trigger resolution.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn emeritus_attack_trigger_exiles_exactly_eight_then_prepares() {
     let mut engine = test_engine(2);
@@ -21265,7 +20936,6 @@ fn emeritus_attack_trigger_exiles_exactly_eight_then_prepares() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn prepared_spell_permission_follows_the_permanents_current_controller() {
     let mut engine = test_engine(2);
@@ -21304,7 +20974,6 @@ fn prepared_spell_permission_follows_the_permanents_current_controller() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn prepared_spell_copy_ceases_while_phased_out_and_returns_on_phase_in() {
     let mut engine = test_engine(2);
@@ -21340,7 +21009,6 @@ fn prepared_spell_copy_ceases_while_phased_out_and_returns_on_phase_in() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn preparing_twice_does_not_create_a_second_spell_copy() {
     let mut engine = test_engine(2);
@@ -21369,7 +21037,6 @@ fn preparing_twice_does_not_create_a_second_spell_copy() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn delayed_next_spell_trigger_is_consumed_and_copies_the_cast_spell() {
     let mut engine = test_engine(2);
@@ -21435,7 +21102,6 @@ fn delayed_next_spell_trigger_is_consumed_and_copies_the_cast_spell() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn delayed_step_trigger_is_consumed_and_resolves_its_effects() {
     let mut engine = test_engine(2);
@@ -21473,7 +21139,6 @@ fn delayed_step_trigger_is_consumed_and_resolves_its_effects() {
     assert_eq!(engine.state.players[0].hand.len(), hand_size + 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn prepared_spell_copy_ceases_when_its_source_leaves_the_battlefield() {
     let mut engine = test_engine(2);
@@ -21502,7 +21167,6 @@ fn prepared_spell_copy_ceases_when_its_source_leaves_the_battlefield() {
 }
 
 /// Feature: Tablet's milled card stays playable through the end step and expires in cleanup.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn tablet_permission_survives_until_the_current_turn_cleanup() {
     let mut engine = test_engine(2);
@@ -21583,7 +21247,6 @@ fn tablet_permission_survives_until_the_current_turn_cleanup() {
     assert!(!playable_from_graveyard(&engine));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn single_cast_permission_prohibits_later_spells_for_the_turn() {
     let mut engine = test_engine(2);
@@ -21639,7 +21302,6 @@ fn single_cast_permission_prohibits_later_spells_for_the_turn() {
 }
 
 /// Feature: One attacker exposes players, opposing planeswalkers, and battles as defenders.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn attacker_actions_expose_every_supported_defender_kind() {
     let mut engine = test_engine(3);
@@ -21714,7 +21376,6 @@ fn attacker_actions_expose_every_supported_defender_kind() {
 }
 
 /// Feature: A human can cancel an attacker and redeclare it against another defender.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn human_revises_attacker_target_before_finishing_declarations() {
     #[derive(Default)]
@@ -21815,7 +21476,6 @@ fn human_revises_attacker_target_before_finishing_declarations() {
 }
 
 /// Feature: Multiple blockers can share one attacker and Rust owns their damage division.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn permanent_target_declarations_include_opponent_lands() {
     let mut engine = test_engine(2);
@@ -21903,7 +21563,6 @@ fn permanent_target_declarations_include_opponent_lands() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn hexproof_excludes_only_opposing_permanents_from_target_declarations() {
     let mut engine = test_engine(2);
@@ -21944,7 +21603,6 @@ fn hexproof_excludes_only_opposing_permanents_from_target_declarations() {
 }
 
 /// Feature: Nonland permanent declarations expose every legal object and no lands.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn nonland_permanent_declarations_filter_the_complete_battlefield() {
     let mut engine = test_engine(2);
@@ -22033,7 +21691,6 @@ fn nonland_permanent_declarations_filter_the_complete_battlefield() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn conspire_taps_two_matching_creatures_and_copies_the_spell() {
     let mut engine = test_engine(2);
@@ -22119,7 +21776,6 @@ fn conspire_taps_two_matching_creatures_and_copies_the_spell() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn replicate_pays_each_additional_cost_and_copies_the_spell() {
     let mut engine = test_engine(2);
@@ -22228,7 +21884,6 @@ fn replicate_pays_each_additional_cost_and_copies_the_spell() {
     assert!(engine.state.stack.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn threefold_signal_replicates_three_color_permanents_as_tokens() {
     let mut engine = test_engine(2);
@@ -22335,7 +21990,6 @@ fn threefold_signal_replicates_three_color_permanents_as_tokens() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn copied_x_permanent_propagates_x_to_its_enter_trigger() {
     let mut engine = test_engine(2);
@@ -22413,7 +22067,6 @@ fn copied_x_permanent_propagates_x_to_its_enter_trigger() {
     assert_eq!(engine.state.players[0].hand.len(), initial_hand_size + 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn room_cast_unlocks_one_door_then_offers_the_other_at_sorcery_speed() {
     let mut engine = test_engine(2);
@@ -22496,7 +22149,6 @@ fn room_cast_unlocks_one_door_then_offers_the_other_at_sorcery_speed() {
     assert_eq!(room.flags.get("roomDoor1Unlocked"), Some(&true));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn waterbend_taps_artifacts_and_creatures_to_pay_its_additional_cost() {
     let mut engine = test_engine(2);
@@ -22559,7 +22211,6 @@ fn waterbend_taps_artifacts_and_creatures_to_pay_its_additional_cost() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn earthbent_land_returns_tapped_after_it_is_exiled() {
     let mut engine = test_engine(2);
@@ -22626,7 +22277,6 @@ fn earthbent_land_returns_tapped_after_it_is_exiled() {
     assert!(engine.state.players[0].exile.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn earthbend_can_target_a_nontoken_artifact_made_a_land_by_toph() {
     let mut engine = test_engine(2);
@@ -22704,7 +22354,6 @@ fn earthbend_can_target_a_nontoken_artifact_made_a_land_by_toph() {
     assert_eq!(stone.counters.get("+1/+1"), Some(&3));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Avatar Aang // Aang, Master of Elements; see docs/coverage-targets.md"
@@ -22742,7 +22391,6 @@ fn flying_creature_cannot_be_blocked_without_flying_or_reach() {
     assert!(engine.can_block(&reach_blocker, &attacker));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Avatar Aang // Aang, Master of Elements; see docs/coverage-targets.md"
@@ -22807,7 +22455,6 @@ fn bending_events_draw_and_transform_avatar_aang() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Expansion // Explosion; see docs/coverage-targets.md"
@@ -22945,7 +22592,6 @@ fn expansion_and_explosion_are_cast_as_distinct_split_card_halves() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Give // Take; see docs/coverage-targets.md"
@@ -23031,7 +22677,6 @@ fn fuse_casts_both_split_halves_with_independent_targets() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Stratus Dancer; see docs/coverage-targets.md"
@@ -23138,7 +22783,6 @@ fn megamorph_casts_face_down_and_counters_when_turned_face_up() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Boundless Realms; see docs/coverage-targets.md"
@@ -23223,7 +22867,6 @@ fn boundless_realms_keeps_maximum_size_search_choices_available() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn priority_fingerprint_ignores_event_history_but_tracks_game_changes() {
     let mut engine = test_engine(2);
@@ -23236,7 +22879,6 @@ fn priority_fingerprint_ignores_event_history_but_tracks_game_changes() {
     assert_ne!(engine.priority_state_fingerprint(), initial);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn generic_affinity_and_conditional_power_bonus_execute_from_canonical_rules() {
     let mut engine = test_engine(2);
@@ -23337,7 +22979,6 @@ fn generic_affinity_and_conditional_power_bonus_execute_from_canonical_rules() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn eye_of_ugin_reduces_only_colorless_eldrazi_spells() {
     let mut engine = test_engine(2);
@@ -23379,7 +23020,6 @@ fn eye_of_ugin_reduces_only_colorless_eldrazi_spells() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn storm_counts_prior_casts_and_permanent_copies_become_tokens() {
     let mut engine = test_engine(2);
@@ -23461,7 +23101,6 @@ fn storm_counts_prior_casts_and_permanent_copies_become_tokens() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn plotted_card_waits_until_a_future_turn_and_casts_for_free() {
     let mut engine = test_engine(2);
@@ -23520,7 +23159,6 @@ fn plotted_card_waits_until_a_future_turn_and_casts_for_free() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn taigam_copies_then_suspends_the_original_spell_with_four_counters() {
     let mut engine = test_engine(2);
@@ -23599,7 +23237,6 @@ fn taigam_copies_then_suspends_the_original_spell_with_four_counters() {
     assert_eq!(suspended.counters.get("time"), Some(&4));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn suspend_removes_time_counters_and_casts_the_card_for_free() {
     let mut engine = test_engine(2);
@@ -23661,7 +23298,6 @@ fn suspend_removes_time_counters_and_casts_the_card_for_free() {
     assert!(engine.permanent_has_keyword(permanent, "haste"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn imoti_grants_cascade_to_six_mana_spells() {
     let mut engine = test_engine(2);
@@ -23710,7 +23346,6 @@ fn imoti_grants_cascade_to_six_mana_spells() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn convoke_uses_summoning_sick_creatures_for_colored_and_generic_mana() {
     let mut engine = test_engine(2);
@@ -23768,7 +23403,6 @@ fn convoke_uses_summoning_sick_creatures_for_colored_and_generic_mana() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn teamwork_uses_any_creature_combination_meeting_the_power_threshold() {
     let mut engine = test_engine(2);
@@ -23826,7 +23460,6 @@ fn teamwork_uses_any_creature_combination_meeting_the_power_threshold() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Terminus; see docs/coverage-targets.md"
@@ -23897,7 +23530,6 @@ fn miracle_offers_the_first_drawn_card_at_its_alternative_cost() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn predator_ooze_triggers_only_for_a_creature_it_damaged_this_turn() {
     let mut engine = test_engine(2);
@@ -23949,7 +23581,6 @@ fn predator_ooze_triggers_only_for_a_creature_it_damaged_this_turn() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Plasm Capture; see docs/coverage-targets.md"
@@ -24028,7 +23659,6 @@ fn plasm_capture_adds_the_countered_spells_mana_value_next_first_main() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn metamorphic_alteration_copies_the_choice_until_the_aura_leaves() {
     let mut engine = test_engine(2);
@@ -24098,7 +23728,6 @@ fn metamorphic_alteration_copies_the_choice_until_the_aura_leaves() {
     assert_eq!(restored.definition, original_definition);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn prototype_uses_alternate_characteristics_until_the_permanent_leaves() {
     let mut engine = test_engine(2);
@@ -24163,7 +23792,6 @@ fn prototype_uses_alternate_characteristics_until_the_permanent_leaves() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn odric_makes_the_attacking_player_choose_defending_creatures_blocks() {
     #[derive(Default)]
@@ -24239,7 +23867,6 @@ fn odric_makes_the_attacking_player_choose_defending_creatures_blocks() {
     assert!(provider.attacker_chose_blocks);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn fixed_mana_spell_adds_every_symbol_from_its_canonical_effect() {
     let mut engine = test_engine(2);
@@ -24285,7 +23912,6 @@ fn fixed_mana_spell_adds_every_symbol_from_its_canonical_effect() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn hone_counters_on_any_equipment_increase_the_equipped_creatures_power() {
     let mut engine = test_engine(2);
@@ -24307,7 +23933,6 @@ fn hone_counters_on_any_equipment_increase_the_equipped_creatures_power() {
     assert_eq!(engine.current_toughness(&creature), 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn storied_grants_an_enduring_story_once_the_generic_threshold_is_met() {
     let mut engine = test_engine(2);
@@ -24343,7 +23968,6 @@ fn storied_grants_an_enduring_story_once_the_generic_threshold_is_met() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn enduring_story_attack_tax_only_applies_after_the_story_is_gained() {
     let mut engine = test_engine(2);
@@ -24407,7 +24031,6 @@ fn enduring_story_attack_tax_only_applies_after_the_story_is_gained() {
     ));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn draw_threshold_combat_trigger_buffs_only_another_controlled_creature() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -24461,7 +24084,6 @@ fn draw_threshold_combat_trigger_buffs_only_another_controlled_creature() {
     assert!(engine.permanent_has_keyword(target, "firstStrike"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn target_qualified_reduction_is_applied_after_spell_targets_are_declared() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -24544,7 +24166,6 @@ fn target_qualified_reduction_is_applied_after_spell_targets_are_declared() {
     assert!(engine.permanent_position("untapped-target").is_some());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn source_power_characteristic_counts_only_its_controllers_permanents() {
     let mut engine = test_engine(2);
@@ -24593,7 +24214,6 @@ fn source_power_characteristic_counts_only_its_controllers_permanents() {
     assert_eq!(engine.current_toughness(garrison), 4);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn opponent_second_draw_creates_a_token_and_grouped_players_each_draw() {
     let mut engine = test_engine(4);
@@ -24683,7 +24303,6 @@ fn opponent_second_draw_creates_a_token_and_grouped_players_each_draw() {
     assert_eq!(engine.state.players[3].hand.len(), initial_hands[3]);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn move_target_card_can_put_a_selected_card_from_hand_onto_the_battlefield() {
     let mut engine = test_engine(2);
@@ -24738,7 +24357,6 @@ fn move_target_card_can_put_a_selected_card_from_hand_onto_the_battlefield() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn graveyard_activation_enforces_sorcery_timing_and_unearth_exile_rules() {
     let mut engine = test_engine(2);
@@ -24825,7 +24443,6 @@ fn graveyard_activation_enforces_sorcery_timing_and_unearth_exile_rules() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn conditional_combat_keywords_follow_turn_and_attacking_alone_state() {
     let mut engine = test_engine(2);
@@ -24902,7 +24519,6 @@ fn conditional_combat_keywords_follow_turn_and_attacking_alone_state() {
     assert!(engine.can_block(&blocker, &engine.state.players[0].battlefield[1]));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn class_level_requirement_controls_permanent_rules_and_intrinsic_keywords() {
     let engine = test_engine(2);
@@ -24924,7 +24540,6 @@ fn class_level_requirement_controls_permanent_rules_and_intrinsic_keywords() {
     assert!(engine.permanent_has_keyword(&class, "flying"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Goblin Welder; see docs/coverage-targets.md"
@@ -25068,7 +24683,6 @@ fn linked_exchange_targets_and_resolution_share_one_player() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn temporary_colored_hexproof_and_counter_prohibition_affect_live_rules() {
     let mut engine = test_engine(2);
@@ -25219,7 +24833,6 @@ fn temporary_colored_hexproof_and_counter_prohibition_affect_live_rules() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn optional_counter_payment_creates_and_resolves_a_reflexive_trigger() {
     let mut engine = test_engine(2);
@@ -25338,7 +24951,6 @@ fn optional_counter_payment_creates_and_resolves_a_reflexive_trigger() {
     assert!(type_line_contains(&attacker.definition.type_line, "Angel"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn delve_payment_reduces_generic_mana_and_drives_entry_replacements() {
     let mut engine = test_engine(2);
@@ -25425,7 +25037,6 @@ fn delve_payment_reduces_generic_mana_and_drives_entry_replacements() {
     assert_eq!(entering.counters.get("+1/+1"), Some(&1));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn graveyard_leave_triggers_filter_the_cards_that_moved() {
     let mut engine = test_engine(2);
@@ -25480,7 +25091,6 @@ fn graveyard_leave_triggers_filter_the_cards_that_moved() {
     assert_eq!(engine.state.stack.len(), 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Moment of Glory; see docs/coverage-targets.md"
@@ -25576,7 +25186,6 @@ fn cast_from_graveyard_counter_amendment_excludes_the_primary_target() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: The Mountain-king's Return; see docs/coverage-targets.md"
@@ -25670,7 +25279,6 @@ fn parsed_saga_chapters_trigger_and_execute_shared_engine_effects() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Ori, Keeper of Songs; see docs/coverage-targets.md"
@@ -25722,7 +25330,6 @@ fn parsed_enduring_story_bonus_updates_source_stats_and_keyword() {
     assert!(engine.permanent_has_keyword(ori, "vigilance"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn parsed_conditional_untap_restriction_turns_off_after_enduring_story() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -25764,7 +25371,6 @@ fn parsed_conditional_untap_restriction_turns_off_after_enduring_story() {
     assert!(!engine.static_modifier_applies_to("doesNotUntap", &bombur));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: The Queen of Dale; see docs/coverage-targets.md"
@@ -25842,7 +25448,6 @@ fn opponent_first_filtered_spell_trigger_counts_only_matching_spells() {
     assert!(engine.state.stack.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn any_player_second_spell_trigger_counts_each_player_independently() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -25911,7 +25516,6 @@ fn any_player_second_spell_trigger_counts_each_player_independently() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Sauron, the Dark Lord; see docs/coverage-targets.md"
@@ -25985,7 +25589,6 @@ fn controlled_army_combat_damage_tempts_then_enqueues_hand_replacement() {
     assert!(engine.state.stack.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Sauron, the Lidless Eye; see docs/coverage-targets.md"
@@ -26046,7 +25649,6 @@ fn temporary_control_sequence_restores_controller_at_cleanup() {
     assert!(!engine.permanent_has_keyword(restored, "haste"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Roads Go Ever, Ever On; see docs/coverage-targets.md"
@@ -26158,7 +25760,6 @@ fn linked_exile_saga_searches_retrieves_and_installs_targeted_attack_bonus() {
     assert_eq!(engine.current_toughness(attacker), 4);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Settle the Wreckage; see docs/coverage-targets.md"
@@ -26267,7 +25868,6 @@ fn parsed_group_exile_searches_for_the_number_actually_exiled() {
     assert!(searched_lands.iter().all(|card| card.tapped));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn parsed_modal_type_addition_and_keyword_change_the_target_until_end_of_turn() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -26331,7 +25931,6 @@ fn parsed_modal_type_addition_and_keyword_change_the_target_until_end_of_turn() 
     assert!(has_keyword(&target.definition, "indestructible"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Velvetwing Butterflies // Gaze in Wonder; see docs/coverage-targets.md"
@@ -26412,7 +26011,6 @@ fn parsed_bounded_multi_target_tap_taps_every_selected_creature() {
     assert!(engine.state.players[1].battlefield[1].tapped);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Bilbo, Luckwearer // Burglar's Plot; see docs/coverage-targets.md"
@@ -26501,7 +26099,6 @@ fn parsed_shared_card_type_control_exchange_moves_both_permanents() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn parsed_non_hand_reduction_uses_the_declared_cast_source_zone() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -26558,7 +26155,6 @@ fn parsed_non_hand_reduction_uses_the_declared_cast_source_zone() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Bilbo, Thief in the Night; see docs/coverage-targets.md"
@@ -26623,7 +26219,6 @@ fn parsed_attack_trigger_casts_from_graveyard_and_links_the_exile_replacement() 
     assert!(engine.state.players[0].graveyard.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn parsed_counter_or_loot_modal_executes_each_selected_mode() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -26745,7 +26340,6 @@ fn parsed_counter_or_loot_modal_executes_each_selected_mode() {
     assert_eq!(loot_engine.state.players[0].graveyard.len(), 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Elrond, Moon-Reader; see docs/coverage-targets.md"
@@ -26829,7 +26423,6 @@ fn parsed_bounded_delayed_blink_exiles_and_returns_every_selected_permanent() {
     assert!(engine.state.players[0].exile.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Elrond, Moon-Reader; see docs/coverage-targets.md"
@@ -26909,7 +26502,6 @@ fn parsed_creature_ability_activation_trigger_draws_only_once_each_turn() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Vow to Erebor; see docs/coverage-targets.md"
@@ -26988,7 +26580,6 @@ fn parsed_linked_target_sequence_untaps_buffs_and_attaches_a_chosen_equipment() 
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Enchanted River's Grasp; see docs/coverage-targets.md"
@@ -27095,7 +26686,6 @@ fn parsed_attached_ability_loss_clears_counters_and_suppresses_the_enchanted_car
     assert!(!engine.static_modifier_applies_to("doesNotUntap", &enchanted));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Gandalf, Wandering Wizard; see docs/coverage-targets.md"
@@ -27176,7 +26766,6 @@ fn parsed_source_owner_shuffle_moves_the_source_and_draws_for_its_owner() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Lake-town Mariners // Gone Fishing; see docs/coverage-targets.md"
@@ -27293,7 +26882,6 @@ fn parsed_exact_count_blink_returns_every_target_under_its_owners_control() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn parsed_total_flying_power_reduces_only_the_spells_generic_mana() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -27341,7 +26929,6 @@ fn parsed_total_flying_power_reduces_only_the_spells_generic_mana() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Master's Councillors; see docs/coverage-targets.md"
@@ -27391,7 +26978,6 @@ fn parsed_graveyard_threshold_bonus_counts_each_active_players_zone() {
     assert_eq!(engine.current_toughness(&source), 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Mirkwood Meditator; see docs/coverage-targets.md"
@@ -27457,7 +27043,6 @@ fn parsed_landfall_can_temporarily_set_the_sources_base_power_and_toughness() {
     assert_eq!(engine.current_toughness(&source), 3);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Most Decrepit Old Bird // Speak Secrets; see docs/coverage-targets.md"
@@ -27582,7 +27167,6 @@ fn parsed_graveyard_threshold_and_mill_selection_mutate_the_expected_zones() {
     assert!(spell_engine.state.players[0].library.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Old Fat Spider Can't See Me; see docs/coverage-targets.md"
@@ -27732,7 +27316,6 @@ fn parsed_saga_links_end_when_the_saga_leaves_battlefield() {
     assert_eq!(engine.state.players[0].life, life_before - 3);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Plunder the Trollshaws; see docs/coverage-targets.md"
@@ -27803,7 +27386,6 @@ fn parsed_conditional_instead_spell_uses_its_actual_cast_zone() {
     assert_eq!(resolve_from("graveyard"), 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Riddles in the Dark; see docs/coverage-targets.md"
@@ -27905,7 +27487,6 @@ fn parsed_top_card_piles_move_only_the_chosen_partition_to_hand() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Roll-Roll-Roll-Roll; see docs/coverage-targets.md"
@@ -27980,7 +27561,6 @@ fn parsed_saga_multi_chapter_blink_exiles_and_returns_the_selected_land() {
     assert!(engine.state.players[0].exile.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Sound the Trumpets; see docs/coverage-targets.md"
@@ -28099,7 +27679,6 @@ fn parsed_counter_follow_up_recruits_only_for_the_matching_mana_value() {
     assert_eq!(too_large.state.players[0].library.len(), 1);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Thranduil's Decree; see docs/coverage-targets.md"
@@ -28203,7 +27782,6 @@ fn parsed_filtered_counter_exiles_only_permanents_and_grants_a_free_cast() {
     assert!(instant.state.permissions.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Uncover the Moon-Letters; see docs/coverage-targets.md"
@@ -28273,7 +27851,6 @@ fn parsed_trigger_mana_spent_draws_then_discards_when_accepted() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Uneasy Partings; see docs/coverage-targets.md"
@@ -28377,7 +27954,6 @@ fn parsed_owner_library_choice_is_made_by_the_owner() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Wizard's Staff; see docs/coverage-targets.md"
@@ -28504,7 +28080,6 @@ fn parsed_wizards_staff_equips_only_wizards_and_doubles_granted_prowess() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Azog, Moria's Ruin; see docs/coverage-targets.md"
@@ -28594,7 +28169,6 @@ fn parsed_azog_uses_last_known_controller_and_power_for_amass_and_draw() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn parsed_targeted_sacrifice_is_chosen_by_the_target_opponent() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -28668,7 +28242,6 @@ fn parsed_targeted_sacrifice_is_chosen_by_the_target_opponent() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn parsed_morbid_casting_reduction_changes_cost_only_after_a_creature_dies() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -28754,7 +28327,6 @@ fn no_lands_rules(
         .collect()
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Ashaya, Soul of the Wild, Dosan the Falling Leaf; see docs/coverage-targets.md"
@@ -28876,7 +28448,6 @@ fn no_lands_engine_zone_and_static_rules_mutate_live_state() {
     assert!(dosan_engine.spell_casting_prohibited("player-1"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Glacial Chasm, Field of the Dead; see docs/coverage-targets.md"
@@ -28978,7 +28549,6 @@ fn no_lands_engine_glacial_chasm_and_field_of_the_dead_execute_their_thresholds(
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Braids, Arisen Nightmare, Exploration Broodship; see docs/coverage-targets.md"
@@ -29120,7 +28690,6 @@ fn no_lands_engine_braids_and_broodship_preserve_linked_cost_semantics() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Green Sun's Zenith, Constant Mists; see docs/coverage-targets.md"
@@ -29320,7 +28889,6 @@ fn no_lands_engine_deflecting_swat_green_sun_and_buyback_resolve_spell_semantics
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Squandered Resources; see docs/coverage-targets.md"
@@ -29396,7 +28964,6 @@ fn no_lands_engine_links_sacrificed_land_to_its_actual_mana_types() {
     assert_eq!(engine.state.players[0].mana_pool[0].symbol, "G");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Sylvan Library; see docs/coverage-targets.md"
@@ -29512,7 +29079,6 @@ fn no_lands_engine_sylvan_library_uses_only_cards_drawn_this_turn() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn misty_rainforest_only_gains_mana_actions_from_real_subtype_effects() {
     let misty_rules = no_lands_rules(
@@ -29573,7 +29139,6 @@ fn misty_rainforest_only_gains_mana_actions_from_real_subtype_effects() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Archive Trap; see docs/coverage-targets.md"
@@ -29666,7 +29231,6 @@ fn archive_trap_can_be_cast_for_zero_after_an_opponents_fetch_land_searches() {
     assert_eq!(engine.state.stack[0].card.instance_id, "archive-trap");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Gandalf, Spark Starter; see docs/coverage-targets.md"
@@ -29757,7 +29321,6 @@ fn parsed_divided_damage_applies_the_declared_positive_distribution() {
     assert_eq!(engine.state.players[1].battlefield[0].damage_marked, 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn parsed_two_target_attachment_moves_the_declared_equipment() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -29838,7 +29401,6 @@ fn parsed_two_target_attachment_moves_the_declared_equipment() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Pinecone Strike; see docs/coverage-targets.md"
@@ -29916,7 +29478,6 @@ fn parsed_damage_then_death_replacement_exiles_the_lethally_damaged_target() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn parsed_optional_counted_discard_draw_mutates_live_zones() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -29991,7 +29552,6 @@ fn parsed_optional_counted_discard_draw_mutates_live_zones() {
     assert!(engine.state.players[0].library.is_empty());
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn parsed_top_library_exile_installs_a_live_play_permission() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -30065,7 +29625,6 @@ fn parsed_top_library_exile_installs_a_live_play_permission() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Gandalf, Goblins' Bane // Flameshape; see docs/coverage-targets.md"
@@ -30158,7 +29717,6 @@ fn conditional_exile_permission_tracks_the_live_battlefield() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Thorin, Mountain-king; see docs/coverage-targets.md"
@@ -30279,7 +29837,6 @@ fn group_attachment_creates_a_reflexive_trigger_with_the_attached_creature_as_so
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn combined_mana_restriction_accepts_matching_spells_and_ability_sources_only() {
     let restriction = json!({
@@ -30317,7 +29874,6 @@ fn combined_mana_restriction_accepts_matching_spells_and_ability_sources_only() 
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Beorn the Fierce; see docs/coverage-targets.md"
@@ -30398,7 +29954,6 @@ fn parsed_hob_linked_target_effects_mutate_the_target_before_the_threshold_check
     assert_eq!(engine.state.players[0].hand.len(), hand_before + 2);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Beorn's Hospitality; see docs/coverage-targets.md"
@@ -30541,7 +30096,6 @@ fn parsed_hob_permanent_animation_and_top_partition_execute_their_rule_ir() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn parsed_each_combat_group_modifiers_execute_with_multiplayer_scopes() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -30624,7 +30178,6 @@ fn parsed_each_combat_group_modifiers_execute_with_multiplayer_scopes() {
     assert_eq!(modifier("enemy-two"), (-1, -1));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn filtered_and_solo_attack_events_and_stack_stats_execute_their_constraints() {
     let filtered = parse_oracle_card(OracleCardParseRequest {
@@ -30734,7 +30287,6 @@ fn filtered_and_solo_attack_events_and_stack_stats_execute_their_constraints() {
     assert!(!matches_stack_filter(&small_creature, &filter));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Dawn of a New Age; see docs/coverage-targets.md"
@@ -30805,7 +30357,6 @@ fn source_counter_removal_controls_if_you_do_and_zero_counter_followup() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Galadriel's Dismissal; see docs/coverage-targets.md"
@@ -30925,7 +30476,6 @@ fn kicked_phase_out_instead_resolves_single_or_target_players_creatures() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Cavern-Hoard Dragon; see docs/coverage-targets.md"
@@ -31020,7 +30570,6 @@ fn greatest_opponent_count_and_triggering_player_token_quantity_execute() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Arwen, Weaver of Hope; see docs/coverage-targets.md"
@@ -31061,7 +30610,6 @@ fn external_entry_counters_use_the_static_sources_current_stat() {
     assert_eq!(entering.counters.get("+1/+1"), Some(&3));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Last March of the Ents; see docs/coverage-targets.md"
@@ -31149,7 +30697,6 @@ fn greatest_toughness_draw_then_hand_creatures_enter_together() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: GrÃ­ma, Saruman's Footman; see docs/coverage-targets.md"
@@ -31245,7 +30792,6 @@ fn exile_until_matching_card_can_be_cast_from_another_players_exile() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Saruman of Many Colors; see docs/coverage-targets.md"
@@ -31373,7 +30919,6 @@ fn opponent_mill_reflexive_copy_targets_by_owner_and_triggering_mana_value() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Tom Bombadil; see docs/coverage-targets.md"
@@ -31478,7 +31023,6 @@ fn final_saga_chapter_resolution_triggers_observer_and_puts_revealed_saga_in_pla
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: AndÃºril, Flame of the West, AndÃºril, Narsil Reforged; see docs/coverage-targets.md"
@@ -31662,7 +31206,6 @@ fn equipped_attack_alternates_tokens_and_counters_from_trigger_context() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn player_protection_entry_trigger_requires_the_source_to_have_been_cast() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -31725,7 +31268,6 @@ fn player_protection_entry_trigger_requires_the_source_to_have_been_cast() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Minas Morgul, Dark Fortress; see docs/coverage-targets.md"
@@ -31807,7 +31349,6 @@ fn counter_linked_characteristics_follow_the_target_counter() {
     ));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Witch-king of Angmar; see docs/coverage-targets.md"
@@ -31899,7 +31440,6 @@ fn combat_damage_received_groups_sources_and_limits_each_opponents_sacrifice() {
     assert_eq!(emblem["bearerId"], "test-wraith");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn ring_temptation_levels_drive_bearer_combat_rules() {
     let bearer = test_instance(
@@ -31990,7 +31530,6 @@ fn ring_temptation_levels_drive_bearer_combat_rules() {
     assert_eq!(engine.state.players[1].life, 17);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Witch-king, Bringer of Ruin; see docs/coverage-targets.md"
@@ -32069,7 +31608,6 @@ fn least_power_sacrifice_offers_only_tied_minimum_creatures() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Call Forth the Tempest; see docs/coverage-targets.md"
@@ -32143,7 +31681,6 @@ fn call_forth_repeated_cascade_creates_one_trigger_per_keyword_instance() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Call Forth the Tempest; see docs/coverage-targets.md"
@@ -32224,7 +31761,6 @@ fn call_forth_spell_cast_event_mana_values_drive_opposing_permanent_damage() {
     assert_eq!(engine.state.players[1].battlefield[0].damage_marked, 5);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Aragorn and Arwen, Wed; see docs/coverage-targets.md"
@@ -32308,7 +31844,6 @@ fn aragorn_arwen_mass_counters_exclude_source_and_life_counts_allies() {
     assert_eq!(engine.state.players[0].life, 22);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Flame of Anor; see docs/coverage-targets.md"
@@ -32381,7 +31916,6 @@ fn flame_of_anor_modal_declarations_expand_from_one_to_two_with_wizard() {
     }));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Jennifer Walters // The Sensational She-Hulk; see docs/coverage-targets.md"
@@ -32493,7 +32027,6 @@ fn parsed_controlled_creature_damage_retaliation_executes_once_each_turn() {
     assert_eq!(engine.state.players[1].life, 13);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Nick Fury, Agent of S.H.I.E.L.D.; see docs/coverage-targets.md"
@@ -32612,7 +32145,6 @@ fn parsed_power_up_deploys_and_optionally_transforms_selected_double_faced_card(
     assert_eq!(engine.state.players[0].library.len(), 6);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Origin of the Avengers; see docs/coverage-targets.md"
@@ -32738,7 +32270,6 @@ fn parsed_saga_optional_hand_deployment_draws_only_when_no_target_was_chosen() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Raft Security Officer; see docs/coverage-targets.md"
@@ -32816,7 +32347,6 @@ fn parsed_activation_reduction_is_applied_only_for_matching_selected_target() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: White Widow, Free Agent; see docs/coverage-targets.md"
@@ -32953,7 +32483,6 @@ fn parsed_inline_modal_trigger_executes_each_selected_primitive_branch() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Atlantis Attacks; see docs/coverage-targets.md"
@@ -33059,7 +32588,6 @@ fn parsed_teamwork_modal_executes_targeted_token_and_bounded_returns() {
     assert!(has_keyword(&leviathan.definition, "hexproof"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Bruce Banner // The Incredible Hulk; see docs/coverage-targets.md"
@@ -33132,7 +32660,6 @@ fn parsed_dealt_damage_enrage_adds_combat_only_while_source_is_attacking() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[cfg_attr(
     not(feature = "coverage-targets"),
     ignore = "coverage target: Echo, Perceptive Prodigy; see docs/coverage-targets.md"
@@ -33247,118 +32774,87 @@ fn parsed_echo_copy_filters_stack_sources_and_copies_the_selected_ability() {
 #[path = "tests/granted_ability_runtime.rs"]
 mod granted_ability_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/quantified_player_sacrifice_runtime.rs"]
 mod quantified_player_sacrifice_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/player_population_designation_runtime.rs"]
 mod player_population_designation_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/resolution_object_choice_runtime.rs"]
 mod resolution_object_choice_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/chosen_operand_runtime.rs"]
 mod chosen_operand_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/quantity_result_reuse_runtime.rs"]
 mod quantity_result_reuse_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/player_action_sacrifice_runtime.rs"]
 mod player_action_sacrifice_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/subject_verb_actions_runtime.rs"]
 mod subject_verb_actions_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/performer_subjects_runtime.rs"]
 mod performer_subjects_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/player_performers_runtime.rs"]
 mod player_performers_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/extra_turn_runtime.rs"]
 mod extra_turn_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/player_designations_runtime.rs"]
 mod player_designations_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/verb_lexicon_rows_runtime.rs"]
 mod verb_lexicon_rows_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/random_outcome_runtime.rs"]
 mod random_outcome_runtime;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/choice_quantity_runtime.rs"]
 mod choice_quantity_runtime;
 #[path = "tests/choose_instruction_runtime.rs"]
 mod choose_instruction_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/clause_subject_cells_runtime.rs"]
 mod clause_subject_cells_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/combat_restriction_family_runtime.rs"]
 mod combat_restriction_family_runtime;
 #[path = "tests/damage_prevention_runtime.rs"]
 mod damage_prevention_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/described_object_anchor_runtime.rs"]
 mod described_object_anchor_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/engine_gaps_lane_runtime.rs"]
 mod engine_gaps_lane_runtime;
 #[path = "tests/equal_amount_reflexive_runtime.rs"]
 mod equal_amount_reflexive_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/event_replacement_runtime.rs"]
 mod event_replacement_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/guard_other_exclusion_runtime.rs"]
 mod guard_other_exclusion_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/intervening_if_condition_runtime.rs"]
 mod intervening_if_condition_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[path = "tests/leveler_band_runtime.rs"]
 mod leveler_band_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/numeric_quantities_runtime.rs"]
 mod numeric_quantities_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/object_condition_cost_paid_runtime.rs"]
 mod object_condition_cost_paid_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/object_query_runtime.rs"]
 mod object_query_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/object_relation_runtime.rs"]
 mod object_relation_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/object_subject_effect_clauses_runtime.rs"]
 mod object_subject_effect_clauses_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/player_quantified_condition_runtime.rs"]
 mod player_quantified_condition_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/source_combat_restriction_runtime.rs"]
 mod source_combat_restriction_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[path = "tests/spell_set_grant_runtime.rs"]
 mod spell_set_grant_runtime;
 #[path = "tests/stack_and_damage_cells_runtime.rs"]
 mod stack_and_damage_cells_runtime;
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[path = "tests/static_frame_runtime.rs"]
 mod static_frame_runtime;
 #[path = "tests/where_x_declaration_runtime.rs"]

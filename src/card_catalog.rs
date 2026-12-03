@@ -387,10 +387,7 @@ pub fn lookup_cards(request: CardLookupRequest) -> Result<CardLookupResponse, St
     lookup_catalog(catalog()?, request)
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 mod tests {
     use super::{CardLookupRequest, lookup_catalog, read_catalog, select_named_token_printing};
     use std::fs;

@@ -2002,10 +2002,7 @@ impl GameSessionManager {
     }
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-1")
-))]
+#[cfg(test)]
 mod tests {
     #[test]
     fn legacy_analytics_default_is_preserved_but_caller_can_disable_it() {

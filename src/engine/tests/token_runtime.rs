@@ -1,6 +1,5 @@
 use super::*;
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn parsed_eldrazi_token_keeps_and_executes_its_embedded_mana_ability() {
     let parsed = parse_oracle_card(OracleCardParseRequest {
@@ -65,7 +64,6 @@ fn parsed_eldrazi_token_keeps_and_executes_its_embedded_mana_ability() {
     assert_eq!(engine.state.players[0].mana_pool[0].symbol, "C");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn clue_token_uses_its_parsed_catalog_ability_to_draw_a_card() {
     let mut engine = test_engine(2);
@@ -114,7 +112,6 @@ fn clue_token_uses_its_parsed_catalog_ability_to_draw_a_card() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn created_blood_token_uses_catalog_oracle_and_executes_all_of_its_costs() {
     let mut engine = test_engine(2);
@@ -216,7 +213,6 @@ fn created_blood_token_uses_catalog_oracle_and_executes_all_of_its_costs() {
     assert_eq!(engine.state.players[0].hand[0].instance_id, "drawn-card");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn named_token_creation_honors_the_tapped_entry_flag() {
     let mut engine = test_engine(2);
@@ -259,7 +255,6 @@ fn named_token_creation_honors_the_tapped_entry_flag() {
     assert!(treasure.definition.is_token);
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn map_token_pays_taps_and_sacrifices_before_target_creature_explores() {
     let mut engine = test_engine(2);
@@ -337,7 +332,6 @@ fn map_token_pays_taps_and_sacrifices_before_target_creature_explores() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn catalog_heartwood_token_enters_tapped_with_its_printed_colors() {
     let mut engine = test_engine(2);
@@ -387,7 +381,6 @@ fn catalog_heartwood_token_enters_tapped_with_its_printed_colors() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn catalog_mutagen_token_pays_sacrifices_and_puts_a_counter_on_a_target_creature() {
     let mut engine = test_engine(2);

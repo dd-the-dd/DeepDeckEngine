@@ -66,21 +66,21 @@ pwsh ./scripts/check-public-tree.ps1
 The workspace has three compilation boundaries for fast card migration:
 
 ```powershell
-# Parser-only semantic fixture; does not compile the simulation runtime.
-cargo test -p deepdeck-oracle --test card_coverage
+# Parser-only semantic fixtures; does not compile the simulation runtime.
+# Every crate links its tests/*.rs files into one `integration` harness; the
+# file stem is the first segment of each test name.
+cargo test -p deepdeck-oracle --test integration card_coverage::
 
 # Parser-only Scryfall audit in official set order.
 $env:AUDIT_CARD_BY_CARD='1'
 $env:AUDIT_COLLECTOR='69'
 cargo run -p deepdeck-oracle --features audit-cli --example audit_parser_set -- set:msh
 
-# Runtime proof for a card, using only the relevant private-test partition.
-cargo test -p deepdeck-engine-runtime --no-default-features `
-  --features ci-unit-tests-2 parsed_mana_symbol_cast_trigger_filters
+# Runtime proof for a card (one runtime unit-test binary for every filter).
+cargo test -p deepdeck-engine-runtime --lib parsed_mana_symbol_cast_trigger_filters
 
 # Parser IR to runtime-schema contract regression.
-cargo test -p deepdeck-oracle-engine-contracts --no-default-features `
-  --features ci-unit-tests-3 reusable_marvel_leaves
+cargo test -p deepdeck-oracle-engine-contracts reusable_marvel_leaves
 ```
 
 `deepdeck-oracle` owns Oracle text to primitive IR. `deepdeck-engine-runtime`
@@ -91,12 +91,16 @@ parser edit loop.
 
 `cargo check --all-targets` is intentionally part of CI because it type-checks
 every target. CI executes parser, runtime, parser-runtime contracts, and the
-application tests as independently linked, memory-bounded targets on Linux and
-Windows. Runtime and contract unit tests remain divided into four partitions.
-`scripts/check-unit-test-partitions.ps1` guards the partition inventory and
-fails when a new private-access test has not been assigned to a partition.
-CI also executes the independently linked integration-test binaries.
-The reviewed-fixture audit binaries remain visible as advisory CI steps while
+application tests on Linux and Windows. Each library unit-test binary is built
+once; `scripts/run-test-partitions.ps1` runs the runtime binary in four
+run-time partitions (libtest module filters) and proves from `--list` that every
+test runs exactly once. `scripts/check-unit-test-partitions.ps1` guards the
+static inventory: dedicated engine test files must be reachable, legacy
+`ci-unit-tests-N` cfgs are rejected, and every `tests/*.rs` file must be a
+`mod` of exactly one `[[test]]` harness (packages set `autotests = false`, so a
+new file that is not registered would otherwise never compile).
+CI also executes the `integration` and `playable_model` harnesses of the root
+package. The reviewed-fixture audits (`--test audits`) remain advisory CI steps while
 their explicitly linked parser regressions are repaired; their fixtures are not
 weakened to make a release pass.
 

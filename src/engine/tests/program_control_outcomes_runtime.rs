@@ -115,7 +115,6 @@ fn resolve(
         .expect("the replacing program resolves");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_replacing_sentence_resolves_exactly_one_branch_in_either_position() {
     for text in [
@@ -143,7 +142,6 @@ fn a_replacing_sentence_resolves_exactly_one_branch_in_either_position() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_kicked_replacement_acts_on_the_one_declared_target() {
     let rule = rule(
@@ -194,7 +192,6 @@ fn a_kicked_replacement_acts_on_the_one_declared_target() {
     }
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-4"))]
 #[test]
 fn a_coordinated_permission_is_one_optional_choice_over_one_target() {
     let rule = rule(

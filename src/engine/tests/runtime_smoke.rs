@@ -1763,7 +1763,6 @@ struct SmokeRow {
     request: OracleCardParseRequest,
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-2"))]
 #[test]
 fn runtime_smoke() {
     let (Ok(input), Ok(probe), Ok(output)) = (

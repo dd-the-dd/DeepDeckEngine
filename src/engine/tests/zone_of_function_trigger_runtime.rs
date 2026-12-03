@@ -152,7 +152,6 @@ fn vengevine(owner: &str) -> CardInstance {
 
 /// Vengevine (CR 113.6, 603.4): in the graveyard, the second creature spell
 /// of the turn returns it; the first does not.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_graveyard_card_observes_the_second_creature_spell_cast() {
     let vengevine = vengevine("player-0");
@@ -184,7 +183,6 @@ fn a_graveyard_card_observes_the_second_creature_spell_cast() {
 
 /// The same rule on a permanent does not function: its zone of function is
 /// the graveyard (CR 113.6).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_graveyard_rule_does_not_function_on_the_battlefield() {
     let mut engine = main_phase_engine();
@@ -199,7 +197,6 @@ fn a_graveyard_rule_does_not_function_on_the_battlefield() {
 
 /// A card that left the graveyard before its trigger resolves is a new
 /// object: the return finds nothing (CR 400.7).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_graveyard_trigger_does_nothing_once_its_card_left_the_zone() {
     let mut engine = main_phase_engine();
@@ -219,7 +216,6 @@ fn a_graveyard_trigger_does_nothing_once_its_card_left_the_zone() {
 
 /// Arclight Phoenix: a step trigger from the graveyard with an intervening
 /// spell count (CR 603.4); three instants return it, two do not.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_graveyard_step_trigger_reads_its_intervening_spell_count() {
     for (instants, returned) in [(3, true), (2, false)] {
@@ -267,7 +263,6 @@ fn a_graveyard_step_trigger_reads_its_intervening_spell_count() {
 /// Bridge from Below: cards arriving in a graveyard are observed from the
 /// graveyard; a token is not a nontoken creature, and an opponent's
 /// creature exiles the card (its second ability).
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_graveyard_card_observes_cards_put_into_a_graveyard() {
     let bridge = card(
@@ -322,7 +317,6 @@ fn a_graveyard_card_observes_cards_put_into_a_graveyard() {
 
 /// Punishing Fire: an opponent's life gain, observed from the graveyard,
 /// with an optional payment that returns the card to its owner's hand.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_graveyard_card_observes_an_opponents_life_gain() {
     let fire = card(
@@ -352,7 +346,6 @@ fn a_graveyard_card_observes_an_opponents_life_gain() {
 /// Unused combinations of supported concepts, without new production code:
 /// a landfall graveyard trigger and a second-draw graveyard trigger, each
 /// with an intervening zone guard and a life gain.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn unused_graveyard_trigger_combinations_execute() {
     let landfall = card(
@@ -404,7 +397,6 @@ fn unused_graveyard_trigger_combinations_execute() {
 /// Near misses: a rule without zone evidence stays a battlefield rule that a
 /// graveyard card never triggers, and returning another card from a
 /// graveyard declares no zone of function.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn rules_without_zone_evidence_stay_battlefield_rules() {
     let witness = card(
@@ -442,7 +434,6 @@ fn rules_without_zone_evidence_stay_battlefield_rules() {
 
 /// Miracle (CR 702.94a): the first card drawn this turn is revealed and may
 /// be cast for its miracle cost; drawn second, it offers nothing.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn only_the_first_card_drawn_in_a_turn_offers_its_miracle() {
     let mastery = || {
@@ -519,7 +510,6 @@ fn only_the_first_card_drawn_in_a_turn_offers_its_miracle() {
 /// threshold counts the attackers of the written controller relation (any
 /// player's, an opponent's), and a graveyard card observes the batch of its
 /// owner's attackers.
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn attack_batch_thresholds_read_their_controller_relation() {
     let observer = |instance_id: &str, oracle: &str| {

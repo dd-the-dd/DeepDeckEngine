@@ -141,7 +141,6 @@ fn resolve_spell(engine: &mut GameEngine, rule: &Value, targets: BTreeMap<String
     .expect("the combat clause resolves");
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn an_aura_prohibition_reaches_only_the_enchanted_creature() {
     // Pacifism: the attachment subject shares the source frame's clause.
@@ -163,7 +162,6 @@ fn an_aura_prohibition_reaches_only_the_enchanted_creature() {
     assert!(!engine.permanent_has_keyword(&battlefield_card(&engine, "free"), "cantBlock"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_collection_prohibition_reads_effective_keywords_at_declaration() {
     // Moat: `creatures without flying` is the shared query's keyword
@@ -191,7 +189,6 @@ fn a_collection_prohibition_reads_effective_keywords_at_declaration() {
     assert!(can_attack(&engine, "winged"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_granted_attack_requirement_withholds_finishing_while_the_attack_is_available() {
     // Angler Turtle: the requirement applies to the opponent's creatures only.
@@ -217,7 +214,6 @@ fn a_granted_attack_requirement_withholds_finishing_while_the_attack_is_availabl
     assert!(may_finish_attackers(&engine));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn defender_restrictions_remove_only_the_protected_defenders() {
     let mut engine = test_engine(3);
@@ -269,7 +265,6 @@ fn defender_restrictions_remove_only_the_protected_defenders() {
     assert!(defenders.contains("player-2"));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn block_only_and_requirement_and_evasion_share_the_attachment_subject() {
     // Air Bladder: `can block only creatures with flying`.
@@ -307,7 +302,6 @@ fn block_only_and_requirement_and_evasion_share_the_attachment_subject() {
     assert!(!may_finish_attackers(&engine));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_block_requirement_withholds_finishing_until_the_creature_blocks() {
     // Watchdog: `This creature blocks each combat if able.`
@@ -374,7 +368,6 @@ fn a_block_requirement_withholds_finishing_until_the_creature_blocks() {
     assert!(finish(&actions));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_temporary_collection_prohibition_marks_the_objects_for_the_turn() {
     // Seismic Stomp: the same clause as a resolved effect on a collection.
@@ -410,7 +403,6 @@ fn a_temporary_collection_prohibition_marks_the_objects_for_the_turn() {
     );
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn a_temporary_requirement_with_an_inner_duration_marks_its_target() {
     // `Target creature blocks this turn if able.` (Shessra's requirement).
@@ -444,7 +436,6 @@ fn a_temporary_requirement_with_an_inner_duration_marks_its_target() {
     ));
 }
 
-#[cfg(any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3"))]
 #[test]
 fn unrepresentable_neighbours_of_the_family_stay_explicitly_unsupported() {
     for (type_line, oracle) in [

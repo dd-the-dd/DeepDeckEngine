@@ -244,9 +244,6 @@ pub(super) fn counter_total(counters: &BTreeMap<String, i32>, counter: Option<&s
     }
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "ci-test-partition"), feature = "ci-unit-tests-3")
-))]
+#[cfg(test)]
 #[path = "numeric_quantities_tests.rs"]
 mod tests;
