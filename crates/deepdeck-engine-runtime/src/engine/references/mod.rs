@@ -1,5 +1,7 @@
 //! Runtime references: targets, players, numbers and objects.
 
+mod numeric;
+mod objects;
 mod players;
 
 use super::*;
