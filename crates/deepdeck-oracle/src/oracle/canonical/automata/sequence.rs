@@ -3154,10 +3154,9 @@ fn recognize_effect_sequence_attempt_scoped(
                             // CR 707.10c: the permission amends the copy
                             // instruction of the sentence just closed.
                             attempt_frame.commit();
-                            let antecedent = match memory.effects.last_mut() {
-                                Some(LocalEffectNode::CopyStackObject(copy)) => Some(copy),
-                                _ => None,
-                            };
+                            // The copy of the sentence just closed, through a
+                            // performer (`that player copies it`).
+                            let antecedent = super::last_copy_instruction_mut(&mut memory.effects);
                             super::recognize_copy_new_targets_amendment(cursor, antecedent)?;
                             cursor.enter("sequence.copy-new-targets.terminator");
                             cursor.consume(".")?;

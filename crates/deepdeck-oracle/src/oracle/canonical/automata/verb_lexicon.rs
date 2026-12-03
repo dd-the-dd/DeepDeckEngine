@@ -177,8 +177,9 @@ pub(in crate::oracle::canonical) enum VerbLemma {
     Unlock,
     /// `lock an unlocked door of ROOM` (CR 709.5g).
     Lock,
-    /// `copy a SPELL` (CR 707.10): an event-only row; a player copies a
-    /// spell when an effect puts a copy of it onto the stack.
+    /// `copy SPELL` (CR 707.10): a performed row; a player copies a spell
+    /// when an effect puts a copy of it onto the stack under that player's
+    /// control. Event clauses read the same row (`whenever you copy`).
     Copy,
     /// `conjure CARDS into|onto ZONE` (Alchemy, digital-only): new cards are
     /// created and put into a zone of the conjuring player. They are cards,
@@ -1043,6 +1044,23 @@ const VERB_LEXICON: &[VerbEntry] = &[
         frames: &[ArgumentFrame::ObjectToZone],
         voices: &[Voice::Active],
     },
+    // `copy SPELL` (CR 707.10) is the copying player's own instruction: the
+    // copy is put onto the stack under that player's control and that player
+    // may choose its new targets (CR 707.10c). `that player copies it`,
+    // `they may copy this spell` are performed rows; the event clause reads
+    // the same row (`whenever you copy a spell`).
+    VerbEntry {
+        lemma: VerbLemma::Copy,
+        forms: VerbForms {
+            base: "copy",
+            third_person_singular: "copies",
+            past: "copied",
+            past_participle: "copied",
+            present_participle: "copying",
+        },
+        frames: &[ArgumentFrame::SpellObject],
+        voices: &[Voice::Active],
+    },
 ];
 
 /// Lemmas the effect clause dispatches on (`effect_head.rs`) whose actions
@@ -1398,18 +1416,6 @@ const EVENT_VERB_LEXICON: &[VerbEntry] = &[
             present_participle: "descending",
         },
         frames: &[ArgumentFrame::Intransitive],
-        voices: &[Voice::Active],
-    },
-    VerbEntry {
-        lemma: VerbLemma::Copy,
-        forms: VerbForms {
-            base: "copy",
-            third_person_singular: "copies",
-            past: "copied",
-            past_participle: "copied",
-            present_participle: "copying",
-        },
-        frames: &[ArgumentFrame::SpellObject],
         voices: &[Voice::Active],
     },
 ];
