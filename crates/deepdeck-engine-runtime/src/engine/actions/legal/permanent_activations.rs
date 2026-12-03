@@ -398,7 +398,14 @@ impl GameEngine {
                                 .unwrap_or(0)
                                 .max(0);
                             cost["manaCost"].as_str().map(|mana_cost| {
-                                mana_cost.replace("{X}", &format!("{{{x_value}}}"))
+                                mana_spending_policy::bind_activation_mana_cost_x(
+                                    rule,
+                                    mana_cost,
+                                    Some(x_value),
+                                )
+                                .unwrap_or_else(|| {
+                                    mana_cost.replace("{X}", &format!("{{{x_value}}}"))
+                                })
                             })
                         })
                         .collect::<Vec<_>>();

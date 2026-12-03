@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! Permission := ACTOR "may" ACTION [MANNER] [CONDITION] "." [REMINDER]
-//! ACTION     := ("cast" | "play") COLLECTION [ORIGIN] [BASE-COST]   allowances
+//! ACTION     := ("cast" | "play") COLLECTION [ORIGIN [ADDITIONAL]] [BASE-COST]
+//!                                                               allowances
 //!             | "look" "at" LIBRARY-TOP "any" "time"
 //!             | "cast" SOURCE ["from" ZONE]                          self cast
 //!             | "exert" SOURCE "as" PRONOUN "attacks"                CR 701.43
@@ -13,7 +14,18 @@
 //!               "as" "though" ("it" | "they" | "those" NOUN) "had" "haste"
 //! MANNER     := "as" "though" ("it" | "they") "had" "flash"         CR 702.8a
 //! CONDITION  := ("if" | "as" "long" "as") STATIC-CONDITION          CR 611.3a
+//! ADDITIONAL := "by" GERUND-COST "in" "addition" "to" ["paying"]
+//!               ("their" | "its") "other" "costs"             CR 601.2f, 118.8
+//! FOLLOW-UP  := "If" "you" "cast" "a" "spell" "this" "way" ","
+//!               "you" "may" "cast" "it" "as" "though" "it" "had" "flash" "."
 //! ```
+//!
+//! A gerund cost (`paying 1 life`, `sacrificing a nonland permanent`,
+//! `removing a counter from a creature you control`) is the shared payment
+//! action read with its verb in the base form: the cost reader, its operand
+//! queries and its quantities are the ones activation and resolution costs
+//! use. The follow-up sentence restates the timing manner of exactly the
+//! spells this permission casts (CR 702.8a).
 //!
 //! Actor, action lemma, operand, origin, base-cost policy, timing manner and
 //! condition are independent children: the action lemma comes from the verb
@@ -89,6 +101,9 @@ pub(in crate::oracle::canonical) struct CastingPermissionNode {
     pub as_though_flash: bool,
     /// `[Once] during each of your turns,` before the actor.
     pub window: PermissionTurnWindowNode,
+    /// `by GERUND COST in addition to paying their other costs` (CR 601.2f,
+    /// 118.8): one more cost of each spell cast through the permission.
+    pub additional_cost: Option<PaymentActionNode>,
 }
 
 /// A static permission: an action allowance, the hidden-zone look
@@ -137,6 +152,14 @@ pub(in crate::oracle::canonical) enum PlayerPermissionNode {
     /// `PERMISSION, and you may PERMISSION`: allowances granted together by
     /// one static ability, in written order.
     Conjoined(Vec<PlayerPermissionNode>),
+    /// `you may spend MANA as though it were ... to cast SPELLS` (CR
+    /// 609.4b): a spending allowance over the spells the holder casts. An
+    /// allowance without a scope covers every payment (abilities too) and
+    /// is refused by its reader.
+    SpendManaAsThough {
+        allowance: ManaSpendAllowanceNode,
+        spells: ObjectPredicate,
+    },
 }
 
 /// The source card's own casting permission.
@@ -412,7 +435,7 @@ pub(in crate::oracle::canonical) fn try_recognize_casting_permission(
             Err(failure) => return CastingPermissionRecognition::FailedCommitted(failure),
         }
     }
-    let node = if nodes.len() == 1 {
+    let mut node = if nodes.len() == 1 {
         nodes.pop().expect("one permission clause")
     } else {
         PlayerPermissionNode::Conjoined(nodes)
@@ -420,6 +443,7 @@ pub(in crate::oracle::canonical) fn try_recognize_casting_permission(
     trial.enter("permission.complete-envelope");
     if let Err(failure) = trial
         .consume(".")
+        .and_then(|_| recognize_permission_follow_ups(&mut trial, &mut node))
         .and_then(|_| recognize_permission_reminders(&mut trial, &node))
         .and_then(|_| trial.finish())
     {
@@ -480,6 +504,15 @@ fn recognize_permission_clause(
         )?;
         PermissionOriginNode::UsualZone
     };
+    trial.enter("permission.additional-cost");
+    // An additional cost belongs to a permission naming where its spells
+    // are cast from; the usual zone has its own casting rules.
+    let additional_cost = if peek_is(trial, 0, "by") && origin != PermissionOriginNode::UsualZone {
+        *committed = true;
+        Some(recognize_permission_additional_cost(trial, &actions)?)
+    } else {
+        None
+    };
     trial.enter("permission.base-cost");
     let base_cost = if peek_is(trial, 0, "without") {
         *committed = true;
@@ -512,7 +545,114 @@ fn recognize_permission_clause(
         origin,
         base_cost,
         as_though_flash,
+        additional_cost,
     }))
+}
+
+/// The payment verbs a permission's gerund cost may name. The verb lexicon
+/// owns their forms; the shared cost reader owns their operands.
+const PERMISSION_COST_LEMMAS: [VerbLemma; 5] = [
+    VerbLemma::Pay,
+    VerbLemma::Sacrifice,
+    VerbLemma::Remove,
+    VerbLemma::Discard,
+    VerbLemma::Exile,
+];
+
+/// `by GERUND COST in addition to [paying] their|its other costs` (CR
+/// 601.2f, 118.8). The gerund is the shared payment action with its verb in
+/// the base form (`paying 1 life` reads as `pay 1 life`); one action, never
+/// a list. An alternative cost (`rather than`) of a collection permission
+/// is refused explicitly.
+fn recognize_permission_additional_cost(
+    cursor: &mut OracleTokenCursor<'_>,
+    actions: &[PermittedActionNode],
+) -> MachineResult<PaymentActionNode> {
+    cursor.enter("permission.additional-cost.verb");
+    cursor.consume("by")?;
+    let lemma = cursor
+        .peek()
+        .and_then(|raw| lookup_verb(raw, &PERMISSION_COST_LEMMAS))
+        .filter(|(_, forms)| forms.contains(&VerbForm::PresentParticiple))
+        .map(|(entry, _)| entry.lemma);
+    let lemma = cursor.require_value(
+        lemma,
+        "a payment verb in its -ing form (`paying`, `sacrificing`, `removing`)",
+    )?;
+    cursor.enter("permission.additional-cost.action");
+    let tokens = elided_verb_tokens_in_form(cursor, cursor.position(), lemma, VerbForm::Base);
+    let mut view = cursor.with_tokens(&tokens);
+    let sequence = recognize_cost_sequence(
+        &mut view,
+        CostListGrammar {
+            comma: false,
+            and: false,
+        },
+    )?;
+    let end = view.position();
+    cursor.advance_to(end)?;
+    let Ok([action]) = <[PaymentActionNode; 1]>::try_from(sequence.costs) else {
+        return Err(cursor.fail("one payment action"));
+    };
+    cursor.enter("permission.additional-cost.relation");
+    cursor.require(
+        !peek_is(cursor, 0, "rather"),
+        "an additional cost (`in addition to`); an alternative cost of a collection permission is not represented",
+    )?;
+    cursor.consume_phrase(&["in", "addition", "to"])?;
+    if peek_is(cursor, 0, "paying") {
+        cursor.consume("paying")?;
+    }
+    let possessive = if manner_pronoun(actions) == "it" {
+        "its"
+    } else {
+        "their"
+    };
+    cursor.consume_phrase(&[possessive, "other", "costs"])?;
+    Ok(action)
+}
+
+/// `If you cast a spell this way, you may cast it as though it had flash.`
+/// (CR 702.8a): the timing manner of exactly the spells the permission
+/// casts, stated by the sentence after it. Pure lookahead.
+fn flash_follow_up_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    FLASH_FOLLOW_UP
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| peek_is(cursor, offset, word))
+}
+
+const FLASH_FOLLOW_UP: [&str; 17] = [
+    "if", "you", "cast", "a", "spell", "this", "way", ",", "you", "may", "cast", "it", "as",
+    "though", "it", "had", "flash",
+];
+
+/// The follow-up sentences that amend a collection allowance, after its
+/// terminator. Each is read once; the cast actions must exist and the
+/// manner must not be stated twice.
+fn recognize_permission_follow_ups(
+    cursor: &mut OracleTokenCursor<'_>,
+    node: &mut PlayerPermissionNode,
+) -> MachineResult<()> {
+    let PlayerPermissionNode::Act(permission) = node else {
+        return Ok(());
+    };
+    if !flash_follow_up_starts(cursor) {
+        return Ok(());
+    }
+    cursor.enter("permission.follow-up.flash");
+    cursor.require(
+        !permission.as_though_flash
+            && permission
+                .actions
+                .iter()
+                .any(|action| matches!(action, PermittedActionNode::Cast { .. })),
+        "a flash manner stated once, for spells the permission casts",
+    )?;
+    consume_words(cursor, &FLASH_FOLLOW_UP)?;
+    cursor.consume(".")?;
+    permission.as_though_flash = true;
+    Ok(())
 }
 
 fn word_is(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
@@ -547,6 +687,87 @@ fn recognize_flash_timing_reminder(
     )
 }
 
+/// The glossary of a library-top allowance (CR 401.2, 305.2, 601.2): a cast
+/// keeps the spell's timing and costs (`(Do this only any time you could
+/// cast that creature spell. You still pay the spell's costs.)`), a land is
+/// played with an available land play (`(You can play a land this way only
+/// if you have an available land play remaining.)`). Each sentence explains
+/// an action the permission grants; nothing else is read.
+fn recognize_library_top_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+    permission: &CastingPermissionNode,
+) -> MachineResult<()> {
+    cursor.enter("permission.reminder.library-top");
+    consume_word(cursor, "(")?;
+    let casts = permission
+        .actions
+        .iter()
+        .any(|action| matches!(action, PermittedActionNode::Cast { .. }));
+    let plays_lands = permission.actions.iter().any(|action| {
+        matches!(
+            action,
+            PermittedActionNode::Play {
+                cards: ObjectPredicate::CardType(ObjectCardType::Land)
+            }
+        )
+    });
+    if word_is(cursor, 0, "do") {
+        cursor.require(casts, "a timing reminder of a cast allowance")?;
+        consume_words(
+            cursor,
+            &[
+                "do", "this", "only", "any", "time", "you", "could", "cast", "that",
+            ],
+        )?;
+        // `that creature spell`: the reminder may name the card type of
+        // the permitted spells.
+        if !word_is(cursor, 0, "spell") {
+            cursor.require(
+                cursor.peek().is_some_and(|raw| {
+                    crate::oracle::characteristic_vocabulary::lookup_card_type(
+                        raw,
+                        crate::oracle::characteristic_vocabulary::AcceptedForms::SingularOnly,
+                    )
+                    .is_some()
+                }),
+                "the card type of the permitted spell",
+            )?;
+            cursor.advance_to(cursor.position() + 1)?;
+        }
+        consume_words(
+            cursor,
+            &[
+                "spell", ".", "you", "still", "pay", "the", "spell's", "costs", ".", ")",
+            ],
+        )
+    } else {
+        cursor.require(plays_lands, "a land-play reminder of a land allowance")?;
+        consume_words(
+            cursor,
+            &[
+                "you",
+                "can",
+                "play",
+                "a",
+                "land",
+                "this",
+                "way",
+                "only",
+                "if",
+                "you",
+                "have",
+                "an",
+                "available",
+                "land",
+                "play",
+                "remaining",
+                ".",
+                ")",
+            ],
+        )
+    }
+}
+
 /// The object predicates a permission names (its spells or cards), in
 /// written order: a characteristic-batch reminder after the permission must
 /// describe a batch one of them uses (CR 207.2).
@@ -560,7 +781,8 @@ fn permission_predicates<'a>(node: &'a PlayerPermissionNode, out: &mut Vec<&'a O
                 }
             }
         }
-        PlayerPermissionNode::AlternativeManaCost { spells, .. } => out.push(spells),
+        PlayerPermissionNode::AlternativeManaCost { spells, .. }
+        | PlayerPermissionNode::SpendManaAsThough { spells, .. } => out.push(spells),
         PlayerPermissionNode::Conjoined(members) => {
             for member in members {
                 permission_predicates(member, out);
@@ -613,10 +835,24 @@ fn recognize_permission_reminders(
         _ => None,
     };
     let exert = matches!(node, PlayerPermissionNode::ExertAsAttacks { .. });
+    let library_top = match node {
+        PlayerPermissionNode::Act(permission)
+            if permission.origin == PermissionOriginNode::LibraryTop =>
+        {
+            Some(permission)
+        }
+        _ => None,
+    };
     while cursor.peek() == Some("(") {
         let checkpoint = cursor.checkpoint();
         if let Some(pronoun) = flash_pronoun
             && recognize_flash_timing_reminder(cursor, pronoun).is_ok()
+        {
+            continue;
+        }
+        cursor.rollback(checkpoint);
+        if let Some(permission) = library_top
+            && recognize_library_top_reminder(cursor, permission).is_ok()
         {
             continue;
         }
@@ -663,6 +899,8 @@ pub(in crate::oracle::canonical) enum StaticPermissionKind {
     AlternativeManaCost,
     /// `activate abilities of PERMANENTS as though ... had haste`.
     ActivateAsThoughHaste,
+    /// `spend MANA as though it were ... to cast SPELLS`.
+    SpendManaAsThough,
 }
 
 impl StaticPermissionKind {
@@ -674,6 +912,7 @@ impl StaticPermissionKind {
             Self::MayNotUntap => recognize_may_not_untap_permission,
             Self::AlternativeManaCost => recognize_alternative_mana_cost_permission,
             Self::ActivateAsThoughHaste => recognize_haste_activation_permission,
+            Self::SpendManaAsThough => recognize_spend_as_though_permission,
         }
     }
 }
@@ -689,6 +928,15 @@ pub(in crate::oracle::canonical) fn static_permission_kind(
 ) -> Option<StaticPermissionKind> {
     if !(peek_is(cursor, 0, "you") && peek_is(cursor, 1, "may")) {
         return None;
+    }
+    // `you may spend MANA as though ...`: the allowance head is the spent
+    // mana and its manner, read by the shared allowance reader.
+    let mut allowance = cursor.clone();
+    if allowance.advance_to(cursor.position() + 2).is_ok()
+        && peek_is(&allowance, 0, "spend")
+        && mana_spend_allowance_starts(&allowance)
+    {
+        return Some(StaticPermissionKind::SpendManaAsThough);
     }
     let lemma = cursor
         .peek_ahead(2)
@@ -829,6 +1077,37 @@ fn recognize_haste_activation_permission(
     }
     consume_words(cursor, &["had", "haste"])?;
     Ok(PlayerPermissionNode::ActivateAsThoughHaste { objects })
+}
+
+/// `spend MANA as though it were ... to cast SPELLS` (CR 609.4b): the shared
+/// allowance, then its scope over the shared spell query of the holder's
+/// casts. Without `to cast SPELLS` the allowance covers every payment
+/// (activated abilities too), which no runtime rewrite represents.
+fn recognize_spend_as_though_permission(
+    cursor: &mut OracleTokenCursor<'_>,
+    _inputs: &SourcePermissionInputs<'_>,
+) -> MachineResult<PlayerPermissionNode> {
+    cursor.enter("permission.spending.allowance");
+    let allowance = recognize_mana_spend_allowance(cursor)?;
+    cursor.enter("permission.spending.scope");
+    cursor.require(
+        peek_is(cursor, 0, "to") && peek_is(cursor, 1, "cast"),
+        "a cast scope `to cast SPELLS`; an allowance over every payment, activations included, is not represented",
+    )?;
+    cursor.consume_phrase(&["to", "cast"])?;
+    let spells = recognize_spell_cast_collection(cursor)?;
+    cursor.enter("permission.spending.spells");
+    cursor.require(
+        matches!(
+            spells.caster,
+            None | Some(SpellCasterScope::AbilityController)
+        ) && !object_predicate_uses_x(&spells.predicate),
+        "spells the holder casts, without another caster or an undeclared numeric producer",
+    )?;
+    Ok(PlayerPermissionNode::SpendManaAsThough {
+        allowance,
+        spells: spells.predicate,
+    })
 }
 
 /// `you may cast SOURCE [from ZONE] [as though it had flash] [CONDITION]`.

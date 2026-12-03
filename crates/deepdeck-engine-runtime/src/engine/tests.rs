@@ -381,6 +381,8 @@ mod runtime_smoke;
 mod target_collection_runtime;
 #[path = "tests/temporary_continuous_rules_runtime.rs"]
 mod temporary_continuous_rules_runtime;
+#[path = "tests/cast_play_permissions_mana_spending_runtime.rs"]
+mod cast_play_permissions_mana_spending_runtime;
 
 #[path = "tests/alternative_additional_cost_runtime.rs"]
 mod alternative_additional_cost_runtime;

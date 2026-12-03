@@ -83,6 +83,7 @@ mod graveyard_departure_history;
 mod invariants;
 mod keyword_actions;
 mod keyword_programs;
+mod land_mana_replacement;
 mod landwalk;
 mod library_shuffle;
 mod life;

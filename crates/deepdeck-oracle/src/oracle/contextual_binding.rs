@@ -456,6 +456,12 @@ fn reads_own_cast_x(rule: &Value) -> bool {
             rule["event"]["kind"].as_str() == Some("enterBattlefield")
                 && rule["event"]["object"]["kind"].as_str() == Some("self")
         }
+        // A static ability of the spell functioning while it is cast (CR
+        // 601.2f-g): it reads the X of that same cast.
+        Some("staticAbility") => {
+            rule["activeWhile"]["zone"]["kind"].as_str() == Some("stackOrCast")
+                && rule["activeWhile"]["object"]["kind"].as_str() == Some("self")
+        }
         Some("keywordExpansion") => rule["rules"].as_array().is_some_and(|parts| {
             parts
                 .iter()

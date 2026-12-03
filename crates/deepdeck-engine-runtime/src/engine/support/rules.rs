@@ -137,6 +137,7 @@ pub(in crate::engine) fn activated_rule_supported(rule: &Value) -> bool {
         && rule
             .get("activationXValue")
             .is_none_or(numeric_expression_supported)
+        && mana_spending_policy::activated_x_mana_restriction_supported(rule)
         && rule.get("activationCostModifiers").is_none_or(|modifiers| {
             modifiers.as_array().is_some_and(|modifiers| {
                 !modifiers.is_empty() && modifiers.iter().all(activation_cost_modifier_supported)

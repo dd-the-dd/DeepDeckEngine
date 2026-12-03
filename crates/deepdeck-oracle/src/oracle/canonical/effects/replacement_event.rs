@@ -154,6 +154,14 @@ pub(in crate::oracle::canonical) fn lower_created_replacement_step(
                 "duration": { "kind": "untilEndOfCurrentTurn" },
             })
         }
+        CreatedReplacementRuleNode::LandMana {
+            replacement,
+            lifetime,
+        } => json!({
+            "kind": "installTemporaryStaticModifiers",
+            "modifiers": [lower_land_mana_replacement(cursor, replacement)?],
+            "duration": lower_created_land_mana_duration(cursor, *lifetime)?,
+        }),
         CreatedReplacementRuleNode::Damage(replacement) => json!({
             "kind": "installDamageReplacement",
             "program": lower_damage_replacement(cursor, replacement)?,

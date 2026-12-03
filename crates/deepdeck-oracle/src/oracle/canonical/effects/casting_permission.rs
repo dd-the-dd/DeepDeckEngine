@@ -55,8 +55,9 @@ pub(in crate::oracle::canonical) fn lower_casting_permission_modifiers(
     cursor.require(
         draft.rule["kind"] == "staticAbility"
             && draft.rule["activeWhile"] == active_while_battlefield()
-            && draft.rule.get("condition").is_none(),
-        "an unconditional allowance the created rule can hold",
+            && draft.rule.get("condition").is_none()
+            && node.additional_cost.is_none(),
+        "an unconditional allowance without an additional cost the created rule can hold",
     )?;
     Ok(draft.rule["modifiers"]
         .as_array()
@@ -111,6 +112,27 @@ fn lower_player_permission(
             lower_alternative_mana_cost_permission(cursor, &cost, spells)
         }
         PlayerPermissionNode::Conjoined(nodes) => lower_conjoined_permissions(cursor, nodes),
+        // CR 609.4b: the allowance applies to each matching spell the
+        // source's controller casts while the static ability applies.
+        PlayerPermissionNode::SpendManaAsThough { allowance, spells } => {
+            let filter = require_spell_predicate(
+                cursor,
+                &SpellCastQueryNode {
+                    predicate: spells,
+                    caster: None,
+                },
+            )?;
+            Ok(static_permission(
+                vec![json!({
+                    "kind":"spendManaAsThough", "player":controller(), "where":filter,
+                    "allowance":lower_mana_spend_allowance(&allowance),
+                })],
+                &[
+                    "Read the shared spending allowance and the shared spell query of its scope",
+                    "Rewrite the payment of each matching cast; abilities keep their costs",
+                ],
+            ))
+        }
         // CR 302.6: the holder pays the selected creatures' tap-symbol costs
         // despite summoning sickness.
         PlayerPermissionNode::ActivateAsThoughHaste { objects } => {
@@ -295,9 +317,26 @@ fn lower_library_top_permission(
     require_controller_actor(cursor, node.actor)?;
     cursor.enter("permission.library-top.policy-capability");
     cursor.require(
-        node.base_cost == CastingBaseCostPolicyNode::Printed && !node.as_though_flash,
-        "printed costs and normal timing from the top of a library",
+        node.base_cost == CastingBaseCostPolicyNode::Printed,
+        "printed costs from the top of a library",
     )?;
+    // The flash manner and an additional cost amend the spells cast from
+    // the top (CR 702.8a, 601.2f); a land play has neither.
+    let amends_casts = node.as_though_flash || node.additional_cost.is_some();
+    cursor.enter("permission.library-top.cast-amendment");
+    cursor.require(
+        !amends_casts
+            || node
+                .actions
+                .iter()
+                .all(|action| matches!(action, PermittedActionNode::Cast { .. })),
+        "a flash manner or an additional cost only over spells cast from the top",
+    )?;
+    let additional_cost = node
+        .additional_cost
+        .as_ref()
+        .map(|cost| lower_permission_additional_cost(cursor, cost))
+        .transpose()?;
     let mut filters = Vec::new();
     for action in &node.actions {
         match action {
@@ -330,11 +369,20 @@ fn lower_library_top_permission(
     } else {
         or(filters)
     };
+    let mut modifier =
+        json!({"kind":"playCardsFromTopLibrary", "player":controller(), "where":filter});
+    if node.as_though_flash {
+        modifier["asThoughFlash"] = json!(true);
+    }
+    if let Some(cost) = additional_cost {
+        modifier["additionalCost"] = cost;
+    }
     Ok(static_permission(
-        vec![json!({"kind":"playCardsFromTopLibrary", "player":controller(), "where":filter})],
+        vec![modifier],
         &[
             "Read the actor, each permitted play/cast action and the library-top origin",
             "Compose one card filter: played cards as read, cast cards restricted to nonlands",
+            "Carry the timing manner and the shared additional payment of the cast spells",
         ],
     ))
 }
@@ -367,6 +415,16 @@ fn lower_zone_permission(
         }
         CastingPermissionActorNode::Set(players) => lower_player_set_reference(players),
     };
+    cursor.enter("permission.cast.additional-cost-capability");
+    cursor.require(
+        node.additional_cost.is_none() || zone != CardZoneName::Hand,
+        "an additional cost of spells cast from a graveyard or exile",
+    )?;
+    let additional_cost = node
+        .additional_cost
+        .as_ref()
+        .map(|cost| lower_permission_additional_cost(cursor, cost))
+        .transpose()?;
     let mut modifiers = Vec::new();
     for action in &node.actions {
         match action {
@@ -398,6 +456,9 @@ fn lower_zone_permission(
                 if node.window == PermissionTurnWindowNode::OnceDuringYourTurns {
                     modifier["onceEachTurn"] = json!(true);
                 }
+                if let Some(cost) = &additional_cost {
+                    modifier["additionalCost"] = cost.clone();
+                }
                 modifiers.push(modifier);
             }
             PermittedActionNode::Play { cards } => {
@@ -409,6 +470,7 @@ fn lower_zone_permission(
                         && *cards == ObjectPredicate::CardType(ObjectCardType::Land)
                         && node.base_cost == CastingBaseCostPolicyNode::Printed
                         && !node.as_though_flash
+                        && node.additional_cost.is_none()
                         && node.window == PermissionTurnWindowNode::Always,
                     "land plays from a graveyard with printed timing",
                 )?;
@@ -425,6 +487,73 @@ fn lower_zone_permission(
             "A static future permission does not execute optional effects at resolution",
         ],
     ))
+}
+
+/// One additional cost of the spells a permission casts (CR 601.2f, 118.8),
+/// projected from the shared payment action onto the casting schema the
+/// runtime pays while casting: life, one sacrificed permanent the caster
+/// controls, or one counter removed from a creature the caster controls.
+/// Any other payment has no casting route and is refused.
+fn lower_permission_additional_cost(
+    cursor: &mut OracleTokenCursor<'_>,
+    cost: &PaymentActionNode,
+) -> MachineResult<Value> {
+    cursor.enter("permission.additional-cost-capability");
+    match cost {
+        PaymentActionNode::Pay(ResourcePaymentNode::Life(life)) => {
+            cursor.require(life.amount > 0, "a positive life payment")?;
+            Ok(json!({"kind":"payLife", "amount":{"kind":"integer","value":life.amount}}))
+        }
+        PaymentActionNode::Sacrifice(PaymentObjectsNode::Chosen(chosen)) => {
+            let PaymentObjectFilter::Permanents(query) = &chosen.filter else {
+                return Err(cursor.fail("a permanent the caster controls"));
+            };
+            cursor.require(
+                chosen.count.clone().literal() == Some(1)
+                    && !chosen.exclude_source
+                    && chosen.method == CollectionSelectionMethod::Choice
+                    && matches!(
+                        query.controller,
+                        None | Some(ObjectControllerScope::AbilityController)
+                    )
+                    && !query.exclude_source
+                    && query.predicate.supports_domain(ObjectKind::Permanent)
+                    && query.predicate.has_nominal_head()
+                    && domain_filter_is_representable(&query.predicate)
+                    && !object_predicate_uses_x(&query.predicate),
+                "one permanent the caster chooses among those they control",
+            )?;
+            Ok(json!({
+                "kind":"sacrificePermanent",
+                "where":lower_permanent_object_predicate(&query.predicate),
+            }))
+        }
+        PaymentActionNode::RemoveCounters(removal) => {
+            let creature_you_control = match &removal.holder {
+                CounterHolderNode::One(query) => {
+                    query.predicate == ObjectPredicate::CardType(ObjectCardType::Creature)
+                        && matches!(
+                            query.controller,
+                            None | Some(ObjectControllerScope::AbilityController)
+                        )
+                        && !query.exclude_source
+                }
+                CounterHolderNode::Source(_) | CounterHolderNode::Among(_) => false,
+            };
+            cursor.require(
+                creature_you_control && removal.counter.is_none(),
+                "a counter of any kind removed from one creature the caster controls",
+            )?;
+            let count = cursor.require_value(
+                removal.count.clone().literal().filter(|count| *count == 1),
+                "exactly one removed counter",
+            )?;
+            Ok(json!({"kind":"removeCountersFromControlledCreatures", "count":count}))
+        }
+        _ => Err(cursor.fail(
+            "an additional casting cost of life, one sacrificed permanent or one removed counter",
+        )),
+    }
 }
 
 /// The card's own casting permission (CR 601.3): a static ability that

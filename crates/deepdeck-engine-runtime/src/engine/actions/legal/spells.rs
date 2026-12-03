@@ -374,7 +374,10 @@ impl GameEngine {
                             })
                             .unwrap_or(0),
                     )
-                    .saturating_add(top_library_life_cost);
+                    .saturating_add(top_library_life_cost)
+                    .saturating_add(casting_permission_modes::static_casting_life_cost(
+                        &declaration.decisions,
+                    ));
                 if player.life < life_cost {
                     continue;
                 }
@@ -528,12 +531,23 @@ impl GameEngine {
                         targeting_reduction,
                     )?;
                 }
+                mana_costs = mana_spending_policy::restrict_cast_x_payment(
+                    &card.definition,
+                    &declaration.decisions,
+                    mana_costs,
+                );
                 if spend_mana_as_any_type {
                     mana_costs = mana_costs
                         .iter()
                         .map(|cost| mana_cost_as_generic(cost))
                         .collect();
                 }
+                mana_costs = self.apply_mana_spending_allowances(
+                    &player.id,
+                    &card.definition,
+                    permission,
+                    mana_costs,
+                );
                 let mut reserved = Self::casting_reserved_permanents(&declaration.decisions);
                 let splice_cost_permanents = declaration
                     .decisions

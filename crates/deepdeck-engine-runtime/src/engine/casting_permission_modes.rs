@@ -39,6 +39,34 @@ pub(super) fn casting_permission_life_cost(permission: &Value, casting: &CardDef
     0
 }
 
+/// The decision carrying the life a static permission's additional cost
+/// asks for (CR 601.2f, 118.8).
+pub(super) const STATIC_CASTING_LIFE_COST: &str = "staticCastingLifeCost";
+
+/// The additional costs a static permission from a graveyard, exile or the
+/// top of a library adds to each spell it casts: life, one sacrificed
+/// permanent the caster controls, or counters removed from creatures the
+/// caster controls (`expand_bound_casting_permission_costs` declares them).
+pub(super) fn permission_additional_cost_supported(cost: &Value) -> bool {
+    match value_kind(cost) {
+        Some("payLife") => integer_value(&cost["amount"]).is_some_and(|amount| amount > 0),
+        Some("removeCountersFromControlledCreatures") => {
+            integer_value(&cost["count"]).is_some_and(|count| count > 0)
+        }
+        Some("sacrificePermanent") => card_filter_supported(&cost["where"]),
+        _ => false,
+    }
+}
+
+/// The life a declaration owes to the static permission it casts through.
+pub(super) fn static_casting_life_cost(decisions: &BTreeMap<String, Value>) -> i32 {
+    decisions
+        .get(STATIC_CASTING_LIFE_COST)
+        .and_then(integer_value)
+        .unwrap_or(0)
+        .max(0)
+}
+
 fn ordinary_base(decisions: &BTreeMap<String, Value>) -> bool {
     CastingMode::of(decisions).uses_ordinary_base()
 }
@@ -347,7 +375,9 @@ impl GameEngine {
         normal_timing: bool,
     ) -> Result<Vec<PreparedCastingRoute>, EngineError> {
         if source_zone != "hand" {
-            let declarations = if let Some((source, modifier)) =
+            let declarations = if source_zone == "library" {
+                self.expand_top_library_permission_costs(player_id, card, declarations)?
+            } else if let Some((source, modifier)) =
                 self.battlefield_casting_permission(player_id, card, source_zone)
             {
                 self.expand_bound_casting_permission_costs(
@@ -487,6 +517,45 @@ impl GameEngine {
         Ok(routes)
     }
 
+    /// The costs of a cast from the top of a library (CR 601.2f): a
+    /// permission admitting the card without its own cost, or this turn's
+    /// window, casts it with its other costs only; otherwise each admitting
+    /// permission adds its additional cost to its own declarations.
+    fn expand_top_library_permission_costs(
+        &self,
+        player_id: &str,
+        card: &CardInstance,
+        declarations: Vec<CastingDeclaration>,
+    ) -> Result<Vec<CastingDeclaration>, EngineError> {
+        let admitting = self
+            .battlefield_static_modifiers()
+            .into_iter()
+            .filter(|(source, modifier)| {
+                source.controller == player_id
+                    && value_kind(modifier) == Some("playCardsFromTopLibrary")
+                    && matches_card_filter(&card.definition, &modifier["where"])
+            })
+            .collect::<Vec<_>>();
+        if admitting.is_empty()
+            || self.top_library_casting_window(player_id).is_some()
+            || admitting
+                .iter()
+                .any(|(_, modifier)| modifier["additionalCost"].is_null())
+        {
+            return Ok(declarations);
+        }
+        let mut expanded = Vec::new();
+        for (source, modifier) in &admitting {
+            expanded.extend(self.expand_bound_casting_permission_costs(
+                player_id,
+                source,
+                modifier,
+                declarations.clone(),
+            )?);
+        }
+        Ok(expanded)
+    }
+
     fn expand_bound_casting_permission_costs(
         &self,
         player_id: &str,
@@ -534,6 +603,21 @@ impl GameEngine {
                     })
                 })
                 .collect();
+        } else if value_kind(&permission_modifier["additionalCost"]) == Some("payLife") {
+            // CR 118.3, 119.4: the life is paid with the spell's other
+            // costs; a player with less life cannot cast it this way.
+            let amount = integer_value(&permission_modifier["additionalCost"]["amount"])
+                .unwrap_or(0)
+                .max(0);
+            for declaration in &mut declarations {
+                declaration.decisions.insert(
+                    "staticCastingPermissionSource".to_string(),
+                    Value::String(permission_source.instance_id.clone()),
+                );
+                declaration
+                    .decisions
+                    .insert(STATIC_CASTING_LIFE_COST.to_string(), Value::from(amount));
+            }
         } else if value_kind(&permission_modifier["additionalCost"])
             == Some("removeCountersFromControlledCreatures")
         {

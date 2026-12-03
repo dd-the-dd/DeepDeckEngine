@@ -216,7 +216,11 @@ impl GameEngine {
                         let x_value = declaration.decisions.get("xValue").and_then(Value::as_i64);
                         let Some(mut payable_mana_costs) = mana_costs
                             .iter()
-                            .map(|mana_cost| mana::bind_mana_cost_x(mana_cost, x_value))
+                            .map(|mana_cost| {
+                                mana_spending_policy::bind_activation_mana_cost_x(
+                                    rule, mana_cost, x_value,
+                                )
+                            })
                             .collect::<Option<Vec<_>>>()
                         else {
                             continue;

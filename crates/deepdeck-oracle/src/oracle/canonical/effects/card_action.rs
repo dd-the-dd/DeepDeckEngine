@@ -1736,7 +1736,7 @@ impl CardCollectionMemory {
             "a cast while the effect resolves by the ability's controller",
         )?;
         cursor.require(
-            !permit.mana_of_any_type,
+            permit.spending.is_none(),
             "a spending policy only on a later casting permission",
         )?;
         // `you may play the exiled card` (CR 305.2, 305.3): a land among the
@@ -2442,7 +2442,7 @@ impl CardCollectionMemory {
                             && permit.duration == Some(EffectDurationNode::UntilEndOfCurrentTurn)
                             && permit.window.is_none()
                             && !permit.without_paying_mana_cost()
-                            && !permit.mana_of_any_type
+                            && permit.spending.is_none()
                             && permit.graveyard_exile.is_none(),
                         "every matching spell of your graveyard or exile, cast this turn at its usual cost, without a graveyard replacement",
                     )?;
@@ -2572,7 +2572,7 @@ impl CardCollectionMemory {
                         cursor.require(
                             !replace_from_source
                                 && permit.graveyard_exile.is_none()
-                                && !permit.mana_of_any_type,
+                                && permit.spending.is_none(),
                             "a look permission without a play or cast",
                         )?;
                         return Ok(effects);
@@ -2584,8 +2584,16 @@ impl CardCollectionMemory {
                 let mut action = json!({"kind":action_kind,
                     "card":card, "normalTimingApplies":true,
                     "normalCostsApply":normal_costs_apply});
-                if permit.mana_of_any_type {
-                    action["spendManaAsAnyType"] = json!(true);
+                // CR 609.4b: the allowance the permitted casts carry. `mana
+                // of any type` keeps its historical flag.
+                match permit.spending {
+                    Some(ManaSpendAllowanceNode::ANY_TYPE) => {
+                        action["spendManaAsAnyType"] = json!(true);
+                    }
+                    Some(allowance) => {
+                        action["spendManaAsThough"] = lower_mana_spend_allowance(&allowance);
+                    }
+                    None => {}
                 }
                 if let Some(replacement) = graveyard_exile {
                     action["exileInsteadOfGraveyard"] = replacement;
@@ -2958,6 +2966,25 @@ impl CardCollectionMemory {
 
 /// The player a bound reference names when the triggering event records it
 /// (`that player`, `defending player`, `that spell's controller`).
+/// The IR of a spending allowance (CR 609.4b): the mana that may be spent
+/// (`any` or a mana symbol letter) and what it may be spent as (`anyColor`,
+/// `anyType` or a mana symbol letter). The runtime refuses an allowance it
+/// cannot apply to a payment; nothing is approximated here.
+pub(in crate::oracle::canonical) fn lower_mana_spend_allowance(
+    allowance: &ManaSpendAllowanceNode,
+) -> Value {
+    let spent = match allowance.spent {
+        SpentManaNode::Any => "any",
+        SpentManaNode::OfType(mana_type) => mana_type.ir_symbol(),
+    };
+    let as_though = match allowance.as_though {
+        SpendAsThoughNode::AnyColor => "anyColor",
+        SpendAsThoughNode::AnyType => "anyType",
+        SpendAsThoughNode::OfType(mana_type) => mana_type.ir_symbol(),
+    };
+    json!({"spent": spent, "asThough": as_though})
+}
+
 fn lower_event_bound_player(player: &BoundPlayerReference) -> Option<Value> {
     match player {
         BoundPlayerReference::EventPlayer => Some(json!({"kind":"triggeringPlayer"})),
