@@ -1130,7 +1130,7 @@
       }
     },
     {
-      "id": "another-needs-exclusion",
+      "id": "another-is-a-source-exclusion",
       "request": {
         "cardName": "Ordinary Resolution Witness",
         "typeLine": "Sorcery",
@@ -1140,12 +1140,28 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "sacrificePermanents"
+              },
+              {
+                "pointer": "/effects/0/excludeSource",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/0/count/value",
+                "equals": 1
+              }
+            ]
           }
         ]
       }

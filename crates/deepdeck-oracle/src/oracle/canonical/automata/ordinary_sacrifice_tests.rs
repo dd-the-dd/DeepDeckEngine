@@ -29,7 +29,7 @@ fn coordinated_heads_keep_the_parent_quantity_contract() {
         ("sacrifice a creature and/or an artifact.", false),
         ("sacrifice two artifacts or a creature.", false),
         ("sacrifice a creature, an artifact, and a land.", false),
-        ("sacrifice another creature.", false),
+        ("sacrifice another creature.", true),
     ] {
         let tokens = recognize_entities(text);
         let mut cursor = OracleTokenCursor::new("test.sacrifice.coordination", &tokens);

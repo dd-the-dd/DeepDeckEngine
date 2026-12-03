@@ -320,3 +320,7 @@ mod tests;
 #[cfg(test)]
 #[path = "sacrifice_query_tests.rs"]
 mod query_tests;
+
+#[cfg(test)]
+#[path = "sacrifice_operand_tests.rs"]
+mod operand_tests;

@@ -2650,6 +2650,14 @@ fn lower_local_effect_sequence_with_collections(
                     }
                 }
             }
+            // `sacrifice them|those tokens|that creature` (CR 608.2c,
+            // 701.21a): the objects an earlier action bound.
+            LocalEffectNode::Sacrifice(SacrificeEffectNode::Bound(reference)) => {
+                cursor.enter("lower.sacrifice.bound-objects");
+                let objects =
+                    lower_bound_permanent_reference(cursor, *reference, &target_bindings)?;
+                effects.push(lower_bound_sacrifice(objects));
+            }
             LocalEffectNode::UntapTarget(untap) => {
                 cursor.enter("lower.untap-target.permanent-binding");
                 let reference =
@@ -5184,6 +5192,11 @@ fn created_tokens_are_next_antecedent(sequence: &EffectSequenceNode, effect_inde
     // on the one created token.
     if let LocalEffectNode::ReferencedPermanentAction(node) = next {
         return node.object
+            == PermanentEffectReference::Observed(TypedObservedEventObject::CreatedTokens);
+    }
+    // `Sacrifice them|those tokens at the beginning of the next end step`.
+    if let LocalEffectNode::Sacrifice(SacrificeEffectNode::Bound(object)) = next {
+        return *object
             == PermanentEffectReference::Observed(TypedObservedEventObject::CreatedTokens);
     }
     // `Exile them at the beginning of the next end step`: a card action
