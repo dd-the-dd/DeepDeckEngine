@@ -594,7 +594,7 @@ pub(in crate::oracle::canonical) fn lower_local_activation_cost(
         }
         // The engine declares the chosen set while paying (`decisionId`):
         // any number of matching untapped permanents whose total power meets
-        // the bound (`src/engine/creature_tap_cost.rs`).
+        // the bound (`crates/deepdeck-engine-runtime/src/engine/creature_tap_cost.rs`).
         LocalActivationCostNode::TapTotalPower(cost) => {
             let mut value = json!({
                 "kind": "tapPermanentsWithTotalPower",

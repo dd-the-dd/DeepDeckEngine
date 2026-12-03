@@ -160,7 +160,7 @@ pub(in crate::oracle::canonical) fn project_resolution_cost_sequence(
 }
 
 /// Projects one payment action onto the resolution `CostProgram` schema
-/// (`src/engine/resolution_costs`). The payer is the enclosing program's.
+/// (`crates/deepdeck-engine-runtime/src/engine/resolution_costs`). The payer is the enclosing program's.
 pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
     cursor: &mut OracleTokenCursor<'_>,
     payment: PaymentActionNode,

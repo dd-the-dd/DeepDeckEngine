@@ -54,14 +54,14 @@ function Read-Frame([string]$Role){
     }
 }
 try{
-    foreach($name in @('Cargo.toml','Cargo.lock','rust-toolchain.toml','src/lib.rs','src/card_catalog.rs','src/oracle.rs','src/game_rules.rs','src/model.rs','src/model_runtime.rs','data/builtin-game-pieces.json','census.py','baseline.json')){Write-Synthetic $name 'synthetic'}
-    foreach($crate in @('deepdeck-oracle','deepdeck-engine-runtime','deepdeck-card-domain','deepdeck-parser-fixture-runner','deepdeck-runtime-fixture-runner','deepdeck-contract-fixture-runner','deepdeck-oracle-engine-contracts')){
+    foreach($name in @('Cargo.toml','Cargo.lock','rust-toolchain.toml','src/lib.rs','data/builtin-game-pieces.json','census.py','baseline.json')){Write-Synthetic $name 'synthetic'}
+    foreach($crate in @('deepdeck-card-catalog','deepdeck-oracle','deepdeck-engine-runtime','deepdeck-card-domain','deepdeck-parser-fixture-runner','deepdeck-runtime-fixture-runner','deepdeck-contract-fixture-runner','deepdeck-oracle-engine-contracts')){
         Write-Synthetic "crates/$crate/Cargo.toml" 'synthetic manifest'
         Write-Synthetic "crates/$crate/src/lib.rs" 'synthetic source'
     }
-    foreach($directory in @('src/oracle','src/engine','tests','crates/deepdeck-oracle/generated','crates/deepdeck-engine-runtime/generated','crates/deepdeck-oracle-engine-contracts/tests','crates/deepdeck-oracle-engine-contracts/examples','data/ability-catalog')){Write-Synthetic "$directory/synthetic.rs" 'synthetic'}
+    foreach($directory in @('crates/deepdeck-oracle/src/oracle','crates/deepdeck-engine-runtime/src/engine','tests','crates/deepdeck-oracle/generated','crates/deepdeck-engine-runtime/generated','crates/deepdeck-oracle-engine-contracts/tests','crates/deepdeck-oracle-engine-contracts/examples','data/ability-catalog')){Write-Synthetic "$directory/synthetic.rs" 'synthetic'}
     Write-Synthetic 'crates/deepdeck-oracle/examples/audit_parser_set.rs' 'synthetic audit'
-    Write-Synthetic 'src/engine/engine_tests.rs' 'test-only'
+    Write-Synthetic 'crates/deepdeck-engine-runtime/src/engine/engine_tests.rs' 'test-only'
     Write-Synthetic 'crates/deepdeck-card-domain/src/domain_tests.rs' 'test-only'
     $vocabulary=@('creature-subtypes-cr-205.3m-2026-11-06.json','noncreature-subtypes-cr-205.3-2026-11-06.json','subtype-orthographic-aliases-2026-11-15.json')
     foreach($name in $vocabulary){Write-Synthetic "data/oracle-vocabulary/$name" '{"synthetic":true}'}

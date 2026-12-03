@@ -246,7 +246,7 @@ pub(in crate::oracle::canonical) fn lower_generic_trigger_event(
 
 /// `a creature you control exploits a nontoken creature` (CR 702.110b): the
 /// keyword-action pattern the runtime publishes when the subject's exploit
-/// ability sacrifices the counterpart (`src/engine/keyword_actions.rs`). The
+/// ability sacrifices the counterpart (`crates/deepdeck-engine-runtime/src/engine/keyword_actions.rs`). The
 /// subject is the acting permanent with its controller relation and
 /// predicate; the counterpart keeps the characteristics its sacrifice record
 /// holds.
@@ -843,7 +843,7 @@ fn lower_source_event_patterns(
             _ => None,
         });
         // CR 702.110b: the keyword action published when the source's exploit
-        // ability sacrifices the counterpart (src/engine/keyword_actions.rs).
+        // ability sacrifices the counterpart (crates/deepdeck-engine-runtime/src/engine/keyword_actions.rs).
         if *verb == SourceEventVerb::Exploited {
             let counterpart =
                 counterpart.ok_or_else(|| cursor.fail("`exploits` with the exploited object"))?;

@@ -5,7 +5,7 @@ fn generic_primary_and_specialized_candidate_are_both_exposed_with_distinct_role
     let fixtures: &[(&str, &str, &str, &str, &str)] = &[
         (
             include_str!(
-                "../../crates/deepdeck-parser-fixture-runner/fixtures/earthbender-ascension-landfall.json"
+                "../../../deepdeck-parser-fixture-runner/fixtures/earthbender-ascension-landfall.json"
             ),
             "unsupported-reflexive-actor-near-miss",
             "effect.start",
@@ -14,7 +14,7 @@ fn generic_primary_and_specialized_candidate_are_both_exposed_with_distinct_role
         ),
         (
             include_str!(
-                "../../crates/deepdeck-parser-fixture-runner/fixtures/earthbender-ascension-landfall.json"
+                "../../../deepdeck-parser-fixture-runner/fixtures/earthbender-ascension-landfall.json"
             ),
             "unsupported-source-counter-comparator-near-miss",
             // The generic reader now reads the reflexive intervening `if`
@@ -25,7 +25,7 @@ fn generic_primary_and_specialized_candidate_are_both_exposed_with_distinct_role
         ),
         (
             include_str!(
-                "../../crates/deepdeck-parser-fixture-runner/fixtures/phelia-exuberant-shepherd.json"
+                "../../../deepdeck-parser-fixture-runner/fixtures/phelia-exuberant-shepherd.json"
             ),
             "unsupported-delayed-step-near-miss",
             "delayed-step.timing.step",
@@ -34,7 +34,7 @@ fn generic_primary_and_specialized_candidate_are_both_exposed_with_distinct_role
         ),
         (
             include_str!(
-                "../../crates/deepdeck-parser-fixture-runner/fixtures/spell-tax-claim-boundary.json"
+                "../../../deepdeck-parser-fixture-runner/fixtures/spell-tax-claim-boundary.json"
             ),
             "synthetic-tax-wrong-payer",
             "sequence.connector-or-end",

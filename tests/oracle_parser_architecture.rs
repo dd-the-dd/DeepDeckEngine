@@ -60,7 +60,8 @@ fn long_anchored_regexes(source: &str) -> usize {
 
 #[test]
 fn canonical_parser_has_no_whole_text_recognizer() {
-    let canonical = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/oracle/canonical");
+    let canonical =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("crates/deepdeck-oracle/src/oracle/canonical");
     let production_sources = rust_sources(&canonical)
         .into_iter()
         .filter(|path| is_production_source(path))
@@ -95,7 +96,7 @@ fn canonical_parser_has_no_whole_text_recognizer() {
 
 #[test]
 fn canonical_root_only_composes_parser_domains() {
-    let source = include_str!("../src/oracle/canonical/mod.rs");
+    let source = include_str!("../crates/deepdeck-oracle/src/oracle/canonical/mod.rs");
     assert_eq!(long_exact_text_comparisons(source), 0);
     assert_eq!(text_match_blocks(source), 0);
     assert_eq!(long_anchored_regexes(source), 0);
@@ -107,7 +108,7 @@ fn canonical_root_only_composes_parser_domains() {
 
 #[test]
 fn entire_oracle_parser_has_no_regex_or_opaque_effect_fallback() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/oracle");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("crates/deepdeck-oracle/src/oracle");
     for path in rust_sources(&root)
         .into_iter()
         .filter(|path| is_production_source(path))

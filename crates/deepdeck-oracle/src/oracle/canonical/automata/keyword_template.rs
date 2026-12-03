@@ -45,7 +45,7 @@ use crate::oracle::model::RecognizedEntity;
 use crate::oracle::syntax::recognize_oracle_entities;
 
 const EMBEDDED_TEMPLATES: &str =
-    include_str!("../../../../data/ability-catalog/keyword-templates-v1.json");
+    include_str!("../../../../../../data/ability-catalog/keyword-templates-v1.json");
 
 pub(in crate::oracle::canonical) const KEYWORD_TEMPLATE_SCHEMA: &str =
     "deepdeck-keyword-templates/v1";

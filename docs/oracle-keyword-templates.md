@@ -61,7 +61,7 @@ Lignes intrinsèques (lot 6) :
 Myriad (CR 702.116) n'est pas une ligne de modèle : c'est un mot-clé sans
 paramètre de la liste partagée (`GrantedKeyword::Myriad`), donc aussi
 accordable (`have myriad`, `gains myriad`). Son déclencheur est intrinsèque au
-moteur (`src/engine/myriad.rs`) : un par instance à la déclaration d'attaque.
+moteur (`crates/deepdeck-engine-runtime/src/engine/myriad.rs`) : un par instance à la déclaration d'attaque.
 Sneak (CR 702.190a) est une ligne de `casting_keyword.rs` ; seule une face
 d'éphémère a une exécution (coût alternatif conditionné à votre étape de
 déclaration des bloqueurs) ; une face de permanent ou de rituel échoue
@@ -159,7 +159,7 @@ l'expansion (`minimumClassLevel`, `roomDoorIndex`…) et un champ
 `keywordProvenance` `{keyword, parameters, rulesSection, templateVersion,
 part}`. Toute autre règle est rendue inchangée. Le moteur ne connaît pas
 `keywordExpansion` : une expansion non aplatie reste non exécutable (échec
-fermé). `playable_rules_for_face` (`src/model.rs`) est le seul point
+fermé). `playable_rules_for_face` (`crates/deepdeck-oracle-engine-contracts/src/model.rs`) est le seul point
 d'aplatissement.
 
 Chaque instance d'un mot-clé produit ses propres règles : « chaque instance
@@ -250,7 +250,7 @@ IR (projection d'activation, `activated_native.rs`) :
  "minimumPower": {"kind": "integer", "value": 3}, "excludeSource": true}
 ```
 
-Moteur (`src/engine/creature_tap_cost.rs`, crochets d'une ligne dans
+Moteur (`crates/deepdeck-engine-runtime/src/engine/creature_tap_cost.rs`, crochets d'une ligne dans
 `mod.rs`) : la déclaration d'activation énumère les ensembles légaux (plus
 petits d'abord, dans le budget partagé de déclarations) ; avant tout paiement
 l'ensemble déclaré est revérifié (permanents dégagés du payeur, filtre
@@ -665,7 +665,7 @@ plancher à 0 que les évaluateurs numériques ne partagent pas), Gift
 
 Lignes de `casting_keyword.rs` (lecture partagée lexème / paramètre / rappel
 validé) réduites par `alternative_cost_native.rs` au mot-clé d'exécution que
-le moteur exécute (`src/engine/keyword_programs.rs`) :
+le moteur exécute (`crates/deepdeck-engine-runtime/src/engine/keyword_programs.rs`) :
 
 | Mot-clé | CR | IR | Exécution |
 |---|---|---|---|
@@ -746,7 +746,7 @@ L'état d'entrée partagé (`entry_frame.rs`) lit `[and] with GRANT [and
 GRANT]`, où GRANT est un mot-clé (lecteur partagé des mots-clés sans
 paramètre) ou une capacité citée (compilateur partagé des citations) (CR
 614.1c ; IR `grantEnteringKeywords` / `grantEnteringAbilities`,
-`src/engine/entering_keywords.rs`), et un `for each COUNTABLE` après un seul
+`crates/deepdeck-engine-runtime/src/engine/entering_keywords.rs`), et un `for each COUNTABLE` après un seul
 genre de marqueur. Débloque la famille `If this creature was kicked, it
 enters with ... and with haste` (Kavu Titan, Voidpouncer, Cetavolver) et les
 Volvers (`and with "Pay 3 life: Regenerate this creature."`). Un rappel

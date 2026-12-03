@@ -1,10 +1,9 @@
 //! Standalone Oracle-text parser boundary.
 //!
-//! The source modules remain shared with the engine crate during the staged
-//! extraction. This package gives parser work an independent compilation and
-//! test target now; physical source relocation can happen incrementally.
+//! The parser lives in `crates/deepdeck-oracle/src/oracle/`. The card catalog is its own crate,
+//! compiled once and re-exported here so `crate::card_catalog` paths and the
+//! public `deepdeck_oracle::card_catalog` path keep working.
 
-#[path = "../../../src/card_catalog.rs"]
-pub mod card_catalog;
+pub use deepdeck_card_catalog as card_catalog;
 
 pub mod oracle;

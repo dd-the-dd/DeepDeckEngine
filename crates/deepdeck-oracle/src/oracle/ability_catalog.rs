@@ -6,10 +6,8 @@ use serde_json::Value;
 
 use super::model::RecognizedEntity;
 
-const EMBEDDED_LEXICON: &str =
-    include_str!("../../crates/deepdeck-oracle/generated/ability-lexicon-index-v2.json");
-const EMBEDDED_REGISTRY: &str =
-    include_str!("../../crates/deepdeck-oracle/generated/ability-registry-index-v2.json");
+const EMBEDDED_LEXICON: &str = include_str!("../../generated/ability-lexicon-index-v2.json");
+const EMBEDDED_REGISTRY: &str = include_str!("../../generated/ability-registry-index-v2.json");
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 pub(crate) enum AbilityCategory {
@@ -578,7 +576,7 @@ pub(crate) fn match_longest_exact(
 /// rules-free ability or flavor word (CR 207.2c-d), and an unknown capitalized
 /// word naming one is an unsupported mechanic, not an unresolved card name.
 const EMBEDDED_MECHANIC_CATALOG: &str =
-    include_str!("../../crates/deepdeck-oracle/generated/ability-catalog-index-v1.json");
+    include_str!("../../generated/ability-catalog-index-v1.json");
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

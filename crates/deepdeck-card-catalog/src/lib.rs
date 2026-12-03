@@ -132,17 +132,28 @@ fn catalog_path() -> Result<PathBuf, String> {
     }
     find_project_root_from(Path::new(env!("CARGO_MANIFEST_DIR")))
         .map(|root| root.join("data/cards-minimized.json"))
-        .or_else(|| {
-            #[cfg(test)]
-            {
-                let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("fixtures/card-catalog/named-tokens.json");
-                return fixture.is_file().then_some(fixture);
-            }
-            #[cfg(not(test))]
-            None
-        })
-        .ok_or_else(|| "could not locate data/cards-minimized.json".to_string())
+        .ok_or_else(|| CATALOG_NOT_LOCATED.to_string())
+}
+
+const CATALOG_NOT_LOCATED: &str = "could not locate data/cards-minimized.json";
+
+static FIXTURE_FALLBACK_PATH: OnceLock<PathBuf> = OnceLock::new();
+
+/// Test support: a fixture catalog consulted only when no
+/// `data/cards-minimized.json` can be located. Unit tests of a crate that
+/// reads the catalog register `fixtures/card-catalog/named-tokens.json` here
+/// (before the catalog moved into this crate it was a `#[cfg(test)]` fallback
+/// of the root crate's own copy). The first registration wins.
+pub fn register_fixture_fallback_catalog(path: PathBuf) {
+    let _ = FIXTURE_FALLBACK_PATH.set(path);
+}
+
+fn fixture_fallback_catalog() -> Option<&'static StoredCardCatalog> {
+    static CATALOG: OnceLock<Option<StoredCardCatalog>> = OnceLock::new();
+    let path = FIXTURE_FALLBACK_PATH.get()?;
+    CATALOG
+        .get_or_init(|| path.is_file().then(|| read_catalog(path).ok()).flatten())
+        .as_ref()
 }
 
 fn read_catalog(path: &Path) -> Result<StoredCardCatalog, String> {
@@ -154,16 +165,19 @@ fn read_catalog(path: &Path) -> Result<StoredCardCatalog, String> {
 
 fn catalog() -> Result<&'static StoredCardCatalog, String> {
     static CATALOG: OnceLock<Result<StoredCardCatalog, String>> = OnceLock::new();
-    CATALOG
-        .get_or_init(|| catalog_path().and_then(|path| read_catalog(&path)))
-        .as_ref()
-        .map_err(Clone::clone)
+    match CATALOG.get_or_init(|| catalog_path().and_then(|path| read_catalog(&path))) {
+        Ok(catalog) => Ok(catalog),
+        Err(error) if error == CATALOG_NOT_LOCATED => {
+            fixture_fallback_catalog().ok_or_else(|| error.clone())
+        }
+        Err(error) => Err(error.clone()),
+    }
 }
 
 fn builtin_game_pieces() -> &'static StoredCardCatalog {
     static CATALOG: OnceLock<StoredCardCatalog> = OnceLock::new();
     CATALOG.get_or_init(|| {
-        serde_json::from_str(include_str!("../data/builtin-game-pieces.json"))
+        serde_json::from_str(include_str!("../../../data/builtin-game-pieces.json"))
             .expect("built-in game-piece catalog must be valid")
     })
 }
@@ -175,7 +189,7 @@ fn builtin_game_pieces() -> &'static StoredCardCatalog {
 fn keyword_action_tokens() -> &'static StoredCardCatalog {
     static CATALOG: OnceLock<StoredCardCatalog> = OnceLock::new();
     CATALOG.get_or_init(|| {
-        serde_json::from_str(include_str!("../data/keyword-action-tokens.json"))
+        serde_json::from_str(include_str!("../../../data/keyword-action-tokens.json"))
             .expect("keyword-action token catalog must be valid")
     })
 }
@@ -253,8 +267,7 @@ pub fn named_card_printing(name: &str) -> Result<Option<&'static CatalogPrinting
 /// name set; the catalog remains the single source of truth.
 // This source file is also compiled into the standalone runtime crate, where
 // Oracle name resolution is intentionally absent.
-#[allow(dead_code)]
-pub(crate) fn ordinary_card_names() -> Result<Vec<&'static str>, String> {
+pub fn ordinary_card_names() -> Result<Vec<&'static str>, String> {
     Ok(catalog()?
         .cards
         .iter()
@@ -272,8 +285,7 @@ pub(crate) fn ordinary_card_names() -> Result<Vec<&'static str>, String> {
 /// Returns every exact normalized name backed by an Oracle-defined token game
 /// piece. The external catalog and the built-in fallback are one logical
 /// catalog; callers may build indexes but must not add token-name lists.
-#[allow(dead_code)]
-pub(crate) fn named_token_names() -> Result<Vec<&'static str>, String> {
+pub fn named_token_names() -> Result<Vec<&'static str>, String> {
     fn collect(catalog: &'static StoredCardCatalog, names: &mut Vec<&'static str>) {
         names.extend(catalog.cards.iter().filter_map(|(name, printings)| {
             printings
@@ -300,8 +312,7 @@ pub(crate) fn named_token_names() -> Result<Vec<&'static str>, String> {
     Ok(names)
 }
 
-#[allow(dead_code)]
-pub(crate) fn builtin_named_token_names() -> Vec<&'static str> {
+pub fn builtin_named_token_names() -> Vec<&'static str> {
     let mut names = builtin_game_pieces()
         .cards
         .iter()
@@ -313,8 +324,7 @@ pub(crate) fn builtin_named_token_names() -> Vec<&'static str> {
     names
 }
 
-#[allow(dead_code)]
-pub(crate) fn builtin_named_token_printing(name: &str) -> Option<&'static CatalogPrinting> {
+pub fn builtin_named_token_printing(name: &str) -> Option<&'static CatalogPrinting> {
     select_named_token_printing(builtin_game_pieces(), name)
 }
 

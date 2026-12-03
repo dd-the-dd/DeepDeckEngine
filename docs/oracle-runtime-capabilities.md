@@ -77,7 +77,7 @@ fixe le contrat futur ; il ne prouve pas un coût actuel supprimable.
 
 ## Points d'entrée actuels à profiler
 
-`src/engine/mod.rs` reconstruit des collections de modificateurs statiques,
+`crates/deepdeck-engine-runtime/src/engine/mod.rs` reconstruit des collections de modificateurs statiques,
 parcourt les sources de déclencheurs d'étape et recherche certaines mécaniques
 dans les actions basées sur un état. Ces parcours constituent des candidats
 concrets à indexer ; leur poids CPU reste à mesurer.

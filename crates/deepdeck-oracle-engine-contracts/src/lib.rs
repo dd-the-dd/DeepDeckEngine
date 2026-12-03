@@ -8,5 +8,4 @@ pub use deepdeck_oracle::{card_catalog, oracle};
 
 /// The card adapter joins these public parser/runtime contracts here, without
 /// enabling the runtime package's optional Oracle compilation feature.
-#[path = "../../../src/model.rs"]
 pub mod model;

@@ -22,13 +22,13 @@ function Write-File([string] $Path, [string] $Text) {
 foreach ($relative in @('Cargo.toml','Cargo.lock','crates/deepdeck-oracle/Cargo.toml',
     'crates/deepdeck-card-domain/Cargo.toml',
     'crates/deepdeck-engine-runtime/Cargo.toml','crates/deepdeck-oracle-engine-contracts/Cargo.toml',
-    'crates/deepdeck-contract-fixture-runner/Cargo.toml','src/card_catalog.rs','src/game_rules.rs',
-    'src/model.rs','src/model_runtime.rs','src/oracle.rs','data/builtin-game-pieces.json')) {
+    'crates/deepdeck-contract-fixture-runner/Cargo.toml','crates/deepdeck-card-catalog/Cargo.toml',
+    'data/builtin-game-pieces.json')) {
     Write-File (Join-Path $repoRoot $relative) 'synthetic fingerprint input'
 }
 foreach ($relative in @('crates/deepdeck-oracle/src','crates/deepdeck-engine-runtime/src',
     'crates/deepdeck-card-domain/src',
-    'crates/deepdeck-oracle-engine-contracts/src','crates/deepdeck-contract-fixture-runner/src','src/oracle','src/engine')) {
+    'crates/deepdeck-oracle-engine-contracts/src','crates/deepdeck-contract-fixture-runner/src','crates/deepdeck-card-catalog/src')) {
     Write-File (Join-Path $repoRoot "$relative/synthetic.rs") 'synthetic source'
 }
 foreach ($relative in @('crates/deepdeck-oracle/generated','crates/deepdeck-engine-runtime/generated',
@@ -112,9 +112,9 @@ try {
 }
 Write-DeepDeckRunnerMetadata -MetadataPath $metadata -SchemaVersion 'deepdeck-contract-runner-fingerprint/v1' -Profile debug `
     -TargetPath $target -RunnerPath $binary -Fingerprint $fingerprint -InputFileCount $files.Count
-Write-File (Join-Path $repoRoot 'src/model.rs') 'changed synthetic source'
+Write-File (Join-Path $repoRoot 'crates/deepdeck-oracle-engine-contracts/src/model.rs') 'changed synthetic source'
 Assert-True ((Invoke-Wrapper) -ne 0) 'A source change must reject the old fingerprint.'
-Write-File (Join-Path $repoRoot 'src/model.rs') 'synthetic fingerprint input'
+Write-File (Join-Path $repoRoot 'crates/deepdeck-oracle-engine-contracts/src/model.rs') 'synthetic fingerprint input'
 $stream=[IO.File]::Open($binary,[IO.FileMode]::Append,[IO.FileAccess]::Write)
 try { $stream.WriteByte(0) } finally { $stream.Dispose() }
 Assert-True ((Invoke-Wrapper) -ne 0) 'An executable hash change must reject the artifact before execution.'

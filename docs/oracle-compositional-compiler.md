@@ -352,7 +352,7 @@ espace de choix est une preuve d'intégration ou de robustesse, même dans `--li
 ### Preuve d'exécution des cartes supportées (smoke runtime, gate optionnel)
 
 Une carte « supportée » (canonique et exécutable) peut encore ne rien faire en
-jeu. `runtime_smoke` (`src/engine/tests/runtime_smoke.rs`) est une preuve de
+jeu. `runtime_smoke` (`crates/deepdeck-engine-runtime/src/engine/tests/runtime_smoke.rs`) est une preuve de
 robustesse hors boucle rapide, exécutée explicitement à la validation
 approfondie et à la régression par set ; sans les variables `SMOKE_*`, le test
 rend la main immédiatement (`SMOKE_FILTER` restreint un diagnostic à quelques

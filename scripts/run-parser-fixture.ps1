@@ -78,8 +78,7 @@ function Get-ParserRunnerInputFiles {
         'crates\deepdeck-card-domain\Cargo.toml',
         'crates\deepdeck-parser-fixture-runner\Cargo.toml',
         'data\builtin-game-pieces.json',
-        'src\card_catalog.rs',
-        'src\oracle.rs'
+        'crates\deepdeck-card-catalog\Cargo.toml'
     )) {
         $path = Join-Path $repoRoot $relative
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
@@ -92,7 +91,7 @@ function Get-ParserRunnerInputFiles {
         'crates\deepdeck-card-domain\src',
         'crates\deepdeck-oracle\generated',
         'crates\deepdeck-parser-fixture-runner\src',
-        'src\oracle',
+        'crates\deepdeck-card-catalog\src',
         'data\ability-catalog',
         'data\oracle-vocabulary'
     )) {

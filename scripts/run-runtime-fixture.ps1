@@ -91,9 +91,7 @@ function Get-RuntimeRunnerInputFiles {
         'crates\deepdeck-card-domain\Cargo.toml',
         'crates\deepdeck-runtime-fixture-runner\Cargo.toml',
         'data\builtin-game-pieces.json',
-        'src\card_catalog.rs',
-        'src\game_rules.rs',
-        'src\model_runtime.rs'
+        'crates\deepdeck-card-catalog\Cargo.toml'
     )) {
         $path = Join-Path $repoRoot $relative
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
@@ -107,7 +105,7 @@ function Get-RuntimeRunnerInputFiles {
         'data\oracle-vocabulary',
         'crates\deepdeck-engine-runtime\generated',
         'crates\deepdeck-runtime-fixture-runner\src',
-        'src\engine'
+        'crates\deepdeck-card-catalog\src'
     )) {
         $path = Join-Path $repoRoot $relativeRoot
         if (-not (Test-Path -LiteralPath $path -PathType Container)) {

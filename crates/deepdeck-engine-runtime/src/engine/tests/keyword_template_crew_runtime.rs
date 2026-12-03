@@ -1,5 +1,5 @@
 //! Crew (CR 702.122a) compiled from its rules definition: a total-power tap
-//! cost (`src/engine/creature_tap_cost.rs`) then the ordinary become-types
+//! cost (`crates/deepdeck-engine-runtime/src/engine/creature_tap_cost.rs`) then the ordinary become-types
 //! effect, through the playable-card adapter that flattens the expansion.
 use super::*;
 

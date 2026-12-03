@@ -177,7 +177,7 @@ class CheckpointTests(unittest.TestCase):
         response,_=official_helper(self.evidence,self.folder,'RunnerFingerprint',{'profile':'runtime'})
         self.assertEqual(response['inputCount'],len(response['inputs']))
         self.assertGreater(response['inputCount'],0)
-        self.assertIn('src/engine/color_set_query.rs',response['inputs'])
+        self.assertIn('crates/deepdeck-engine-runtime/src/engine/color_set_query.rs',response['inputs'])
         self.assertEqual(len(response['fingerprint']),64)
     def test_official_profiles_track_shared_domain_and_vocabulary(self):
         required = ['crates/deepdeck-card-domain/Cargo.toml',

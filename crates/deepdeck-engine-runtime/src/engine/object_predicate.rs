@@ -95,7 +95,7 @@ pub(super) fn is_creature_subtype(value: &str) -> bool {
             canonical: Vec<String>,
         }
         let registry: Registry = serde_json::from_str(include_str!(
-            "../../data/oracle-vocabulary/creature-subtypes-cr-205.3m-2026-11-06.json"
+            "../../../../data/oracle-vocabulary/creature-subtypes-cr-205.3m-2026-11-06.json"
         ))
         .expect("embedded creature-subtype registry must deserialize");
         assert_eq!(registry.schema_version, "deepdeck-creature-subtypes/v1");

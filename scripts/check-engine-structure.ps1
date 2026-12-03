@@ -1,7 +1,12 @@
 $ErrorActionPreference = "Stop"
 
-# Structural guardrails for the engine runtime (src/engine, compiled by
-# crates/deepdeck-engine-runtime).
+# Structural guardrails for the engine runtime
+# (crates/deepdeck-engine-runtime/src/engine) and the workspace layout.
+#
+# Crate-local sources: every `#[path = "..."]` module attribute must point
+# inside the package that declares it, so each source file is compiled by the
+# one crate that owns it. The single documented exception is listed in
+# $allowedCrossCratePaths and must be removed by the engine-state stage.
 #
 # DecisionProvider dispatch: engine internals take `&mut dyn DecisionProvider`
 # so the rules engine is compiled once instead of once per provider type and
@@ -10,8 +15,53 @@ $ErrorActionPreference = "Stop"
 # `impl DecisionProvider` argument in a production engine file fails here.
 # Test files (`*_tests.rs`, `tests.rs`, `tests/`) are not checked.
 
+function Get-RepoRelativePath([string]$Root, [string]$Path) {
+    return [IO.Path]::GetFullPath($Path).Substring([IO.Path]::GetFullPath($Root).TrimEnd('\', '/').Length).TrimStart('\', '/').Replace('\', '/')
+}
+
+# The package that owns a path: its nearest ancestor directory with a
+# Cargo.toml, stopping at the repository root.
+function Get-OwningPackage([string]$Root, [string]$Path) {
+    $rootFull = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
+    $directory = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($Path))
+    while ($directory -and $directory.Length -ge $rootFull.Length) {
+        if (Test-Path -LiteralPath (Join-Path $directory 'Cargo.toml') -PathType Leaf) { return $directory }
+        $directory = [IO.Path]::GetDirectoryName($directory)
+    }
+    return $null
+}
+
+# Every `#[path = "..."]` in a workspace source whose target is owned by
+# another package (or lies outside the repository).
+function Get-CrossCrateModulePaths([string]$Root) {
+    $sourceRoots = @('src', 'tests', 'examples', 'benches') | ForEach-Object { Join-Path $Root $_ }
+    $cratesRoot = Join-Path $Root 'crates'
+    if (Test-Path -LiteralPath $cratesRoot -PathType Container) {
+        foreach ($crate in Get-ChildItem -LiteralPath $cratesRoot -Directory) {
+            $sourceRoots += @('src', 'tests', 'examples', 'benches') | ForEach-Object { Join-Path $crate.FullName $_ }
+        }
+    }
+    $pathAttribute = [regex]'#\[\s*path\s*=\s*"([^"]+)"\s*\]'
+    foreach ($sourceRoot in $sourceRoots) {
+        if (-not (Test-Path -LiteralPath $sourceRoot -PathType Container)) { continue }
+        foreach ($file in Get-ChildItem -LiteralPath $sourceRoot -Recurse -File -Filter '*.rs') {
+            $owner = Get-OwningPackage $Root $file.FullName
+            $lines = [IO.File]::ReadAllLines($file.FullName)
+            for ($index = 0; $index -lt $lines.Length; $index++) {
+                foreach ($match in $pathAttribute.Matches($lines[$index])) {
+                    $target = [IO.Path]::GetFullPath((Join-Path $file.DirectoryName $match.Groups[1].Value))
+                    if ((Get-OwningPackage $Root $target) -eq $owner) { continue }
+                    $from = Get-RepoRelativePath $Root $file.FullName
+                    $to = if ($target.StartsWith([IO.Path]::GetFullPath($Root).TrimEnd('\', '/'))) { Get-RepoRelativePath $Root $target } else { $target }
+                    [pscustomobject]@{ Location = "${from}:$($index + 1)"; Edge = "$from -> $to" }
+                }
+            }
+        }
+    }
+}
+
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$engineRoot = Join-Path $repoRoot "src/engine"
+$engineRoot = Join-Path $repoRoot "crates/deepdeck-engine-runtime/src/engine"
 
 $facade = @(
     "activate_canonical_ability",
@@ -59,6 +109,16 @@ foreach ($name in $facade) {
     if (-not $facadeSeen.ContainsKey($name)) {
         $errors.Add("facade method '$name' was not found as ``pub fn $name<P: DecisionProvider>(``; update scripts/check-engine-structure.ps1")
     }
+}
+
+$allowedCrossCratePaths = @(
+    # TEMPORARY until the engine-state stage: the runtime's
+    # `oracle-compilation` model is the contracts crate's card model.
+    "crates/deepdeck-engine-runtime/src/lib.rs -> crates/deepdeck-oracle-engine-contracts/src/model.rs"
+)
+foreach ($violation in Get-CrossCrateModulePaths $repoRoot) {
+    if ($allowedCrossCratePaths -contains $violation.Edge) { continue }
+    $errors.Add("$($violation.Location): #[path] points outside its crate ($($violation.Edge)); move the source into the crate that compiles it")
 }
 
 if ($errors.Count -gt 0) {

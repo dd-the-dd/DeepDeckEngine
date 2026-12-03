@@ -1,6 +1,6 @@
 pub mod agent_protocol;
 pub mod analytics;
-pub mod card_catalog;
+pub use deepdeck_card_catalog as card_catalog;
 pub mod game;
 pub mod history_queue;
 pub mod http;

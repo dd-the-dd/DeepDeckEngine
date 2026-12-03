@@ -302,7 +302,7 @@ function Initialize-Cargo{
 function Get-ComponentInputs([ValidateSet('parser','runtime','contract')]$Component){
     $common=@(
         'Cargo.toml','Cargo.lock','rust-toolchain.toml',
-        'src\lib.rs','src\card_catalog.rs','src\oracle.rs','src\oracle',
+        'src\lib.rs','crates\deepdeck-card-catalog\Cargo.toml','crates\deepdeck-card-catalog\src',
         'crates\deepdeck-oracle\Cargo.toml','crates\deepdeck-oracle\src',
         'crates\deepdeck-card-domain\Cargo.toml','crates\deepdeck-card-domain\src',
         'crates\deepdeck-oracle\generated',
@@ -316,11 +316,12 @@ function Get-ComponentInputs([ValidateSet('parser','runtime','contract')]$Compon
         if(Test-Path -LiteralPath $path){$common+=$path}
     }
     if($Component-eq'parser'){return $common}
-    $runtime=$common+(@('src\engine','src\game_rules.rs','src\model_runtime.rs','crates\deepdeck-engine-runtime\Cargo.toml','crates\deepdeck-engine-runtime\src','crates\deepdeck-engine-runtime\generated')|ForEach-Object{Join-Path $repoRoot $_});$runtimeTests=Join-Path $repoRoot 'crates\deepdeck-engine-runtime\tests';if(Test-Path $runtimeTests -PathType Container){$runtime+=$runtimeTests};if($Component-eq'runtime'){return $runtime};$contract=$runtime+(@('crates\deepdeck-oracle-engine-contracts\Cargo.toml','crates\deepdeck-oracle-engine-contracts\src','crates\deepdeck-oracle-engine-contracts\tests','crates\deepdeck-oracle-engine-contracts\examples')|ForEach-Object{Join-Path $repoRoot $_});return $contract
+    $runtime=$common+(@('crates\deepdeck-engine-runtime\Cargo.toml','crates\deepdeck-engine-runtime\src','crates\deepdeck-engine-runtime\generated')|ForEach-Object{Join-Path $repoRoot $_});$runtimeTests=Join-Path $repoRoot 'crates\deepdeck-engine-runtime\tests';if(Test-Path $runtimeTests -PathType Container){$runtime+=$runtimeTests};if($Component-eq'runtime'){return $runtime};$contract=$runtime+(@('crates\deepdeck-oracle-engine-contracts\Cargo.toml','crates\deepdeck-oracle-engine-contracts\src','crates\deepdeck-oracle-engine-contracts\tests','crates\deepdeck-oracle-engine-contracts\examples')|ForEach-Object{Join-Path $repoRoot $_});return $contract
 }
 function Get-FixtureRunnerInputs([ValidateSet('contract','runtime')]$Kind){
-    $paths=@('Cargo.toml','Cargo.lock','crates\deepdeck-card-domain\Cargo.toml','crates\deepdeck-card-domain\src','data\oracle-vocabulary','rust-toolchain.toml','src\card_catalog.rs','src\game_rules.rs','src\model_runtime.rs','crates\deepdeck-engine-runtime\Cargo.toml','crates\deepdeck-engine-runtime\src','crates\deepdeck-engine-runtime\generated')|ForEach-Object{Join-Path $repoRoot $_}
-    $engineRoot=Join-Path $repoRoot 'src\engine'
+    $paths=@('Cargo.toml','Cargo.lock','crates\deepdeck-card-domain\Cargo.toml','crates\deepdeck-card-domain\src','data\oracle-vocabulary','rust-toolchain.toml','crates\deepdeck-card-catalog\Cargo.toml','crates\deepdeck-card-catalog\src','crates\deepdeck-engine-runtime\Cargo.toml','crates\deepdeck-engine-runtime\generated')|ForEach-Object{Join-Path $repoRoot $_}
+    # Runtime crate sources (engine included) without dedicated test files.
+    $engineRoot=Join-Path $repoRoot 'crates\deepdeck-engine-runtime\src'
     $paths+=@(Get-ChildItem -LiteralPath $engineRoot -File -Recurse|Where-Object{
         $relative=$_.FullName.Substring($engineRoot.Length)-replace'^[\\/]+',''
         $relative-notmatch'(^|[\\/])tests([\\/]|\.rs$)'-and$relative-notmatch'(^|[\\/]).+_tests\.rs$'
@@ -504,10 +505,10 @@ function Get-ProofSpecDigest($Spec){
             foreach($relative in @((Get-Property $proof @('test_files','testFiles')))){
                 $relativeText=([string]$relative)-replace'\\','/'
                 $path=Resolve-ProofFile $relativeText;$lines+="$path=$((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash)"
-                if($relativeText.StartsWith('src/engine/tests/',[StringComparison]::OrdinalIgnoreCase)-and$relativeText.EndsWith('.rs',[StringComparison]::OrdinalIgnoreCase)){
-                    $module=[IO.Path]::GetFileNameWithoutExtension($relativeText);$registryPath=Join-Path $repoRoot 'src\engine\tests.rs';$registry=[IO.File]::ReadAllText($registryPath)
+                if($relativeText.StartsWith('crates/deepdeck-engine-runtime/src/engine/tests/',[StringComparison]::OrdinalIgnoreCase)-and$relativeText.EndsWith('.rs',[StringComparison]::OrdinalIgnoreCase)){
+                    $module=[IO.Path]::GetFileNameWithoutExtension($relativeText);$registryPath=Join-Path $repoRoot 'crates\deepdeck-engine-runtime\src\engine\tests.rs';$registry=[IO.File]::ReadAllText($registryPath)
                     $pathDeclaration="#[path = `"tests/$module.rs`"]";$moduleDeclaration="mod $module;"
-                    if($registry.IndexOf($pathDeclaration,[StringComparison]::Ordinal)-lt0-or$registry.IndexOf($moduleDeclaration,[StringComparison]::Ordinal)-lt0){throw "Runtime proof module $module is not registered in src/engine/tests.rs."}
+                    if($registry.IndexOf($pathDeclaration,[StringComparison]::Ordinal)-lt0-or$registry.IndexOf($moduleDeclaration,[StringComparison]::Ordinal)-lt0){throw "Runtime proof module $module is not registered in crates/deepdeck-engine-runtime/src/engine/tests.rs."}
                     $lines+="runtime-test-module=$module"
                 }
             }
@@ -516,8 +517,9 @@ function Get-ProofSpecDigest($Spec){
     return Get-Hash ($lines-join"`n")
 }
 function Get-ProofProductionFiles([ValidateSet('contract','runtime')]$Kind){
-    $paths=@('Cargo.toml','Cargo.lock','crates\deepdeck-card-domain\Cargo.toml','data\oracle-vocabulary','rust-toolchain.toml','src\game_rules.rs','src\model_runtime.rs','crates\deepdeck-engine-runtime\Cargo.toml','crates\deepdeck-engine-runtime\src','crates\deepdeck-engine-runtime\generated')|ForEach-Object{Join-Path $repoRoot $_}
-    $engineRoot=Join-Path $repoRoot 'src\engine'
+    $paths=@('Cargo.toml','Cargo.lock','crates\deepdeck-card-domain\Cargo.toml','data\oracle-vocabulary','rust-toolchain.toml','crates\deepdeck-card-catalog\Cargo.toml','crates\deepdeck-card-catalog\src','crates\deepdeck-engine-runtime\Cargo.toml','crates\deepdeck-engine-runtime\generated')|ForEach-Object{Join-Path $repoRoot $_}
+    # Runtime crate sources (engine included) without dedicated test files.
+    $engineRoot=Join-Path $repoRoot 'crates\deepdeck-engine-runtime\src'
     $paths+=@(Get-ChildItem -LiteralPath $engineRoot -File -Recurse|Where-Object{
         $relative=$_.FullName.Substring($engineRoot.Length)-replace'^[\\/]+',''
         $relative-notmatch'(^|[\\/])tests([\\/]|\.rs$)'-and$relative-notmatch'(^|[\\/]).+_tests\.rs$'
@@ -528,7 +530,7 @@ function Get-ProofProductionFiles([ValidateSet('contract','runtime')]$Kind){
         $relative-notmatch'(^|[\\/])tests([\\/]|\.rs$)'-and$relative-notmatch'(^|[\\/]).+_tests\.rs$'
     }|ForEach-Object{$_.FullName})
     if($Kind-eq'contract'){
-        $paths+=@('src\card_catalog.rs','src\oracle','crates\deepdeck-oracle\Cargo.toml','crates\deepdeck-oracle\src','crates\deepdeck-oracle-engine-contracts\Cargo.toml','crates\deepdeck-oracle-engine-contracts\src')|ForEach-Object{Join-Path $repoRoot $_}
+        $paths+=@('crates\deepdeck-oracle\Cargo.toml','crates\deepdeck-oracle\src','crates\deepdeck-oracle-engine-contracts\Cargo.toml','crates\deepdeck-oracle-engine-contracts\src')|ForEach-Object{Join-Path $repoRoot $_}
     }
     return @($paths)
 }

@@ -759,7 +759,7 @@ if ($VerbosePreference -ne 'SilentlyContinue') {
     Write-Verbose "Parser compositors: $(($recognizerNames | Sort-Object) -join ', ')"
 }
 foreach ($consumer in @($debtBaseline.legacyEngineOnlyConsumers)) {
-    $engineContent = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'src\engine\mod.rs'))
+    $engineContent = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'crates\deepdeck-engine-runtime\src\engine\mod.rs'))
     if ($engineContent.Contains('"' + $consumer + '"')) {
         Add-WarningFinding "legacy engine-only operation consumer '$consumer' remains without a parser producer."
     }

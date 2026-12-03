@@ -68,8 +68,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
-          # Card-domain library and the fixture runners' own self-tests.
-          cargo test --locked -p deepdeck-card-domain -p deepdeck-parser-fixture-runner -p deepdeck-contract-fixture-runner -p deepdeck-runtime-fixture-runner
+          # Card-domain and card-catalog libraries and the fixture runners' own self-tests.
+          cargo test --locked -p deepdeck-card-domain -p deepdeck-card-catalog -p deepdeck-parser-fixture-runner -p deepdeck-contract-fixture-runner -p deepdeck-runtime-fixture-runner
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }

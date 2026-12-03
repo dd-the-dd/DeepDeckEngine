@@ -8,6 +8,7 @@ default = ["oracle-compilation"]
 oracle-compilation = ["dep:deepdeck-oracle"]
 
 [dependencies]
+deepdeck-card-catalog = { path = "../deepdeck-card-catalog" }
 deepdeck-card-domain = { path = "../deepdeck-card-domain" }
 deepdeck-oracle = { path = "../deepdeck-oracle", optional = true }
 rand = "0.8"
