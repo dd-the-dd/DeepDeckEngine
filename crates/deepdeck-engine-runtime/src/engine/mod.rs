@@ -126,6 +126,7 @@ mod mana_discovery_session;
 #[cfg(test)]
 mod mana_legacy_test_adapter;
 mod mana_payment;
+mod static_affected_object;
 mod static_damage_prevention;
 mod static_modifier_site;
 mod static_object_prohibitions;

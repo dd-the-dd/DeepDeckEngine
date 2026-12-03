@@ -55,6 +55,17 @@ pub(in crate::engine) fn static_object_selector_supported(objects: &Value) -> bo
                 })
         }
         Some("self") => true,
+        // CR 604.1: the union of coordinated object subjects. Its members are
+        // battlefield selectors; a member is never itself a union.
+        Some("union") => objects["selectors"].as_array().is_some_and(|members| {
+            members.len() >= 2
+                && members.iter().all(|member| {
+                    matches!(
+                        value_kind(member),
+                        Some("self" | "attachedPermanent" | "permanents")
+                    ) && static_object_selector_supported(member)
+                })
+        }),
         Some("spells") => {
             card_filter_supported(&objects["where"])
                 && objects
@@ -77,7 +88,40 @@ pub(in crate::engine) fn static_keyword_selector_supported(objects: &Value) -> b
         })
 }
 
+/// The modifier kinds whose runtime readers match their objects through the
+/// shared static selector matchers (`static_selector_matches`,
+/// `static_keyword_selector_matches`), which evaluate a union selector. A
+/// reader that inspects the selector's own fields cannot read a union.
+const UNION_SELECTOR_MODIFIERS: &[&str] = &[
+    "grantActivatedAbility",
+    "grantKeyword",
+    "grantKeywordAbility",
+    "grantProtection",
+    "grantStaticAbility",
+    "grantTriggeredAbility",
+    "grantWard",
+    "loseAllAbilities",
+    "modifyPowerToughness",
+    "setBasePowerToughness",
+];
+
+/// A static modifier on a union of object subjects is executable only when
+/// its reader evaluates the union (`UNION_SELECTOR_MODIFIERS`).
+fn union_selector_reader_supported(modifier: &Value) -> bool {
+    value_kind(&modifier["objects"]) != Some("union")
+        || value_kind(modifier).is_some_and(|kind| UNION_SELECTOR_MODIFIERS.contains(&kind))
+}
+
 pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value) -> bool {
+    if !union_selector_reader_supported(modifier) {
+        return false;
+    }
+    // Only the P/T bonus evaluates an amount for each affected object.
+    if value_kind(modifier) != Some("modifyPowerToughness")
+        && static_affected_object::reads_affected_object(modifier)
+    {
+        return false;
+    }
     if let Some(supported) = quantity_replacement::quantity_modifier_supported(modifier) {
         return supported;
     }
@@ -566,8 +610,8 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         Some("modifyPowerToughness") => {
             (static_object_selector_supported(&modifier["objects"])
                 || static_related_selector::related_static_selector_supported(&modifier["objects"]))
-                && numeric_expression_supported(&modifier["power"])
-                && numeric_expression_supported(&modifier["toughness"])
+                && static_affected_object::affected_object_amount_supported(&modifier["power"])
+                && static_affected_object::affected_object_amount_supported(&modifier["toughness"])
                 && modifier.get("condition").is_none_or(condition_supported)
         }
         Some("modifyPowerToughnessByCreatureTypeCount") => {

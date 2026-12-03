@@ -1,0 +1,495 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "static-frame/predicates-subjects-batch16",
+  "cases": [
+    {
+      "id": "exact-death-baron-union-of-overlapping-subjects",
+      "request": {
+        "cardName": "Death Baron",
+        "typeLine": "Creature — Zombie Wizard",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Skeletons you control and other Zombies you control get +1/+1 and have deathtouch. (Any amount of damage they deal to a creature is enough to destroy it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "modifyPowerToughness"
+              },
+              {
+                "pointer": "/modifiers/0/objects/kind",
+                "equals": "union"
+              },
+              {
+                "pointer": "/modifiers/0/objects/selectors",
+                "contains": "\"excludeSource\":true"
+              },
+              {
+                "pointer": "/modifiers/1/objects/kind",
+                "equals": "union"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-shalai-player-and-union-of-objects",
+      "request": {
+        "cardName": "Shalai, Voice of Plenty",
+        "typeLine": "Legendary Creature — Angel",
+        "manaCost": "{3}{W}",
+        "oracleText": "Flying\nYou, planeswalkers you control, and other creatures you control have hexproof.\n{4}{G}{G}: Put a +1/+1 counter on each creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers",
+                "contains": "\"kind\":\"union\""
+              },
+              {
+                "pointer": "/modifiers",
+                "contains": "playerHexproof"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sylvan-advocate-conditional-union",
+      "request": {
+        "cardName": "Sylvan Advocate",
+        "typeLine": "Creature — Elf Druid Ally",
+        "manaCost": "{1}{G}",
+        "oracleText": "Vigilance\nAs long as you control six or more lands, this creature and land creatures you control get +2/+2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/objects/kind",
+                "equals": "union"
+              },
+              {
+                "pointer": "/modifiers/0/objects/selectors",
+                "contains": "\"kind\":\"self\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-nighthowler-distributive-each-over-union",
+      "request": {
+        "cardName": "Nighthowler",
+        "typeLine": "Enchantment Creature — Horror",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Bestow {2}{B}{B} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached.)\nThis creature and enchanted creature each get +X/+X, where X is the number of creature cards in all graveyards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "modifyPowerToughness"
+              },
+              {
+                "pointer": "/modifiers/0/objects/kind",
+                "equals": "union"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-eidolon-of-countless-battles-chained-scaled-deltas",
+      "request": {
+        "cardName": "Eidolon of Countless Battles",
+        "typeLine": "Enchantment Creature — Spirit",
+        "manaCost": "{1}{W}{W}",
+        "oracleText": "Bestow {2}{W}{W} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached.)\nThis creature and enchanted creature each get +1/+1 for each creature you control and +1/+1 for each Aura you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/objects/kind",
+                "equals": "union"
+              },
+              {
+                "pointer": "/modifiers/1/kind",
+                "equals": "modifyPowerToughness"
+              },
+              {
+                "pointer": "/modifiers/1/objects/kind",
+                "equals": "union"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-bravado-other-count-per-affected-object",
+      "request": {
+        "cardName": "Bravado",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{R}",
+        "oracleText": "Enchant creature\nEnchanted creature gets +1/+1 for each other creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/objects/kind",
+                "equals": "attachedPermanent"
+              },
+              {
+                "pointer": "/modifiers/0/power",
+                "contains": "\"excludeAffectedObject\":true"
+              },
+              {
+                "pointer": "/modifiers/0/power",
+                "notContains": "\"excludeSource\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-moon-vigil-adherents-count-union",
+      "request": {
+        "cardName": "Moon-Vigil Adherents",
+        "typeLine": "Creature — Elf Druid",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "Trample\nThis creature gets +1/+1 for each creature you control and each creature card in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/power",
+                "contains": "\"kind\":\"add\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-dark-matter-manipulator-for-every-seven",
+      "request": {
+        "cardName": "Dark Matter Manipulator",
+        "typeLine": "Creature — Human Warlock",
+        "manaCost": "{B}",
+        "oracleText": "When this creature enters, mill three cards.\nThis creature gets +2/+0 for every seven cards in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/power",
+                "contains": "\"kind\":\"divide\""
+              },
+              {
+                "pointer": "/modifiers/0/power",
+                "contains": "\"round\":\"down\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-homicidal-seclusion-unique-controlled-object",
+      "request": {
+        "cardName": "Homicidal Seclusion",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{B}",
+        "oracleText": "As long as you control exactly one creature, that creature gets +3/+1 and has lifelink.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/objects/kind",
+                "equals": "permanents"
+              },
+              {
+                "pointer": "/modifiers/0/objects/where",
+                "contains": "Creature"
+              },
+              {
+                "pointer": "/modifiers/0/objects/controller",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-silver-inlaid-dagger-additional-delta-with-condition-predicate",
+      "request": {
+        "cardName": "Silver-Inlaid Dagger",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{1}",
+        "oracleText": "Equipped creature gets +2/+0.\nAs long as equipped creature is a Human, it gets an additional +1/+0.\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "modifyPowerToughness"
+              },
+              {
+                "pointer": "/modifiers/0/objects/kind",
+                "equals": "attachedPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rune-of-flight-quoted-grant-to-proven-equipment",
+      "request": {
+        "cardName": "Rune of Flight",
+        "typeLine": "Enchantment — Aura Rune",
+        "manaCost": "{1}{U}",
+        "oracleText": "Enchant permanent\nWhen this Aura enters, draw a card.\nAs long as enchanted permanent is a creature, it has flying.\nAs long as enchanted permanent is an Equipment, it has \"Equipped creature has flying.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/objects/kind",
+                "equals": "attachedPermanent"
+              },
+              {
+                "pointer": "/modifiers/0",
+                "contains": "flying"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-union-subject-with-blocking-exception",
+      "request": {
+        "cardName": "Static frame probe",
+        "typeLine": "Artifact Creature — Golem",
+        "manaCost": "{4}",
+        "oracleText": "Artifact creatures you control and other Golems you control can't be blocked except by artifact creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "blockRestriction"
+              },
+              {
+                "pointer": "/modifiers/0/attackers/kind",
+                "equals": "union"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-for-every-two-in-a-graveyard-with-other-subject",
+      "request": {
+        "cardName": "Static frame probe",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{B}",
+        "oracleText": "Enchant creature\nEnchanted creature gets +1/+0 for every two creature cards in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/power",
+                "contains": "\"kind\":\"divide\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-other-count-on-a-collection",
+      "request": {
+        "cardName": "Static frame probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Creatures you control get +1/+0 for each other creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/power",
+                "contains": "\"excludeAffectedObject\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-creature-without-unique-condition",
+      "request": {
+        "cardName": "Static frame probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{B}",
+        "oracleText": "As long as you control two or more creatures, that creature gets +3/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-creature-type-not-guaranteed-by-condition",
+      "request": {
+        "cardName": "Static frame probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{B}",
+        "oracleText": "As long as you control exactly one artifact, that creature gets +3/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
