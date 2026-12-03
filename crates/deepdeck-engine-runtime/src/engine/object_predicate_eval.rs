@@ -205,6 +205,22 @@ pub(super) fn set_constraint_supported(constraint: &Value) -> bool {
     }
 }
 
+/// One set constraint of a choice made while an ability resolves (CR
+/// 608.2d). Its `totalAtMost` bound may be any numeric expression of the
+/// resolution (`total mana value X or less, where X is the total of those
+/// results`): it is evaluated once, before the selections are offered
+/// (`GameEngine::resolved_set_constraints`). Declared targets keep literal
+/// bounds (`set_constraint_supported`).
+pub(super) fn resolution_set_constraint_supported(constraint: &Value) -> bool {
+    match value_kind(constraint) {
+        Some("totalAtMost") if integer_value(&constraint["value"]).is_none() => {
+            SetProperty::from_ir(constraint["property"].as_str()).is_some()
+                && super::numeric_expression_supported(&constraint["value"])
+        }
+        _ => set_constraint_supported(constraint),
+    }
+}
+
 /// `{ kind: allOf, constraints: [...] }`: every listed constraint, each
 /// admitted by the consumer's own validator.
 pub(super) fn all_of_supported(constraint: &Value, supported: fn(&Value) -> bool) -> bool {
@@ -382,6 +398,49 @@ impl GameEngine {
             SetProperty::Power => card.definition.power.as_deref()?.parse().ok(),
             SetProperty::Toughness => card.definition.toughness.as_deref()?.parse().ok(),
         }
+    }
+
+    /// A resolving choice with its computed `totalAtMost` bounds evaluated
+    /// for this resolution, so every later reader of the constraints sees a
+    /// literal bound. An unevaluable bound is an error, never zero or no
+    /// bound. A choice without such a bound is borrowed unchanged.
+    pub(super) fn resolved_set_constraints<'a>(
+        &self,
+        effect: &'a Value,
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, super::RuntimeBinding>,
+        decisions: &BTreeMap<String, Value>,
+    ) -> Result<std::borrow::Cow<'a, Value>, super::EngineError> {
+        let Some(constraints) = effect.get("setConstraints").and_then(Value::as_array) else {
+            return Ok(std::borrow::Cow::Borrowed(effect));
+        };
+        let computed = |constraint: &Value| {
+            value_kind(constraint) == Some("totalAtMost")
+                && integer_value(&constraint["value"]).is_none()
+        };
+        if !constraints.iter().any(computed) {
+            return Ok(std::borrow::Cow::Borrowed(effect));
+        }
+        let mut resolved = Vec::with_capacity(constraints.len());
+        for constraint in constraints {
+            if !computed(constraint) {
+                resolved.push(constraint.clone());
+                continue;
+            }
+            let bound = self.checked_runtime_numeric_expression(
+                &constraint["value"],
+                stack_object,
+                bindings,
+                decisions,
+                "set constraint total bound",
+            )?;
+            let mut literal = constraint.clone();
+            literal["value"] = json!({ "kind": "integer", "value": bound });
+            resolved.push(literal);
+        }
+        let mut prepared = effect.clone();
+        prepared["setConstraints"] = Value::Array(resolved);
+        Ok(std::borrow::Cow::Owned(prepared))
     }
 
     /// Whether a complete selection satisfies every set constraint of a

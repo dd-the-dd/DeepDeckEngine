@@ -400,16 +400,24 @@ impl GameEngine {
                     continue;
                 }
             }
-            let filter =
-                self.prepare_cost_query_filter(&modifier["where"], &context, None, false)?;
-            if !self.cost_query_filter_matches(
-                runtime_object_filter::ObjectFilterView::Definition(
-                    object_predicate::DefinitionView::new(card),
-                ),
-                &filter,
-                &context,
-            )? {
-                continue;
+            if object_relation_eval::filter_has_relation(&modifier["where"]) {
+                // A share with the static source's anchor (`casting_cost::
+                // reduction_spell_filter_supported`), prepared on that source.
+                if !self.static_spell_filter_matches(&source, card, &modifier["where"]) {
+                    continue;
+                }
+            } else {
+                let filter =
+                    self.prepare_cost_query_filter(&modifier["where"], &context, None, false)?;
+                if !self.cost_query_filter_matches(
+                    runtime_object_filter::ObjectFilterView::Definition(
+                        object_predicate::DefinitionView::new(card),
+                    ),
+                    &filter,
+                    &context,
+                )? {
+                    continue;
+                }
             }
             let amount = self.checked_cost_query_numeric(
                 &modifier["amount"],

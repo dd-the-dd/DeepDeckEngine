@@ -631,7 +631,7 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         }
         Some("reduceCastingCost") => {
             player_query::population_supported(&modifier["player"])
-                && card_filter_supported(&modifier["where"])
+                && casting_cost::reduction_spell_filter_supported(modifier)
                 && numeric_expression_supported(&modifier["amount"])
                 && modifier
                     .get("coloredMana")

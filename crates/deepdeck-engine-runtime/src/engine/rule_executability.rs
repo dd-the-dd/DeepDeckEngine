@@ -6,6 +6,11 @@
 use super::*;
 
 pub(super) fn rule_supported(rule: &Value) -> bool {
+    // A deferred `where X` reader is certified in the bound form the
+    // instruction-list executor runs (`action_result_readers.rs`); one left
+    // pending is no runtime expression and refuses below.
+    let bound_rule = action_result_readers::bind_rule(rule);
+    let rule: &Value = &bound_rule;
     if !entry_observation::reference_scope_supported(rule)
         || !band_gate::band_gate_supported(rule)
         || !target_chooser::rule_choice_attributes_supported(rule)

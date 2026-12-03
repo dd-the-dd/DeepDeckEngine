@@ -684,6 +684,14 @@ impl GameEngine {
             &action.targets,
         ));
         let stack_targets = Self::activated_effect_targets(&rule, &action.targets);
+        let stack_targets = self.settle_activation_choosers(
+            provider,
+            &rule,
+            &source,
+            &action.player_id,
+            &stack_id,
+            stack_targets,
+        )?;
         let pending_activation = StackObject {
             id: stack_id.clone(),
             controller: action.player_id.clone(),

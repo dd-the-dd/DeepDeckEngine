@@ -709,6 +709,9 @@ impl GameEngine {
                 )?;
             }
             Some("chooseCards") => {
+                let prepared =
+                    self.resolved_set_constraints(effect, stack_object, bindings, decisions)?;
+                let effect: &Value = &prepared;
                 if card_selection::ordinary_bound_selection(effect) {
                     return self.execute_bound_card_selection(
                         effect,
@@ -1189,7 +1192,7 @@ fn set_constraints_supported(constraints: &Value) -> bool {
         !constraints.is_empty()
             && constraints
                 .iter()
-                .all(object_predicate_eval::set_constraint_supported)
+                .all(object_predicate_eval::resolution_set_constraint_supported)
     })
 }
 

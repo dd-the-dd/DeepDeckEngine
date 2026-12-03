@@ -74,7 +74,12 @@ fn supports_known_effect(effect: &Value) -> bool {
         Some("installRuleModifier") => {
             (value_kind(&effect["modifier"]) == Some("damageCantBePrevented")
                 || (value_kind(&effect["modifier"]) == Some("reduceCastingCost")
-                    && battlefield_static_modifier_supported(&effect["modifier"])))
+                    && battlefield_static_modifier_supported(&effect["modifier"])
+                    // An installed reduction has no static source to bind a
+                    // relation anchor against.
+                    && !super::super::object_relation_eval::filter_has_relation(
+                        &effect["modifier"]["where"],
+                    )))
                 && matches!(
                     value_kind(&effect["duration"]),
                     Some("untilEndOfCurrentTurn" | "untilNextTurn" | "permanent")

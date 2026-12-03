@@ -35,6 +35,7 @@ const MAX_REPLICATE_PAYMENTS: usize = 20;
 const COMMANDER_DAMAGE_LIMIT: i32 = 21;
 
 mod ability_signals;
+mod action_result_readers;
 mod activated_rule_execution;
 mod additional_phase;
 mod adventure;
