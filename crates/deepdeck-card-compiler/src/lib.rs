@@ -9,7 +9,7 @@
 
 pub mod game_piece_artifact;
 
-use deepdeck_card_catalog::{named_card_printing, named_token_printing};
+use deepdeck_card_catalog::{named_card_printing, named_token_printing, spellbook_card_names};
 use deepdeck_engine_runtime::engine::rule_is_executable;
 use deepdeck_engine_state::CardDefinition;
 use deepdeck_engine_state::card_source::{CardDefinitionSource, install_card_definition_source};
@@ -79,6 +79,10 @@ impl CardDefinitionSource for OracleCardSource {
 
     fn builtin_dungeon_definitions(&self) -> Result<&[CardDefinition], String> {
         builtin_dungeon_definitions()
+    }
+
+    fn spellbook_card_names(&self, book: &str) -> Result<Option<Vec<String>>, String> {
+        Ok(spellbook_card_names(book).map(<[String]>::to_vec))
     }
 }
 

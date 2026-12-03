@@ -40,14 +40,15 @@ fn an_unsupported_verb_is_not_reported_as_an_unresolved_name() {
 #[test]
 fn keyword_actions_and_keyword_abilities_are_named_from_the_catalog() {
     for (name, type_line, text, state_prefix, found) in [
-        // `roll` now has a lexicon row and a frame (`keyword_action.rs`);
-        // `seek` is still a verb without grammar.
+        // `roll` and `seek` now have lexicon rows and frames
+        // (`keyword_action.rs`, `digital_card_action.rs`); `heist` is still
+        // a verb without grammar.
         (
-            "Seek Probe",
+            "Heist Probe",
             "Sorcery",
-            "Seek a nonland card.",
+            "Heist target opponent's library.",
             "effect.unsupported-verb.",
-            "Seek",
+            "Heist",
         ),
         (
             "Evra, Halcyon Witness",

@@ -100,6 +100,10 @@ pub(in crate::oracle::canonical) enum HiddenCardSourceNode {
         zone: CardZoneName,
         owner: CardZoneOwnerNode,
     },
+    /// New cards created outside the game for the choosing player (the
+    /// digital card actions, `digital_card_action.rs`): conjured, drafted
+    /// or duplicated cards the move then brings into the game.
+    Created(CreatedCardSourceNode),
 }
 
 /// `QUANTITY PREDICATE card(s) you own from outside the game` or
@@ -309,6 +313,14 @@ pub(in crate::oracle::canonical) enum CardActionNode {
     Shuffle {
         owner: LocalPlayerReference,
     },
+}
+
+/// The shared card operand of an action that reads existing cards without
+/// moving them itself (`conjure a duplicate of OPERAND`).
+pub(in crate::oracle::canonical) fn recognize_existing_card_operand(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<CardOperandNode> {
+    operand(cursor)
 }
 
 fn operand(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<CardOperandNode> {

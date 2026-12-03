@@ -3972,6 +3972,11 @@ fn recognize_imperative_frame(
         VerbLemma::Exile => recognize_exile_frame(cursor, inputs, attempt_frame),
         VerbLemma::Return => recognize_return_frame(cursor, inputs, attempt_frame),
         VerbLemma::Create => recognize_token_creation_frame(cursor, inputs, attempt_frame),
+        // The digital card actions (`digital_card_action.rs`): each is the
+        // shared card move of a hidden choice.
+        VerbLemma::Conjure | VerbLemma::Seek | VerbLemma::Draft => {
+            super::recognize_digital_card_action(cursor, lemma, name_links, name_failure, context)
+        }
         VerbLemma::Switch => super::permanent_action::recognize_switch_power_toughness_effect(
             cursor,
             name_links,

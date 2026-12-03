@@ -1420,11 +1420,48 @@ impl CardCollectionMemory {
     ) -> MachineResult<(Value, Option<i64>)> {
         let mut cursor = cursor.clone();
         cursor.enter("lower.card-action.hidden-choice");
+        // New cards created outside the game (`digital_card_lowering.rs`):
+        // the creation binds them, and the move that follows brings them in.
+        if let HiddenCardSourceNode::Created(created) = &choice.source {
+            let duplicated = match created {
+                CreatedCardSourceNode::Duplicate(operand) => Some(match operand.as_ref() {
+                    CardOperandNode::PermanentTargets(targets) => {
+                        super::declare_duplicated_permanents(
+                            &cursor,
+                            targets,
+                            &mut || self.allocate_selection_id("targetDuplicatedPermanent"),
+                            target_decisions,
+                        )?
+                    }
+                    operand => {
+                        self.operand(&cursor, operand, declarations, effects, target_decisions)?
+                    }
+                }),
+                CreatedCardSourceNode::Named(_) | CreatedCardSourceNode::Spellbook { .. } => None,
+            };
+            let id = self.allocate_selection_id("conjuredCards");
+            let (creation, fixed) = super::lower_created_cards(
+                &cursor,
+                choice,
+                created,
+                duplicated,
+                &id,
+                declarations,
+            )?;
+            effects.push(creation);
+            let result = decision_result(&id);
+            self.observe_value(result.clone(), fixed, None);
+            return Ok((result, fixed));
+        }
         validate_object_predicate_numeric_expressions(&choice.predicate, declarations)
             .map_err(|error| cursor.fail(error.expectation()))?;
         let (zone, view_zone) = match &choice.source {
             HiddenCardSourceNode::OutsideGame => {
                 (json!({"kind":"outsideGame", "player":controller()}), None)
+            }
+            // Lowered above, before any zone is read.
+            HiddenCardSourceNode::Created(_) => {
+                return Err(cursor.fail("created cards lowered by their own creation"));
             }
             HiddenCardSourceNode::Zone { zone, owner } => {
                 cursor.require(

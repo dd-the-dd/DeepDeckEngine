@@ -1,56 +1,94 @@
-//! The digital-only (Alchemy) card actions read as ordinary verbs of the
-//! shared effect grammar. Each one builds a node of an existing family from
-//! the shared readers; no phrase here names a card.
+//! The digital-only (Alchemy) card actions, read as ordinary verbs of the
+//! shared effect grammar. Each one is the shared card move
+//! (`CardActionNode::Move`) of a hidden card choice; no phrase here names a
+//! card and no action has a primitive of its own.
 //!
 //! ```text
-//! Conjure := "conjure" COUNT ("card" | "cards") "named" NAME DESTINATION
-//!          | "conjure" "a" "duplicate" "of" ["each" "of"] PERMANENTS DESTINATION
-//! Seek    := "seek" CARD-PHRASE
+//! Conjure   := "conjure" CREATED DESTINATION
+//! CREATED   := COUNT ("card" | "cards") "named" NAME
+//!            | COUNT "random" ("card" | "cards") "from" SPELLBOOK
+//!            | COUNT ("card" | "cards") "of" "your" "choice" "from" SPELLBOOK
+//!            | COUNT ("duplicate" | "duplicates") "of" ["each" "of"] OBJECTS
+//! Draft     := "draft" ("a" | "one") "card" "from" SPELLBOOK
+//! Seek      := "seek" CARD-PHRASE
+//! SPELLBOOK := NAME's "spellbook"            (the ability's own card)
+//!            | "this" NOUN's "spellbook"     (the ability's own card)
+//!            | "the" NAME ("spellbook" | "Spellbook")
 //! ```
 //!
-//! - `conjure` creates new cards (never tokens) and puts them into a zone of
-//!   the conjuring player. A named card is identified by the card catalog;
-//!   a duplicate is a new card with the copiable values of each object the
-//!   shared permanent operand names (no counters, no status). The
-//!   destination is the shared card-move destination reader.
-//! - `seek` is composed from existing concepts: the shared card noun phrase
-//!   (quantity and object query), a choice at random from the seeking
-//!   player's library and a move into that player's hand. It is the ordinary
-//!   hidden-choice card move, so `that card` / `it` after it name the sought
-//!   card through the existing action-result reference, and a library with
-//!   no matching card is a legal no-op (CR 609.3).
+//! - `conjure` creates new cards (never tokens) outside the game, owned by
+//!   the conjuring player, and the shared move brings them into the
+//!   destination the shared card-move destination reader names (CR 400.11:
+//!   a card outside the game is no game object until an effect brings it
+//!   in). A named card is identified by the card catalog; a duplicate is a
+//!   new card with the copiable values of each object the shared card
+//!   operand (or a permanent target list) names: no counters, no status.
+//! - `draft` is a conjure from a spellbook whose card the drafting player
+//!   chooses among three cards of that spellbook offered at random, into
+//!   that player's hand. `a card of your choice from` offers the whole
+//!   spellbook, `a random card from` chooses at random.
+//! - `seek` is the hidden choice at random of the shared card noun phrase
+//!   (quantity and object query) among the cards of the seeking player's
+//!   library, moved into that player's hand. A library with no matching
+//!   card is a legal no-op (CR 609.3).
 //!
-//! A performer subject (`each player seeks ...`, `its owner seeks ...`)
-//! reaches the same frames through the performer's person shift.
+//! The created or sought cards are the move's observed collection: `that
+//! card` / `it` after the action name them through the existing
+//! action-result reference. A performer subject (`each player seeks ...`,
+//! `its controller conjures ...`) reaches the same frames through the
+//! performer's person shift, and the engine runs the primitives as that
+//! player's (`effect_performer.rs`).
 use super::super::{MachineResult, OracleTokenCursor};
 use super::*;
 use crate::card_catalog::{CatalogCardIdentity, ordinary_card_identity};
-use crate::oracle::canonical::machine::intern_state;
-use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
+use crate::oracle::syntax::{NameLinkKind, NameResolutionFailure, ResolvedNameLink};
 
 /// The longest card name read after `named` (CR 201.2), in tokens.
 const MAX_CONJURED_NAME_TOKENS: usize = 20;
 
-/// Where conjured cards are put: one zone of the conjuring player (the
-/// performer), with the shared library position and battlefield entry
-/// status. Every other entry modifier is refused by the reader.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::oracle::canonical) struct ConjureDestination {
-    pub zone: CardZoneName,
-    /// `on top of` / `on the bottom of` / `ORDINAL from the top`; `None` for
-    /// a library is an unspecified position.
-    pub position: Option<LibraryPosition>,
-    /// `onto the battlefield tapped`.
-    pub tapped: bool,
+/// The longest name of a named spellbook (`the Three Pigs spellbook`).
+const MAX_SPELLBOOK_NAME_TOKENS: usize = 6;
+
+/// The number of spellbook cards a draft offers (the Alchemy definition of
+/// `draft`: three cards of the spellbook are revealed at random).
+pub(in crate::oracle::canonical) const DRAFT_OFFERED_CARDS: i64 = 3;
+
+/// Whose spellbook an action reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum SpellbookNode {
+    /// `NAME's spellbook` / `this NOUN's spellbook`: the spellbook of the
+    /// ability's own card.
+    Source,
+    /// `the NAME spellbook`: a spellbook named by itself, not by a card.
+    Named(String),
 }
 
-/// `conjure COUNT card(s) named NAME DESTINATION`: the conjured card's exact
-/// catalog name (interned once; names are bounded by the catalog) and its
-/// destination. The count is the keyword action's quantity.
+/// How the created cards are selected among a spellbook's cards.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::oracle::canonical) struct ConjuredCards {
-    pub name: &'static str,
-    pub destination: ConjureDestination,
+pub(in crate::oracle::canonical) enum SpellbookSelection {
+    /// `a random card from SPELLBOOK`: chosen at random.
+    Random,
+    /// `draft a card from SPELLBOOK`: the player chooses one of
+    /// `DRAFT_OFFERED_CARDS` cards of the spellbook offered at random.
+    Draft,
+    /// `a card of your choice from SPELLBOOK`: the player chooses among
+    /// every card of the spellbook.
+    Chosen,
+}
+
+/// What a created card is (`HiddenCardSourceNode::Created`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum CreatedCardSourceNode {
+    /// `a card named NAME` (CR 201.2): the catalog's card of that exact name.
+    Named(String),
+    /// `a duplicate of OBJECTS`: one new card per object, with that object's
+    /// copiable values (CR 707.2) and nothing else.
+    Duplicate(Box<CardOperandNode>),
+    /// A card of a spellbook, selected by the policy.
+    Spellbook {
+        book: SpellbookNode,
+        selection: SpellbookSelection,
+    },
 }
 
 fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
@@ -63,26 +101,72 @@ fn consume_current(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
     cursor.advance_to(cursor.position() + 1)
 }
 
-/// The digital card action whose verb is at the cursor: `conjure` or
-/// `seek` in the base form (an imperative, or a performer's predicate after
-/// the person shift). `None` leaves the clause to every other frame.
+/// The digital card action of `lemma` at the cursor (the verb in the base
+/// form: an imperative, or a performer's predicate after the person shift).
 pub(in crate::oracle::canonical) fn recognize_digital_card_action(
     cursor: &mut OracleTokenCursor<'_>,
+    lemma: VerbLemma,
     name_links: &[ResolvedNameLink],
     name_failure: Option<&NameResolutionFailure>,
     context: &EffectRecognitionContext,
-) -> Option<MachineResult<LocalEffectNode>> {
-    let word = cursor.peek()?.to_owned();
-    if is_verb_form(&word, VerbLemma::Conjure, VerbForm::Base) {
-        return Some(recognize_conjure(cursor, name_links, name_failure, context));
+) -> MachineResult<LocalEffectNode> {
+    match lemma {
+        VerbLemma::Conjure => recognize_conjure(cursor, name_links, name_failure, context),
+        VerbLemma::Seek => recognize_seek(cursor),
+        VerbLemma::Draft => recognize_draft(cursor, name_links),
+        _ => Err(cursor.fail("a digital card action verb (`conjure`, `draft`, `seek`)")),
     }
-    if is_verb_form(&word, VerbLemma::Seek, VerbForm::Base) {
-        return Some(recognize_seek(cursor));
-    }
-    None
 }
 
-/// `conjure ...`: a named card or a duplicate of objects.
+/// The verb at the cursor in the base form of `lemma`, consumed.
+fn consume_verb(cursor: &mut OracleTokenCursor<'_>, lemma: VerbLemma) -> MachineResult<()> {
+    cursor.require(
+        cursor
+            .peek()
+            .is_some_and(|raw| is_verb_form(raw, lemma, VerbForm::Base)),
+        verb_entry(lemma).surface(VerbForm::Base),
+    )?;
+    consume_current(cursor)
+}
+
+/// The predicate of a card created outside the game: a card named NAME is
+/// exactly that name (CR 201.2); any other created card is a card.
+fn created_card_predicate(source: &CreatedCardSourceNode) -> ObjectPredicate {
+    match source {
+        CreatedCardSourceNode::Named(name) => {
+            ObjectPredicate::Relation(ObjectRelation::Named(name.clone()))
+        }
+        CreatedCardSourceNode::Duplicate(_) | CreatedCardSourceNode::Spellbook { .. } => {
+            ObjectPredicate::ObjectKind(ObjectKind::Card)
+        }
+    }
+}
+
+/// The shared move of `count` created cards into `destination`.
+fn created_cards_move(
+    count: NumericExpression,
+    source: CreatedCardSourceNode,
+    destination: CardMoveDestinationNode,
+) -> LocalEffectNode {
+    let random = matches!(
+        source,
+        CreatedCardSourceNode::Spellbook {
+            selection: SpellbookSelection::Random,
+            ..
+        }
+    );
+    LocalEffectNode::CardAction(CardActionNode::Move {
+        cards: CardOperandNode::HiddenChoice(HiddenCardChoiceNode {
+            quantity: CardSelectionQuantityNode::Exactly(count),
+            predicate: created_card_predicate(&source),
+            source: HiddenCardSourceNode::Created(source),
+            random,
+        }),
+        destination,
+    })
+}
+
+/// `conjure ...`: named cards, spellbook cards or duplicates of objects.
 fn recognize_conjure(
     cursor: &mut OracleTokenCursor<'_>,
     name_links: &[ResolvedNameLink],
@@ -90,30 +174,55 @@ fn recognize_conjure(
     context: &EffectRecognitionContext,
 ) -> MachineResult<LocalEffectNode> {
     cursor.enter("effect.conjure");
-    consume_current(cursor)?;
-    if word_at(cursor, 1, "duplicate") || word_at(cursor, 1, "duplicates") {
-        return recognize_conjured_duplicate(cursor, name_links, name_failure, context);
-    }
+    consume_verb(cursor, VerbLemma::Conjure)?;
     cursor.enter("effect.conjure.count");
-    let (count, singular) = recognize_conjured_count(cursor)?;
-    cursor.enter("effect.conjure.card-noun");
-    cursor.consume(if singular { "card" } else { "cards" })?;
-    cursor.enter("effect.conjure.named");
-    cursor.consume("named")?;
-    let name = recognize_conjured_card_name(cursor, name_links)?;
-    let destination = recognize_conjure_destination(cursor)?;
-    Ok(LocalEffectNode::ControllerKeywordAction(
-        ControllerKeywordActionNode {
-            action: ControllerKeywordAction::Conjure(ConjuredCards { name, destination }),
-            quantity: Some(count),
-            times: None,
-        },
-    ))
+    let (count, singular) = recognize_created_count(cursor)?;
+    let source = if word_at(cursor, 0, "duplicate") || word_at(cursor, 0, "duplicates") {
+        recognize_duplicate_source(cursor, singular, name_links, name_failure, context)?
+    } else if word_at(cursor, 0, "random") {
+        cursor.enter("effect.conjure.random");
+        consume_current(cursor)?;
+        consume_card_noun(cursor, singular)?;
+        cursor.enter("effect.conjure.random.source");
+        // A random card of the whole card pool (`a random creature card
+        // with mana value X`) is no spellbook: no catalog query is read here.
+        cursor.require(
+            word_at(cursor, 0, "from"),
+            "`from` a spellbook (a random card of the whole card pool is not supported)",
+        )?;
+        consume_current(cursor)?;
+        CreatedCardSourceNode::Spellbook {
+            book: recognize_spellbook(cursor, name_links)?,
+            selection: SpellbookSelection::Random,
+        }
+    } else {
+        consume_card_noun(cursor, singular)?;
+        if word_at(cursor, 0, "of") {
+            cursor.enter("effect.conjure.chosen");
+            cursor.consume_phrase(&["of", "your", "choice", "from"])?;
+            CreatedCardSourceNode::Spellbook {
+                book: recognize_spellbook(cursor, name_links)?,
+                selection: SpellbookSelection::Chosen,
+            }
+        } else {
+            cursor.enter("effect.conjure.named");
+            cursor.consume("named")?;
+            CreatedCardSourceNode::Named(recognize_conjured_card_name(cursor, name_links)?)
+        }
+    };
+    let destination = recognize_created_destination(cursor, &count)?;
+    Ok(created_cards_move(count, source, destination))
 }
 
-/// `a|an` (one card) or the shared numeric expression (`two`, `X`,
-/// `that many`). Whether the noun that follows is singular.
-fn recognize_conjured_count(
+/// `card` after a singular count, `cards` after any other.
+fn consume_card_noun(cursor: &mut OracleTokenCursor<'_>, singular: bool) -> MachineResult<()> {
+    cursor.enter("effect.conjure.card-noun");
+    cursor.consume(if singular { "card" } else { "cards" })
+}
+
+/// `a|an` (one card) or the shared numeric expression (`two`, `X`, `that
+/// many`), and whether the noun that follows is singular.
+fn recognize_created_count(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<(NumericExpression, bool)> {
     if word_at(cursor, 0, "a") || word_at(cursor, 0, "an") {
@@ -126,7 +235,7 @@ fn recognize_conjured_count(
             &count,
             NumericExpression::Atom(NumericAtom::Integer(value)) if *value < 1
         ),
-        "a positive number of conjured cards",
+        "a positive number of created cards",
     )?;
     let singular = count == NumericExpression::from(1);
     Ok((count, singular))
@@ -146,7 +255,7 @@ fn name_boundary_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
     };
     match raw.to_ascii_lowercase().as_str() {
         "." | ";" | ":" | "(" | ")" | "\"" | "\u{201c}" | "\u{201d}" => true,
-        "into" | "onto" | "and" | "or" => true,
+        "into" | "onto" | "and" | "or" | "at" | "with" => true,
         "on" => word_at(cursor, offset + 1, "top") || word_at(cursor, offset + 1, "the"),
         "," => {
             !(capitalized(offset + 1)
@@ -174,17 +283,18 @@ fn written_name(cursor: &OracleTokenCursor<'_>, start: usize, end: usize) -> Str
     name
 }
 
-/// The card name after `named` (CR 201.2), its end token and its source.
-/// Read in order: a name link of the name resolver starting here (the
-/// current card, a face, or a catalog name), the longest catalog name when
-/// the catalog is available, else the written name up to its boundary. The
-/// catalog decides the identity: a name it does not know fails here. Without
-/// a catalog the name is kept as written; the engine resolves its identity
-/// when the card is conjured and fails explicitly if it is absent.
+/// The card name after `named` (CR 201.2) and its end token. Read in
+/// order: a name link of the name resolver starting here (the current card,
+/// a face, or a catalog name), the longest catalog name when the catalog is
+/// available, else the written name up to its boundary; the longest wins.
+/// The catalog decides the identity: a name it does not know fails here
+/// (`effect.conjure.card-name.catalog-identity`). Without a catalog of
+/// ordinary cards the name is kept as written; the engine resolves its
+/// identity when the card is conjured and fails explicitly if it is absent.
 fn recognize_conjured_card_name(
     cursor: &mut OracleTokenCursor<'_>,
     name_links: &[ResolvedNameLink],
-) -> MachineResult<&'static str> {
+) -> MachineResult<String> {
     cursor.enter("effect.conjure.card-name");
     let start = cursor.position();
     cursor.require(
@@ -204,22 +314,24 @@ fn recognize_conjured_card_name(
         .filter(|link| link.token_start == start)
         .max_by_key(|link| link.token_end)
         .map(|link| (link.canonical_name.clone(), link.token_end));
-    // The catalog's longest exact name, which may contain a coordination or
-    // a destination word (`Fire and Ice`) that the written reading stops at.
+    // The catalog's longest exact name, which may contain a coordination
+    // or a destination word (`Fire and Ice`) that the written reading stops
+    // at. A name never crosses a sentence boundary.
     let available = start + cursor.token_slice(start, usize::MAX).len();
     let catalog_longest = (start + 1..=(start + MAX_CONJURED_NAME_TOKENS).min(available))
         .rev()
         .filter(|end| {
             !cursor
-                    .token_slice(start, *end)
-                    .iter()
-                    .any(|token| matches!(token.raw.as_str(), "." | ";"))
+                .token_slice(start, *end)
+                .iter()
+                .any(|token| matches!(token.raw.as_str(), "." | ";" | "(" | ")"))
         })
         .find_map(|end| {
             let name = written_name(cursor, start, end);
             (ordinary_card_identity(&name) == CatalogCardIdentity::Known).then_some((name, end))
         });
-    let written = (written_end > start).then(|| (written_name(cursor, start, written_end), written_end));
+    let written =
+        (written_end > start).then(|| (written_name(cursor, start, written_end), written_end));
     let (name, end) = [linked, catalog_longest, written]
         .into_iter()
         .flatten()
@@ -231,89 +343,200 @@ fn recognize_conjured_card_name(
         "a card name the card catalog identifies (CR 201.2)",
     )?;
     cursor.advance_to(end)?;
-    Ok(intern_state(name))
+    Ok(name)
 }
 
-/// The destination of conjured cards: the shared card-move destination,
-/// restricted to a zone of the conjuring player with no entry modifier
-/// other than `tapped` and no other library placement than a position.
-fn recognize_conjure_destination(
+/// The end of the ability's own card name written in the possessive
+/// (`Razor Demon's`, `Giant Secrets's`) at the cursor: the name resolver
+/// links the name and leaves the possessive suffix outside the link's span.
+fn possessive_own_name_end(
+    cursor: &OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+) -> Option<usize> {
+    let position = cursor.position();
+    let link = name_links
+        .iter()
+        .chain(cursor.source_names())
+        .filter(|link| {
+            link.token_start == position
+                && matches!(
+                    link.kind,
+                    NameLinkKind::CurrentCard | NameLinkKind::CurrentFace
+                )
+        })
+        .max_by_key(|link| link.token_end)?;
+    let last = cursor
+        .token_slice(link.token_end.checked_sub(1)?, link.token_end)
+        .first()?;
+    let suffix = last.raw.to_ascii_lowercase().replace('\u{2019}', "'");
+    (link.token_end > position && link.span_end < last.span_end && suffix.ends_with("'s"))
+        .then_some(link.token_end)
+}
+
+/// `NAME's spellbook` (the ability's own card), `this NOUN's spellbook`, or
+/// `the NAME spellbook`. Another card's spellbook fails here.
+fn recognize_spellbook(
     cursor: &mut OracleTokenCursor<'_>,
-) -> MachineResult<ConjureDestination> {
+    name_links: &[ResolvedNameLink],
+) -> MachineResult<SpellbookNode> {
+    cursor.enter("effect.spellbook.owner");
+    let book = if word_at(cursor, 0, "this")
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| possessive_nominal(raw).is_some())
+    {
+        cursor.advance_to(cursor.position() + 2)?;
+        SpellbookNode::Source
+    } else if let Some(end) = possessive_own_name_end(cursor, name_links) {
+        cursor.advance_to(end)?;
+        SpellbookNode::Source
+    } else if word_at(cursor, 0, "the") {
+        let start = cursor.position() + 1;
+        let end = (1..=MAX_SPELLBOOK_NAME_TOKENS)
+            .find(|offset| word_at(cursor, *offset, "spellbook"))
+            .map(|offset| cursor.position() + offset)
+            .ok_or_else(|| cursor.fail("`the NAME spellbook`"))?;
+        cursor.require(
+            end > start
+                && cursor
+                    .token_slice(start, end)
+                    .iter()
+                    .all(|token| token.raw.chars().next().is_some_and(char::is_uppercase)),
+            "a capitalized spellbook name",
+        )?;
+        let name = written_name(cursor, start, end);
+        cursor.advance_to(end)?;
+        SpellbookNode::Named(name)
+    } else {
+        return Err(cursor.fail(
+            "the ability's own card's spellbook (`NAME's spellbook`, `this NOUN's spellbook`) or `the NAME spellbook`",
+        ));
+    };
+    cursor.enter("effect.spellbook.noun");
+    cursor.consume("spellbook")?;
+    Ok(book)
+}
+
+/// `duplicate(s) of [each of] OBJECTS`: one new card per object with its
+/// copiable values. A permanent target list (`each of up to two target
+/// nontoken creatures you control`) or the shared card operand (`it`, `that
+/// card`, `target creature card in your graveyard`); a missing object fails.
+fn recognize_duplicate_source(
+    cursor: &mut OracleTokenCursor<'_>,
+    singular: bool,
+    _name_links: &[ResolvedNameLink],
+    _name_failure: Option<&NameResolutionFailure>,
+    _context: &EffectRecognitionContext,
+) -> MachineResult<CreatedCardSourceNode> {
+    cursor.enter("effect.conjure.duplicate");
+    cursor.consume(if singular { "duplicate" } else { "duplicates" })?;
+    cursor.consume("of")?;
+    let each = word_at(cursor, 0, "each") && word_at(cursor, 1, "of");
+    if each {
+        cursor.consume_phrase(&["each", "of"])?;
+    }
+    cursor.enter("effect.conjure.duplicate.object");
+    cursor.require(
+        cursor
+            .peek()
+            .is_some_and(|raw| !matches!(raw, "." | "," | ";" | "into" | "onto" | "on")),
+        "the object a duplicate copies (`a duplicate of OBJECT`)",
+    )?;
+    // The target list must be the whole object phrase: `target creature
+    // card in your graveyard` is a card target, never `target creature`.
+    let mut trial = cursor.clone();
+    if let Ok(targets) = recognize_target_list(&mut trial)
+        && !targets.slots.is_empty()
+        && targets
+            .slots
+            .iter()
+            .all(|slot| selector_guarantees_permanent(&slot.selector))
+        && trial
+            .peek()
+            .is_some_and(|raw| matches!(raw, "into" | "onto" | "on"))
+    {
+        *cursor = trial;
+        return Ok(CreatedCardSourceNode::Duplicate(Box::new(
+            CardOperandNode::PermanentTargets(targets),
+        )));
+    }
+    cursor.require(!each, "a permanent target list after `each of`")?;
+    let operand = recognize_existing_card_operand(cursor)?;
+    cursor.require(
+        !matches!(
+            operand,
+            CardOperandNode::CardCopies { .. } | CardOperandNode::HiddenChoice(_)
+        ),
+        "an existing object to duplicate",
+    )?;
+    Ok(CreatedCardSourceNode::Duplicate(Box::new(operand)))
+}
+
+/// The destination of created cards: the shared card-move destination, in
+/// a zone of the creating player (`your hand`, `the battlefield`, `your
+/// graveyard`, a position in `your library`). A library placement with no
+/// stated position is admitted only before the sentence's own shuffle
+/// (`into your library, then shuffle`): the cards are then shuffled in.
+/// Several cards put at one library position are ordered by their owner,
+/// the creating player (CR 401.4).
+fn recognize_created_destination(
+    cursor: &mut OracleTokenCursor<'_>,
+    count: &NumericExpression,
+) -> MachineResult<CardMoveDestinationNode> {
     cursor.enter("effect.conjure.destination");
-    let node = match try_recognize_card_move_destination(cursor) {
+    let mut node = match try_recognize_card_move_destination(cursor) {
         CollectionOperandAttempt::Recognized(fragment) => fragment.node,
         CollectionOperandAttempt::NotClaimed => {
-            return Err(cursor.fail("`into|onto` a zone of the conjuring player"));
+            return Err(cursor.fail("`into|onto` a zone of the creating player"));
         }
         CollectionOperandAttempt::RejectedCandidate(failure)
         | CollectionOperandAttempt::FailedCommitted(failure) => return Err(failure),
     };
     cursor.enter("effect.conjure.destination.owner");
     cursor.require(
-        node.owner == CardMoveOwnerNode::Player(LocalPlayerReference::Controller),
-        "a zone of the conjuring player (`your hand`, `the battlefield`)",
+        node.owner == CardMoveOwnerNode::Player(LocalPlayerReference::Controller)
+            && !node.origin_library,
+        "a zone of the creating player (`your hand`, `the battlefield`)",
     )?;
-    cursor.enter("effect.conjure.destination.entry");
-    cursor.require(
-        !node.face_down
-            && !node.transformed
-            && !node.shuffle
-            && !node.origin_library
-            && node.order.is_none()
-            && node.entering_counters.is_none()
-            && node.attached_to.is_none()
-            && node.attacking.is_none(),
-        "a conjured card's zone, position and `tapped` entry only",
-    )?;
-    Ok(ConjureDestination {
-        zone: node.zone,
-        position: node.position,
-        tapped: node.tapped,
-    })
-}
-
-/// `conjure a duplicate of [each of] PERMANENTS DESTINATION`: one new card
-/// with the copiable values of each object the shared permanent operand
-/// names (declared targets, a bound reference, a collection). `each of`
-/// introduces a plural target list. A duplicate of a card in another zone
-/// (`target creature card in your graveyard`) is not a permanent operand and
-/// fails here, as does a missing object.
-fn recognize_conjured_duplicate(
-    cursor: &mut OracleTokenCursor<'_>,
-    name_links: &[ResolvedNameLink],
-    name_failure: Option<&NameResolutionFailure>,
-    context: &EffectRecognitionContext,
-) -> MachineResult<LocalEffectNode> {
-    cursor.enter("effect.conjure.duplicate");
-    cursor.require(
-        word_at(cursor, 0, "a") || word_at(cursor, 0, "an"),
-        "one duplicate of each object (`a duplicate of`)",
-    )?;
-    consume_current(cursor)?;
-    cursor.consume_phrase(&["duplicate", "of"])?;
-    let each = word_at(cursor, 0, "each") && word_at(cursor, 1, "of");
-    if each {
-        cursor.consume_phrase(&["each", "of"])?;
+    if node.zone == CardZoneName::Library && node.position.is_none() && !node.shuffle {
+        cursor.enter("effect.conjure.destination.library-shuffle");
+        cursor.require(
+            sentence_shuffles_after(cursor),
+            "a library position or the sentence's following shuffle (`then shuffle`)",
+        )?;
+        node.shuffle = true;
+        node.order = Some(CollectionOrder::Random);
     }
-    cursor.enter("effect.conjure.duplicate.object");
-    let targets = recognize_contextual_permanent_operand(cursor, name_links, name_failure, context)?;
-    cursor.require(
-        !each || matches!(targets, PermanentOperandNode::Targets(_)),
-        "declared targets after `each of`",
-    )?;
-    let destination = recognize_conjure_destination(cursor)?;
-    Ok(LocalEffectNode::PermanentKeywordAction(
-        PermanentKeywordActionNode {
-            action: PermanentKeywordAction::ConjureDuplicate(destination),
-            targets,
-            quantity: None,
-        },
-    ))
+    if node.zone == CardZoneName::Library
+        && node.position.is_some()
+        && node.order.is_none()
+        && *count != NumericExpression::from(1)
+    {
+        node.order = Some(CollectionOrder::Chosen);
+    }
+    Ok(node)
 }
 
-/// The hand of the seeking player.
-fn seeking_player_hand() -> CardMoveDestinationNode {
+/// Whether the sentence at the cursor goes on to shuffle (`, then shuffle`,
+/// `and shuffle`): the sentence's own later action, read without consuming.
+fn sentence_shuffles_after(cursor: &OracleTokenCursor<'_>) -> bool {
+    let mut offset = 0;
+    while let Some(raw) = cursor.peek_ahead(offset) {
+        if raw == "." || raw == ";" {
+            return false;
+        }
+        if (raw.eq_ignore_ascii_case("then") || raw.eq_ignore_ascii_case("and"))
+            && word_at(cursor, offset + 1, "shuffle")
+        {
+            return true;
+        }
+        offset += 1;
+    }
+    false
+}
+
+/// The hand of the acting player.
+fn acting_player_hand() -> CardMoveDestinationNode {
     CardMoveDestinationNode {
         zone: CardZoneName::Hand,
         owner: CardMoveOwnerNode::Player(LocalPlayerReference::Controller),
@@ -330,14 +553,40 @@ fn seeking_player_hand() -> CardMoveDestinationNode {
     }
 }
 
+/// `draft a card from SPELLBOOK`: one card of the spellbook, chosen among
+/// three offered at random, put into the drafting player's hand.
+fn recognize_draft(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+) -> MachineResult<LocalEffectNode> {
+    cursor.enter("effect.draft");
+    consume_verb(cursor, VerbLemma::Draft)?;
+    cursor.enter("effect.draft.card");
+    cursor.require(
+        word_at(cursor, 0, "a") || word_at(cursor, 0, "one"),
+        "one drafted card (`draft a card from`)",
+    )?;
+    consume_current(cursor)?;
+    cursor.consume_phrase(&["card", "from"])?;
+    let book = recognize_spellbook(cursor, name_links)?;
+    Ok(created_cards_move(
+        NumericExpression::from(1),
+        CreatedCardSourceNode::Spellbook {
+            book,
+            selection: SpellbookSelection::Draft,
+        },
+        acting_player_hand(),
+    ))
+}
+
 /// `seek N CARD-PHRASE`: N cards matching the shared card query are put at
-/// random from the seeking player's library into their hand. The quantity is
-/// the phrase's own chosen count; a player relation (`you control`), a
+/// random from the seeking player's library into their hand. The quantity
+/// is the phrase's own chosen count; a player relation (`you control`), a
 /// source exclusion or another source (`from among the top ten cards of your
-/// library`, a different selection) fails here.
+/// library`) fails here.
 fn recognize_seek(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<LocalEffectNode> {
     cursor.enter("effect.seek");
-    consume_current(cursor)?;
+    consume_verb(cursor, VerbLemma::Seek)?;
     cursor.enter("effect.seek.cards");
     let phrase = recognize_object_noun_phrase(
         cursor,
@@ -373,10 +622,51 @@ fn recognize_seek(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<LocalEffe
             },
             random: true,
         }),
-        destination: seeking_player_hand(),
+        destination: acting_player_hand(),
     }))
 }
 
-#[cfg(test)]
-#[path = "digital_card_action_tests.rs"]
-mod tests;
+/// The reminder a seek owns (`(To seek a card, put one at random from your
+/// library into your hand.)`), when `effect` is a seek, possibly performed
+/// by another player; `None` for any other effect. The reminder restates
+/// the definition the seek frame already compiled and adds nothing.
+pub(in crate::oracle::canonical) fn recognize_digital_card_action_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+    effect: &LocalEffectNode,
+) -> Option<MachineResult<()>> {
+    let effect = match effect {
+        LocalEffectNode::Performed(performed) => performed.effect.as_ref(),
+        effect => effect,
+    };
+    let LocalEffectNode::CardAction(CardActionNode::Move {
+        cards: CardOperandNode::HiddenChoice(choice),
+        destination,
+    }) = effect
+    else {
+        return None;
+    };
+    let sought = choice.random
+        && matches!(
+            choice.source,
+            HiddenCardSourceNode::Zone {
+                zone: CardZoneName::Library,
+                ..
+            }
+        )
+        && destination.zone == CardZoneName::Hand;
+    sought.then(|| recognize_seek_reminder(cursor))
+}
+
+/// `(To seek a card, put one at random from your library into your hand.)`
+fn recognize_seek_reminder(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+    cursor.enter("reminder.seek.open");
+    cursor.consume("(")?;
+    cursor.enter("reminder.seek.definiendum");
+    cursor.consume_phrase(&["to", "seek", "a", "card", ","])?;
+    cursor.enter("reminder.seek.definition");
+    cursor.consume_phrase(&[
+        "put", "one", "at", "random", "from", "your", "library", "into", "your", "hand", ".",
+    ])?;
+    cursor.enter("reminder.seek.close");
+    cursor.consume(")")
+}

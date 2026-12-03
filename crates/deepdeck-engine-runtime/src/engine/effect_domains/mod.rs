@@ -261,6 +261,7 @@ fn domain(effect: &Value) -> Option<Domain> {
             "createCardCopy"
             | "ceaseToExist"
             | "conjureNamedCard"
+            | "conjureCards"
             | "becomeCopyOfPermanent"
             | "createTokens",
         ) => Some(Domain::TokensCopies),
