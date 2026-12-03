@@ -58,6 +58,14 @@ impl ZoneOfFunction {
     pub(super) fn is_card_zone_outside_battlefield(self) -> bool {
         matches!(self, Self::Graveyard | Self::Hand | Self::Exile)
     }
+
+    /// Zones outside the battlefield whose static abilities share the
+    /// battlefield modifier vocabulary: the card zones above, and the
+    /// command zone of a face-up plane, phenomenon, scheme, vanguard or
+    /// conspiracy (CR 113.6, 311.4, 314.4, 902.6).
+    fn is_static_zone_outside_battlefield(self) -> bool {
+        self.is_card_zone_outside_battlefield() || self == Self::Command
+    }
 }
 
 /// The zone of function a static rule states, if it is a self `inZone`.
@@ -154,11 +162,12 @@ fn card_zone_trigger_rule(rule: &Value, zone: &str) -> bool {
         && GameEngine::rule_metadata_active_off_battlefield(rule)
 }
 
-/// A static ability that functions from a card zone other than the
-/// battlefield ("as long as this card is in your graveyard"). It shares the
-/// battlefield modifier vocabulary; only its zone of function differs.
+/// A static ability that functions from a zone other than the battlefield
+/// ("as long as this card is in your graveyard", or any static ability of a
+/// command-zone card). It shares the battlefield modifier vocabulary; only
+/// its zone of function differs.
 pub(super) fn card_zone_static_rule_supported(rule: &Value) -> bool {
-    static_zone_of_function(rule).is_some_and(ZoneOfFunction::is_card_zone_outside_battlefield)
+    static_zone_of_function(rule).is_some_and(ZoneOfFunction::is_static_zone_outside_battlefield)
         && rule.get("condition").is_none_or(condition_supported)
         && rule["modifiers"].as_array().is_some_and(|modifiers| {
             !modifiers.is_empty() && modifiers.iter().all(battlefield_static_modifier_supported)
@@ -201,10 +210,73 @@ impl GameEngine {
                 source.controller = source.owner.clone();
                 (source, "graveyard")
             })
-            // Face-up planes, phenomena and schemes observe the same
-            // families from the command zone (`command_zone`).
+            // Face-up planes, phenomena, schemes, vanguards, conspiracies and
+            // emblems observe the same families from the command zone
+            // (`command_zone`).
             .chain(self.command_zone_trigger_sources())
             .collect()
+    }
+
+    /// The face-up command-zone cards whose static abilities function
+    /// there, each with the controller of its abilities: the planar
+    /// controller for a plane or phenomenon (CR 311.5, 901.6), the owner for
+    /// a scheme (CR 314.5), a vanguard or a conspiracy (CR 902.6).
+    fn command_zone_static_sources(&self) -> Vec<CardInstance> {
+        let planar_controller = self.planar_controller_id();
+        let variants = &self.state.command_zone_variants;
+        variants
+            .face_up_planar_cards
+            .iter()
+            .map(|card| {
+                let mut source = card.clone();
+                if let Some(controller) = &planar_controller {
+                    source.controller = controller.clone();
+                }
+                source
+            })
+            .chain(variants.face_up_schemes.iter().map(|card| {
+                let mut source = card.clone();
+                source.controller = source.owner.clone();
+                source
+            }))
+            .chain(self.owned_command_cards_in_game())
+            .collect()
+    }
+
+    /// CR 113.6, 604.3: the static abilities of face-up command-zone cards
+    /// that state the command zone as their zone of function, as sites of
+    /// the shared static collector. They share the battlefield modifier
+    /// vocabulary and its activity checks; the source carries the controller
+    /// of its abilities, so `you` reads the planar controller or the owner.
+    pub(super) fn command_zone_static_modifier_sites(
+        &self,
+    ) -> Vec<static_modifier_site::BattlefieldStaticModifierSite> {
+        let mut sites = Vec::new();
+        for source in self.command_zone_static_sources() {
+            for (rule_index, rule) in source.definition.printed_rules().iter().enumerate() {
+                if static_zone_of_function(rule) != Some(ZoneOfFunction::Command)
+                    || !Self::rule_metadata_active_for_source(&source, rule)
+                {
+                    continue;
+                }
+                for (modifier_index, modifier) in rule["modifiers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                {
+                    sites.push(static_modifier_site::BattlefieldStaticModifierSite {
+                        source: source.clone(),
+                        rule_index,
+                        modifier_index,
+                        modifier: modifier.clone(),
+                        outer_rule_supported: card_zone_static_rule_supported(rule),
+                        outer_condition: rule.get("condition").cloned(),
+                    });
+                }
+            }
+        }
+        sites
     }
 
     /// The triggered rules of graveyard trigger sources (see

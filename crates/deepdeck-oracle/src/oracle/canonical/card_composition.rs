@@ -115,22 +115,60 @@ fn holds_kind(value: &Value, kind: &str) -> bool {
     }
 }
 
-/// The zone of function of a plane, phenomenon or scheme (CR 311.4, 312.4,
-/// 314.4) is the command zone: each of its rules is a triggered ability
-/// observed there (`triggerZone: command`) or a static ability active while
-/// the card is there. A scheme action (`abandon this scheme`, `that scheme`)
-/// is about a scheme source only (CR 701.32, 701.33), and an ability of
-/// any other face that names one fails here.
+/// The zone of function of a plane, phenomenon, scheme, vanguard or
+/// conspiracy (CR 311.4, 312.4, 314.4, 902.6, 905.5) is the command zone:
+/// each of its rules is a triggered ability observed there (`triggerZone:
+/// command`) or a static ability active while the card is there. The static
+/// frames read the same grammar on every face that has static abilities;
+/// the face class decides the zone of function, so a static rule read with
+/// the default battlefield zone is given the command zone here, once, from
+/// the face. A static that affects the source itself (`this creature`) has
+/// no object on a command-zone face and fails. A scheme action (`abandon
+/// this scheme`, `that scheme`) is about a scheme source only (CR 701.32,
+/// 701.33), and an ability of any other face that names one fails here.
+/// A vanguard's or conspiracy's activated ability is activated from the
+/// command zone by its owner (CR 902.6).
 fn validate_command_zone_function(
     ability: &mut ParsedOracleAbility,
     face: Option<CommandZoneFace>,
 ) {
+    if face.is_some()
+        && let Some(rule) = ability.rule.as_mut()
+        && rule["kind"] == "staticAbility"
+        && rule["activeWhile"] == super::active_while_battlefield()
+    {
+        if modifies_the_source_itself(rule) {
+            reject_command_zone(
+                ability,
+                "composition.command-zone.source-object",
+                "A static ability of a command-zone card affects other objects or players (CR 113.6); the card itself is no object a continuous effect modifies on the battlefield.",
+                "a static ability of a command-zone card that affects other objects or players",
+            );
+            return;
+        }
+        rule["activeWhile"] = json!({
+            "kind": "inZone",
+            "object": { "kind": "self" },
+            "zone": { "kind": "command" },
+        });
+    }
+    // CR 902.6: the owner of a vanguard (or a conspiracy) controls it and
+    // activates its activated abilities from the command zone, where the
+    // card is; a plane, phenomenon or scheme has no such permission.
+    if face.is_some_and(CommandZoneFace::is_owned_for_the_game)
+        && let Some(rule) = ability.rule.as_mut()
+        && rule["kind"] == "activatedAbility"
+        && rule.get("activationZone").is_none()
+    {
+        rule["activationZone"] = json!("command");
+    }
     let Some(rule) = ability.rule.as_ref() else {
         return;
     };
     if let Some(face) = face {
         let functions_there = match rule["kind"].as_str() {
             Some("triggeredAbility") => rule["triggerZone"].as_str() == Some("command"),
+            Some("activatedAbility") => rule["activationZone"].as_str() == Some("command"),
             Some("staticAbility") => {
                 rule["activeWhile"]["kind"] == "inZone"
                     && rule["activeWhile"]["object"]["kind"] == "self"
@@ -142,8 +180,8 @@ fn validate_command_zone_function(
             reject_command_zone(
                 ability,
                 "composition.command-zone.zone-of-function",
-                "A plane, phenomenon or scheme functions only from the command zone (CR 311.4, 312.4, 314.4); this rule declares no command-zone function.",
-                "a triggered or static ability functioning from the command zone",
+                "A plane, phenomenon, scheme, vanguard or conspiracy functions only from the command zone (CR 311.4, 312.4, 314.4, 902.6); this rule declares no command-zone function.",
+                "a triggered, static or (for a vanguard or conspiracy) activated ability functioning from the command zone",
             );
             return;
         }
@@ -159,6 +197,18 @@ fn validate_command_zone_function(
             "a scheme face for a scheme action",
         );
     }
+}
+
+/// Whether a static modifier names the rule's own source as the object it
+/// modifies (`object`/`objects` is `self`).
+fn modifies_the_source_itself(rule: &Value) -> bool {
+    let is_self = |value: &Value| value.get("kind").and_then(Value::as_str) == Some("self");
+    rule["modifiers"].as_array().is_some_and(|modifiers| {
+        modifiers.iter().any(|modifier| {
+            modifier.get("object").is_some_and(is_self)
+                || modifier.get("objects").is_some_and(is_self)
+        })
+    })
 }
 
 fn reject_command_zone(

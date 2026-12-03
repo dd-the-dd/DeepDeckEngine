@@ -65,9 +65,9 @@
 //! battlefield-active modifier the engine already executes. Adding a subject
 //! form or a predicate verb extends this frame once for every combination.
 use super::super::*;
+use crate::oracle::card_structure::static_ability_source_face;
 use crate::oracle::characteristic_vocabulary::{
     AcceptedForms, lookup_landwalk_word, lookup_permanent_card_type,
-    type_line_has_permanent_card_type,
 };
 use crate::oracle::syntax::AbilityInput;
 
@@ -86,7 +86,9 @@ pub(in crate::oracle::canonical) enum StaticContinuousParseAttempt {
 pub(in crate::oracle::canonical) fn try_parse_static_continuous_effect(
     input: &AbilityInput<'_>,
 ) -> StaticContinuousParseAttempt {
-    if !type_line_has_permanent_card_type(input.face_type_line) {
+    // A permanent face, or a command-zone face whose statics card
+    // composition gives the command zone as zone of function (CR 113.6).
+    if !static_ability_source_face(input.face_type_line) {
         return StaticContinuousParseAttempt::NotClaimed;
     }
     let mut cursor = OracleTokenCursor::new("static-continuous-effect", input.tokens);
@@ -2746,7 +2748,7 @@ fn as_long_as_starts(cursor: &OracleTokenCursor<'_>) -> bool {
 pub(in crate::oracle::canonical) fn static_continuous_frame_failure(
     input: &AbilityInput<'_>,
 ) -> Option<MachineFailure> {
-    if !type_line_has_permanent_card_type(input.face_type_line) {
+    if !static_ability_source_face(input.face_type_line) {
         return None;
     }
     let mut cursor = OracleTokenCursor::new("static-continuous-effect", input.tokens);
