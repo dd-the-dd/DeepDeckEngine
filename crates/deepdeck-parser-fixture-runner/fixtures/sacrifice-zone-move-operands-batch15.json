@@ -1,0 +1,522 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "sacrifice-zone-move-operands-batch15",
+  "cases": [
+    {
+      "id": "living-death-each-player-sacrifices-all",
+      "request": {
+        "cardName": "Living Death",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Each player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"sacrificePermanents\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"eachPermanent\""
+              },
+              {
+                "pointer": "/effects",
+                "notContains": "\"count\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "living-end-each-player-sacrifices-all",
+      "request": {
+        "cardName": "Living End",
+        "typeLine": "Sorcery",
+        "manaCost": "",
+        "oracleText": "Suspend 3—{2}{B}{B}\nEach player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"eachPermanent\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "all-is-dust-colored-permanents",
+      "request": {
+        "cardName": "All Is Dust",
+        "typeLine": "Kindred Sorcery — Eldrazi",
+        "manaCost": "{7}",
+        "oracleText": "Each player sacrifices all permanents they control that are one or more colors.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"sacrificePermanents\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"eachPermanent\""
+              },
+              {
+                "pointer": "/effects",
+                "notContains": "\"count\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "plague-reaver-each-other-creature",
+      "request": {
+        "cardName": "Plague Reaver",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{2}{B}",
+        "oracleText": "At the beginning of your end step, sacrifice each other creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sacrificePermanents"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"eachPermanent\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"excludeSource\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "death-pit-offering-all-creatures-you-control",
+      "request": {
+        "cardName": "Death Pit Offering",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}{B}",
+        "oracleText": "When this enchantment enters, sacrifice all creatures you control.\nCreatures you control get +2/+2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"eachPermanent\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"excludeSource\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "emrakul-leaves-sacrifice-all",
+      "request": {
+        "cardName": "Emrakul, the World Anew",
+        "typeLine": "Legendary Creature — Eldrazi",
+        "manaCost": "{12}",
+        "oracleText": "When Emrakul leaves the battlefield, sacrifice all creatures you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"eachPermanent\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-code-each-artifact-token-you-control",
+      "request": {
+        "cardName": "Sacrifice Operand Witness",
+        "typeLine": "Sorcery",
+        "manaCost": "{0}",
+        "oracleText": "Sacrifice each artifact token you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "sacrificePermanents"
+              },
+              {
+                "pointer": "/effects/0/objects/kind",
+                "equals": "eachPermanent"
+              },
+              {
+                "pointer": "/effects/0/objects/where",
+                "contains": "Artifact"
+              },
+              {
+                "pointer": "/effects/0/objects/where",
+                "contains": "oken"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-a-creature-stays-a-choice",
+      "request": {
+        "cardName": "Sacrifice Operand Witness",
+        "typeLine": "Sorcery",
+        "manaCost": "{0}",
+        "oracleText": "Sacrifice a creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "sacrificePermanents"
+              },
+              {
+                "pointer": "/effects/0/count/value",
+                "equals": 1
+              },
+              {
+                "pointer": "/effects/0/objects",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "thatcher-revolt-sacrifice-those-tokens-later",
+      "request": {
+        "cardName": "Thatcher Revolt",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Create three 1/1 red Human creature tokens with haste. Sacrifice those tokens at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "createdTokens"
+              },
+              {
+                "pointer": "",
+                "contains": "sacrificePermanents"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "wake-the-dead-sacrifice-those-creatures-later",
+      "request": {
+        "cardName": "Wake the Dead",
+        "typeLine": "Instant",
+        "manaCost": "{X}{B}{B}",
+        "oracleText": "Cast this spell only during combat on an opponent's turn.\nReturn X target creature cards from your graveyard to the battlefield. Sacrifice those creatures at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sacrifice"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-sacrifice-them",
+      "request": {
+        "cardName": "Sacrifice Operand Witness",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}",
+        "oracleText": "Create two 1/1 colorless Servo artifact creature tokens. Sacrifice them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "sacrificePermanents"
+              },
+              {
+                "pointer": "/effects/1/objects/kind",
+                "equals": "boundObjects"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "skyfisher-spider-sacrifice-another",
+      "request": {
+        "cardName": "Skyfisher Spider",
+        "typeLine": "Creature — Spider",
+        "manaCost": "{2}{B}{G}",
+        "oracleText": "When this creature enters, you may sacrifice another creature. When you do, destroy target nonland permanent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"excludeSource\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "gigapede-return-this-card-to-your-hand",
+      "request": {
+        "cardName": "Gigapede",
+        "typeLine": "Creature — Insect",
+        "manaCost": "{3}{G}{G}",
+        "oracleText": "At the beginning of your upkeep, if this card is in your graveyard, you may discard a card. If you do, return this card to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"from\":{\"kind\":\"graveyard\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"to\":{\"kind\":\"hand\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exile-this-card-from-your-graveyard",
+      "request": {
+        "cardName": "Sacrifice Operand Witness",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}",
+        "oracleText": "When this creature dies, you may gain 2 life. If you do, exile this card from your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"from\":{\"kind\":\"graveyard\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"exile\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-re-read-set-is-not-sacrificed",
+      "request": {
+        "cardName": "Tears of Rage",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "Attacking creatures you control get +2/+0 until end of turn. Sacrifice those creatures at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-each-player-other-is-refused",
+      "request": {
+        "cardName": "Sacrifice Operand Witness",
+        "typeLine": "Sorcery",
+        "manaCost": "{0}",
+        "oracleText": "Each player sacrifices all other creatures they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-all-without-a-permanent-domain",
+      "request": {
+        "cardName": "Sacrifice Operand Witness",
+        "typeLine": "Sorcery",
+        "manaCost": "{0}",
+        "oracleText": "Sacrifice all creature cards in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0
+          }
+        ]
+      }
+    }
+  ]
+}

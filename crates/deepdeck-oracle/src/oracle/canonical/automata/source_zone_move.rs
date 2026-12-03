@@ -51,6 +51,18 @@ pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
             )?;
             cursor.enter("effect.move-source.exile.source");
             let source = recognize_source_reference(cursor, name_links, name_failure)?;
+            // `exile this card from your graveyard`: the explicit origin is
+            // the only proof the source card is moved from there.
+            cursor.enter("effect.move-source.exile.origin");
+            let from = if cursor
+                .peek()
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("from"))
+            {
+                cursor.consume_phrase(&["from", "your", "graveyard"])?;
+                SourceZone::Graveyard
+            } else {
+                SourceZone::Battlefield
+            };
             // `Exile NAME with N KIND counters on it` (CR 702.62a): the
             // shared entry-counter reader of every object-to-zone frame;
             // the source is exiled with them.
@@ -66,7 +78,7 @@ pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
             cursor.enter("effect.move-source.complete");
             Ok(MoveSourceEffectNode {
                 source,
-                from: SourceZone::Battlefield,
+                from,
                 to: SourceZone::Exile,
                 face_change: SourceFaceChange::Preserve,
                 controller: SourceMoveController::Preserve,
@@ -178,7 +190,18 @@ pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
                     attacking,
                 });
             }
-            if origin == Some(SourceZone::Graveyard) {
+            // `return this card to your hand` (no written origin): a card,
+            // not a permanent (which returns to its owner's hand), that its
+            // owner's ability returns from the graveyard it was put into or
+            // is checked to be in. The same move as the explicit origin.
+            let card_to_hand = origin.is_none()
+                && cursor
+                    .peek()
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("your"))
+                && cursor
+                    .peek_ahead(1)
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("hand"));
+            if origin == Some(SourceZone::Graveyard) || card_to_hand {
                 cursor.consume("your")?;
                 cursor.consume("hand")?;
                 cursor.enter("effect.move-source.complete");
@@ -195,14 +218,18 @@ pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
                 });
             }
             if origin.is_none()
-                && cursor
-                    .peek()
-                    .is_some_and(|raw| raw.eq_ignore_ascii_case("its"))
+                && cursor.peek().is_some_and(|raw| {
+                    ["its", "his", "her"]
+                        .iter()
+                        .any(|pronoun| raw.eq_ignore_ascii_case(pronoun))
+                })
             {
                 // CR 108.3: a permanent returns to its owner's hand, which
-                // may differ from its controller's.
+                // may differ from its controller's. The possessive is the
+                // source's own pronoun (`return him to his owner's hand`).
                 cursor.enter("effect.move-source.return.owners-hand");
-                cursor.consume("its")?;
+                let pronoun = cursor.peek().unwrap_or("its").to_owned();
+                cursor.consume(&pronoun)?;
                 let owner = cursor
                     .peek()
                     .filter(|raw| {

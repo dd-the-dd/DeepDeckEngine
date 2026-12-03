@@ -12,6 +12,17 @@ pub(in crate::oracle::canonical) enum SacrificeEffectNode {
         object: ObjectQueryNode,
         count: SelectionCount,
     },
+    /// `sacrifice all|each [other] QUERY`: every permanent of the query the
+    /// sacrificing player controls, with no choice (CR 701.21a, 608.2c).
+    /// `object.exclude_source` carries `other`.
+    Every {
+        object: ObjectQueryNode,
+    },
+    /// `sacrifice them|those creatures|that token|that creature`: the
+    /// objects an earlier action of the program bound (CR 608.2c), read by
+    /// the shared binding environment. Only the ones the sacrificing player
+    /// still controls are sacrificed (CR 701.21a).
+    Bound(PermanentEffectReference),
 }
 
 pub(in crate::oracle::canonical) fn recognize_ordinary_sacrifice_effect(
@@ -144,6 +155,18 @@ pub(in crate::oracle::canonical) fn recognize_selected_sacrifice_operand(
     owner: SacrificeOperandOwner,
 ) -> MachineResult<SacrificeEffectNode> {
     cursor.enter("effect.sacrifice.quantity");
+    // `them`, `those tokens`, `that creature`: objects the program bound,
+    // read through the shared binding environment. A quantified player's
+    // own sacrifice ranges over its own permanents, never a bound object.
+    if owner == SacrificeOperandOwner::AbilityController
+        && let Some(bound) = recognize_bound_sacrifice_operand(cursor)?
+    {
+        return Ok(bound);
+    }
+    // `all|each [other] QUERY`: the shared universal noun phrase.
+    if universal_sacrifice_operand_starts(cursor) {
+        return recognize_every_sacrifice_operand(cursor, owner);
+    }
     // A range the sacrificing player picks from (`any number of`, `one or
     // more`, `up to N`) is the shared quantity slot. Only the ability's
     // controller chooses one here: a quantified player's own sacrifice keeps
@@ -153,10 +176,12 @@ pub(in crate::oracle::canonical) fn recognize_selected_sacrifice_operand(
     } else {
         None
     };
+    // `any number of other permanents`: the shared source exclusion after
+    // the range, as after any chosen determiner.
+    let mut leading_exclusion = range.is_some() && recognize_optional_source_exclusion(cursor)?;
     // The shared object determiner reads a stated count; the parent only
-    // admits a chosen exact count. `another` has no lowered source exclusion
-    // here, so it is refused at the determiner instead of failing inside a
-    // number.
+    // admits a chosen exact count. `another` is the shared source exclusion
+    // of the ability controller's own choice.
     // `half the QUERY [of their choice], rounded up|down` (CR 107.1a): the
     // shared partitive quantity over this operand (`quantity_slot.rs`).
     let partitive = range.is_none() && partitive_half_starts(cursor);
@@ -168,10 +193,24 @@ pub(in crate::oracle::canonical) fn recognize_selected_sacrifice_operand(
             SelectionCount::Exactly(NumericExpression::from(2))
         }
         None => match recognize_object_determiner(cursor)? {
+            // `another creature` (CR 109.2): the sacrificing controller
+            // chooses among its permanents other than the source. A
+            // quantified player's `another` contrasts with an earlier
+            // object, not the source, and stays refused.
             Some(ObjectDeterminer::Chosen {
                 quantity: ChosenObjectQuantity::Exactly(count),
-                another: false,
-            }) => SelectionCount::Exactly(count),
+                another,
+            }) => {
+                if another {
+                    cursor.enter("effect.sacrifice.source-exclusion");
+                    cursor.require(
+                        owner == SacrificeOperandOwner::AbilityController,
+                        "a source exclusion among the permanents of the source's controller",
+                    )?;
+                    leading_exclusion = true;
+                }
+                SelectionCount::Exactly(count)
+            }
             Some(ObjectDeterminer::Chosen { another: true, .. }) => {
                 cursor.enter("effect.sacrifice.source-exclusion");
                 return Err(cursor.fail("a sacrifice whose source exclusion this parent lowers"));
@@ -196,7 +235,13 @@ pub(in crate::oracle::canonical) fn recognize_selected_sacrifice_operand(
         recognize_object_noun_query(cursor, context)?
     };
     // `a creature other than this creature`: the source is not a candidate.
-    let exclude_source = query.take_source_exclusion();
+    // `another creature other than this creature` states it twice.
+    let postnominal_exclusion = query.take_source_exclusion();
+    cursor.require(
+        !(postnominal_exclusion && leading_exclusion),
+        "one source exclusion for one sacrifice operand",
+    )?;
+    let exclude_source = postnominal_exclusion || leading_exclusion;
     cursor.require(
         !exclude_source || owner == SacrificeOperandOwner::AbilityController,
         "a source exclusion among the permanents of the source's controller",
@@ -267,6 +312,132 @@ pub(in crate::oracle::canonical) fn recognize_selected_sacrifice_operand(
         });
     }
     Ok(SacrificeEffectNode::Selected { object, count })
+}
+
+/// `all QUERY` or `each QUERY` (not the distributive `each of`): the
+/// universal determiner of the shared object noun phrase. Lexical only.
+fn universal_sacrifice_operand_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("all"))
+        || (cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("each"))
+            && !cursor
+                .peek_ahead(1)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("of")))
+}
+
+/// `sacrifice all|each [other] QUERY` (CR 701.21a): the shared object noun
+/// phrase with its universal determiner over battlefield permanents. The
+/// acting player's restated `they control` is that player's own
+/// permanents; any other controller contradicts who sacrifices.
+fn recognize_every_sacrifice_operand(
+    cursor: &mut OracleTokenCursor<'_>,
+    owner: SacrificeOperandOwner,
+) -> MachineResult<SacrificeEffectNode> {
+    cursor.enter("effect.sacrifice.every");
+    let read = |cursor: &mut OracleTokenCursor<'_>| {
+        recognize_object_noun_phrase(
+            cursor,
+            ObjectNounPhraseExpectation::in_domains(&[ObjectKind::Permanent]),
+        )
+    };
+    let phrase = match owner {
+        SacrificeOperandOwner::AbilityController => read(cursor)?,
+        SacrificeOperandOwner::ActingPlayer => super::read_with_acting_player(cursor, read)?,
+    };
+    cursor.enter("effect.sacrifice.every.domain");
+    cursor.require(
+        matches!(phrase.determiner, Some(ObjectDeterminer::Universal { .. }))
+            && phrase.domain == Some(ObjectKind::Permanent),
+        "`all` or `each` and a battlefield-permanent query",
+    )?;
+    let exclude_source = phrase.exclude_source;
+    let mut object = phrase.query.into_object_query(cursor)?;
+    object.exclude_source = exclude_source;
+    every_sacrifice_operand(cursor, object, owner)
+}
+
+/// Type-checks a universal sacrifice operand: whose permanents it ranges
+/// over and that it names permanents.
+fn every_sacrifice_operand(
+    cursor: &mut OracleTokenCursor<'_>,
+    mut object: ObjectQueryNode,
+    owner: SacrificeOperandOwner,
+) -> MachineResult<SacrificeEffectNode> {
+    cursor.enter("effect.sacrifice.every.controller");
+    let acting_player = Some(ObjectControllerScope::Player(RelatedPlayer::Bound(
+        BoundPlayerReference::ActingPlayer,
+    )));
+    if owner == SacrificeOperandOwner::ActingPlayer && object.controller == acting_player {
+        object.controller = None;
+    }
+    cursor.require(
+        match owner {
+            SacrificeOperandOwner::AbilityController => matches!(
+                object.controller,
+                None | Some(ObjectControllerScope::AbilityController)
+            ),
+            SacrificeOperandOwner::ActingPlayer => object.controller.is_none(),
+        },
+        "the sacrificing player's own permanents (CR 701.21a)",
+    )?;
+    cursor.require(
+        !object.exclude_source || owner == SacrificeOperandOwner::AbilityController,
+        "a source exclusion among the permanents of the source's controller",
+    )?;
+    cursor.require(
+        object.predicate.supports_domain(ObjectKind::Permanent)
+            && object.predicate.has_nominal_head(),
+        "a permanent query with a nominal head",
+    )?;
+    Ok(SacrificeEffectNode::Every { object })
+}
+
+/// `them`, `those creatures`, `that token`, `the tokens`, `that creature`,
+/// `the creature you control`: the objects an earlier action of the program
+/// bound, resolved by the shared binding environment the program installed
+/// (CR 608.2c). A reference to the source is the source sacrifice. Nothing is claimed when
+/// no reference head starts here; a head without its antecedent keeps the
+/// resolver's committed diagnostic.
+fn recognize_bound_sacrifice_operand(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<SacrificeEffectNode>> {
+    let environment = installed_binding_environment(cursor);
+    if object_set_reference_starts(cursor) {
+        cursor.enter("effect.sacrifice.bound-set");
+        return match recognize_object_set_reference(cursor, &environment)? {
+            PermanentOperandNode::BoundReference(PermanentEffectReference::Source(source)) => Ok(
+                Some(SacrificeEffectNode::Source(SacrificeSourceEffectNode { source })),
+            ),
+            PermanentOperandNode::BoundReference(reference) => {
+                Ok(Some(SacrificeEffectNode::Bound(reference)))
+            }
+            // `those creatures` after `attacking creatures you control get
+            // ...`: the set re-reads a battlefield query, which a delayed
+            // sacrifice would evaluate again later (the creatures are no
+            // longer attacking). Only an identity-bound set is sacrificed.
+            _ => Err(cursor.fail(
+                "an object set bound by identity (created tokens, moved cards, declared targets), not a re-read battlefield query",
+            )),
+        };
+    }
+    let reference = if bound_object_reference_starts(cursor) {
+        cursor.enter("effect.sacrifice.bound-object");
+        recognize_bound_object_reference(cursor, &environment)?
+    } else if definite_description_starts(cursor) {
+        cursor.enter("effect.sacrifice.definite-description");
+        recognize_definite_description(cursor, &environment)?
+    } else {
+        return Ok(None);
+    };
+    Ok(Some(match reference {
+        PermanentEffectReference::Source(source) => {
+            SacrificeEffectNode::Source(SacrificeSourceEffectNode { source })
+        }
+        reference => SacrificeEffectNode::Bound(reference),
+    }))
 }
 
 #[cfg(test)]

@@ -9,6 +9,10 @@ pub(in crate::oracle::canonical) fn lower_player_sacrifice_choice(
     decision: &str,
     declarations: TargetlessDeclarationSupport,
 ) -> Result<Value, TargetlessLoweringError> {
+    // A sacrifice of every matching permanent makes no choice.
+    if action.selection == PlayerSacrificeSelection::Every {
+        return Err(TargetlessLoweringError::UnsupportedEffect);
+    }
     // `a creature with the greatest power among creatures they control`:
     // the ranking of the chooser's own candidates (shared superlative).
     let (predicate, extremum) = match split_candidate_extremum(&action.object.predicate) {
@@ -44,6 +48,15 @@ pub(in crate::oracle::canonical) fn lower_player_sacrifice_effects(
     scope: &str,
     declarations: TargetlessDeclarationSupport,
 ) -> Result<Vec<Value>, TargetlessLoweringError> {
+    // `PLAYER sacrifices all QUERY they control` (CR 701.21a): one batch of
+    // every matching permanent that player controls, no choice.
+    if action.selection == PlayerSacrificeSelection::Every {
+        return Ok(vec![lower_every_sacrifice(
+            player,
+            &action.object,
+            declarations,
+        )?]);
+    }
     let decision = format!("{scope}:decision");
     let choice = lower_player_sacrifice_choice(action, player.clone(), &decision, declarations)?;
     Ok(vec![
