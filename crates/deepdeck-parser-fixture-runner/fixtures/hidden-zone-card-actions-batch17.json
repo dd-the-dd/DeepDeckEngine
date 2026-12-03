@@ -1,0 +1,178 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "shared/hidden-zone-card-actions-batch17",
+  "cases": [
+    {
+      "id": "exact-slayers-bounty-filtered-hand-look",
+      "request": {
+        "cardName": "Slayer's Bounty",
+        "typeLine": "Legendary Artifact — Clue",
+        "manaCost": "{W}",
+        "oracleText": "When Slayer's Bounty enters the battlefield, look at the creature cards in target opponent's hand.\nWhenever you sacrifice Slayer's Bounty or another Clue, draft a card from Slayer's Bounty's spellbook.\n{2}, Sacrifice Slayer's Bounty: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "bind"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "lookAtCards"
+              },
+              {
+                "pointer": "/effects/1/viewer/kind",
+                "equals": "controller"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-bend-mortal-limits-filtered-hand-look-then-exile-one",
+      "request": {
+        "cardName": "Bend Mortal Limits",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Look at all creature and planeswalker cards in target player's hand. You may exile one of those cards. If you do, conjure a duplicate of that card into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "bind"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "lookAtCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-scroll-rack-look-at-bound-exiled-cards",
+      "request": {
+        "cardName": "Scroll Rack",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{1}, {T}: Exile any number of cards from your hand face down. Put that many cards from the top of your library into your hand. Then look at the exiled cards and put them on top of your library in any order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-unused-combination-artifact-hand-look-then-draw",
+      "request": {
+        "cardName": "Probe Artifact Glimpse",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Look at all artifact cards in target opponent's hand. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "bind"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "lookAtCards"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "drawCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-look-at-cards-exiled-face-down",
+      "request": {
+        "cardName": "Probe Hidden Glance",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "Exile the top two cards of your library face down. Look at those cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-own-hand-filtered-look-refused",
+      "request": {
+        "cardName": "Probe Own Hand Look",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "Look at all creature cards in your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "card-action.look.cards"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-look-at-a-zone-reference-refused",
+      "request": {
+        "cardName": "Probe Sideboard Look",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "Look at target opponent's sideboard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

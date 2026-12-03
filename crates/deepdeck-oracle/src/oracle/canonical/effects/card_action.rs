@@ -2220,6 +2220,52 @@ impl CardCollectionMemory {
                         effects.push(json!({"kind":"lookAtFaceDownPermanents",
                             "objects":objects, "viewer":controller()}));
                     }
+                    // `look at all creature cards in target player's hand`:
+                    // the controller sees only the matching cards (CR
+                    // 402.3); they are the observed collection a later
+                    // `one of those cards` names, in that hand.
+                    CardOperandNode::ZoneCollection(query)
+                        if query.zone == CardZoneName::Hand
+                            && query.additional_zones.is_empty()
+                            && query.quantity.is_none() =>
+                    {
+                        cursor.enter("lower.card-action.look-at.filtered-hand");
+                        if let Some(predicate) = &query.predicate {
+                            require_lowerable_card_predicate(cursor, predicate)?;
+                        }
+                        let objects = self.zone_collection_objects(
+                            cursor,
+                            query,
+                            declarations,
+                            target_decisions,
+                        )?;
+                        let id = fresh("lookedHand", &mut self.next_view);
+                        self.allocated_ids.insert(id.clone());
+                        effects.push(json!({"kind":"bind", "id":id, "value":objects}));
+                        effects.push(json!({"kind":"lookAtCards",
+                            "cards":bound(&id), "viewer":controller()}));
+                        self.observe(&id, None);
+                        self.view_zone = Some(CardZoneName::Hand);
+                    }
+                    // `look at those cards`, `look at the exiled cards`,
+                    // `look at it`: cards the program already bound; the
+                    // controller learns the hidden ones (CR 401.2, 406.3).
+                    // The collection stays the one its producer observed.
+                    CardOperandNode::Reference(_)
+                    | CardOperandNode::ObjectAntecedent { .. }
+                    | CardOperandNode::Selection(_)
+                    | CardOperandNode::RestatedAntecedent { .. } => {
+                        cursor.enter("lower.card-action.look-at.bound-cards");
+                        let (cards, _) = self.operand(
+                            cursor,
+                            operand,
+                            declarations,
+                            &mut effects,
+                            target_decisions,
+                        )?;
+                        effects.push(json!({"kind":"lookAtCards",
+                            "cards":cards, "viewer":controller()}));
+                    }
                     _ => return Err(cursor.fail("a library top or a whole hand to look at")),
                 }
             }
