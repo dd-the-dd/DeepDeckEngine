@@ -11,7 +11,8 @@
 //! The lands are the shared object query; the produced type reuses the
 //! typed mana of the spending grammar. `instead of any other type` keeps
 //! the amount (each mana becomes the named type); `and amount` makes the
-//! tap produce exactly one mana and requires the explicit `one`. A preposed
+//! tap produce exactly one mana: a mana symbol names one mana, a mana word
+//! needs the explicit `one`. A preposed
 //! lifetime belongs to the created-rule parent; the static form is read
 //! without one.
 
@@ -127,10 +128,11 @@ fn recognize_tapping(
 }
 
 /// `{B}` | `TYPE mana` | `mana of a color of your choice`, after an
-/// optional `one`.
+/// optional `one`. The count is `None` for a mana symbol, which names one
+/// mana by itself.
 fn recognize_produced(
     cursor: &mut OracleTokenCursor<'_>,
-) -> MachineResult<(ReplacementManaNode, bool)> {
+) -> MachineResult<(ReplacementManaNode, Option<bool>)> {
     cursor.enter("land-mana.produced");
     let one = word_at(cursor, 0, "one");
     if one {
@@ -139,14 +141,14 @@ fn recognize_produced(
     if let Some(mana_type) = cursor.peek().and_then(ManaTypeNode::from_symbol) {
         cursor.require(!one, "a mana symbol without a preceding `one`")?;
         cursor.consume_type("manaSymbol")?;
-        return Ok((ReplacementManaNode::OfType(mana_type), false));
+        return Ok((ReplacementManaNode::OfType(mana_type), None));
     }
     if word_at(cursor, 0, "mana") {
         cursor.consume_phrase(&["mana", "of", "a", "color", "of", "your", "choice"])?;
-        return Ok((ReplacementManaNode::ChosenColor, one));
+        return Ok((ReplacementManaNode::ChosenColor, Some(one)));
     }
     let mana_type = recognize_typed_mana(cursor)?;
-    Ok((ReplacementManaNode::OfType(mana_type), one))
+    Ok((ReplacementManaNode::OfType(mana_type), Some(one)))
 }
 
 /// Reads the replacement sentence through its period.
@@ -167,7 +169,7 @@ pub(in crate::oracle::canonical) fn recognize_land_mana_replacement(
     }
     cursor.enter("land-mana.amount");
     cursor.require(
-        one == one_mana,
+        one.is_none_or(|one| one == one_mana),
         "`one` mana exactly when the amount is replaced (`and amount`)",
     )?;
     cursor.enter("land-mana.terminator");

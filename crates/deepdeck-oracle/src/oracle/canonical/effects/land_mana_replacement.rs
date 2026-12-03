@@ -5,7 +5,7 @@
 //! ```text
 //! { kind: replaceLandManaType, tapper: "anyPlayer" | PLAYER,
 //!   objects: STATIC_SELECTOR, mana: { kind: "type", symbol } | { kind: "chosenColor" },
-//!   amount: "unchanged" | "one" }
+//!   quantity: "unchanged" | "one" }
 //! ```
 
 use super::super::*;
@@ -33,7 +33,7 @@ pub(in crate::oracle::canonical) fn lower_land_mana_replacement(
         "tapper": tapper,
         "objects": objects,
         "mana": mana,
-        "amount": if node.one_mana { "one" } else { "unchanged" },
+        "quantity": if node.one_mana { "one" } else { "unchanged" },
     }))
 }
 

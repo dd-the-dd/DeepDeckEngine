@@ -6,7 +6,7 @@
 //! ```text
 //! { kind: replaceLandManaType, tapper: "anyPlayer" | controllerOf(self),
 //!   objects: STATIC_SELECTOR, mana: { kind: "type", symbol } | { kind: "chosenColor" },
-//!   amount: "unchanged" | "one" }
+//!   quantity: "unchanged" | "one" }
 //! ```
 //!
 //! A land is "tapped for mana" when the mana ability producing the mana has
@@ -38,13 +38,13 @@ pub(super) fn modifier_supported(modifier: &Value) -> Option<bool> {
                 Some("chosenColor") => true,
                 _ => false,
             }
-            && matches!(modifier["amount"].as_str(), Some("unchanged" | "one"))
+            && matches!(modifier["quantity"].as_str(), Some("unchanged" | "one"))
     })
 }
 
 /// The production of one choice after the replacement.
 fn replaced_symbols(modifier: &Value, produced: usize) -> Vec<Vec<String>> {
-    let count = if modifier["amount"].as_str() == Some("one") {
+    let count = if modifier["quantity"].as_str() == Some("one") {
         1
     } else {
         produced
