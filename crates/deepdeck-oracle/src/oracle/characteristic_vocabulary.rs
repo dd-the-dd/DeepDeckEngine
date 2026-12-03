@@ -871,6 +871,28 @@ pub(in crate::oracle) fn lookup_noncreature_subtype_forms(
     (!found.contains('\u{2019}')).then_some(found)
 }
 
+static LAND_SUBTYPES: OnceLock<Vec<&'static str>> = OnceLock::new();
+
+/// Every land subtype of the versioned CR 205.3i snapshot, by IR name, in
+/// snapshot order: the values a `choose a land type` instruction admits.
+pub(in crate::oracle) fn land_subtype_ir_names() -> &'static [&'static str] {
+    LAND_SUBTYPES.get_or_init(|| {
+        let snapshot: serde_json::Value = serde_json::from_str(NONCREATURE_SUBTYPE_SNAPSHOT_JSON)
+            .expect("the versioned CR 205.3 noncreature-subtype snapshot is valid JSON");
+        snapshot["canonical"]
+            .as_array()
+            .expect("canonical noncreature subtypes")
+            .iter()
+            .filter(|entry| entry["family"].as_str() == Some("land"))
+            .filter_map(|entry| {
+                let name: &'static str =
+                    Box::leak(entry["irName"].as_str()?.to_owned().into_boxed_str());
+                Some(name)
+            })
+            .collect()
+    })
+}
+
 static PERMANENT_SUBTYPES: OnceLock<HashMap<String, bool>> = OnceLock::new();
 
 /// Whether every object that can carry this subtype (by its IR name) has a

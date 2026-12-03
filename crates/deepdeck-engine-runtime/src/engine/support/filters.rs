@@ -11,9 +11,10 @@ pub(in crate::engine) fn card_filter_supported(filter: &Value) -> bool {
             | "colorContains"
             | "colorDoesNotContain",
         ) => filter["value"].is_string(),
-        Some("chosenCreatureType" | "chosenCardType" | "chosenColor" | "chosenCardName") => {
-            filter["decisionId"].is_string()
-        }
+        Some(
+            "chosenCreatureType" | "chosenCardType" | "chosenLandType" | "chosenColor"
+            | "chosenCardName",
+        ) => filter["decisionId"].is_string(),
         Some("manaCostEquals") => filter["value"]
             .as_str()
             .is_some_and(|value| parse_mana_requirement(value).is_some()),

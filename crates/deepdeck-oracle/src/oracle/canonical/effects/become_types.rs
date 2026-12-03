@@ -16,6 +16,7 @@
 //!   change of one target, `addSupertype` in a copy's exceptions;
 //! - a copy's name (CR 707.9b): `setName` in its exceptions only.
 use super::super::*;
+use crate::oracle::contextual_binding::RESOLUTION_CREATURE_TYPE_DECISION;
 
 fn lower_become_types_duration(duration: Option<&EffectDurationNode>) -> Option<Value> {
     match duration {
@@ -383,12 +384,25 @@ pub(in crate::oracle::canonical) fn lower_become_types_to_object_in_scope(
             }));
         }
     }
-    if let Some(chosen) = node.chosen_subtype {
+    if node.chosen_subtype == Some(ChosenSubtypeClass::ProgramChoice) {
+        // `becomes that type`: the program's earlier type choice. It reads
+        // the shared chosen-type decision; the effect sequence proves the
+        // producer precedes it and rebinds a land-type producer's class.
+        effects.push(json!({
+            "kind": "modifySubtypeSet",
+            "object": object,
+            "subtypeClass": "creature",
+            "mode": mode,
+            "subtypes": decision_result(RESOLUTION_CREATURE_TYPE_DECISION),
+            "duration": duration,
+        }));
+    } else if let Some(chosen) = node.chosen_subtype {
         // The controller chooses as the effect resolves (CR 608.2d); the
         // subtype change reads that decision.
-        let (choice, class) = match chosen {
-            ChosenSubtypeClass::CreatureType => ("chooseCreatureType", "creature"),
-            ChosenSubtypeClass::BasicLandType => ("chooseBasicLandType", "land"),
+        let (choice, class) = if chosen == ChosenSubtypeClass::CreatureType {
+            ("chooseCreatureType", "creature")
+        } else {
+            ("chooseBasicLandType", "land")
         };
         let id = format!("{binding_id}:chosenSubtype");
         effects.push(json!({ "kind": choice, "id": id, "player": controller() }));

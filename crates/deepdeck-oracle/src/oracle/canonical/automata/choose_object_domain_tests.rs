@@ -5,8 +5,8 @@ use crate::oracle::syntax::recognize_entities;
 
 use super::super::{ExpressedTargetCardinality, NumericAtom, ObjectControllerScope};
 use super::{
-    ChoiceDomainNode, ChoicePartition, ChoiceRemainderAction, NumberChoiceNode, OracleTokenCursor,
-    recognize_choose_instruction,
+    ChoiceDomainNode, ChoicePartition, ChoiceRemainderAction, ChosenTypeClass, NumberChoiceNode,
+    OracleTokenCursor, TypeChoiceNode, recognize_choose_instruction,
 };
 
 fn domain(text: &str) -> ChoiceDomainNode {
@@ -327,7 +327,16 @@ fn one_object_of_each_characteristic_value_is_a_partitioned_choice() {
     assert!(on_battlefield.singular() && on_battlefield.partition.is_none());
     // A characteristic choice keeps its own domain.
     for text in ["Choose a basic land type.", "Choose a land type."] {
-        assert_eq!(failure_state(text), "choose.domain.land-type", "{text}");
+        assert!(
+            matches!(
+                domain(text),
+                ChoiceDomainNode::Type(TypeChoiceNode {
+                    class: ChosenTypeClass::Land,
+                    ..
+                })
+            ),
+            "{text}"
+        );
     }
     // Near-misses: a partition of a counted choice, and an unread value.
     for text in [
@@ -339,5 +348,78 @@ fn one_object_of_each_characteristic_value_is_a_partitioned_choice() {
             state.starts_with("choose.domain.object.partition"),
             "{text}: {state}"
         );
+    }
+}
+
+fn type_domain(text: &str) -> TypeChoiceNode {
+    let ChoiceDomainNode::Type(node) = domain(text) else {
+        panic!("{text}: a type domain");
+    };
+    node
+}
+
+/// Real cards: Creeping Renaissance (`a permanent type`), World Queller
+/// (`a card type`), Elsewhere Flask (`a basic land type`), March from Velis
+/// Vel (`a nonbasic land type`), Standardize (`a creature type other than
+/// Wall`). Sibling: a bare list of card types (Dimir Machinations-style).
+/// Each is one typed value domain whose admitted values the node carries.
+#[test]
+fn type_domains_carry_their_class_and_admitted_values() {
+    let permanent = type_domain("Choose a permanent type.");
+    assert_eq!(permanent.class, ChosenTypeClass::Card);
+    assert_eq!(
+        permanent.options,
+        [
+            "Artifact",
+            "Battle",
+            "Creature",
+            "Enchantment",
+            "Land",
+            "Planeswalker"
+        ]
+    );
+    let card = type_domain("Choose a card type.");
+    assert_eq!(card.options.len(), 9);
+    let basic = type_domain("Choose a basic land type.");
+    assert!(basic.is_basic_land_type());
+    let nonbasic = type_domain("Choose a nonbasic land type.");
+    assert_eq!(nonbasic.class, ChosenTypeClass::Land);
+    assert!(
+        nonbasic
+            .options
+            .iter()
+            .all(|land| !basic.options.contains(land))
+    );
+    assert!(nonbasic.options.iter().any(|land| land == "Desert"));
+    let listed = type_domain("Choose artifact, creature, or land.");
+    assert_eq!(listed.options, ["Artifact", "Creature", "Land"]);
+    let pair = type_domain("Choose artifact or enchantment.");
+    assert_eq!(pair.options, ["Artifact", "Enchantment"]);
+    let excluded = type_domain("Choose a creature type other than Wall.");
+    assert_eq!(excluded.class, ChosenTypeClass::Creature);
+    assert!(excluded.options.is_empty());
+    assert_eq!(excluded.excluded, ["Wall"]);
+}
+
+/// Near-misses: a repeated list item, a list without its closing `or`, an
+/// exclusion that names no creature type, and a qualified type domain.
+#[test]
+fn type_domain_near_misses_fail_at_their_own_states() {
+    for (text, state) in [
+        (
+            "Choose artifact, artifact, or land.",
+            "choose.domain.card-type.list",
+        ),
+        ("Choose artifact, creature.", "choose.domain.card-type.list"),
+        (
+            "Choose a creature type other than blue.",
+            "choose.domain.creature-type.exclusion",
+        ),
+        (
+            "Choose a card type you control.",
+            "choose.domain.type.boundary",
+        ),
+    ] {
+        assert_eq!(failure_state(text), state, "{text}");
     }
 }

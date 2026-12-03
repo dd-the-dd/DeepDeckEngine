@@ -575,6 +575,9 @@ fn lower_local_effect_sequence_with_collections(
     // choice in program order (CR 608.2d); it is never borrowed backwards.
     let mut creature_type_chosen = false;
     let mut unbound_creature_type_from = 0_usize;
+    // A card-type or land-type choice owns the program's chosen-type
+    // references; they are rebound to it once the program is lowered.
+    let mut chosen_type_reader = None;
     // The same order holds for a color chosen on resolution, and every
     // player chosen on resolution is lowered as the value its choice binds.
     let mut color_chosen = false;
@@ -621,9 +624,10 @@ fn lower_local_effect_sequence_with_collections(
             pending_performer = Some((effects.len(), effect_index, performer.clone()));
         }
         if !creature_type_chosen
-            && effects[unbound_creature_type_from..]
-                .iter()
-                .any(references_resolution_creature_type)
+            && effects[unbound_creature_type_from..].iter().any(|effect| {
+                references_resolution_creature_type(effect)
+                    || super::resolution_type_choice::reads_program_chosen_type(effect)
+            })
         {
             cursor.enter("lower.choose.creature-type.binding");
             return Err(EffectSequenceLoweringFailure::FailedSupport(cursor.fail(
@@ -1277,6 +1281,14 @@ fn lower_local_effect_sequence_with_collections(
                     context,
                     collections,
                 )?;
+                // `you may choose a card type. If you do, ...`: the type the
+                // optional sentence chose is the one later sentences read.
+                if let Some(reader) =
+                    super::resolution_type_choice::nested_type_choice(&lowered.effects)
+                {
+                    creature_type_chosen = true;
+                    chosen_type_reader = chosen_type_reader.or(reader);
+                }
                 // CR 601.2c: the targets of an optional sentence are declared
                 // with the enclosing ability, whether or not the player later
                 // performs it; only execution is optional. A declaration
@@ -2537,6 +2549,21 @@ fn lower_local_effect_sequence_with_collections(
                             "player": controller(),
                         }));
                     }
+                    ChoiceDomainNode::Type(node) => {
+                        // CR 608.2d: one type of a class chosen while the
+                        // program resolves; `of the chosen type` reads it.
+                        cursor.enter("lower.choose.type");
+                        if creature_type_chosen {
+                            return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                                cursor.fail("one type choice per effect program"),
+                            ));
+                        }
+                        creature_type_chosen = true;
+                        let (choice, reader) =
+                            super::resolution_type_choice::lower_type_choice(node);
+                        effects.push(choice);
+                        chosen_type_reader = reader;
+                    }
                     ChoiceDomainNode::Color => {
                         // CR 608.2d: one color decision per program, read
                         // later as `the chosen color`.
@@ -3515,6 +3542,12 @@ fn lower_local_effect_sequence_with_collections(
     for effect in &mut effects {
         super::resolution_choice::rebind_resolution_players(effect, &resolution_players);
         super::resolution_object_choice::rebind_chosen_objects(effect, &chosen_object_bindings);
+    }
+    if let Some(reader) = chosen_type_reader {
+        cursor.enter("lower.choose.type.consumer");
+        super::resolution_type_choice::bind_chosen_type_readers(&mut effects, reader).map_err(
+            |expected| EffectSequenceLoweringFailure::FailedSupport(cursor.fail(expected)),
+        )?;
     }
     cursor.enter("lower.choose.objects.consumer");
     if !super::resolution_object_choice::every_chosen_object_is_read(

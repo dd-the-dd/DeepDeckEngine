@@ -34,7 +34,17 @@
 //! TARGETS   := the shared target list; every slot kind it reads (a stack
 //!              object, `any target`, players, permanents) is declared
 //! NUMBER    := "a" "number" ("between" N "and" M | "from" N "to" M)
+//! TYPE      := "a" "creature" "type" "other" "than" SUBTYPE {"or" SUBTYPE}
+//!            | "a" ("card" | "permanent") "type"
+//!            | "a" ["basic" | "nonbasic"] "land" "type"
+//!            | CARDTYPE {"," CARDTYPE} ["," ] "or" CARDTYPE   (no article)
 //! ```
+//!
+//! A type domain is one typed slot of the frame: its class (creature, card
+//! or land type) and its admitted values. A later `of the chosen type` /
+//! `of that type` / `becomes that type` reads the one type the program
+//! chose, whatever its class (`effects::effect_sequence` resolves the
+//! anaphor against the producer).
 use super::super::{MachineResult, OracleTokenCursor, parse_number_word};
 use super::{
     CardSupertype, ExpressedTargetCardinality, GrammaticalNumber, LocalEffectNode, NumericAtom,
@@ -45,7 +55,10 @@ use super::{
     recognize_object_collection, recognize_object_predicate_atom, recognize_object_query,
     recognize_target_list_with_counts, selector_guarantees_permanent,
 };
-use crate::oracle::characteristic_vocabulary::AcceptedForms;
+use crate::oracle::characteristic_vocabulary::{
+    AcceptedForms, ORACLE_CARD_TYPES, land_subtype_ir_names, lookup_card_type,
+    lookup_creature_subtype,
+};
 
 /// The chooser of a `choose` instruction. An imperative `choose` is the
 /// ability's controller (CR 608.2d); other choosers are not read yet.
@@ -92,7 +105,49 @@ pub(in crate::oracle::canonical) enum ChoiceDomainNode {
     /// effect resolves (CR 608.2d, 107.1), read later as `that many` /
     /// `that much` through the shared action-result quantity.
     Number(NumberChoiceNode),
+    /// `choose a card type`, `choose a basic land type`, `choose artifact,
+    /// creature, or land`, `choose a creature type other than Wall`: one
+    /// value of a type class chosen while the effect resolves (CR 608.2d,
+    /// 205.2a, 205.3i, 205.3m), read later as `of the chosen type`.
+    Type(TypeChoiceNode),
 }
+
+/// The class of the type a type domain chooses (CR 205.2a, 205.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ChosenTypeClass {
+    /// A creature type (CR 205.3m).
+    Creature,
+    /// A card type (CR 205.2a).
+    Card,
+    /// A land type (CR 205.3i).
+    Land,
+}
+
+/// The values one type domain admits. `options` lists them in IR spelling;
+/// it is empty only for the creature class, whose values are the creature
+/// type registry the engine owns. `excluded` removes values from that
+/// registry (`other than Wall`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct TypeChoiceNode {
+    pub class: ChosenTypeClass,
+    pub options: Vec<String>,
+    pub excluded: Vec<String>,
+}
+
+impl TypeChoiceNode {
+    /// Whether the admitted values are exactly the five basic land types.
+    pub(in crate::oracle::canonical) fn is_basic_land_type(&self) -> bool {
+        self.class == ChosenTypeClass::Land
+            && self.options.len() == BASIC_LAND_TYPES.len()
+            && self
+                .options
+                .iter()
+                .all(|land_type| BASIC_LAND_TYPES.contains(&land_type.as_str()))
+    }
+}
+
+/// The basic land types (CR 205.3i), in rules order.
+const BASIC_LAND_TYPES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 
 /// What happens to the permanents that were not chosen (`then sacrifices
 /// the rest`, `Destroy the rest.`, `Destroy all other permanents.`). `the
@@ -232,7 +287,8 @@ impl ChooseInstructionNode {
             | ChoiceDomainNode::Player(_)
             | ChoiceDomainNode::CardName(_)
             | ChoiceDomainNode::Objects(_)
-            | ChoiceDomainNode::Number(_) => None,
+            | ChoiceDomainNode::Number(_)
+            | ChoiceDomainNode::Type(_) => None,
         }
     }
 
@@ -246,7 +302,8 @@ impl ChooseInstructionNode {
             | ChoiceDomainNode::Player(_)
             | ChoiceDomainNode::CardName(_)
             | ChoiceDomainNode::Objects(_)
-            | ChoiceDomainNode::Number(_) => None,
+            | ChoiceDomainNode::Number(_)
+            | ChoiceDomainNode::Type(_) => None,
         }
     }
 }
@@ -390,9 +447,11 @@ impl ResolutionDomain {
         match self {
             Self::Color => "an unrestricted color choice",
             Self::CreatureType => "an unrestricted creature-type choice",
-            Self::CardType => "an executable binding consumer for a chosen card type",
+            Self::CardType => {
+                "`a card type`, `a permanent type` or a list of card types (`artifact, creature, or land`)"
+            }
             Self::CardName => "`a [CHARACTERISTICS] card name [other than a basic land card name]`",
-            Self::LandType => "an executable binding consumer for a chosen land type",
+            Self::LandType => "`a land type`, `a basic land type` or `a nonbasic land type`",
             Self::Number => "`a number between N and M` or `a number from N to M`",
             Self::Player => "`an opponent` or `a player`, optionally `at random`",
             Self::LandOrNonland => "an executable binding consumer for a chosen land/nonland kind",
@@ -436,6 +495,13 @@ fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, word: &str) -> bool {
 fn classify_resolution_domain(cursor: &OracleTokenCursor<'_>) -> Option<ResolutionDomain> {
     if word_at(cursor, 0, "land") && word_at(cursor, 1, "or") && word_at(cursor, 2, "nonland") {
         return Some(ResolutionDomain::LandOrNonland);
+    }
+    // `choose artifact, creature, or land`: a bare list of card types names
+    // the card-type domain itself (no article, no noun after the list).
+    if bare_card_type(cursor, 0).is_some()
+        && (word_at(cursor, 1, "or") || cursor.peek_ahead(1) == Some(","))
+    {
+        return Some(ResolutionDomain::CardType);
     }
     if !(word_at(cursor, 0, "a") || word_at(cursor, 0, "an")) {
         return None;
@@ -485,7 +551,8 @@ fn classify_resolution_domain(cursor: &OracleTokenCursor<'_>) -> Option<Resoluti
 }
 
 /// `a creature type` / `a color`: an unrestricted characteristic domain.
-/// An exclusion (`other than Wall`) narrows the legal set and has no
+/// A creature-type exclusion (`other than Wall`) is its own type domain
+/// (`recognize_creature_type_exclusion`); a color exclusion has no
 /// executable producer yet, so it fails at the domain's own state.
 fn recognize_characteristic_domain(
     cursor: &mut OracleTokenCursor<'_>,
@@ -846,6 +913,154 @@ fn recognize_number_bound(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<i
     Ok(value)
 }
 
+/// A singular card-type word at `offset` (`artifact`, `creature`), not a
+/// noun phrase head: the word after it is no further noun of the phrase.
+fn bare_card_type(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<ObjectCardType> {
+    cursor
+        .peek_ahead(offset)
+        .and_then(|raw| lookup_card_type(raw, AcceptedForms::SingularOnly))
+}
+
+/// The end of a type domain: the sentence or clause boundary. A further
+/// qualifier or a coordinated second domain fails here.
+fn require_type_domain_end(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+    cursor.enter("choose.domain.type.boundary");
+    cursor.require(
+        cursor
+            .peek()
+            .is_none_or(|raw| matches!(raw, "." | "," | ";")),
+        "the end of the type choice",
+    )
+}
+
+/// `a card type` (CR 205.2a: every card type), `a permanent type` (CR
+/// 110.4: the permanent card types), or a bare list of card types
+/// (`artifact, creature, or land`, `artifact or enchantment`): the values
+/// of one card-type choice.
+fn recognize_card_type_domain(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<TypeChoiceNode> {
+    cursor.enter(ResolutionDomain::CardType.state());
+    let options: Vec<ObjectCardType> = if word_at(cursor, 0, "a") {
+        cursor.consume("a")?;
+        let permanent = word_at(cursor, 0, "permanent");
+        cursor.consume(if permanent { "permanent" } else { "card" })?;
+        cursor.consume("type")?;
+        ORACLE_CARD_TYPES
+            .iter()
+            .copied()
+            .filter(|card_type| !permanent || card_type.is_permanent_type())
+            .collect()
+    } else {
+        // `A, B, or C` / `A or B`: each item is one card-type word; the list
+        // closes on its last `or` item.
+        cursor.enter("choose.domain.card-type.list");
+        let mut listed = Vec::new();
+        loop {
+            let card_type = cursor.require_value(bare_card_type(cursor, 0), "a card type")?;
+            cursor.require(!listed.contains(&card_type), "distinct card types")?;
+            let raw = cursor.peek().unwrap_or_default().to_string();
+            cursor.consume(&raw)?;
+            listed.push(card_type);
+            if cursor.peek() == Some(",") && bare_card_type(cursor, 1).is_some() {
+                cursor.consume(",")?;
+                continue;
+            }
+            if cursor.peek() == Some(",") && word_at(cursor, 1, "or") {
+                cursor.consume(",")?;
+            }
+            if word_at(cursor, 0, "or") {
+                cursor.consume("or")?;
+                let last = cursor.require_value(bare_card_type(cursor, 0), "a card type")?;
+                cursor.require(!listed.contains(&last), "distinct card types")?;
+                let raw = cursor.peek().unwrap_or_default().to_string();
+                cursor.consume(&raw)?;
+                listed.push(last);
+                break;
+            }
+            return Err(cursor.fail("`or` before the last card type of the list"));
+        }
+        listed
+    };
+    require_type_domain_end(cursor)?;
+    Ok(TypeChoiceNode {
+        class: ChosenTypeClass::Card,
+        options: options
+            .into_iter()
+            .map(|card_type| card_type.ir_name().to_string())
+            .collect(),
+        excluded: Vec::new(),
+    })
+}
+
+/// `a land type` (every land type, CR 205.3i), `a basic land type` (the
+/// five basic land types) or `a nonbasic land type` (the others).
+fn recognize_land_type_domain(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<TypeChoiceNode> {
+    cursor.enter(ResolutionDomain::LandType.state());
+    cursor.consume("a")?;
+    let basic = if word_at(cursor, 0, "basic") {
+        cursor.consume("basic")?;
+        Some(true)
+    } else if word_at(cursor, 0, "nonbasic") {
+        cursor.consume("nonbasic")?;
+        Some(false)
+    } else {
+        None
+    };
+    cursor.consume_phrase(&["land", "type"])?;
+    let options = land_subtype_ir_names()
+        .iter()
+        .copied()
+        .filter(|land_type| basic.is_none_or(|basic| BASIC_LAND_TYPES.contains(land_type) == basic))
+        .map(str::to_string)
+        .collect::<Vec<_>>();
+    cursor.require(
+        options.len() >= 2,
+        "at least two land types the choice admits",
+    )?;
+    require_type_domain_end(cursor)?;
+    Ok(TypeChoiceNode {
+        class: ChosenTypeClass::Land,
+        options,
+        excluded: Vec::new(),
+    })
+}
+
+/// `a creature type other than SUBTYPE [or SUBTYPE]`: every creature type
+/// but the named ones (CR 205.3m).
+fn recognize_creature_type_exclusion(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<TypeChoiceNode> {
+    cursor.enter(ResolutionDomain::CreatureType.state());
+    cursor.consume_phrase(&["a", "creature", "type", "other", "than"])?;
+    cursor.enter("choose.domain.creature-type.exclusion");
+    let mut excluded = Vec::new();
+    loop {
+        let subtype = cursor.require_value(
+            cursor
+                .peek()
+                .and_then(|raw| lookup_creature_subtype(raw, AcceptedForms::SingularOnly)),
+            "a creature type the choice excludes",
+        )?;
+        let raw = cursor.peek().unwrap_or_default().to_string();
+        cursor.consume(&raw)?;
+        excluded.push(subtype.ir_name().to_string());
+        if word_at(cursor, 0, "or")
+            && cursor.peek_ahead(1).is_some_and(|raw| {
+                lookup_creature_subtype(raw, AcceptedForms::SingularOnly).is_some()
+            })
+        {
+            cursor.consume("or")?;
+            continue;
+        }
+        break;
+    }
+    require_type_domain_end(cursor)?;
+    Ok(TypeChoiceNode {
+        class: ChosenTypeClass::Creature,
+        options: Vec::new(),
+        excluded,
+    })
+}
+
 /// `a [CHARACTERISTIC[,] ...] card name [other than a basic land card name]`
 /// (CR 201.3): the admitted names are those of cards with the shared card
 /// characteristics. Each characteristic is the shared predicate atom; the
@@ -986,9 +1201,20 @@ pub(in crate::oracle::canonical) fn recognize_choose_instruction(
         }
         if let Some(domain) = classify_resolution_domain(&trial) {
             let bound = match domain {
+                ResolutionDomain::CreatureType
+                    if word_at(&trial, 3, "other") && word_at(&trial, 4, "than") =>
+                {
+                    recognize_creature_type_exclusion(&mut trial).map(ChoiceDomainNode::Type)
+                }
                 ResolutionDomain::CreatureType => {
                     recognize_characteristic_domain(&mut trial, &["a", "creature", "type"], domain)
                         .map(|()| ChoiceDomainNode::CreatureType)
+                }
+                ResolutionDomain::CardType => {
+                    recognize_card_type_domain(&mut trial).map(ChoiceDomainNode::Type)
+                }
+                ResolutionDomain::LandType => {
+                    recognize_land_type_domain(&mut trial).map(ChoiceDomainNode::Type)
                 }
                 ResolutionDomain::Color => {
                     recognize_characteristic_domain(&mut trial, &["a", "color"], domain)
@@ -1006,9 +1232,7 @@ pub(in crate::oracle::canonical) fn recognize_choose_instruction(
                 ResolutionDomain::Number => {
                     recognize_number_domain(&mut trial).map(ChoiceDomainNode::Number)
                 }
-                ResolutionDomain::CardType
-                | ResolutionDomain::LandType
-                | ResolutionDomain::LandOrNonland => {
+                ResolutionDomain::LandOrNonland => {
                     *cursor = trial;
                     cursor.enter(domain.state());
                     return Err(cursor.fail(domain.expectation()));

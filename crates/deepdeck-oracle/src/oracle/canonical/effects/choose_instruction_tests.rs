@@ -165,9 +165,15 @@ fn unsupported_choices_and_unproved_bindings_fail_at_their_own_state() {
             "Choose a creature type. Choose a creature type. Draw a card for each permanent you control of that type.",
             "lower.choose.creature-type",
         ),
+        // A chosen card type that nothing reads is refused, not a no-op.
         (
-            "Choose a creature type other than Wall. Draw a card for each permanent you control of that type.",
-            "choose.domain.creature-type.exclusion",
+            "Choose a card type. Draw a card.",
+            "binding.chosen-type.consumer",
+        ),
+        // A card type is no subtype: `becomes that type` has no reader.
+        (
+            "Choose a card type. Target creature becomes that type until end of turn.",
+            "lower.choose.type.consumer",
         ),
         // A restricted color set has no producer yet.
         (
@@ -453,4 +459,60 @@ fn a_stored_entry_choice_binds_the_static_reference_instead_of_a_resolution_one(
     let text = lord.rule.as_ref().expect("lord rule").to_string();
     assert!(text.contains(&format!("\"{stored}\"")), "{text}");
     assert!(!text.contains("resolutionCreatureType"), "{text}");
+}
+
+/// Real cards: Creeping Renaissance (a permanent type read by a graveyard
+/// collection), Standardize (a creature type other than Wall read by
+/// `becomes that type`), Terraformer (a basic land type read by the same
+/// subtype change, rebound to the land class). New combination: an
+/// exclusion read by a permanent count.
+#[test]
+fn chosen_type_domains_bind_their_readers_by_class() {
+    let rule = canonical_rule(
+        "Creeping Renaissance",
+        "Sorcery",
+        "Choose a permanent type. Return all cards of the chosen type from your graveyard to your hand.",
+    );
+    let rendered = rule.to_string();
+    assert_eq!(rule["effects"][0]["kind"], "chooseOption");
+    assert_eq!(rule["effects"][0]["id"], "resolutionCardType");
+    assert!(rendered.contains("\"chosenCardType\""), "{rendered}");
+    assert!(!rendered.contains("resolutionCreatureType"), "{rendered}");
+
+    let rule = canonical_rule(
+        "Standardize",
+        "Instant",
+        "Choose a creature type other than Wall. Each creature becomes that type until end of turn.",
+    );
+    assert_eq!(rule["effects"][0]["kind"], "chooseCreatureType");
+    assert_eq!(
+        rule["effects"][0]["excludedOptions"],
+        serde_json::json!(["Wall"])
+    );
+    let change = &rule["effects"][1];
+    assert_eq!(change["kind"], "modifySubtypeSet");
+    assert_eq!(change["subtypeClass"], "creature");
+    assert_eq!(change["subtypes"]["decisionId"], "resolutionCreatureType");
+
+    let rule = canonical_rule(
+        "Terraformer",
+        "Creature — Human Wizard",
+        "{1}: Choose a basic land type. Each land you control becomes that type until end of turn.",
+    );
+    let rendered = rule.to_string();
+    assert_eq!(rule["effects"][0]["kind"], "chooseBasicLandType");
+    assert_eq!(rule["effects"][0]["id"], "resolutionLandType");
+    assert!(rendered.contains("\"subtypeClass\":\"land\""), "{rendered}");
+    assert!(!rendered.contains("resolutionCreatureType"), "{rendered}");
+
+    let rule = canonical_rule(
+        "Generalized Excluded Muster",
+        "Sorcery",
+        "Choose a creature type other than Wall. Draw a card for each permanent you control of that type.",
+    );
+    assert_eq!(
+        rule["effects"][0]["excludedOptions"],
+        serde_json::json!(["Wall"])
+    );
+    assert!(rule["effects"][1].to_string().contains("countPermanents"));
 }

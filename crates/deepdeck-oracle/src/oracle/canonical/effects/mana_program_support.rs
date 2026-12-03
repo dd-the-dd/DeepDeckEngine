@@ -114,6 +114,7 @@ pub(in crate::oracle::canonical) fn moves_cards_to_or_from_library(
             | CardActionNode::RevealUntil { .. }
             | CardActionNode::Choose(_)
             | CardActionNode::ChooseFromZone(_)
+            | CardActionNode::ChooseHidden(_)
             | CardActionNode::GrantKeyword(_)
             | CardActionNode::ChooseTargetCards(_)
             | CardActionNode::Copy { .. }

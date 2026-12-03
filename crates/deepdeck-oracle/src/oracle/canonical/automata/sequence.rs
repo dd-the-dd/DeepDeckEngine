@@ -2613,7 +2613,8 @@ fn recognize_effect_sequence_attempt_scoped(
                         super::ChoiceDomainNode::CreatureType
                         | super::ChoiceDomainNode::Color
                         | super::ChoiceDomainNode::CardName(_)
-                        | super::ChoiceDomainNode::Number(_) => {}
+                        | super::ChoiceDomainNode::Number(_)
+                        | super::ChoiceDomainNode::Type(_) => {}
                         // Permanents chosen on resolution are no declared
                         // target: the permanent subject scope names them.
                         super::ChoiceDomainNode::Objects(_) => memory.last_target = None,

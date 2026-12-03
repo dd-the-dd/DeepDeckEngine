@@ -299,6 +299,7 @@ impl CardCollectionMemory {
             CardActionNode::GrantKeyword(grant) => restore(&mut grant.cards),
             CardActionNode::Look { .. }
             | CardActionNode::ChooseFromZone(_)
+            | CardActionNode::ChooseHidden(_)
             | CardActionNode::ChooseTargetCards(_)
             | CardActionNode::RevealUntil { .. }
             | CardActionNode::Choose(_)
@@ -1434,6 +1435,12 @@ impl CardCollectionMemory {
                 let player = self.zone_owner_player(&cursor, owner, target_decisions)?;
                 (json!({"kind":zone.ir_name(), "player":player}), Some(*zone))
             }
+            HiddenCardSourceNode::LinkedExile => {
+                // The source's linked exile (CR 607.2a) is a bound object
+                // collection, not one player's zone: the random pick reads
+                // it through the bound selection's `from`.
+                return self.linked_exile_random_choice(&cursor, choice, declarations, effects);
+            }
         };
         let literal = |amount: &NumericExpression| match amount {
             NumericExpression::Atom(NumericAtom::Integer(value)) => Some(*value),
@@ -1469,6 +1476,48 @@ impl CardCollectionMemory {
         effects.push(choose);
         let result = decision_result(&id);
         self.observe_value(result.clone(), fixed, view_zone);
+        Ok((result, fixed))
+    }
+
+    /// `choose a card at random exiled with SOURCE` (CR 607.2a, 608.2d): the
+    /// game picks an exact number of the cards the source's linked abilities
+    /// exiled, with the engine's replayable random source. The picked cards
+    /// are the observed collection, in exile.
+    fn linked_exile_random_choice(
+        &mut self,
+        cursor: &OracleTokenCursor<'_>,
+        choice: &HiddenCardChoiceNode,
+        declarations: TargetlessDeclarationSupport,
+        effects: &mut Vec<Value>,
+    ) -> MachineResult<(Value, Option<i64>)> {
+        let mut cursor = cursor.clone();
+        cursor.enter("lower.card-action.hidden-choice.linked-exile");
+        cursor.require(choice.random, "a random pick among the linked exile")?;
+        let CardSelectionQuantityNode::Exactly(amount) = &choice.quantity else {
+            return Err(cursor.fail("an exact number of cards picked at random"));
+        };
+        let count = lower_targetless_numeric_expression(amount, declarations)
+            .map_err(|error| cursor.fail(error.expectation()))?;
+        let fixed = match amount {
+            NumericExpression::Atom(NumericAtom::Integer(value)) => Some(*value),
+            _ => None,
+        };
+        if let Some(fixed) = fixed {
+            cursor.require(fixed > 0, "a positive number of chosen cards")?;
+        }
+        let id = fresh("chosenHiddenCards", &mut self.next_selection);
+        self.allocated_ids.insert(id.clone());
+        let mut choose = json!({"kind":"chooseCards", "id":id, "player":controller(),
+            "from":{"kind":"cardsExiledWithSource", "link":"face"},
+            "count":count, "selection":{"kind":"random"}});
+        if choice.predicate != ObjectPredicate::ObjectKind(ObjectKind::Card) {
+            validate_object_predicate_numeric_expressions(&choice.predicate, declarations)
+                .map_err(|error| cursor.fail(error.expectation()))?;
+            choose["where"] = lower_card_object_predicate(&choice.predicate);
+        }
+        effects.push(choose);
+        let result = decision_result(&id);
+        self.observe_value(result.clone(), fixed, Some(CardZoneName::Exile));
         Ok((result, fixed))
     }
 
@@ -2224,6 +2273,12 @@ impl CardCollectionMemory {
                 )?;
                 let single_zone = zone.additional_zones.is_empty().then_some(zone.zone);
                 self.observe_chosen_cards(chosen, maximum, single_zone);
+            }
+            CardActionNode::ChooseHidden(choice) => {
+                cursor.enter("lower.card-action.choose-hidden");
+                // The pick is the action (CR 608.2d): the hidden-source child
+                // emits `chooseCards` and observes the picked cards.
+                self.hidden_choice(cursor, choice, declarations, &mut effects, target_decisions)?;
             }
             CardActionNode::ChooseTargetCards(targets) => {
                 cursor.enter("lower.card-action.choose-target-cards");

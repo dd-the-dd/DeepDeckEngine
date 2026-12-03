@@ -105,6 +105,11 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect.get("options").is_none_or(|options| {
                     nominal_choices::creature_type_options(Some(options)).is_ok()
                 })
+                // `a creature type other than Wall` (CR 205.3m): registry
+                // types removed from the admitted values.
+                && effect.get("excludedOptions").is_none_or(|excluded| {
+                    nominal_choices::creature_type_options(Some(excluded)).is_ok()
+                })
         }
         Some("choosePlayers") => {
             effect["id"].is_string()
@@ -573,12 +578,29 @@ impl GameEngine {
                 else {
                     return Ok(());
                 };
+                // An exclusion narrows the admitted values before the
+                // player chooses; the excluded types are never offered.
+                let narrowed = effect
+                    .get("excludedOptions")
+                    .map(|excluded| -> Result<Value, EngineError> {
+                        let excluded = nominal_choices::creature_type_options(Some(excluded))?;
+                        let admitted =
+                            nominal_choices::creature_type_options(effect.get("options"))?;
+                        Ok(Value::Array(
+                            admitted
+                                .into_iter()
+                                .filter(|creature_type| !excluded.contains(creature_type))
+                                .map(Value::String)
+                                .collect(),
+                        ))
+                    })
+                    .transpose()?;
                 let Some(chosen_type) = self.choose_creature_type_for_resolution(
                     stack_object,
                     provider,
                     &player_id,
                     "Choose a creature type.",
-                    effect.get("options"),
+                    narrowed.as_ref().or(effect.get("options")),
                 )?
                 else {
                     return Ok(());
@@ -1133,7 +1155,13 @@ impl GameEngine {
         fn reads_choice(value: &Value) -> bool {
             if matches!(
                 value_kind(value),
-                Some("chosenColor" | "chosenCardName" | "chosenCreatureType")
+                Some(
+                    "chosenColor"
+                        | "chosenCardName"
+                        | "chosenCreatureType"
+                        | "chosenCardType"
+                        | "chosenLandType"
+                )
             ) {
                 return true;
             }
@@ -1168,6 +1196,23 @@ impl GameEngine {
                     .map(str::to_owned);
                 if let Some(color) = color {
                     *value = json!({ "kind": "colorContains", "value": color });
+                }
+                return;
+            }
+            // A card type or land type chosen on resolution (CR 205.2a,
+            // 205.3i) reads as the characteristic predicate it names.
+            if let Some(kind @ ("chosenCardType" | "chosenLandType")) = value_kind(value) {
+                let chosen = value["decisionId"]
+                    .as_str()
+                    .and_then(|id| resolution_choice_text(decisions.get(id)))
+                    .map(str::to_owned);
+                if let Some(chosen) = chosen {
+                    let predicate = if kind == "chosenCardType" {
+                        "cardTypeContains"
+                    } else {
+                        "subtypeContains"
+                    };
+                    *value = json!({ "kind": predicate, "value": chosen });
                 }
                 return;
             }

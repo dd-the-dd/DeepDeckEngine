@@ -180,6 +180,7 @@ fn in_slice(sequence: &EffectSequenceNode, nested: bool) -> bool {
             | CardActionNode::RevealUntil { .. }
             | CardActionNode::Choose(_)
             | CardActionNode::ChooseFromZone(_)
+            | CardActionNode::ChooseHidden(_)
             | CardActionNode::GrantKeyword(_)
             | CardActionNode::ChooseTargetCards(_)
             | CardActionNode::Shuffle { .. } => false,
@@ -470,6 +471,7 @@ fn resolve_sequence(
                 | CardActionNode::RevealUntil { .. }
                 | CardActionNode::Choose(_)
                 | CardActionNode::ChooseFromZone(_)
+                | CardActionNode::ChooseHidden(_)
                 | CardActionNode::GrantKeyword(_)
                 | CardActionNode::ChooseTargetCards(_)
                 | CardActionNode::Shuffle { .. } => {

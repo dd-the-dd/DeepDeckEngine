@@ -65,6 +65,7 @@ mod program_resolution;
 mod rebound;
 mod resolution_choice;
 mod resolution_object_choice;
+mod resolution_type_choice;
 mod sacrifice;
 mod sentence_condition;
 mod stack_copy_lowering;

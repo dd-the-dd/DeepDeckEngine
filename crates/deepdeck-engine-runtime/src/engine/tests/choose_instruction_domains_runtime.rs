@@ -5,6 +5,12 @@
 //! (Slaughter the Strong), and a random pick is the seeded engine's own,
 //! replayable without a decision request. The IR is what
 //! `effects::resolution_object_choice` lowers.
+//!
+//! It also proves the typed value domains (`effects::resolution_type_choice`):
+//! an excluded creature type is never offered, a chosen card or land type
+//! reads as the characteristic predicate it names, and a modal choice an
+//! opponent makes (CR 700.2e) is that opponent's request while the
+//! controller keeps the picked mode's other declarations.
 use super::*;
 
 /// Picks the last offered option (the largest legal selection) and records
@@ -225,4 +231,144 @@ fn a_random_pick_with_a_set_constraint_is_refused() {
         "selection": {"kind": "random"},
         "setConstraints": [{"kind": "distinctValues", "property": "power"}]});
     assert!(!effect_supported(&effect));
+}
+
+/// Records who was asked what, and picks `pick` (clamped).
+struct AskedProvider {
+    pick: usize,
+    asked: Vec<(String, String, usize)>,
+}
+
+impl DecisionProvider for AskedProvider {
+    fn choose(
+        &mut self,
+        _state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        self.asked.push((
+            request.id.clone(),
+            request.player_id.clone(),
+            request.options.len(),
+        ));
+        Ok(self.pick.min(request.options.len().saturating_sub(1)))
+    }
+}
+
+/// `Choose a creature type other than Wall.`: the excluded type is removed
+/// from the offered values, every other registry type stays.
+#[test]
+fn an_excluded_creature_type_is_never_offered() {
+    let offered = |excluded: Option<Value>| {
+        let (mut engine, stack) = position(11);
+        let mut choice = json!({"kind": "chooseCreatureType", "id": "resolutionCreatureType",
+            "player": controller()});
+        if let Some(excluded) = excluded {
+            choice["excludedOptions"] = excluded;
+        }
+        assert!(effect_supported(&choice), "{choice:#}");
+        let mut provider = AskedProvider {
+            pick: 0,
+            asked: Vec::new(),
+        };
+        let mut decisions = BTreeMap::new();
+        engine
+            .execute_effects(
+                &json!([choice]),
+                &stack,
+                &mut BTreeMap::new(),
+                &mut decisions,
+                &mut provider,
+            )
+            .expect("the creature-type choice executes");
+        let chosen = decisions["resolutionCreatureType"].clone();
+        (provider.asked[0].2, chosen)
+    };
+    let (all, _) = offered(None);
+    let (narrowed, chosen) = offered(Some(json!(["Wall"])));
+    assert_eq!(narrowed + 1, all);
+    assert_ne!(chosen, json!(["Wall"]));
+    // An exclusion that names no creature type is refused, not ignored.
+    assert!(!effect_supported(&json!({"kind": "chooseCreatureType",
+        "id": "resolutionCreatureType", "player": controller(),
+        "excludedOptions": ["Blue"]})));
+}
+
+/// `of the chosen type` after `choose a card type` / `choose a land type`:
+/// the reference reads as the characteristic predicate of the chosen value.
+#[test]
+fn a_chosen_card_or_land_type_reads_as_its_characteristic_predicate() {
+    let (engine, _) = position(3);
+    let decisions = BTreeMap::from([
+        ("resolutionCardType".to_string(), json!(["Enchantment"])),
+        ("resolutionLandType".to_string(), json!(["Desert"])),
+    ]);
+    let effect = json!({"kind": "moveCards",
+        "where": {"kind": "and", "operands": [
+            {"kind": "chosenCardType", "decisionId": "resolutionCardType"},
+            {"kind": "chosenLandType", "decisionId": "resolutionLandType"}]}});
+    let read = engine.materialize_resolution_choices(&effect, &decisions);
+    assert_eq!(
+        read["where"]["operands"][0],
+        json!({"kind": "cardTypeContains", "value": "Enchantment"})
+    );
+    assert_eq!(
+        read["where"]["operands"][1],
+        json!({"kind": "subtypeContains", "value": "Desert"})
+    );
+    let choice = json!({"kind": "chooseOption", "id": "resolutionCardType",
+        "player": controller(), "options": ["Artifact", "Creature", "Land"]});
+    assert!(effect_supported(&choice));
+}
+
+/// `An opponent chooses one —` on a triggered ability (CR 700.2e): the
+/// opponent is asked for the mode selection; every declaration of the
+/// picked mode stays for the controller, whose other choices they are.
+#[test]
+fn an_opponent_makes_the_modal_choice_and_the_controller_the_rest() {
+    let (mut engine, stack) = position(5);
+    let rule = json!({
+        "kind": "triggeredAbility",
+        "source": {"kind": "self"},
+        "event": {"kind": "beginningOfStep", "step": "upkeep", "player": {"kind": "you"}},
+        "declaration": {"kind": "castingDeclaration", "decisions": [{
+            "id": "chosenModes", "kind": "chooseModes", "minimum": 1, "maximum": 1,
+            "options": ["mode1", "mode2"], "allowRepeated": false,
+            "chooser": {"kind": "anOpponent"}}]},
+        "effects": [],
+    });
+    assert!(super::super::target_chooser::rule_choice_attributes_supported(&rule));
+    let mut spell = rule.clone();
+    spell["kind"] = json!("spellAbility");
+    assert!(!super::super::target_chooser::rule_choice_attributes_supported(&spell));
+    // Two declarations per mode: the mode's other choices.
+    let declarations = ["mode1", "mode1", "mode2", "mode2"]
+        .iter()
+        .enumerate()
+        .map(|(index, mode)| CastingDeclaration {
+            decisions: BTreeMap::from([
+                ("chosenModes".to_string(), json!([mode])),
+                ("other".to_string(), json!(index)),
+            ]),
+            targets: BTreeMap::new(),
+            target_order: Vec::new(),
+        })
+        .collect::<Vec<_>>();
+    let mut provider = AskedProvider {
+        pick: 1,
+        asked: Vec::new(),
+    };
+    let (chooser, kept) = engine
+        .settle_trigger_choosers(&mut provider, &rule, &stack, declarations)
+        .expect("the delegated mode choice settles");
+    assert_eq!(provider.asked.len(), 1);
+    let (id, player, options) = &provider.asked[0];
+    assert!(id.starts_with("modeChooser:"), "{id}");
+    assert_eq!(player, "player-1");
+    assert_eq!(*options, 2, "one option per distinct mode selection");
+    assert_eq!(chooser, None, "the controller makes the remaining choices");
+    assert_eq!(kept.len(), 2);
+    assert!(
+        kept.iter()
+            .all(|declaration| declaration.decisions["chosenModes"] == json!(["mode2"]))
+    );
 }

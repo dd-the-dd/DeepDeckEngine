@@ -95,11 +95,17 @@ pub(in crate::oracle::canonical) enum HiddenCardSourceNode {
     /// `from outside the game` (CR 400.11a: the sideboard). Only cards the
     /// choosing player owns are there.
     OutsideGame,
-    /// `from your|target player's hand|graveyard`.
+    /// `from your|target player's hand|graveyard|library`, `in your
+    /// graveyard`.
     Zone {
         zone: CardZoneName,
         owner: CardZoneOwnerNode,
     },
+    /// `exiled with SOURCE`, `that was exiled with SOURCE`: the cards the
+    /// ability source exiled with its linked abilities (CR 607.2a), all in
+    /// exile. Only a random pick reads it here; a chosen card of the linked
+    /// exile is the card selection operand's.
+    LinkedExile,
 }
 
 /// `QUANTITY PREDICATE card(s) you own from outside the game` or
@@ -302,6 +308,13 @@ pub(in crate::oracle::canonical) enum CardActionNode {
     /// cards are the collection a later `that card`, `it`, `them` or `the
     /// chosen card(s)` names, in that zone.
     ChooseTargetCards(CardTargetOperandNode),
+    /// `[you] choose QUANTITY QUERY card(s) at random from|in ZONE`, `...
+    /// at random [that was] exiled with SOURCE` (CR 608.2d): the game picks
+    /// the cards with its replayable random source; `[you] choose ... from
+    /// outside the game` (CR 400.11a): the controller picks among its own
+    /// cards there. The picked cards are the observed collection a later
+    /// `that card`, `it` or `them` names, in their zone.
+    ChooseHidden(HiddenCardChoiceNode),
     /// `CARDS gain(s) flashback until end of turn` (CR 702.34a): a keyword
     /// the cards have where they are, fixed on resolution (CR 611.2c).
     GrantKeyword(CardKeywordGrantNode),
@@ -726,6 +739,20 @@ pub(in crate::oracle::canonical) fn recognize_card_action(
             trial.consume("you")?;
         }
         trial.consume("choose")?;
+        // `choose a card at random in your graveyard`, `choose a card at
+        // random exiled with this artifact`: the game's pick among a named
+        // zone or the source's linked exile, the same hidden-source choice a
+        // card operand reads (`exile a card at random from your hand`).
+        trial.enter("card-action.choose.hidden");
+        match try_recognize_hidden_card_choice(&mut trial) {
+            CollectionOperandAttempt::Recognized(fragment) => {
+                *cursor = trial;
+                return Ok(Some(CardActionNode::ChooseHidden(fragment.node)));
+            }
+            CollectionOperandAttempt::FailedCommitted(failure) => return Err(failure),
+            CollectionOperandAttempt::NotClaimed
+            | CollectionOperandAttempt::RejectedCandidate(_) => {}
+        }
         // `choose target artifact card in your graveyard`: a card target
         // declaration; a permanent target stays with the choose frame.
         trial.enter("card-action.choose.target-cards");
@@ -1340,15 +1367,45 @@ fn try_recognize_hidden_card_choice(
             !phrase.exclude_source && phrase.domain == Some(ObjectKind::Card),
             "a card-domain query without a source exclusion",
         )?;
-        if peek_word(&trial, 0, "at") {
+        if peek_word(&trial, 0, "at") && peek_word(&trial, 1, "random") {
             trial.enter("card-action.hidden-choice.random");
-            trial.consume_phrase(&["at", "random", "from"])?;
-            committed = true;
+            trial.consume_phrase(&["at", "random"])?;
             trial.require(
                 phrase.query.relations().is_empty(),
                 "no player relation on cards chosen at random from a zone",
             )?;
             let predicate = phrase.query.predicate().clone();
+            // `[that was|that were] exiled with SOURCE` (CR 607.2a): the
+            // source's linked exile, read by the shared location tail.
+            let relative = (peek_word(&trial, 0, "that")
+                && (peek_word(&trial, 1, "was") || peek_word(&trial, 1, "were")))
+            .then_some(2)
+            .unwrap_or(0);
+            if peek_word(&trial, relative, "exiled") && peek_word(&trial, relative + 1, "with") {
+                trial.enter("card-action.hidden-choice.random.linked-exile");
+                trial.advance_to(trial.position() + relative)?;
+                committed = true;
+                super::recognize_card_location(&mut trial)?;
+                return Ok(HiddenCardChoiceNode {
+                    quantity,
+                    predicate,
+                    source: HiddenCardSourceNode::LinkedExile,
+                    random: true,
+                });
+            }
+            // `at random from|in ZONE`: one zone of one owner. A random pick
+            // with no zone (`choose a card at random.`) names no candidates
+            // and fails here.
+            trial.enter("card-action.hidden-choice.random.zone");
+            let relation = trial
+                .peek()
+                .filter(|raw| raw.eq_ignore_ascii_case("from") || raw.eq_ignore_ascii_case("in"))
+                .map(str::to_owned)
+                .ok_or_else(|| {
+                    trial.fail("`from|in ZONE` or `exiled with SOURCE` after `at random`")
+                })?;
+            trial.consume(&relation)?;
+            committed = true;
             let (zone, owner) = match recognize_permitted_card_origin(&mut trial)? {
                 PermittedCardOrigin::Zone {
                     zone,
@@ -1356,12 +1413,17 @@ fn try_recognize_hidden_card_choice(
                     additional,
                 } if additional.is_empty() => (zone, owner),
                 _ => {
-                    return Err(trial.fail("one hand or graveyard to choose from at random"));
+                    return Err(
+                        trial.fail("one hand, graveyard or library to choose from at random")
+                    );
                 }
             };
             trial.require(
-                matches!(zone, CardZoneName::Hand | CardZoneName::Graveyard),
-                "a hand or graveyard to choose from at random",
+                matches!(
+                    zone,
+                    CardZoneName::Hand | CardZoneName::Graveyard | CardZoneName::Library
+                ),
+                "a hand, graveyard or library to choose from at random",
             )?;
             return Ok(HiddenCardChoiceNode {
                 quantity,
@@ -2957,6 +3019,7 @@ pub(in crate::oracle::canonical) fn effects_observe_cards(effects: &[LocalEffect
                 | CardActionNode::Reveal(_)
                 | CardActionNode::RevealUntil { .. }
                 | CardActionNode::ChooseFromZone(_)
+                | CardActionNode::ChooseHidden(_)
                 | CardActionNode::ChooseTargetCards(_)
                 | CardActionNode::Move {
                     cards: CardOperandNode::LibraryTop(_),
@@ -3025,6 +3088,7 @@ pub(in crate::oracle::canonical) fn effects_read_only_observed_cards(
                 | CardActionNode::RevealUntil { .. }
                 | CardActionNode::Copy { .. }
                 | CardActionNode::ChooseFromZone(_)
+                | CardActionNode::ChooseHidden(_)
                 | CardActionNode::ChooseTargetCards(_)
                 | CardActionNode::GrantKeyword(_)
                 | CardActionNode::Shuffle { .. } => false,

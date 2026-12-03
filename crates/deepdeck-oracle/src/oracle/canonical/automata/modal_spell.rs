@@ -76,6 +76,23 @@ pub(in crate::oracle::canonical) enum ModeChooserNode {
     #[default]
     Controller,
     Random,
+    /// `An opponent chooses one —`: an opponent of the controller's choice
+    /// picks the modes (CR 700.2e); the controller still makes every other
+    /// declaration of the picked modes.
+    Opponent,
+}
+
+/// The player subject of a modal header (`An opponent chooses one —`), as
+/// a token width and its chooser. `None` when the header starts with the
+/// controller's own `choose`.
+fn mode_chooser_subject(cursor: &OracleTokenCursor<'_>) -> Option<(usize, ModeChooserNode)> {
+    (word_at(cursor, 0, "an") && word_at(cursor, 1, "opponent") && word_at(cursor, 2, "chooses"))
+        .then_some((3, ModeChooserNode::Opponent))
+}
+
+/// `target opponent chooses`: a mode chooser that is itself a target.
+fn target_mode_chooser_subject(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_at(cursor, 0, "target") && word_at(cursor, 1, "opponent") && word_at(cursor, 2, "chooses")
 }
 
 /// `choose one that hasn't been chosen [this turn]`: a mode this ability of
@@ -158,7 +175,9 @@ fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> boo
 /// Structural markers of a modal body: the `choose` head and at least one
 /// mode bullet in the same body. Nothing is consumed.
 pub(in crate::oracle::canonical) fn modal_body_starts(cursor: &OracleTokenCursor<'_>) -> bool {
-    word_at(cursor, 0, "choose")
+    (word_at(cursor, 0, "choose")
+        || mode_chooser_subject(cursor).is_some()
+        || target_mode_chooser_subject(cursor))
         && cursor
             .token_slice(cursor.position(), usize::MAX)
             .iter()
@@ -236,9 +255,33 @@ pub(in crate::oracle::canonical) fn recognize_modal_header_with_sentence(
     header_sentence: &mut dyn FnMut(&mut OracleTokenCursor<'_>) -> MachineResult<bool>,
 ) -> MachineResult<ModalHeaderNode> {
     cursor.enter("modal.header.action");
-    cursor.consume("choose")?;
+    let subject = mode_chooser_subject(cursor);
+    if let Some((width, _)) = subject {
+        cursor.enter("modal.header.chooser");
+        cursor.advance_to(cursor.position() + width)?;
+    } else if target_mode_chooser_subject(cursor) {
+        // CR 601.2b-c: the modes are chosen before any target is; a target
+        // player who chooses the modes has no declaration order.
+        cursor.enter("modal.header.chooser.target");
+        return Err(
+            cursor.fail("a mode chooser that is not a target (CR 601.2b: modes precede targets)")
+        );
+    } else {
+        cursor.consume("choose")?;
+    }
     let count = recognize_mode_count(cursor)?;
     let (chooser, history) = recognize_mode_choice_qualifier(cursor, count)?;
+    let chooser = match subject {
+        Some((_, delegated)) => {
+            cursor.enter("modal.header.chooser.qualifier");
+            cursor.require(
+                chooser == ModeChooserNode::Controller && history.is_none(),
+                "modes an opponent chooses without `at random` or a mode history",
+            )?;
+            delegated
+        }
+        None => chooser,
+    };
     cursor.enter("modal.header.terminator");
     let allow_repeated = if cursor.peek() == Some(HEADER_DASH) {
         cursor.consume(HEADER_DASH)?;
@@ -268,7 +311,7 @@ pub(in crate::oracle::canonical) fn recognize_modal_header_with_sentence(
         return Err(cursor.fail("an em dash or period closing the modal header"));
     };
     cursor.require(
-        !(allow_repeated && (history.is_some() || chooser == ModeChooserNode::Random)),
+        !(allow_repeated && (history.is_some() || chooser != ModeChooserNode::Controller)),
         "a repeatable mode choice made by the controller without a mode history",
     )?;
     cursor.enter("modal.header.first-mode");
