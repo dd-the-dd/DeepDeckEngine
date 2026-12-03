@@ -25,6 +25,11 @@ pub(in crate::oracle::canonical) enum DiscardQuantity {
     /// player (CR 701.9a).
     AnyNumber,
     WholeHand,
+    /// `all QUERY cards [in POSSESSIVE hand]`: every card of the acting
+    /// player's hand that matches the shared card query (CR 701.9a), with
+    /// no choice. The predicate is the object noun phrase's card query
+    /// (`nonland`, `with that name`, `of that color`, a subtype).
+    Matching(crate::oracle::canonical::automata::ObjectPredicate),
 }
 
 impl DiscardQuantity {
@@ -33,7 +38,7 @@ impl DiscardQuantity {
     pub(in crate::oracle::canonical) fn count(&self) -> Option<&NumericExpression> {
         match self {
             Self::Count(count) | Self::UpTo(count) => Some(count),
-            Self::AnyNumber | Self::WholeHand => None,
+            Self::AnyNumber | Self::WholeHand | Self::Matching(_) => None,
         }
     }
 
@@ -68,6 +73,9 @@ pub(in crate::oracle::canonical::automata) fn recognize_player_discard_action_fr
 ) -> MachineResult<PlayerDiscardEffectNode> {
     cursor.enter("effect.player-discard.action");
     let action = recognize_discard_action(cursor, form, |cursor| {
+        if let Some(quantity) = recognize_matching_hand_cards(cursor, form)? {
+            return Ok(quantity);
+        }
         if let Some(quantity) = recognize_whole_hand_quantity(cursor, form)? {
             return Ok(quantity);
         }
@@ -101,9 +109,11 @@ pub(in crate::oracle::canonical::automata) fn recognize_player_discard_action_fr
     let selection = recognize_postfix_selection_method(cursor)?;
     cursor.enter("effect.player-discard.whole-hand-selection");
     cursor.require(
-        action.operand != DiscardQuantity::WholeHand
-            || selection == CollectionSelectionMethod::Choice,
-        "no selection method after a whole-hand discard",
+        !matches!(
+            action.operand,
+            DiscardQuantity::WholeHand | DiscardQuantity::Matching(_)
+        ) || selection == CollectionSelectionMethod::Choice,
+        "no selection method after a whole-hand or every-matching-card discard",
     )?;
     cursor.enter("effect.player-discard.chosen-amount-selection");
     cursor.require(
@@ -144,6 +154,72 @@ fn recognize_chosen_discard_amount(
         return Ok(Some(DiscardQuantity::UpTo(maximum)));
     }
     Ok(None)
+}
+
+/// `all QUERY cards [in|from POSSESSIVE hand]` where the card query is more
+/// than the bare noun: the shared object noun phrase reads the universal
+/// determiner and the card query (CR 701.9a). The bare `all [the] cards in
+/// POSSESSIVE hand` stays the whole-hand reading. A phrase that is not a
+/// universal card-domain query without relations or a source exclusion is
+/// not claimed here, so the whole-hand reader keeps its own failure.
+fn recognize_matching_hand_cards(
+    cursor: &mut OracleTokenCursor<'_>,
+    form: ActingSubject,
+) -> MachineResult<Option<DiscardQuantity>> {
+    use crate::oracle::canonical::automata::{
+        ObjectDeterminer, ObjectKind, ObjectNounPhraseExpectation, ObjectPredicate,
+        recognize_object_noun_phrase,
+    };
+    let word = |cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if !word(cursor, 0, "all") {
+        return Ok(None);
+    }
+    // `all [the] cards in|from ...`: the bare noun is the whole hand.
+    let noun_offset = if word(cursor, 1, "the") { 2 } else { 1 };
+    if word(cursor, noun_offset, "cards")
+        && (word(cursor, noun_offset + 1, "in") || word(cursor, noun_offset + 1, "from"))
+    {
+        return Ok(None);
+    }
+    let mut trial = cursor.clone();
+    trial.enter("effect.player-discard.matching");
+    let Ok(phrase) = recognize_object_noun_phrase(
+        &mut trial,
+        ObjectNounPhraseExpectation::in_domains(&[ObjectKind::Card]),
+    ) else {
+        return Ok(None);
+    };
+    if !matches!(phrase.determiner, Some(ObjectDeterminer::Universal { .. }))
+        || phrase.exclude_source
+        || phrase.domain != Some(ObjectKind::Card)
+        || !phrase.query.relations().is_empty()
+    {
+        return Ok(None);
+    }
+    let predicate = phrase.query.predicate().clone();
+    if predicate == ObjectPredicate::ObjectKind(ObjectKind::Card) {
+        // The bare card noun without a hand holder is not a discard reading.
+        return Ok(None);
+    }
+    // `... in|from POSSESSIVE hand`: an explicit holder must be the acting
+    // player's own hand, as for the whole-hand reading.
+    if word(&trial, 0, "in") || word(&trial, 0, "from") {
+        trial.enter("effect.player-discard.matching.holder");
+        let relation = trial.peek().unwrap_or("in").to_ascii_lowercase();
+        trial.consume(&relation)?;
+        let possessive = if form.third_person { "their" } else { "your" };
+        trial.require(
+            word(&trial, 0, possessive) && word(&trial, 1, "hand"),
+            "the acting player's own hand after every matching card",
+        )?;
+        trial.consume_phrase(&[possessive, "hand"])?;
+    }
+    *cursor = trial;
+    Ok(Some(DiscardQuantity::Matching(predicate)))
 }
 
 /// `[all [the] cards in] POSSESSIVE hand`, where the possessive names the

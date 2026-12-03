@@ -452,6 +452,19 @@ fn lower_local_effect_sequence_with_collections(
                 .object_operand()
                 .map(operand_target_base_ids)
                 .unwrap_or_default(),
+            // `exchange control of this creature and target creature`: the
+            // second member of the pair is one more slot of the same action.
+            LocalEffectNode::ControlChange(ControlChangeEffectNode {
+                objects,
+                change:
+                    ControlChange::Exchange {
+                        second: Some(second),
+                    },
+            }) => {
+                let mut ids = operand_target_base_ids(objects);
+                ids.extend(operand_target_base_ids(second));
+                ids
+            }
             LocalEffectNode::ModifyStats(_)
             | LocalEffectNode::PutCounters(_)
             | LocalEffectNode::MoveCounters(_)
@@ -2252,18 +2265,53 @@ fn lower_local_effect_sequence_with_collections(
                             effects.push(effect);
                         }
                     }
-                    ControlChange::Exchange => {
+                    ControlChange::Exchange { second } => {
                         cursor.enter("lower.control-change.exchange-pair");
-                        let [objects] = objects.as_slice() else {
-                            return Err(EffectSequenceLoweringFailure::FailedInvariant(
-                                cursor.fail("one declared pair of permanents"),
-                            ));
+                        let mut members = objects;
+                        if let Some(second) = second {
+                            members.extend(lower_ordinary_permanent_subject(
+                                cursor,
+                                second,
+                                effect_index,
+                                false,
+                                &permanent_target_base_ids,
+                                &mut used_target_base_ids,
+                                &mut decisions,
+                                &mut target_bindings,
+                            )?);
+                        }
+                        // CR 701.12a-b: one declared set of two, or two
+                        // members read as one pair; a member that is gone or
+                        // illegal on resolution leaves no pair to exchange.
+                        let pair = match members.as_slice() {
+                            [set] if set["kind"] == "chosenTargets" => set.clone(),
+                            [first, second] => {
+                                let member = |value: &Value| match value["kind"].as_str() {
+                                    Some("chosenTarget") => Some(
+                                        json!({"kind": "chosenTargets", "id": value["id"].clone()}),
+                                    ),
+                                    Some("self") => Some(value.clone()),
+                                    _ => None,
+                                };
+                                let (Some(first), Some(second)) = (member(first), member(second))
+                                else {
+                                    return Err(
+                                        EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                                            cursor.fail(
+                                                "a pair of declared targets or this object and a declared target",
+                                            ),
+                                        ),
+                                    );
+                                };
+                                json!({"kind": "union", "sets": [first, second]})
+                            }
+                            _ => {
+                                return Err(EffectSequenceLoweringFailure::FailedInvariant(
+                                    cursor.fail("one declared pair of permanents"),
+                                ));
+                            }
                         };
-                        cursor.require(
-                            objects["kind"] == "chosenTargets",
-                            "one declared pair of permanents",
-                        )?;
-                        effects.push(json!({"kind": "exchangeControl", "objects": objects}));
+                        effects.push(json!({"kind": "exchangeControl", "objects": pair}));
                     }
                 }
             }

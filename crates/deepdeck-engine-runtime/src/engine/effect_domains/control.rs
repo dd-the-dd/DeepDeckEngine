@@ -23,6 +23,27 @@ pub(super) fn movement_is_owned_by_child_frames(effect: &Value) -> bool {
     )
 }
 
+/// The pair an `exchangeControl` swaps (CR 701.12a): one declared target set
+/// of two, or the union of two single members, each a declared target set or
+/// the ability's own source. The runtime collection drops a member that is
+/// gone or illegal on resolution, and the exchange then does nothing
+/// (CR 701.12b).
+pub(super) fn exchanged_pair_supported(objects: &Value) -> bool {
+    let declared =
+        |value: &Value| value_kind(value) == Some("chosenTargets") && value["id"].is_string();
+    match value_kind(objects) {
+        Some("chosenTargets") => declared(objects),
+        Some("union") => objects["sets"].as_array().is_some_and(|sets| {
+            sets.len() == 2
+                && sets.iter().all(|member| {
+                    declared(member) || matches!(value_kind(member), Some("self" | "abilitySource"))
+                })
+                && sets.iter().any(declared)
+        }),
+        _ => false,
+    }
+}
+
 pub(super) fn node_requires_checkpoint(value: &Value) -> bool {
     matches!(value_kind(value), Some("conditional" | "conditionalEffect"))
 }

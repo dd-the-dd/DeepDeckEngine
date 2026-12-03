@@ -25,6 +25,9 @@ pub(in crate::oracle::canonical) enum PlayerDiscardLoweringError {
     MissingBoundPlayer,
     BoundPlayerMismatch,
     UnsupportedNumericExpression,
+    /// The card query of an every-matching-card discard has no card-domain
+    /// lowering, or compares a number the discard cannot validate.
+    UnsupportedCardPredicate,
 }
 
 /// Lowers the typed player-discard node exclusively to existing engine
@@ -102,6 +105,29 @@ pub(in crate::oracle::canonical) fn lower_player_discard_action_for_player(
     let count = match &node.quantity {
         DiscardQuantity::WholeHand => {
             return Ok(vec![json!({ "kind": "discardHand", "player": player })]);
+        }
+        // `discards all QUERY cards`: one discard of every matching card of
+        // the acting player's hand, read on resolution (CR 701.9a). The
+        // collection is the shared hand query; nothing is chosen.
+        DiscardQuantity::Matching(predicate) => {
+            // A numeric comparison needs the program's declarations, which
+            // this child does not see: refused rather than lowered unchecked.
+            if predicate.contains_numeric_comparison() {
+                return Err(PlayerDiscardLoweringError::UnsupportedCardPredicate);
+            }
+            let filter = lower_card_object_predicate(predicate);
+            if filter.is_null() {
+                return Err(PlayerDiscardLoweringError::UnsupportedCardPredicate);
+            }
+            return Ok(vec![json!({
+                "kind": "discardCards",
+                "player": player.clone(),
+                "cards": {
+                    "kind": "cardsInZone",
+                    "zone": hand(player),
+                    "where": filter,
+                },
+            })]);
         }
         // `up to N cards` / `any number of cards`: the discarding player
         // chooses zero to N (or to every) card of their hand, then discards

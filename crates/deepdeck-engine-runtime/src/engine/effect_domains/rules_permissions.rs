@@ -91,10 +91,7 @@ fn supports_known_effect(effect: &Value) -> bool {
                     )
                 })
         }
-        Some("exchangeControl") => {
-            value_kind(&effect["objects"]) == Some("chosenTargets")
-                && effect["objects"]["id"].is_string()
-        }
+        Some("exchangeControl") => super::control::exchanged_pair_supported(&effect["objects"]),
 
         Some("replaceGraveyardWithExileUntilEndOfTurn") => {
             player_reference_supported(&effect["player"])

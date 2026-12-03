@@ -1528,9 +1528,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "effect.draw-cards.unsupported-qualifier",
-            "found": "additional"
+            "automaton": "generic-trigger-program"
           }
         ]
       }

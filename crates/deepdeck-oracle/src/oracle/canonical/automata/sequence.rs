@@ -4131,8 +4131,20 @@ fn recognize_imperative_frame(
                 .peek_ahead(1)
                 .is_some_and(|raw| raw.eq_ignore_ascii_case("strike")) =>
         {
-            super::recognize_double_counters_effect(cursor, name_links, name_failure, context)
-                .map(LocalEffectNode::PutCounters)
+            // `double the number of ... counters` (CR 701.10e) keeps its
+            // reader; every other operand is a numeric characteristic
+            // (`numeric_characteristic_verb.rs`, CR 701.10b-d).
+            if super::double_counters_starts(cursor) {
+                super::recognize_double_counters_effect(cursor, name_links, name_failure, context)
+                    .map(LocalEffectNode::PutCounters)
+            } else {
+                super::recognize_double_characteristic_effect(
+                    cursor,
+                    name_links,
+                    name_failure,
+                    context,
+                )
+            }
         }
         VerbLemma::Move if super::claims_move_counters_effect(cursor) => {
             super::recognize_move_counters_effect(cursor, name_links, name_failure, context)

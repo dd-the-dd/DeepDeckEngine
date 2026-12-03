@@ -247,12 +247,14 @@ fn default_preserves_native_phase_failure_without_fallback() {
         faces: Vec::new(),
     });
     assert_eq!(sanctum.status, "canonical");
+    // Mutated probe (not a real card): `additional` accepts only a literal
+    // integer count, so an `X` count keeps the draw child's explicit refusal.
     for (name, type_line, text, primary_state, candidate_state) in [(
-        "Sylvan Library",
+        "Additional X Draw Probe",
         "Enchantment",
-        "At the beginning of your draw step, you may draw two additional cards. If you do, choose two cards in your hand drawn this turn. For each of those cards, pay 4 life or put the card on top of your library.",
-        "effect.draw-cards.unsupported-qualifier",
-        "effect.draw-cards.unsupported-qualifier",
+        "At the beginning of your draw step, you may draw X additional cards.",
+        "effect.draw-cards.additional",
+        "effect.draw-cards.additional",
     )] {
         let request = OracleCardParseRequest {
             card_name: name.to_string(),

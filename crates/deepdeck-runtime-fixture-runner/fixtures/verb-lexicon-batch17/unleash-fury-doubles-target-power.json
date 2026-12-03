@@ -1,0 +1,52 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "verb-lexicon-batch17/unleash-fury-doubles-target-power",
+  "seed": 17001,
+  "rule": {
+    "kind": "spellAbility",
+    "source": { "kind": "self" },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": [{
+        "id": "targetPermanent",
+        "kind": "chooseTargets",
+        "minimum": 1,
+        "maximum": 1,
+        "candidates": {
+          "kind": "permanents",
+          "where": { "kind": "cardTypeContains", "value": "Creature" }
+        }
+      }]
+    },
+    "effects": [{
+      "kind": "modifyPowerToughness",
+      "object": { "kind": "chosenTarget", "id": "targetPermanent" },
+      "power": { "kind": "powerOf", "object": { "kind": "chosenTarget", "id": "targetPermanent" } },
+      "toughness": { "kind": "integer", "value": 0 },
+      "duration": { "kind": "untilEndOfCurrentTurn" }
+    }]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Fury controller",
+        "hand": [{ "id": "unleash-fury", "name": "Unleash Fury", "typeLine": "Instant", "manaCost": "{0}" }],
+        "battlefield": [
+          { "id": "doubled-creature", "name": "doubled-creature", "typeLine": "Creature", "power": "3", "toughness": "2" }
+        ]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "unleash-fury",
+    "targets": { "targetPermanent": { "permanent": { "instanceId": "player-0:doubled-creature:1" } } }
+  },
+  "assertions": [
+    { "kind": "permanentPowerToughness", "playerId": "player-0", "definitionId": "doubled-creature", "power": 6, "toughness": 2 },
+    { "kind": "stackDepth", "equals": 0 }
+  ]
+}
