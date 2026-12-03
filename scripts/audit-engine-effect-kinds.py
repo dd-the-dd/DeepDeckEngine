@@ -174,7 +174,7 @@ def census(sources):
         for arm in sources[path].arms(name,role):
             for kind in arm['kinds']:target[kind].append(arm)
     # Explicit function roles; never a repository-wide Some/string census.
-    for path,name in [('crates/deepdeck-engine-runtime/src/engine/mod.rs','effect_supported'),('crates/deepdeck-engine-runtime/src/engine/life.rs','direct_life_effect_supported'),
+    for path,name in [(ROOT_VALIDATOR,'effect_supported'),('crates/deepdeck-engine-runtime/src/engine/life.rs','direct_life_effect_supported'),
                       ('crates/deepdeck-engine-runtime/src/engine/validation/damage.rs','damage_effect_supported'),('crates/deepdeck-engine-runtime/src/engine/validation/tokens.rs','token_copy_effect_supported'),
                       ('crates/deepdeck-engine-runtime/src/engine/zone_change_triggers.rs','zone_change_effect_supported')]:
         add(accepted,path,name,'validator-branch')
@@ -200,6 +200,8 @@ def census(sources):
     return accepted,executed
 
 ROOT='crates/deepdeck-engine-runtime/src/engine/mod.rs'
+# The root validator `effect_supported` lives with the other executable-IR validators.
+ROOT_VALIDATOR='crates/deepdeck-engine-runtime/src/engine/support/rules.rs'
 # The root executor opens one simultaneous event batch (CR 603.2c) and routes inside it.
 ROOT_EXECUTORS=('execute_effect','execute_effect_in_batch')
 EVENT_BATCH_SCOPE={'begin_event_batch','end_event_batch'}
@@ -314,7 +316,7 @@ def transparent_wrapper(sources,name,spec):
 def role_conformance(sources):
     """Fail closed when the root adds a delegation the census does not know."""
     root=sources[ROOT]
-    arm=root.whole_function('effect_supported',[],'validator')
+    arm=sources[ROOT_VALIDATOR].whole_function('effect_supported',[],'validator')
     ts=lex(arm['body']);qualified=set()
     for i in range(len(ts)-4):
         if [t.text for t in ts[i+1:i+3]]==[':',':'] and ts[i+4].text=='(':

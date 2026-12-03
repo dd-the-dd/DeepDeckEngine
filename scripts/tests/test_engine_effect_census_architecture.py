@@ -23,8 +23,8 @@ class ArchitectureCensusIntegrationTests(unittest.TestCase):
         # The architecture fingerprint hashes the shared card-domain manifest and vocabulary data.
         self.write_source('crates/deepdeck-card-domain/Cargo.toml','[package]\nname = "deepdeck-card-domain"\n')
         self.write_source('data/oracle-vocabulary/fixture.json','{}\n')
+        self.write_source('crates/deepdeck-engine-runtime/src/engine/support/rules.rs','pub fn effect_supported(effect: &Value) -> bool { false }\n')
         self.write_source('crates/deepdeck-engine-runtime/src/engine/mod.rs','''
-pub fn effect_supported(effect: &Value) -> bool { false }
 fn execute_effect(effect: &Value) -> Result<(), Error> { Ok(()) }
 fn keyword_metadata(effect: &Value) -> bool {
  match value_kind(effect) { Some("amass") => true, _ => false }

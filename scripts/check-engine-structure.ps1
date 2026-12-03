@@ -14,6 +14,10 @@ $ErrorActionPreference = "Stop"
 # to its `<name>_dyn` twin. Any other `P: DecisionProvider` bound or
 # `impl DecisionProvider` argument in a production engine file fails here.
 # Test files (`*_tests.rs`, `tests.rs`, `tests/`) are not checked.
+#
+# Executable-IR validators: free `fn *_supported` items belong in
+# engine/support/ (or the domain module that owns them), not in engine/mod.rs,
+# so validator batches stop colliding in the engine root.
 
 function Get-RepoRelativePath([string]$Root, [string]$Path) {
     return [IO.Path]::GetFullPath($Path).Substring([IO.Path]::GetFullPath($Root).TrimEnd('\', '/').Length).TrimStart('\', '/').Replace('\', '/')
@@ -56,6 +60,18 @@ function Get-CrossCrateModulePaths([string]$Root) {
                     [pscustomobject]@{ Location = "${from}:$($index + 1)"; Edge = "$from -> $to" }
                 }
             }
+        }
+    }
+}
+
+# Free `fn *_supported` validators declared at the top level of a module file.
+function Get-RootFreeValidators([string]$Root, [string]$Path) {
+    $validator = [regex]'^(?:pub(?:\([^)]*\))?\s+)?fn\s+([a-z0-9_]+_supported)\b'
+    $lines = [IO.File]::ReadAllLines($Path)
+    for ($index = 0; $index -lt $lines.Length; $index++) {
+        $match = $validator.Match($lines[$index])
+        if ($match.Success) {
+            [pscustomobject]@{ Location = "$(Get-RepoRelativePath $Root $Path):$($index + 1)"; Name = $match.Groups[1].Value }
         }
     }
 }
@@ -119,6 +135,10 @@ $allowedCrossCratePaths = @(
 foreach ($violation in Get-CrossCrateModulePaths $repoRoot) {
     if ($allowedCrossCratePaths -contains $violation.Edge) { continue }
     $errors.Add("$($violation.Location): #[path] points outside its crate ($($violation.Edge)); move the source into the crate that compiles it")
+}
+
+foreach ($validator in Get-RootFreeValidators $repoRoot (Join-Path $engineRoot 'mod.rs')) {
+    $errors.Add("$($validator.Location): free validator '$($validator.Name)' in engine/mod.rs; put it in engine/support/ or the domain module that owns it")
 }
 
 if ($errors.Count -gt 0) {

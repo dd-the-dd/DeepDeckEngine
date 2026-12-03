@@ -92,18 +92,23 @@ fn supports_known_effect(effect: &Value) -> bool {
         with self.assertRaises(ValueError):retired_list(Path('unused'),b'["retired","retired"]')
 
     def test_new_root_delegation_fails_closed_until_registered(self):
-        source=RustSource('crates/deepdeck-engine-runtime/src/engine/mod.rs',b'''
-fn effect_supported(effect: &Value) -> bool { new_domain::check(effect) }
+        sources={
+            'crates/deepdeck-engine-runtime/src/engine/mod.rs':RustSource('crates/deepdeck-engine-runtime/src/engine/mod.rs',b'''
 fn execute_effect(effect: &Value) -> Result<(), Error> { Ok(()) }
-''')
+'''),
+            'crates/deepdeck-engine-runtime/src/engine/support/rules.rs':RustSource('crates/deepdeck-engine-runtime/src/engine/support/rules.rs',b'''
+fn effect_supported(effect: &Value) -> bool { new_domain::check(effect) }
+''')}
         with self.assertRaisesRegex(ValueError,'unregistered root validator delegation'):
-            role_conformance({'crates/deepdeck-engine-runtime/src/engine/mod.rs':source})
+            role_conformance(sources)
 
     def test_catalogue_cannot_hide_an_unscanned_executor_role(self):
         sources={
             'crates/deepdeck-engine-runtime/src/engine/mod.rs':RustSource('crates/deepdeck-engine-runtime/src/engine/mod.rs',b'''
-fn effect_supported(effect: &Value) -> bool { false }
 fn execute_effect(effect: &Value) -> Result<(), Error> { Ok(()) }
+'''),
+            'crates/deepdeck-engine-runtime/src/engine/support/rules.rs':RustSource('crates/deepdeck-engine-runtime/src/engine/support/rules.rs',b'''
+fn effect_supported(effect: &Value) -> bool { false }
 '''),
             'crates/deepdeck-engine-runtime/src/engine/effect_domains/mod.rs':RustSource('crates/deepdeck-engine-runtime/src/engine/effect_domains/mod.rs',b'''
 fn domain(effect: &Value) -> Option<Domain> {
@@ -114,18 +119,20 @@ fn domain(effect: &Value) -> Option<Domain> {
             role_conformance(sources)
 
     def root_sources(self,in_batch,performer=None):
-        sources={'crates/deepdeck-engine-runtime/src/engine/mod.rs':RustSource('crates/deepdeck-engine-runtime/src/engine/mod.rs',b'''
+        sources={'crates/deepdeck-engine-runtime/src/engine/support/rules.rs':RustSource('crates/deepdeck-engine-runtime/src/engine/support/rules.rs',b'''
 fn effect_supported(effect: &Value) -> bool {
     if let Some(supported) = effect_performer::performer_effect_supported(effect) { return supported; }
     effect_domains::effect_domain_supported(effect).unwrap_or(false)
 }
+''')}
+        sources['crates/deepdeck-engine-runtime/src/engine/mod.rs']=RustSource('crates/deepdeck-engine-runtime/src/engine/mod.rs',b'''
 fn execute_effect(&mut self, effect: &Value) -> Result<(), Error> {
     let scope = self.begin_event_batch();
     let result = self.execute_effect_in_batch(effect);
     self.end_event_batch(scope);
     result
 }
-'''+in_batch)}
+'''+in_batch)
         sources['crates/deepdeck-engine-runtime/src/engine/effect_performer.rs']=RustSource('crates/deepdeck-engine-runtime/src/engine/effect_performer.rs',performer or b'''
 fn performer_effect_supported(effect: &Value) -> Option<bool> {
     let performer = effect.get("performer")?;
