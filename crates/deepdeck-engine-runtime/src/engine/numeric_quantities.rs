@@ -11,7 +11,15 @@
 //!   zone: graveyard | hand | library (printed card filter) | battlefield
 //! { kind: countManaSymbolsAmongCards, zone, where, color, allPlayers? }
 //! { kind: countPlayers, players: filterPlayers }    CR 102.1-102.3 members
+//! { kind: countObjectCounters, object, counter? }   CR 122.1, 608.2h LKI
+//! { kind: countDieResults, binding, parity }        CR 706.2 latest roll
+//! { kind: sourceAttackCount, object: self, scope }  CR 508.1a record
+//! { kind: triggeringSpellKickCount }                CR 702.33d cast record
 //! ```
+//!
+//! `countObjectCounters` reads one resolved object: the live permanent, else
+//! the last known counters of its latest departure. It never reads the
+//! ability's source in place of an unresolved object.
 //!
 //! A shape outside this grammar is refused by `numeric_quantity_supported`;
 //! an unresolvable player makes the value `None`, never zero.
@@ -59,9 +67,62 @@ pub(super) fn numeric_quantity_supported(expression: &Value) -> Option<bool> {
         Some("countPlayers") if expression.get("players").is_some() => {
             super::player_query::countable_population_supported(&expression["players"])
         }
+        Some("countObjectCounters") => {
+            target_reference_supported(&expression["object"])
+                && expression.get("counter").is_none_or(Value::is_string)
+        }
+        Some("countDieResults") => {
+            expression["binding"]
+                .as_str()
+                .is_some_and(|binding| !binding.is_empty())
+                && matches!(expression["parity"].as_str(), Some("odd" | "even"))
+        }
+        Some("sourceAttackCount") => {
+            matches!(
+                value_kind(&expression["object"]),
+                Some("self" | "abilitySource")
+            ) && matches!(expression["scope"].as_str(), Some("game" | "turn"))
+        }
+        Some("triggeringSpellKickCount") => true,
         _ => return None,
     };
     Some(supported)
+}
+
+/// The kinds that read a resolving object, a binding or a source: no
+/// controller-relative value exists without them.
+fn object_relative_quantity(kind: Option<&str>) -> bool {
+    matches!(
+        kind,
+        Some(
+            "countObjectCounters"
+                | "countDieResults"
+                | "sourceAttackCount"
+                | "triggeringSpellKickCount"
+        )
+    )
+}
+
+/// The dice of the latest roll bound under `binding` whose result has the
+/// expression's parity (CR 706.2): `BIND:1..BIND:count` each result. No
+/// roll counts no die.
+fn die_results_of_parity(expression: &Value, bindings: &BTreeMap<String, RuntimeBinding>) -> i32 {
+    let Some(binding) = expression["binding"].as_str() else {
+        return 0;
+    };
+    let even = expression["parity"].as_str() == Some("even");
+    let count = match bindings.get(&format!("{binding}:count")) {
+        Some(RuntimeBinding::Integer(count)) => *count,
+        _ => return 0,
+    };
+    (1..=count)
+        .filter(|index| {
+            matches!(
+                bindings.get(&format!("{binding}:{index}")),
+                Some(RuntimeBinding::Integer(result)) if (result % 2 == 0) == even
+            )
+        })
+        .fold(0_i32, |total, _| total.saturating_add(1))
 }
 
 /// Whether a mana symbol is of the color `symbol` (CR 107.4, 202.2): a
@@ -152,6 +213,10 @@ impl GameEngine {
         player_id: &str,
     ) -> Option<Option<i32>> {
         numeric_quantity_supported(expression)?;
+        // Without a resolving object or source these are undefined, not 0.
+        if object_relative_quantity(value_kind(expression)) {
+            return Some(None);
+        }
         if let Some(value) = self.player_quantity(expression, player_id) {
             return Some(value);
         }
@@ -219,6 +284,9 @@ impl GameEngine {
         if !delegated {
             numeric_quantity_supported(expression)?;
         }
+        if object_relative_quantity(value_kind(expression)) {
+            return Some(self.object_relative_quantity(expression, stack_object, bindings));
+        }
         let reference = expression
             .get("player")
             .or_else(|| expression.get("zone").and_then(|zone| zone.get("player")));
@@ -233,6 +301,107 @@ impl GameEngine {
             return Some(self.numeric_expression(expression, &player_id));
         }
         self.numeric_quantity(expression, &player_id)
+    }
+}
+
+impl GameEngine {
+    /// A quantity of one object the resolving ability names, of its own
+    /// source, or of the program's latest roll (see the module grammar).
+    fn object_relative_quantity(
+        &self,
+        expression: &Value,
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+    ) -> Option<i32> {
+        match value_kind(expression) {
+            Some("countObjectCounters") => {
+                // A bound object that left resolves as a card: the same
+                // instance its departure record describes.
+                let (TargetRef::Permanent { instance_id } | TargetRef::Card { instance_id }) =
+                    self.resolve_target(&expression["object"], stack_object, bindings)?
+                else {
+                    return None;
+                };
+                self.object_counters(&instance_id, expression["counter"].as_str())
+            }
+            Some("countDieResults") => Some(die_results_of_parity(expression, bindings)),
+            Some("sourceAttackCount") => {
+                Some(self.source_attack_count(&stack_object.card, expression["scope"].as_str()?))
+            }
+            Some("triggeringSpellKickCount") => {
+                let count = stack_object
+                    .decisions
+                    .get("triggeringSpellKickCount")?
+                    .as_u64()?;
+                i32::try_from(count).ok()
+            }
+            _ => None,
+        }
+    }
+
+    /// The counters of one permanent (CR 122.1): on the battlefield, its
+    /// current counters; once it left, the counters of its latest departure
+    /// record (CR 608.2h). Without either the value is undefined.
+    pub(super) fn object_counters(&self, instance_id: &str, counter: Option<&str>) -> Option<i32> {
+        if let Some((player_index, card_index)) = self.permanent_position(instance_id) {
+            return Some(counter_total(
+                &self.state.players[player_index].battlefield[card_index].counters,
+                counter,
+            ));
+        }
+        let departure = self.state.events.iter().rev().find(|event| {
+            event.kind == "permanentLeftBattlefield"
+                && event.card_instance_id.as_deref() == Some(instance_id)
+        })?;
+        let counters = departure.detail["lastKnownState"]["counters"].as_object()?;
+        let counters = counters
+            .iter()
+            .filter_map(|(name, amount)| {
+                Some((name.clone(), i32::try_from(amount.as_i64()?).ok()?))
+            })
+            .collect::<BTreeMap<_, _>>();
+        Some(counter_total(&counters, counter))
+    }
+
+    /// The attack declarations of `source` as the object it is now (CR
+    /// 508.1a, 400.7): this game, or this turn. A declaration of an earlier
+    /// incarnation of the same card is another object's attack.
+    pub(super) fn source_attack_count(&self, source: &CardInstance, scope: &str) -> i32 {
+        let identity = self.object_identity_value(&source.instance_id);
+        let count = self
+            .state
+            .events
+            .iter()
+            .filter(|event| {
+                event.kind == "attackerDeclared"
+                    && event.card_instance_id.as_deref() == Some(source.instance_id.as_str())
+                    && (scope == "game" || event.turn_number == self.state.turn_number)
+                    && (identity.is_null()
+                        || event.detail["objectIdentity"].is_null()
+                        || event.detail["objectIdentity"] == identity)
+            })
+            .count();
+        i32::try_from(count).unwrap_or(i32::MAX)
+    }
+
+    /// The source-relative path (static abilities, activation costs): the
+    /// kinds that read the source itself. `None` for any other kind.
+    pub(in crate::engine) fn source_numeric_quantity(
+        &self,
+        expression: &Value,
+        source: Option<&CardInstance>,
+    ) -> Option<Option<i32>> {
+        match value_kind(expression) {
+            Some("sourceAttackCount") => {
+                numeric_quantity_supported(expression)?;
+                Some(
+                    source
+                        .zip(expression["scope"].as_str())
+                        .map(|(source, scope)| self.source_attack_count(source, scope)),
+                )
+            }
+            _ => None,
+        }
     }
 }
 

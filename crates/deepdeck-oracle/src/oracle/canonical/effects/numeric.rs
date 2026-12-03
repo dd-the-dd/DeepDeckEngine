@@ -590,6 +590,25 @@ fn lower_numeric_expression_in_context(
                 "left": lower_numeric_expression_in_context(left, event_binding, target_binding, query_support)?,
                 "right": lower_numeric_expression_in_context(right, event_binding, target_binding, query_support)?,
             })),
+            // `counters on it` naming one object other than the source: a
+            // declared target reads its slot; another singular reference
+            // its bound runtime object. The engine reads the live
+            // permanent, else its last known counters (CR 608.2h).
+            NumericQuantity::Counters {
+                counter,
+                holder: CounterHolder::Object(reference),
+            } => {
+                let object = match reference {
+                    PermanentEffectReference::Target(binding) => target_binding?(*binding)?,
+                    PermanentEffectReference::TargetSet(_) => return None,
+                    reference => bound_permanent_reference_value(*reference, &[])?,
+                };
+                let mut count = json!({ "kind": "countObjectCounters", "object": object });
+                if let Some(counter) = counter {
+                    count["counter"] = json!(counter.as_str());
+                }
+                Some(count)
+            }
             other => lower_numeric_quantity(other),
         },
         NumericExpression::CountDistinctCardTypes { zone, predicate } => {
@@ -899,6 +918,21 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
             }
             Some(count)
         }
+        // CR 702.33d: the kick record of the spell a cast event names; the
+        // cast trigger records it with the event's other spell facts.
+        NumericQuantity::EventSpellKickCount => Some(json!({ "kind": "triggeringSpellKickCount" })),
+        // CR 706.2: the dice of the program's latest roll with that parity.
+        NumericQuantity::DieResultsOfParity { even } => Some(json!({
+            "kind": "countDieResults",
+            "binding": DIE_ROLL_BINDING,
+            "parity": if *even { "even" } else { "odd" },
+        })),
+        // CR 508.1a: the source's attack declarations in that span.
+        NumericQuantity::SourceAttackCount { scope } => Some(json!({
+            "kind": "sourceAttackCount",
+            "object": self_ref(),
+            "scope": scope.ir_name(),
+        })),
         // CR 702.157a: the payments of the repeatable additional cost.
         NumericQuantity::AdditionalCostPaymentCount => Some(json!({
             "kind": "additionalCostPaymentCount",

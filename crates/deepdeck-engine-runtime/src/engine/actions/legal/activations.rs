@@ -227,7 +227,15 @@ impl GameEngine {
                         };
                         if let Some(reduction) = rule
                             .get("manaCostReduction")
-                            .and_then(|expression| self.numeric_expression(expression, &player.id))
+                            .and_then(|expression| {
+                                // The amount reads its source (`other`, its counters).
+                                self.numeric_expression_with_source_and_decisions(
+                                    expression,
+                                    &player.id,
+                                    Some(card),
+                                    &declaration.decisions,
+                                )
+                            })
                             .filter(|reduction| *reduction > 0)
                             && let Some(first_cost) = payable_mana_costs.first_mut()
                         {

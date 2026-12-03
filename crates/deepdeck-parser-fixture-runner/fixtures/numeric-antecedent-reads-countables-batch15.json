@@ -1,0 +1,651 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "numeric-antecedent-reads-countables-batch15",
+  "cases": [
+    {
+      "id": "exact-momentous-fall-its-names-the-sentence-sacrificed-creature",
+      "request": {
+        "cardName": "Momentous Fall",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice a creature.\nYou draw cards equal to the sacrificed creature's power, then you gain life equal to its toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-sacrificed-toughness-then-its-power-for-opponents",
+      "request": {
+        "cardName": "Probe Sentence Cost Antecedent",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice a creature.\nEach opponent loses life equal to the sacrificed creature's toughness, then you gain life equal to its power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "combination-sacrificed-toughness-for-each-color-it-is",
+      "request": {
+        "cardName": "Probe Sacrificed Toughness Per Color",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice a creature.\nYou gain life equal to the sacrificed creature's toughness for each color it is.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-its-without-a-sentence-cost-antecedent",
+      "request": {
+        "cardName": "Probe Bare Possessive",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice a creature.\nYou gain life equal to its toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "numeric.possessive.antecedent"
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "near-miss-its-power-when-it-is-a-player",
+      "request": {
+        "cardName": "Probe Player Possessive",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Target player loses life equal to its power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exact-clown-car-odd-and-even-die-results",
+      "request": {
+        "cardName": "Clown Car",
+        "typeLine": "Artifact — Vehicle",
+        "manaCost": "{X}",
+        "oracleText": "When this Vehicle enters, roll X six-sided dice. For each odd result, create a 1/1 white Clown Robot artifact creature token. For each even result, put a +1/+1 counter on this Vehicle.\nCrew 2",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countDieResults"
+              },
+              {
+                "pointer": "",
+                "contains": "\"parity\":\"odd\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"parity\":\"even\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-even-results-draw-cards",
+      "request": {
+        "cardName": "Probe Even Dice",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "When this artifact enters, roll two six-sided dice. For each even result, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countDieResults"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-flips-you-win-draw-cards",
+      "request": {
+        "cardName": "Probe Flip Wins",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Flip three coins. For each flip you win, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "randomOutcomeValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-odd-result-without-a-roll",
+      "request": {
+        "cardName": "Probe Rollless Parity",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "For each odd result, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.random-outcome.reader"
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exact-rampaging-ursaguana-times-this-creature-attacked",
+      "request": {
+        "cardName": "Rampaging Ursaguana",
+        "typeLine": "Creature — Bear Lizard Mutant",
+        "manaCost": "{4}{G}{G}",
+        "oracleText": "Trample, ward {2}, haste\nRampaging Ursaguana gets +2/+2 for each time this creature attacked this game.\nDisguise {2}{G}{G}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sourceAttackCount"
+              },
+              {
+                "pointer": "",
+                "contains": "\"scope\":\"game\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-times-it-has-attacked-this-turn",
+      "request": {
+        "cardName": "Probe Attack Count",
+        "typeLine": "Creature — Soldier",
+        "manaCost": "{2}{W}",
+        "oracleText": "Probe Attack Count gets +1/+0 for each time it has attacked this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sourceAttackCount"
+              },
+              {
+                "pointer": "",
+                "contains": "\"scope\":\"turn\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-verazol-mana-spent-to-cast-it",
+      "request": {
+        "cardName": "Verazol, the Split Current",
+        "typeLine": "Legendary Creature — Serpent",
+        "manaCost": "{X}{G}{U}",
+        "oracleText": "Verazol enters with a +1/+1 counter on it for each mana spent to cast it.\nWhenever you cast a kicked spell, you may remove two +1/+1 counters from Verazol. If you do, copy that spell. You may choose new targets for the copy. (A copy of a permanent spell becomes a token.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "manaSpentToCast"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-blue-pair-spent-halves-the-blue-mana",
+      "request": {
+        "cardName": "Probe Symbol Pair",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "When this creature enters, draw a card for each {U}{U} spent to cast it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "manaSpentToCast"
+              },
+              {
+                "pointer": "",
+                "contains": "\"symbol\":\"U\""
+              },
+              {
+                "pointer": "",
+                "contains": "divide"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-black-mana-spent-to-cast-this-spell",
+      "request": {
+        "cardName": "Probe Typed Mana Spent",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{B}",
+        "oracleText": "Each opponent loses 1 life for each black mana spent to cast this spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"symbol\":\"B\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-bat-colony-mana-from-a-cave-is-not-recorded",
+      "request": {
+        "cardName": "Bat Colony",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "When this enchantment enters, create a 1/1 black Bat creature token with flying for each mana from a Cave spent to cast it.\nWhenever a Cave you control enters, put a +1/+1 counter on target creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.mana-spent.provenance"
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "near-miss-snow-symbol-spent-is-not-recorded",
+      "request": {
+        "cardName": "Probe Snow Spent",
+        "typeLine": "Snow Sorcery",
+        "manaCost": "{X}{S}",
+        "oracleText": "Draw a card for each {S} spent to cast this spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.mana-spent.symbols"
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exact-spell-contortion-name-was-kicked",
+      "request": {
+        "cardName": "Spell Contortion",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Multikicker {1}{U} (You may pay an additional {1}{U} any number of times as you cast this spell.)\nCounter target spell unless its controller pays {2}. Draw a card for each time Spell Contortion was kicked.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "kickCount"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rumbling-aftershocks-times-that-spell-was-kicked",
+      "request": {
+        "cardName": "Rumbling Aftershocks",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{R}",
+        "oracleText": "Whenever you cast a kicked spell, you may have this enchantment deal damage to any target equal to the number of times that spell was kicked.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringSpellKickCount"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-spell-was-kicked-without-a-cast-event",
+      "request": {
+        "cardName": "Probe Eventless Kick",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Draw a card for each time that spell was kicked.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.cast-payment.event-spell"
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exact-tamiyos-logbook-reduction-for-each-other-artifact",
+      "request": {
+        "cardName": "Tamiyo's Logbook",
+        "typeLine": "Artifact — Book",
+        "manaCost": "{2}{U}",
+        "oracleText": "{5}{U}, {T}: Draw a card. This ability costs {1} less to activate for each other artifact you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-vindictive-flamestoker-reduction-for-each-oil-counter",
+      "request": {
+        "cardName": "Vindictive Flamestoker",
+        "typeLine": "Creature — Phyrexian Wizard",
+        "manaCost": "{R}",
+        "oracleText": "Whenever you cast a noncreature spell, put an oil counter on this creature.\n{6}{R}, Sacrifice this creature: Discard your hand, then draw four cards. This ability costs {1} less to activate for each oil counter on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-diary-of-dreams-reduction-for-each-page-counter",
+      "request": {
+        "cardName": "Diary of Dreams",
+        "typeLine": "Artifact — Book",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast an instant or sorcery spell, put a page counter on this artifact.\n{5}, {T}: Draw a card. This ability costs {1} less to activate for each page counter on this artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-deepwood-denizen-reduction-for-each-counter-on-creatures",
+      "request": {
+        "cardName": "Deepwood Denizen",
+        "typeLine": "Creature — Elf Warrior",
+        "manaCost": "{2}{G}",
+        "oracleText": "Vigilance (Attacking doesn't cause this creature to tap.)\n{5}{G}, {T}: Draw a card. This ability costs {1} less to activate for each +1/+1 counter on creatures you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-etherium-pteramander-reduction-for-each-other-artifact",
+      "request": {
+        "cardName": "Etherium Pteramander",
+        "typeLine": "Artifact Creature — Salamander Drake",
+        "manaCost": "{B}",
+        "oracleText": "Flying\nThis creature can block only creatures with flying.\n{6}{B}: Adapt 4. This ability costs {1} less to activate for each other artifact you control. (If this creature has no +1/+1 counters on it, put four +1/+1 counters on it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-counters-on-it-after-exiling-a-target",
+      "request": {
+        "cardName": "Probe Counters On It",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{G}",
+        "oracleText": "Exile target creature. You gain 2 life for each +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countObjectCounters"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

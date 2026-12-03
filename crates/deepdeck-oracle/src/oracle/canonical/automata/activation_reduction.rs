@@ -9,9 +9,9 @@ use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     CostAdjustmentCondition, ManaCostNode, NumericExpression, ObjectControllerScope,
     ObjectPredicate, ObjectQueryNode, ReductionDelta, recognize_cost_adjustment_condition,
-    recognize_mana_cost, recognize_object_collection, recognize_object_query,
-    recognize_optional_amount_reminder, recognize_source_reference, recognize_where_x_definition,
-    where_x_definition_starts,
+    recognize_for_each_count, recognize_mana_cost, recognize_object_collection,
+    recognize_object_query, recognize_optional_amount_reminder, recognize_source_reference,
+    recognize_where_x_definition, where_x_definition_starts,
 };
 
 /// The amount an activation reduction removes from the generic component.
@@ -40,7 +40,6 @@ enum ActivationReductionState {
     Amount,
     Reduction,
     Quantifier,
-    Selector,
     Condition,
     Terminator,
     Complete,
@@ -101,13 +100,13 @@ pub(in crate::oracle::canonical) fn recognize_activation_cost_reduction(
                         ));
                         ActivationReductionState::Condition
                     }
-                    Some(ReductionDelta::Generic(_))
+                    Some(ReductionDelta::Generic(generic))
                         if cursor
                             .peek()
                             .is_some_and(|raw| raw.eq_ignore_ascii_case("for")) =>
                     {
-                        cursor.consume_phrase(&["for", "each"])?;
-                        ActivationReductionState::Selector
+                        amount = Some(recognize_per_count_reduction(cursor, i64::from(generic))?);
+                        ActivationReductionState::Condition
                     }
                     Some(ReductionDelta::Generic(generic)) => {
                         amount = Some(ActivationReductionAmount::Expression(
@@ -117,26 +116,6 @@ pub(in crate::oracle::canonical) fn recognize_activation_cost_reduction(
                     }
                     None => return Err(cursor.fail("a populated reduction delta")),
                 }
-            }
-            ActivationReductionState::Selector => {
-                cursor.enter("activation-reduction.selector");
-                let query = recognize_object_query(cursor)?;
-                cursor.require(
-                    query.controller == Some(ObjectControllerScope::AbilityController),
-                    "a permanent selector controlled by the ability controller",
-                )?;
-                cursor.require(
-                    query.denotes_battlefield_permanents(),
-                    "a battlefield-permanent selector",
-                )?;
-                let Some(ReductionDelta::Generic(generic)) = delta else {
-                    return Err(cursor.fail("a generic reduction per permanent"));
-                };
-                amount = Some(ActivationReductionAmount::PerControlledPermanent {
-                    generic: i64::from(generic),
-                    selector: query.predicate,
-                });
-                ActivationReductionState::Condition
             }
             ActivationReductionState::Condition => {
                 cursor.enter("activation-reduction.condition");
@@ -161,6 +140,52 @@ pub(in crate::oracle::canonical) fn recognize_activation_cost_reduction(
             }
         };
     }
+}
+
+/// Whether the counted operand of `for each` ends where the reduction does:
+/// before the terminator or the condition introducer.
+fn reduction_operand_complete(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor.peek().is_some_and(|raw| {
+        raw == "."
+            || ["if", "as", "during"]
+                .iter()
+                .any(|word| raw.eq_ignore_ascii_case(word))
+    })
+}
+
+/// `{N} less to activate for each COUNTABLE` (CR 601.2f via 602.2b): `N`
+/// times the shared `for each` count, the same child the casting reduction
+/// reads (`other artifacts you control`, `oil counters on this creature`,
+/// `+1/+1 counters on creatures you control`). A plain collection of
+/// permanents you control keeps its established per-permanent amount; every
+/// other countable is the shared numeric expression, or the child's
+/// diagnostic. The source of the ability is the count's source, so `other`
+/// excludes it (the activation evaluates the amount with that source).
+fn recognize_per_count_reduction(
+    cursor: &mut OracleTokenCursor<'_>,
+    generic: i64,
+) -> MachineResult<ActivationReductionAmount> {
+    cursor.enter("activation-reduction.selector");
+    let mut trial = cursor.clone();
+    if trial.consume_phrase(&["for", "each"]).is_ok()
+        && let Ok(query) = recognize_object_query(&mut trial)
+        && query.controller == Some(ObjectControllerScope::AbilityController)
+        && query.denotes_battlefield_permanents()
+        && !query.exclude_source
+        && reduction_operand_complete(&trial)
+    {
+        *cursor = trial;
+        return Ok(ActivationReductionAmount::PerControlledPermanent {
+            generic,
+            selector: query.predicate,
+        });
+    }
+    let count = recognize_for_each_count(cursor)?;
+    Ok(ActivationReductionAmount::Expression(if generic == 1 {
+        count
+    } else {
+        NumericExpression::multiply(NumericExpression::from(generic), count)
+    }))
 }
 
 /// The activated abilities a static cost modification applies to (CR 602.2b
