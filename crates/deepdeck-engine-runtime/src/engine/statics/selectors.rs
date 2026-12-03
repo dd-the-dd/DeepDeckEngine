@@ -1,0 +1,238 @@
+//! Static-ability selectors and the battlefield static modifiers that use them.
+
+use super::super::*;
+
+impl GameEngine {
+    pub(in crate::engine) fn static_modifier_matches_permanent_name(
+        source: &CardInstance,
+        modifier: &Value,
+        permanent: &CardInstance,
+    ) -> bool {
+        let stored_reference = match value_kind(modifier) {
+            Some("prohibitActivation") => &modifier["abilities"]["sourceWhere"]["value"],
+            Some("grantAbility") => &modifier["objects"]["where"]["operands"][1]["value"],
+            _ => return false,
+        };
+        let Some(decision_id) = stored_reference["decisionId"].as_str() else {
+            return false;
+        };
+        stored_decision_value(&source.definition, decision_id)
+            .is_some_and(|name| permanent.definition.name.eq_ignore_ascii_case(name))
+    }
+
+    pub(in crate::engine) fn static_card_filter_matches(
+        source: &CardInstance,
+        definition: &CardDefinition,
+        filter: &Value,
+    ) -> bool {
+        if value_kind(filter) == Some("nameEquals")
+            && value_kind(&filter["value"]) == Some("storedDecision")
+        {
+            return filter["value"]["decisionId"]
+                .as_str()
+                .and_then(|decision_id| stored_decision_value(&source.definition, decision_id))
+                .is_some_and(|name| definition.name.eq_ignore_ascii_case(name));
+        }
+        matches_card_filter(definition, filter)
+    }
+
+    pub(in crate::engine) fn static_selector_relations_match(
+        source: &CardInstance,
+        selector: &Value,
+        permanent: &CardInstance,
+    ) -> bool {
+        let controller_matches = match value_kind(&selector["controller"]) {
+            None => true,
+            Some("controllerOf") => permanent.controller == source.controller,
+            Some("opponentsOf") => permanent.controller != source.controller,
+            Some("playersExcept") => permanent.controller != source.controller,
+            _ => false,
+        };
+        let ownership_matches = match selector.get("ownership").and_then(Value::as_str) {
+            None => !selector.get("ownership").is_some(),
+            Some("owned") => permanent.owner == source.controller,
+            Some("notOwned") => permanent.owner != source.controller,
+            _ => false,
+        };
+        controller_matches && ownership_matches
+    }
+
+    pub(in crate::engine) fn static_selector_matches(
+        source: &CardInstance,
+        selector: &Value,
+        permanent: &CardInstance,
+    ) -> bool {
+        match value_kind(selector) {
+            Some("self") => source.instance_id == permanent.instance_id,
+            Some("attachedPermanent") => {
+                value_kind(&selector["attachment"]) == Some("self")
+                    && source.attached_to.as_deref() == Some(permanent.instance_id.as_str())
+            }
+            Some("permanents") => {
+                let filter_matches = if value_kind(&selector["where"]) == Some("chosenCreatureType")
+                {
+                    Self::chosen_creature_type_matches(
+                        source,
+                        object_predicate::DefinitionView::for_permanent(permanent),
+                        &selector["where"],
+                    )
+                } else {
+                    matches_permanent_filter(permanent, &selector["where"])
+                };
+                Self::static_selector_relations_match(source, selector, permanent)
+                    && !(selector["excludeSource"].as_bool().unwrap_or(false)
+                        && source.instance_id == permanent.instance_id)
+                    && filter_matches
+            }
+            _ => false,
+        }
+    }
+
+    /// Matches selectors used by combat block restrictions against effective
+    /// battlefield characteristics. In particular, `hasKeyword` must observe
+    /// granted and lost abilities at the moment blockers are declared rather
+    /// than only the printed definition.
+    pub(in crate::engine) fn block_restriction_selector_matches(
+        &self,
+        source: &CardInstance,
+        selector: &Value,
+        permanent: &CardInstance,
+    ) -> bool {
+        let bound = self.bind_static_source_selector(selector, source);
+        let selector = bound.as_ref();
+        if value_kind(selector) != Some("permanents") {
+            return Self::static_selector_matches(source, selector, permanent);
+        }
+        let controller_matches = match value_kind(&selector["controller"]) {
+            None => true,
+            Some("controllerOf") => permanent.controller == source.controller,
+            Some("opponentsOf") => permanent.controller != source.controller,
+            _ => false,
+        };
+        controller_matches
+            && !(selector["excludeSource"].as_bool().unwrap_or(false)
+                && source.instance_id == permanent.instance_id)
+            && self.permanent_matches_effective_filter(permanent, &selector["where"])
+    }
+
+    pub(in crate::engine) fn static_keyword_selector_matches(
+        &self,
+        source: &CardInstance,
+        selector: &Value,
+        permanent: &CardInstance,
+    ) -> bool {
+        if value_kind(selector) == Some("spells") {
+            let controller_matches = match value_kind(&selector["controller"]) {
+                None => true,
+                Some("controllerOf") => permanent.controller == source.controller,
+                Some("opponentsOf") => permanent.controller != source.controller,
+                _ => false,
+            };
+            return controller_matches
+                && self
+                    .state
+                    .stack
+                    .iter()
+                    .any(|object| object.card.instance_id == permanent.instance_id)
+                && matches_card_filter(
+                    object_predicate::DefinitionView::for_permanent(permanent),
+                    &selector["where"],
+                );
+        }
+        if value_kind(selector) != Some("permanents")
+            || !rule_contains_kind(&selector["where"], "isEquipped")
+        {
+            return Self::static_selector_matches(source, selector, permanent)
+                && self.static_selector_history_matches(source, selector, permanent);
+        }
+        let controller_matches = match value_kind(&selector["controller"]) {
+            None => true,
+            Some("controllerOf") => permanent.controller == source.controller,
+            Some("opponentsOf") => permanent.controller != source.controller,
+            _ => false,
+        };
+        controller_matches
+            && !(selector["excludeSource"].as_bool().unwrap_or(false)
+                && source.instance_id == permanent.instance_id)
+            && self.permanent_matches_effective_filter(permanent, &selector["where"])
+            && self.static_selector_history_matches(source, selector, permanent)
+    }
+
+    fn static_selector_history_matches(
+        &self,
+        source: &CardInstance,
+        selector: &Value,
+        permanent: &CardInstance,
+    ) -> bool {
+        let Some(history) = selector.get("history") else {
+            return true;
+        };
+        match value_kind(history) {
+            Some("receivedCountersPlacedBy") => {
+                let minimum = integer_value(&history["minimum"]).unwrap_or(1).max(1);
+                let counter = history["counter"].as_str().unwrap_or_default();
+                self.state
+                    .events
+                    .iter()
+                    .filter(|event| {
+                        event.turn_number == self.state.turn_number
+                            && event.kind == "countersPlaced"
+                            && event.card_instance_id.as_deref()
+                                == Some(permanent.instance_id.as_str())
+                            && event.detail["counter"].as_str() == Some(counter)
+                            && event.detail["placedByPlayerId"].as_str()
+                                == Some(source.controller.as_str())
+                    })
+                    .filter_map(|event| event.detail["count"].as_i64())
+                    .map(|count| count as i32)
+                    .sum::<i32>()
+                    >= minimum
+            }
+            _ => false,
+        }
+    }
+
+    pub(in crate::engine) fn chosen_creature_type_matches<'a>(
+        source: &CardInstance,
+        object: impl Into<object_predicate::DefinitionView<'a>>,
+        filter: &Value,
+    ) -> bool {
+        let object = object.into();
+        let decision_id = filter["decisionId"]
+            .as_str()
+            .unwrap_or("chosenCreatureType");
+        stored_decision_value(&source.definition, decision_id).is_some_and(|chosen_type| {
+            object.has_keyword("changeling")
+                || type_line_contains(&object.definition().type_line, chosen_type)
+        })
+    }
+
+    pub(in crate::engine) fn battlefield_static_modifiers(&self) -> Vec<(CardInstance, Value)> {
+        self.with_granted_static_modifiers(
+            self.battlefield_static_modifier_sites()
+                .into_iter()
+                .filter(|site| self.static_modifier_site_is_active(site))
+                .map(|site| (site.source, site.modifier))
+                .collect(),
+        )
+    }
+
+    pub(in crate::engine) fn eminence_static_modifiers(&self) -> Vec<(CardInstance, Value)> {
+        self.state
+            .players
+            .iter()
+            .flat_map(|player| player.command_zone.iter())
+            .flat_map(|source| {
+                source
+                    .definition
+                    .printed_rules()
+                    .iter()
+                    .filter(|rule| eminence_static_rule_supported(rule))
+                    .flat_map(|rule| rule["modifiers"].as_array().into_iter().flatten())
+                    .cloned()
+                    .map(|modifier| (source.clone(), modifier))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+}
