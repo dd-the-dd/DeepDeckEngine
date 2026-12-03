@@ -19,6 +19,8 @@ pub struct GameEngine {
     pub(in crate::engine) target_numeric_contexts: object_lki::TargetNumericContexts,
     pub(in crate::engine) source_lki_contexts: source_lki::SourceLkiContexts,
     pub(in crate::engine) force_end_turn: bool,
+    /// The forced turn end came from an `end the turn` effect (CR 723.1).
+    pub(in crate::engine) turn_ended_by_effect: bool,
     pub(in crate::engine) event_batches: event_batch::EventBatchState,
     /// Effective characteristics of departed objects, per incarnation (LKI).
     pub(in crate::engine) departure_characteristics:
@@ -257,6 +259,7 @@ impl GameEngine {
             target_numeric_contexts: object_lki::TargetNumericContexts::default(),
             source_lki_contexts: source_lki::SourceLkiContexts::default(),
             force_end_turn: false,
+            turn_ended_by_effect: false,
             event_batches: event_batch::EventBatchState::default(),
             departure_characteristics: BTreeMap::new(),
             graveyard_observer_frame: None,
@@ -300,6 +303,7 @@ impl GameEngine {
             target_numeric_contexts: object_lki::TargetNumericContexts::default(),
             source_lki_contexts: source_lki::SourceLkiContexts::default(),
             force_end_turn: false,
+            turn_ended_by_effect: false,
             event_batches: event_batch::EventBatchState::default(),
             departure_characteristics: BTreeMap::new(),
             graveyard_observer_frame: None,

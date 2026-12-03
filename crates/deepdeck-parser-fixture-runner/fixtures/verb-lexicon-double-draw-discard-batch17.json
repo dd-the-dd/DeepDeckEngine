@@ -580,6 +580,112 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-time-stop",
+      "request": {
+        "cardName": "Time Stop",
+        "typeLine": "Instant",
+        "manaCost": "{4}{U}{U}",
+        "oracleText": "End the turn. (Exile all spells and abilities from the stack, including this card. The player whose turn it is discards down to their maximum hand size. Damage wears off, and \"this turn\" and \"until end of turn\" effects end.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "endTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sundial-of-the-infinite",
+      "request": {
+        "cardName": "Sundial of the Infinite",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{1}, {T}: End the turn. Activate only during your turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "endTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-draw-then-end-the-turn",
+      "request": {
+        "cardName": "End Turn Sequence Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Draw a card, then end the turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "endTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-end-the-combat-phase-is-refused",
+      "request": {
+        "cardName": "End Combat Phase Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "End the combat phase.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.keyword-action.end.turn"
+          }
+        ]
+      }
     }
   ]
 }

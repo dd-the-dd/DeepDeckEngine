@@ -324,7 +324,8 @@ fn domain(effect: &Value) -> Option<Domain> {
             | "winGame"
             | "grantExtraTurn"
             | "ventureDungeon"
-            | "restrictPlayerActions",
+            | "restrictPlayerActions"
+            | "endTurn",
         ) => Some(Domain::PlayerStatus),
         Some("becomeMonarch" | "takeInitiative" | "temptWithRing" | "skipTurnPart") => {
             Some(Domain::PlayerDesignations)

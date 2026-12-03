@@ -2594,6 +2594,9 @@ pub(super) enum ControllerKeywordAction {
     /// `planeswalk`, `abandon this scheme`, `set that scheme in motion`
     /// (CR 701.31-701.33, `command_zone_action.rs`).
     CommandZone(CommandZoneKeywordAction),
+    /// `end the turn` (CR 723.1): the stack is exiled, combat ends and the
+    /// turn proceeds to its cleanup step.
+    EndTurn,
 }
 
 impl ControllerKeywordAction {
@@ -2604,6 +2607,7 @@ impl ControllerKeywordAction {
             "discover" => Some(Self::Discover),
             "learn" => Some(Self::Learn),
             "manifest" => Some(Self::Manifest),
+            "end" => Some(Self::EndTurn),
             other => lexical_controller_action(other).or_else(|| {
                 CommandZoneKeywordAction::from_imperative_verb(other).map(Self::CommandZone)
             }),

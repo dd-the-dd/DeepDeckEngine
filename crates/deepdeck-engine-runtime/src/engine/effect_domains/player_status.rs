@@ -12,6 +12,8 @@ fn supports_known_effect(effect: &Value) -> bool {
         Some("grantExtraTurn") => player_reference_supported(&effect["player"]),
         Some("grantNoMaximumHandSize") => player_reference_supported(&effect["player"]),
         Some("loseGame" | "winGame") => player_reference_supported(&effect["player"]),
+        // CR 723.1: no operand; the turn domain owns the action.
+        Some("endTurn") => effect.as_object().is_some_and(|fields| fields.len() == 1),
 
         Some("ventureDungeon") => {
             player_reference_supported(&effect["player"])
@@ -84,6 +86,7 @@ impl GameEngine {
         provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         match value_kind(effect) {
+            Some("endTurn") => self.end_the_turn(stack_object)?,
             Some("grantNoMaximumHandSize") => {
                 let Some(player_id) =
                     self.resolve_player(&effect["player"], stack_object, bindings)
