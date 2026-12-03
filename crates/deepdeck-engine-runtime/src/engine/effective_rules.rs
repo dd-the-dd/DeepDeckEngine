@@ -91,9 +91,38 @@ pub(super) fn granted_rule_modifier_supported(modifier: &Value) -> Option<bool> 
                 && granted_card_rule_supported(&modifier["ability"]),
         ),
         // CR 115.4: cards of a population that can't be targeted.
-        Some("cardsCantBeTargeted") => Some(card_population_supported(&modifier["cards"])),
+        Some("cardsCantBeTargeted") => Some(
+            card_population_supported(&modifier["cards"])
+                && card_targeting_sources_supported(&modifier["sources"]),
+        ),
         _ => None,
     }
+}
+
+/// The targeting sources of a card-population prohibition (the shared
+/// `cantBeTargeted` branches). A card target is chosen and checked knowing
+/// only the targeting player, not the spell or ability, so only branches
+/// that depend on nothing else are evaluated: no source characteristics, and
+/// the same controller scopes for spells as for abilities. Any other branch
+/// set is refused instead of being approximated.
+fn card_targeting_sources_supported(sources: &Value) -> bool {
+    let Some(branches) = sources.as_array().filter(|branches| !branches.is_empty()) else {
+        return false;
+    };
+    let scopes = |kind: &str| {
+        let mut scopes = branches
+            .iter()
+            .filter(|branch| branch["stackObject"].as_str() == Some(kind))
+            .map(|branch| value_kind(&branch["controller"]).unwrap_or("any"))
+            .collect::<Vec<_>>();
+        scopes.sort_unstable();
+        scopes.dedup();
+        scopes
+    };
+    branches.iter().all(|branch| {
+        static_object_prohibitions::targeting_source_supported(branch)
+            && branch.get("where").is_none()
+    }) && scopes("spell") == scopes("ability")
 }
 
 /// The card zones a card population may name: a population is never the
@@ -823,8 +852,13 @@ impl GameEngine {
     }
 
     /// CR 115.4: whether a card outside the battlefield belongs to a
-    /// population that can't be the target of spells or abilities.
-    pub(super) fn card_targeting_prohibited(&self, instance_id: &str) -> bool {
+    /// population that can't be the target of the spells or abilities
+    /// `targeting_controller` controls.
+    pub(super) fn card_targeting_prohibited(
+        &self,
+        instance_id: &str,
+        targeting_controller: &str,
+    ) -> bool {
         let modifiers = self.card_population_modifiers("cardsCantBeTargeted");
         if modifiers.is_empty() {
             return false;
@@ -849,7 +883,17 @@ impl GameEngine {
                                 card,
                                 zone,
                                 &player.id,
-                            )
+                            ) && modifier["sources"].as_array().is_some_and(|branches| {
+                                branches.iter().any(|branch| {
+                                    match value_kind(&branch["controller"]) {
+                                        None => true,
+                                        Some("opponentsOf") => {
+                                            targeting_controller != source.controller
+                                        }
+                                        Some(_) => targeting_controller == source.controller,
+                                    }
+                                })
+                            })
                         })
                     })
             })

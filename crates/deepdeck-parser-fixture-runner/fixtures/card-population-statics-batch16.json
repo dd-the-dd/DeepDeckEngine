@@ -584,6 +584,100 @@
           }
         ]
       }
+    },
+    {
+      "id": "sibling-cannot-singular-target-spells-your-opponents-control-population",
+      "request": {
+        "cardName": "Population Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Cards in your graveyard cannot be the target of spells your opponents control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"cardsCantBeTargeted\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"stackObject\":\"spell\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"opponentsOf\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-white-spells-or-abilities-from-sources-population",
+      "request": {
+        "cardName": "Population Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Cards in graveyards can't be the targets of white spells or abilities from black sources.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"cardsCantBeTargeted\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"stackObject\":\"ability\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"where\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-adjacent-source-characteristics-population-refused",
+      "request": {
+        "cardName": "Population Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Cards in graveyards can't be the targets of white artifact spells.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "static.targeting-prohibition.characteristic-sequence"
+          }
+        ]
+      }
     }
   ]
 }

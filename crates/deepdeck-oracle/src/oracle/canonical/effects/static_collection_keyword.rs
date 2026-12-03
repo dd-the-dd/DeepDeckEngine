@@ -291,8 +291,9 @@ fn lower_static_card_population(
 ) -> MachineResult<CanonicalRuleDraft> {
     let cards = lower_card_population(cursor, &node.cards)?;
     let modifiers = match &node.predicate {
-        PopulationStaticPredicateNode::Untargetable => {
-            vec![json!({"kind":"cardsCantBeTargeted", "cards":cards})]
+        PopulationStaticPredicateNode::Untargetable(prohibition) => {
+            let sources = lower_targeting_prohibition_sources(cursor, prohibition)?;
+            vec![json!({"kind":"cardsCantBeTargeted", "cards":cards, "sources":sources})]
         }
         PopulationStaticPredicateNode::Keyword(keyword) => {
             let rules = population_keyword_rules(cursor, keyword)?;

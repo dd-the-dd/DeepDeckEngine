@@ -217,6 +217,30 @@ fn divided_damage_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     false
 }
 
+/// The one reader of a division policy (CR 601.2d), shared by the damage
+/// frame and the next-N prevention shield:
+///
+/// ```text
+/// Division := "divided" ("as" "you" "choose" | "evenly" "," "rounded" "down" ",")
+/// ```
+///
+/// The caller decides which policies its frame can represent.
+pub(in crate::oracle::canonical) fn recognize_damage_division(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<DamageDivision> {
+    cursor.enter("effect.damage.divided.policy");
+    cursor.consume("divided")?;
+    if peek_is(cursor, "as") {
+        cursor.consume_phrase(&["as", "you", "choose"])?;
+        Ok(DamageDivision::Chosen)
+    } else if peek_is(cursor, "evenly") {
+        cursor.consume_phrase(&["evenly", ",", "rounded", "down", ","])?;
+        Ok(DamageDivision::EvenlyRoundedDown)
+    } else {
+        Err(cursor.fail("`as you choose` or `evenly, rounded down,`"))
+    }
+}
+
 /// The division tail of the effect frame (CR 601.2d):
 ///
 /// ```text
@@ -238,17 +262,7 @@ pub(in crate::oracle::canonical) fn recognize_divided_damage_arguments(
     let amount = super::recognize_numeric_expression(cursor, None)?;
     cursor.enter("effect.damage.divided.resource");
     cursor.consume("damage")?;
-    cursor.enter("effect.damage.divided.policy");
-    cursor.consume("divided")?;
-    let division = if peek_is(cursor, "as") {
-        cursor.consume_phrase(&["as", "you", "choose"])?;
-        DamageDivision::Chosen
-    } else if peek_is(cursor, "evenly") {
-        cursor.consume_phrase(&["evenly", ",", "rounded", "down", ","])?;
-        DamageDivision::EvenlyRoundedDown
-    } else {
-        return Err(cursor.fail("`as you choose` or `evenly, rounded down,`"));
-    };
+    let division = recognize_damage_division(cursor)?;
     cursor.enter("effect.damage.divided.among");
     cursor.consume("among")?;
     cursor.enter("effect.damage.divided.cardinals");

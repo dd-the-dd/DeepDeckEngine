@@ -41,13 +41,6 @@ fn word_is(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> boo
         .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
 }
 
-fn contraction_is(cursor: &OracleTokenCursor<'_>, offset: usize, base: &str, tail: &str) -> bool {
-    cursor.peek_ahead(offset).is_some_and(|raw| {
-        let raw = raw.replace('\u{2019}', "'").to_ascii_lowercase();
-        raw == format!("{base}'{tail}")
-    })
-}
-
 fn consume_current(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
     let raw = cursor
         .peek()
@@ -244,20 +237,17 @@ fn recognize_counter_history(
                 recipient_controller.is_none(),
                 "one control relation of the counters' recipient",
             )?;
-            cursor.consume("under")?;
-            recipient_controller = Some(if word_is(cursor, 0, "your") {
-                cursor.consume("your")?;
-                HistoryPlayer::Controller
-            } else {
-                cursor.consume("an")?;
-                cursor.require(
-                    contraction_is(cursor, 0, "opponent", "s"),
-                    "`your control` or `an opponent's control`",
-                )?;
-                consume_current(cursor)?;
-                HistoryPlayer::Opponent
+            // The shared post-noun control relation (`under your control`,
+            // `under an opponent's control`), as entering events read it.
+            let scope = super::recognize_entering_controller(cursor)?;
+            cursor.enter("condition.history.passive.counter.control");
+            recipient_controller = Some(match scope {
+                ObjectControllerScope::AbilityController => HistoryPlayer::Controller,
+                ObjectControllerScope::OpponentOfAbilityController => HistoryPlayer::Opponent,
+                _ => {
+                    return Err(cursor.fail("`your control` or `an opponent's control`"));
+                }
             });
-            cursor.consume("control")?;
         }
         qualifiers.recipient_controller = recipient_controller;
         object = (query.predicate != ObjectPredicate::ObjectKind(ObjectKind::Permanent))

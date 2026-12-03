@@ -1,10 +1,11 @@
 use super::super::{MachineFailure, OracleTokenCursor};
 use super::{
     CardPopulationNode, KeywordAtomNode, ObjectCardType, ObjectPredicate, ObjectQueryNode,
-    PopulationKeywordNode, recognize_card_population, recognize_keyword_atom_reminder_annotation,
-    recognize_object_collection, recognize_population_keyword,
-    recognize_population_keyword_cost_amendment, recognize_population_keyword_reminder,
-    recognize_standalone_keyword_list,
+    PopulationKeywordNode, TargetingProhibitionNode, recognize_card_population,
+    recognize_keyword_atom_reminder_annotation, recognize_object_collection,
+    recognize_population_keyword, recognize_population_keyword_cost_amendment,
+    recognize_population_keyword_reminder, recognize_standalone_keyword_list,
+    recognize_targeting_prohibition, targeting_prohibition_starts,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -173,8 +174,9 @@ pub(in crate::oracle::canonical) enum PopulationStaticPredicateNode {
     /// `has|have KEYWORD`: each card of the population has the keyword's
     /// abilities while it is there.
     Keyword(PopulationKeywordNode),
-    /// `can't be the targets of spells or abilities`.
-    Untargetable,
+    /// `can't be the target(s) of SOURCES`, read by the shared targeting
+    /// prohibition child with its source branches and controllers.
+    Untargetable(TargetingProhibitionNode),
 }
 
 /// `[During your turn,] POPULATION has|have KEYWORD.` (with the cost
@@ -203,7 +205,6 @@ enum PopulationStaticState {
     Cards,
     Predicate,
     Keyword,
-    Untargetable,
     Terminator,
     Amendment,
     Reminder,
@@ -298,9 +299,12 @@ pub(in crate::oracle::canonical) fn try_recognize_static_card_population(
                         committed!(cursor.consume(&verb));
                         PopulationStaticState::Keyword
                     }
-                    Some("can't") => {
-                        cursor.advance_to(cursor.position() + 1).ok();
-                        PopulationStaticState::Untargetable
+                    _ if targeting_prohibition_starts(cursor) => {
+                        cursor.enter("static.card-population.untargetable");
+                        predicate = Some(PopulationStaticPredicateNode::Untargetable(committed!(
+                            cursor.attempt(recognize_targeting_prohibition)
+                        )));
+                        PopulationStaticState::Terminator
                     }
                     _ => {
                         cursor.rollback(checkpoint);
@@ -315,20 +319,6 @@ pub(in crate::oracle::canonical) fn try_recognize_static_card_population(
                 predicate = Some(PopulationStaticPredicateNode::Keyword(committed!(
                     recognize_population_keyword(cursor, type_line)
                 )));
-                PopulationStaticState::Terminator
-            }
-            PopulationStaticState::Untargetable => {
-                cursor.enter("static.card-population.untargetable");
-                committed!(cursor.consume_phrase(&[
-                    "be",
-                    "the",
-                    "targets",
-                    "of",
-                    "spells",
-                    "or",
-                    "abilities"
-                ]));
-                predicate = Some(PopulationStaticPredicateNode::Untargetable);
                 PopulationStaticState::Terminator
             }
             PopulationStaticState::Terminator => {

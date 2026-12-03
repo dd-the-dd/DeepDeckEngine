@@ -667,8 +667,16 @@ fn recognize_damage_shield(
             // declared recipients (CR 601.2d).
             trial.enter("effect.prevent.division");
             trial.require(division.is_none(), "exactly one division")?;
-            trial.consume_phrase(&[",", "divided", "as", "you", "choose"])?;
-            division = Some(super::DamageDivision::Chosen);
+            trial.consume(",")?;
+            let policy = super::recognize_damage_division(trial)?;
+            // A shield records one announced split; `evenly, rounded down`
+            // has no prevention reading on any card and stays refused.
+            trial.enter("effect.prevent.division.policy");
+            trial.require(
+                policy == super::DamageDivision::Chosen,
+                "`divided as you choose` for a next-N prevention shield",
+            )?;
+            division = Some(policy);
         } else {
             break;
         }

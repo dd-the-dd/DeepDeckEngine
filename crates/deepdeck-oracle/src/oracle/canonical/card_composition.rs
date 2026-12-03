@@ -631,6 +631,100 @@ fn validate_cast_payment_readers(abilities: &mut [ParsedOracleAbility]) {
     }
 }
 
+/// The definite binding (`randomOutcome:dieRoll`, `randomOutcome:coinFlip`,
+/// `randomOutcome:clash`) a random-outcome reader or producer names; the
+/// derived readers (`randomOutcome:coinFlip:lost`) share their producer's.
+fn random_outcome_root(binding: &str) -> Option<&str> {
+    let rest = binding.strip_prefix("randomOutcome:")?;
+    let kind = rest.split(':').next()?;
+    Some(&binding[.."randomOutcome:".len() + kind.len()])
+}
+
+/// The first reader of `value`, in program order, whose random outcome no
+/// earlier action of the same rule produced. A producer (`rollDice`,
+/// `flipCoins`, `clash`) declares its definite binding before its own
+/// nested consequences are read.
+fn unproduced_random_outcome_reader<'a>(
+    value: &'a Value,
+    produced: &mut Vec<&'a str>,
+) -> Option<&'a str> {
+    match value {
+        Value::Object(map) => {
+            if let Some(root) = map
+                .get("bind")
+                .and_then(Value::as_str)
+                .and_then(random_outcome_root)
+            {
+                produced.push(root);
+            }
+            if matches!(
+                map.get("kind").and_then(Value::as_str),
+                Some("randomOutcomeValue" | "countDieResults")
+            ) && let Some(root) = map
+                .get("binding")
+                .and_then(Value::as_str)
+                .and_then(random_outcome_root)
+                && !produced.contains(&root)
+            {
+                return Some(root);
+            }
+            map.values()
+                .find_map(|child| unproduced_random_outcome_reader(child, produced))
+        }
+        Value::Array(items) => items
+            .iter()
+            .find_map(|item| unproduced_random_outcome_reader(item, produced)),
+        _ => None,
+    }
+}
+
+/// `the result`, `for each odd result`, `for each flip you win` (CR 705.2,
+/// 706.2) read the latest outcome of a random action of the same program.
+/// Without such an action the reader would count zero for a roll or flip
+/// that never happened, so it fails explicitly instead.
+fn validate_random_outcome_readers(abilities: &mut [ParsedOracleAbility]) {
+    for ability in abilities.iter_mut() {
+        let Some(root) = ability
+            .rule
+            .as_ref()
+            .and_then(|rule| unproduced_random_outcome_reader(rule, &mut Vec::new()))
+            .map(ToOwned::to_owned)
+        else {
+            continue;
+        };
+        reject(
+            ability,
+            "composition.random-outcome.producer",
+            &format!(
+                "A reader of `{root}` has no earlier die roll, coin flip or clash of the same program that produces it (CR 705.2, 706.2)."
+            ),
+            "an earlier random action of the same program that produces the outcome",
+        );
+    }
+}
+
+/// A source move whose origin is presupposed (`return this card to your
+/// hand`) is proved by its parent, which strips the transient mark. A mark
+/// that reaches composition belongs to a parent that proves no zone, so the
+/// ability is refused instead of moving a card from a zone it may not be in.
+fn validate_presupposed_source_origins(abilities: &mut [ParsedOracleAbility]) {
+    for ability in abilities.iter_mut() {
+        if !ability
+            .rule
+            .as_ref()
+            .is_some_and(super::effects::holds_presupposed_source_origin)
+        {
+            continue;
+        }
+        reject(
+            ability,
+            "composition.source-origin.unproved",
+            "This card is moved from a zone its text does not write, and no cost, condition or event of the ability proves the card is there (CR 113.6k).",
+            "a written origin, or a cost, condition or event proving the card's zone",
+        );
+    }
+}
+
 /// Composition entry without a known source type line: a non-spell source
 /// is a permanent any permanent slot may name.
 #[cfg(test)]
@@ -723,6 +817,8 @@ fn compose_card_rules_with_sources(
     }
     link_exiles_to_linked_readers(abilities);
     validate_cast_payment_readers(abilities);
+    validate_random_outcome_readers(abilities);
+    validate_presupposed_source_origins(abilities);
     super::effects::validate_bestow_attachment_subjects(abilities);
     let directives = abilities
         .iter()

@@ -1,0 +1,781 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "b15-followups-batch16",
+  "cases": [
+    {
+      "id": "exact-nykthos-devotion-to-the-chosen-color-reads-the-shared-devotion-phrase",
+      "request": {
+        "cardName": "Nykthos, Shrine to Nyx",
+        "typeLine": "Legendary Land",
+        "manaCost": "",
+        "oracleText": "{T}: Add {C}.\n{2}, {T}: Choose a color. Add an amount of mana of that color equal to your devotion to that color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/mana/kind",
+                "equals": "chooseColor"
+              },
+              {
+                "pointer": "/effects/0/mana/amount/kind",
+                "equals": "devotionToChosenColor"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-spell-chooses-a-color-then-adds-its-devotion",
+      "request": {
+        "cardName": "Synthetic Devotion Bloom",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Choose a color. Add an amount of mana of that color equal to your devotion to that color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/mana/amount/kind",
+                "equals": "devotionToChosenColor"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-karametras-acolyte-written-color-devotion",
+      "request": {
+        "cardName": "Karametra's Acolyte",
+        "typeLine": "Creature — Human Druid",
+        "manaCost": "{3}{G}",
+        "oracleText": "{T}: Add an amount of {G} equal to your devotion to green.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/mana/amount",
+                "equals": {
+                  "kind": "devotion",
+                  "colors": [
+                    "Green"
+                  ],
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-devotion-to-that-color-outside-a-chosen-color-production",
+      "request": {
+        "cardName": "Synthetic Devoted Study",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Choose a color. Draw cards equal to your devotion to that color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.devotion.chosen-color"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-prevention-divided-as-you-choose-reads-the-shared-division",
+      "request": {
+        "cardName": "Synthetic Healing Ward",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Prevent the next 5 damage that would be dealt this turn to any number of targets, divided as you choose.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "preventDamage"
+              },
+              {
+                "pointer": "/effects/0/divisionDecisionId",
+                "equals": "targetDamageable:division"
+              },
+              {
+                "pointer": "/declaration/decisions/1/kind",
+                "equals": "divideQuantityAmongTargets"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-damage-divided-among-enumerated-targets",
+      "request": {
+        "cardName": "Synthetic Forked Flame",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}",
+        "oracleText": "This spell deals 4 damage divided as you choose among one, two, or three targets.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "dealDividedDamage"
+              },
+              {
+                "pointer": "/declaration/decisions/0/minimum",
+                "equals": 1
+              },
+              {
+                "pointer": "/declaration/decisions/0/maximum",
+                "equals": 3
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-prevention-divided-evenly-has-no-shield-reading",
+      "request": {
+        "cardName": "Synthetic Even Ward",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Prevent the next 4 damage that would be dealt this turn to any number of targets, divided evenly, rounded down.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.damage.divided.policy"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-counter-history-under-your-control-reads-the-shared-control-relation",
+      "request": {
+        "cardName": "Synthetic Counter Watcher",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{2}{G}",
+        "oracleText": "At the beginning of each end step, if a +1/+1 counter was put on a permanent under your control this turn, put a +1/+1 counter on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/left/event",
+                "equals": "countersPlaced"
+              },
+              {
+                "pointer": "/condition/left/player",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-counter-history-under-an-opponents-control",
+      "request": {
+        "cardName": "Synthetic Wither Watcher",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{2}{B}",
+        "oracleText": "At the beginning of each end step, if a -1/-1 counter was put on a creature under an opponent's control this turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/left/player/kind",
+                "equals": "opponentsOf"
+              },
+              {
+                "pointer": "/condition/left/detail/counter",
+                "equals": "-1/-1"
+              },
+              {
+                "pointer": "/condition/left/where/value",
+                "equals": "Creature"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-counter-history-under-its-owners-control",
+      "request": {
+        "cardName": "Synthetic Owner Watcher",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{2}{G}",
+        "oracleText": "At the beginning of each end step, if a +1/+1 counter was put on a permanent under its owner's control this turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "event.entering-controller.player",
+            "found": "its"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-odd-results-read-the-earlier-roll",
+      "request": {
+        "cardName": "Synthetic Dice Muster",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Roll two six-sided dice. For each odd result, create a 1/1 white Soldier creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "rollDice"
+              },
+              {
+                "pointer": "/effects/0/bind",
+                "equals": "randomOutcome:dieRoll"
+              },
+              {
+                "pointer": "/effects/1/quantity",
+                "equals": {
+                  "kind": "countDieResults",
+                  "binding": "randomOutcome:dieRoll",
+                  "parity": "odd"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-flips-won-read-the-earlier-flip",
+      "request": {
+        "cardName": "Synthetic Coin Muster",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Flip two coins. Create a 1/1 white Soldier creature token for each flip you win.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "flipCoins"
+              },
+              {
+                "pointer": "/effects/1/quantity/binding",
+                "equals": "randomOutcome:coinFlip"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-odd-results-without-a-roll",
+      "request": {
+        "cardName": "Synthetic Rollless Muster",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Draw a card. For each odd result, create a 1/1 white Soldier creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_card_composition_failure",
+            "state": "composition.random-outcome.producer"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-the-result-without-a-roll",
+      "request": {
+        "cardName": "Synthetic Rollless Mend",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Draw a card. You gain life equal to the result.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_card_composition_failure",
+            "state": "composition.random-outcome.producer"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-flips-won-without-a-flip",
+      "request": {
+        "cardName": "Synthetic Flipless Muster",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Draw a card. Create a 1/1 white Soldier creature token for each flip you win.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_card_composition_failure",
+            "state": "composition.random-outcome.producer"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-dies-trigger-proves-the-card-is-in-the-graveyard",
+      "request": {
+        "cardName": "Synthetic Returning Spirit",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{B}",
+        "oracleText": "When this creature dies, return this card to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/from/kind",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/effects/0/originPresupposed",
+                "absent": true
+              },
+              {
+                "pointer": "/triggerZone",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-intervening-if-proves-the-graveyard",
+      "request": {
+        "cardName": "Synthetic Patient Spirit",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{B}",
+        "oracleText": "At the beginning of your upkeep, if this card is in your graveyard, return this card to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/condition/kind",
+                "equals": "objectInZone"
+              },
+              {
+                "pointer": "/effects/0/originPresupposed",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-written-origin-declares-the-graveyard",
+      "request": {
+        "cardName": "Synthetic Written Spirit",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{B}",
+        "oracleText": "At the beginning of your upkeep, return this card from your graveyard to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "graveyard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-upkeep-trigger-does-not-prove-the-graveyard",
+      "request": {
+        "cardName": "Synthetic Restless Spirit",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{B}",
+        "oracleText": "At the beginning of your upkeep, return this card to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_card_composition_failure",
+            "state": "composition.source-origin.unproved"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-entry-trigger-does-not-prove-the-graveyard",
+      "request": {
+        "cardName": "Synthetic Fleeting Spirit",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{B}",
+        "oracleText": "When this creature enters, return this card to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_card_composition_failure",
+            "state": "composition.source-origin.unproved"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-enchanted-creature-dies-does-not-prove-the-auras-graveyard",
+      "request": {
+        "cardName": "Synthetic Loyal Bond",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{W}",
+        "oracleText": "Enchant creature\nWhen enchanted creature dies, return this card to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "trigger.program.source-zone-unproved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-resolving-spell-is-not-in-the-graveyard",
+      "request": {
+        "cardName": "Synthetic Boomerang Study",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draw a card. Return this card to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "program.spell.source-zone-unproved"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

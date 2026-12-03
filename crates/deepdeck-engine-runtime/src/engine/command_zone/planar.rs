@@ -30,6 +30,20 @@ impl PlanarDieFace {
     }
 }
 
+/// The inherent `Whenever you roll {PW}, planeswalk.` of a plane (CR 311.7).
+fn inherent_planeswalking_rule() -> Value {
+    json!({
+        "kind": "triggeredAbility",
+        "source": {"kind": "self"},
+        "event": {
+            "kind": "planarDieRolled",
+            "player": {"kind": "abilityController"},
+            "result": "planeswalk",
+        },
+        "effects": [{"kind": "planeswalk", "player": {"kind": "planarController"}}],
+    })
+}
+
 impl GameEngine {
     /// The planar controller (CR 901.6): the active player, while a planar
     /// deck is in the game.
@@ -232,7 +246,7 @@ impl GameEngine {
     /// Rolls the planar die for `player_id` and applies its face (CR
     /// 901.9a-c): `Whenever you roll the planar die` triggers, a chaos face
     /// triggers every face-up plane's chaos ability, a planeswalker face
-    /// makes the player planeswalk.
+    /// triggers each face-up plane's planeswalking ability.
     pub(in crate::engine) fn roll_planar_die(&mut self, player_id: &str) -> PlanarDieFace {
         let turn_number = self.state.turn_number;
         let count = self
@@ -271,14 +285,39 @@ impl GameEngine {
                     && variant_card_class(&source.definition) == Some(VariantCardClass::Plane)
             }));
         }
+        if face == PlanarDieFace::Planeswalk {
+            triggers.extend(self.inherent_planeswalking_triggers(player_id));
+        }
         let decisions = BTreeMap::from([(
             "triggeringPlayerId".to_string(),
             Value::String(player_id.to_string()),
         )]);
         self.publish_command_zone_event_triggers(triggers, decisions);
-        if face == PlanarDieFace::Planeswalk {
-            self.planeswalk(player_id);
-        }
+    }
+
+    /// CR 311.7, 901.9c: each face-up plane has the inherent triggered
+    /// ability `Whenever you roll {PW}, planeswalk.` Its controller is the
+    /// planar controller, so it triggers only on that player's roll; it goes
+    /// on the stack with the roll's other triggers and planeswalks only when
+    /// it resolves (CR 603.3).
+    fn inherent_planeswalking_triggers(&self, roller_id: &str) -> Vec<(CardInstance, Value)> {
+        let Some(controller) = self
+            .planar_controller_id()
+            .filter(|controller| controller == roller_id)
+        else {
+            return Vec::new();
+        };
+        self.state
+            .command_zone_variants
+            .face_up_planar_cards
+            .iter()
+            .filter(|card| variant_card_class(&card.definition) == Some(VariantCardClass::Plane))
+            .map(|card| {
+                let mut source = card.clone();
+                source.controller = controller.clone();
+                (source, inherent_planeswalking_rule())
+            })
+            .collect()
     }
 
     /// CR 704.6f (312.7): a face-up phenomenon that is not the source of a

@@ -891,15 +891,6 @@ fn recognize_mana_type_list(
     }
 }
 
-/// `your devotion to that color`, after `equal to` in a chosen-color group:
-/// the devotion to the color the group's own choice binds (CR 700.5).
-fn devotion_to_chosen_color_starts(cursor: &OracleTokenCursor<'_>) -> bool {
-    ["your", "devotion", "to", "that", "color"]
-        .iter()
-        .enumerate()
-        .all(|(offset, word)| word_is(cursor, offset, word))
-}
-
 /// One group: amount, the `mana` noun, its palette and the postposed amount
 /// forms. `other` is the second group of `... and N mana of any other color`.
 fn recognize_mana_group(
@@ -963,10 +954,20 @@ fn recognize_mana_group(
         None => {
             cursor.enter("effect.add-mana.group.equal-to");
             cursor.consume_phrase(&["equal", "to"])?;
-            if palette == ManaPaletteNode::ResolutionChosenColor
-                && devotion_to_chosen_color_starts(cursor)
-            {
-                cursor.consume_phrase(&["your", "devotion", "to", "that", "color"])?;
+            // `your devotion to that color` (CR 700.5): the shared devotion
+            // reader, whose `that color` this group's own choice binds. A
+            // written color is the ordinary numeric expression.
+            let chosen_devotion = palette == ManaPaletteNode::ResolutionChosenColor
+                && super::devotion_starts(cursor)
+                && {
+                    let mut trial = cursor.clone();
+                    matches!(
+                        super::recognize_devotion_colors(&mut trial),
+                        Ok(super::DevotionColors::ChosenColor)
+                    )
+                };
+            if chosen_devotion {
+                super::recognize_devotion_colors(cursor)?;
                 ManaGroupAmount::DevotionToChosenColor
             } else {
                 let amount = super::recognize_equal_to_amount_expression(cursor, None)?;

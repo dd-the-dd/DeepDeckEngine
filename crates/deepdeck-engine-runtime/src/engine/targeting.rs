@@ -267,7 +267,8 @@ impl GameEngine {
                             )))
             }
             TargetRef::Card { instance_id } => {
-                self.target_exists(target) && !self.card_targeting_prohibited(instance_id)
+                self.target_exists(target)
+                    && !self.card_targeting_prohibited(instance_id, &stack_object.controller)
             }
             TargetRef::StackObject { .. } => self.target_exists(target),
         }
@@ -466,7 +467,8 @@ impl GameEngine {
                             })
                             .filter(|card| {
                                 !respect_targeting_restrictions
-                                    || !self.card_targeting_prohibited(&card.instance_id)
+                                    || !self
+                                        .card_targeting_prohibited(&card.instance_id, controller_id)
                             })
                             .map(|card| TargetRef::Card {
                                 instance_id: card.instance_id.clone(),
@@ -501,7 +503,7 @@ impl GameEngine {
                         })
                         .filter(|card| {
                             !respect_targeting_restrictions
-                                || !self.card_targeting_prohibited(&card.instance_id)
+                                || !self.card_targeting_prohibited(&card.instance_id, controller_id)
                         })
                         .filter(|card| {
                             !candidates["sameNameAsControlledLegendary"]
