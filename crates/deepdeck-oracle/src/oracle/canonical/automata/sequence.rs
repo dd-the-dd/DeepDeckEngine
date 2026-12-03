@@ -1114,6 +1114,20 @@ fn recognize_effect_sequence_attempt_scoped(
                     }
                     let mut action_context = base_action_context.clone();
                     action_context.preposed_duration = preposed_duration.clone();
+                    // `X perpetually gets +1/+1 and gains haste`: a lifetime
+                    // the chain's first predicate stated scopes the chained
+                    // predicate of the same subject too (`duration.rs`).
+                    if action_context.preposed_duration.is_none()
+                        && base_action_context.verb_chain_subject.is_some()
+                        && (super::lifetime_adverb_starts(cursor)
+                            || super::lifetime_predicate_starts(cursor))
+                    {
+                        action_context.preposed_duration = memory
+                            .effects
+                            .last()
+                            .and_then(verb_chain_trailing_duration)
+                            .filter(|duration| *duration == super::EffectDurationNode::Perpetual);
+                    }
                     // `have SUBJECT VERB` (`you may have target player lose 3
                     // life`): the causative only names the performer; the
                     // ordinary subject-verb readers own the action with the

@@ -100,6 +100,88 @@ pub(in crate::oracle::canonical) fn recognize_effect_duration(
     }
 }
 
+/// The lifetime adverbs of a continuous change, written between the subject
+/// and its verb. `perpetually` (Alchemy digital rules) is the one such
+/// adverb: the change belongs to the card and follows it across zone
+/// changes. It is a duration of the same slot as `until end of turn`, so
+/// one clause states at most one of them.
+const LIFETIME_ADVERBS: &[(&str, EffectDurationNode)] =
+    &[("perpetually", EffectDurationNode::Perpetual)];
+
+/// Whether a pre-verb lifetime adverb stands at the cursor. Lexical only: it
+/// commits nothing, and the subject before it decides whether its predicate
+/// can bear a lifetime.
+pub(in crate::oracle::canonical) fn lifetime_adverb_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    lifetime_adverb_at(cursor, 0).is_some()
+}
+
+/// The lifetime adverb `offset` tokens ahead, if one stands there.
+pub(in crate::oracle::canonical) fn lifetime_adverb_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<EffectDurationNode> {
+    let raw = cursor.peek_ahead(offset)?;
+    LIFETIME_ADVERBS
+        .iter()
+        .find(|(word, _)| raw.eq_ignore_ascii_case(word))
+        .map(|(_, duration)| duration.clone())
+}
+
+/// Reads the pre-verb lifetime adverb (`SUBJECT perpetually VERBs ...`) as
+/// the clause's duration. `supplied` is a duration the clause already has (a
+/// sentence-level preposed window, or the lifetime the chain's first
+/// predicate stated): a different one is a conflict, the same one restated
+/// before a coordinated verb (`gets +1/+1 and perpetually gains ...`) is
+/// the same lifetime.
+pub(in crate::oracle::canonical) fn recognize_lifetime_adverb(
+    cursor: &mut OracleTokenCursor<'_>,
+    supplied: Option<&EffectDurationNode>,
+) -> MachineResult<EffectDurationNode> {
+    cursor.enter("duration.lifetime-adverb");
+    let lifetime = lifetime_adverb_at(cursor, 0)
+        .ok_or_else(|| cursor.fail("a lifetime adverb (`perpetually`)"))?;
+    cursor.require(
+        supplied.is_none_or(|supplied| *supplied == lifetime),
+        "one duration for the clause: no lifetime adverb under another window",
+    )?;
+    cursor.advance_to(cursor.position() + 1)?;
+    cursor.enter("duration.lifetime-adverb.verb");
+    // A lifetime is never stated twice in a row, nor ends a clause.
+    cursor.require(
+        cursor.peek().is_some_and(|raw| {
+            !matches!(raw, "." | ";" | ",") && lifetime_adverb_at(cursor, 0).is_none()
+        }),
+        "the verb the lifetime adverb scopes",
+    )?;
+    Ok(lifetime)
+}
+
+/// The lemmas whose change a lifetime can scope: the characteristic, stat
+/// and ability verbs (`gets`, `gains`, `becomes`, `loses`, the stative
+/// `has`), in either finite number. Lexical lookahead after the adverb; the
+/// predicate frame proves the clause.
+const LIFETIME_PREDICATE_LEMMAS: &[super::VerbLemma] = &[
+    super::VerbLemma::Get,
+    super::VerbLemma::Gain,
+    super::VerbLemma::Become,
+    super::VerbLemma::Lose,
+    super::VerbLemma::Have,
+];
+
+/// Whether a verb a lifetime can scope stands at the cursor (after the
+/// adverb was read).
+pub(in crate::oracle::canonical) fn lifetime_predicate_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    use super::{VerbForm, is_verb_form};
+    cursor.peek().is_some_and(|raw| {
+        LIFETIME_PREDICATE_LEMMAS.iter().any(|lemma| {
+            is_verb_form(raw, *lemma, VerbForm::ThirdPersonSingular)
+                || is_verb_form(raw, *lemma, VerbForm::Base)
+        })
+    })
+}
+
 /// The permission-window superset of `recognize_effect_duration`: it also reads
 /// `until [the] end of your next turn`. A parent that needs the wider window asks
 /// for it explicitly; no existing reader changes its accepted language.

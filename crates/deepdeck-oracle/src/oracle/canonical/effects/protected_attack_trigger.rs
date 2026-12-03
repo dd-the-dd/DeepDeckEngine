@@ -54,7 +54,8 @@ fn lower_duration(duration: &EffectDurationNode) -> Value {
         | EffectDurationNode::WhileSourceTapped
         | EffectDurationNode::WhileSourceOnBattlefield
         | EffectDurationNode::WhileAffectedObjectHasCounter(_)
-        | EffectDurationNode::Indefinite => {
+        | EffectDurationNode::Indefinite
+        | EffectDurationNode::Perpetual => {
             unreachable!("protected-attack grammar reads only the continuous-effect durations")
         }
     }

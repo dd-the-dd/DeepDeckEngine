@@ -107,6 +107,11 @@ enum Domain {
 }
 
 fn domain(effect: &Value) -> Option<Domain> {
+    // A perpetual change of any primitive kind (Alchemy) is a change of the
+    // card itself in any zone (`perpetual_modifications.rs`).
+    if super::perpetual_modifications::routes_effect(effect) {
+        return Some(Domain::CharacteristicLayers);
+    }
     match value_kind(effect) {
         Some(
             "forEachObject" | "repeatEffects" | "chooseOneEffect" | "optionalEffects"

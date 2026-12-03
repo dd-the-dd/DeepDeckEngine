@@ -72,6 +72,35 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
     } else {
         VerbAgreement::ThirdPersonSingular
     };
+    // `... and perpetually gains ...`: the chained predicate restates the
+    // lifetime adverb before its verb (`duration.rs`).
+    if let Some(reference) = context.verb_chain_subject
+        && super::lifetime_adverb_starts(cursor)
+    {
+        let mut trial = cursor.clone();
+        let lifetime = match super::recognize_lifetime_adverb(
+            &mut trial,
+            context.preposed_duration.as_ref(),
+        ) {
+            Ok(lifetime) => lifetime,
+            Err(failure) => return PermanentActionAttempt::FailedCommitted(failure),
+        };
+        if !super::lifetime_predicate_starts(&trial) {
+            trial.enter("permanent-action.lifetime.predicate");
+            return PermanentActionAttempt::FailedCommitted(
+                trial.fail("a characteristic, stat or ability change the lifetime adverb scopes"),
+            );
+        }
+        let chained = EffectRecognitionContext {
+            preposed_duration: Some(lifetime),
+            ..context.clone()
+        };
+        let attempt = recognize_verb_chain_action(&mut trial, reference, &chained);
+        if matches!(attempt, PermanentActionAttempt::Parsed(_)) {
+            *cursor = trial;
+        }
+        return attempt;
+    }
     if let Some(reference) = context.verb_chain_subject
         && (cursor.peek().is_some_and(|raw| {
             is_verb_form(raw, VerbLemma::Gain, chain_agreement.form())
@@ -153,6 +182,33 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
             return PermanentActionAttempt::RejectedCandidate(failure);
         }
     }
+    // `SUBJECT perpetually VERBs ...`: the pre-verb lifetime adverb is the
+    // clause's duration (`duration.rs`). The characteristic, stat and grant
+    // frames below read it as a supplied duration; no other frame of this
+    // subject bears a lifetime.
+    let lifetime_read = super::lifetime_adverb_starts(&subject_end);
+    let lifetime_context;
+    let context = if lifetime_read {
+        match super::recognize_lifetime_adverb(&mut subject_end, context.preposed_duration.as_ref())
+        {
+            Ok(lifetime) => {
+                lifetime_context = EffectRecognitionContext {
+                    preposed_duration: Some(lifetime),
+                    ..context.clone()
+                };
+                &lifetime_context
+            }
+            Err(failure) => return PermanentActionAttempt::FailedCommitted(failure),
+        }
+    } else {
+        context
+    };
+    if lifetime_read && !super::lifetime_predicate_starts(&subject_end) {
+        subject_end.enter("permanent-action.lifetime.predicate");
+        return PermanentActionAttempt::FailedCommitted(subject_end.fail(
+            "a characteristic, stat or ability change the lifetime adverb scopes (`gets`, `gains`, `becomes`, `loses`, `has`)",
+        ));
+    }
     let action_offset = usize::from(
         subject_end
             .peek()
@@ -208,6 +264,7 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
     // names the designation; the subject is the shared permanent operand.
     if action_offset == 0
         && !bare
+        && !lifetime_read
         && is_verb_form(action, VerbLemma::Become, VerbForm::ThirdPersonSingular)
         && let Some(designation) = subject_end
             .peek_ahead(1)
@@ -285,6 +342,17 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
     ) else {
         return PermanentActionAttempt::NotClaimed;
     };
+    if lifetime_read
+        && matches!(
+            predicate,
+            PermanentPredicate::Combat | PermanentPredicate::DealDamage | PermanentPredicate::Fight
+        )
+    {
+        subject_end.enter("permanent-action.lifetime.predicate");
+        return PermanentActionAttempt::FailedCommitted(
+            subject_end.fail("a characteristic, stat or ability change the lifetime adverb scopes"),
+        );
+    }
     match predicate {
         PermanentPredicate::Combat => {
             // The shared combat clause owns everything after the subject; its

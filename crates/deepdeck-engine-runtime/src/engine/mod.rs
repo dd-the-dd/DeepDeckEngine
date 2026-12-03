@@ -177,6 +177,7 @@ mod optional_action;
 mod optional_payment;
 mod permanent_presence_query;
 mod permanent_subject;
+mod perpetual_modifications;
 mod phase_ordinal;
 mod player_action_events;
 mod player_damage_batch;
