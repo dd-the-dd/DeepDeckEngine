@@ -1,94 +1,20 @@
-//! Reading the declarations of a card cast or played from a zone.
+//! Declarations a card's casting costs expand into.
 
-use super::super::*;
+use super::super::super::*;
+use declaration_result::DeclarationReadFailure as Failure;
 
 impl GameEngine {
-    pub(in crate::engine) fn read_card_declarations_with_budget<E, B>(
+    /// Expands declarations by every affordable value of a mana-cost X without an explicit declaration.
+    pub(super) fn expand_mana_x_declarations<E, B>(
         &self,
         card: &CardDefinition,
         controller_id: &str,
-        casting_source: Option<&CardInstance>,
+        mut assignments: Vec<CastingDeclaration>,
         resolve_budget: &mut B,
-    ) -> Result<Vec<CastingDeclaration>, declaration_result::DeclarationReadFailure<E>>
+    ) -> Result<Vec<CastingDeclaration>, Failure<E>>
     where
         B: FnMut(&str, Option<&CardDefinition>) -> Result<usize, E>,
     {
-        use declaration_result::DeclarationReadFailure as Failure;
-
-        let started = Instant::now();
-        fn mode_selections(
-            options: &[Value],
-            minimum: usize,
-            maximum: usize,
-            allow_repeated: bool,
-        ) -> Vec<Value> {
-            fn choose(
-                options: &[Value],
-                start: usize,
-                remaining: usize,
-                allow_repeated: bool,
-                selected: &mut Vec<Value>,
-                selections: &mut Vec<Value>,
-            ) {
-                if remaining == 0 {
-                    selections.push(Value::Array(selected.clone()));
-                    return;
-                }
-                for index in start..options.len() {
-                    selected.push(options[index].clone());
-                    choose(
-                        options,
-                        if allow_repeated { index } else { index + 1 },
-                        remaining - 1,
-                        allow_repeated,
-                        selected,
-                        selections,
-                    );
-                    selected.pop();
-                    if selections.len() >= MAX_DECLARATION_OPTIONS {
-                        return;
-                    }
-                }
-            }
-
-            let mut selections = Vec::new();
-            let maximum = if allow_repeated {
-                maximum
-            } else {
-                maximum.min(options.len())
-            };
-            for count in minimum..=maximum {
-                choose(
-                    options,
-                    0,
-                    count,
-                    allow_repeated,
-                    &mut Vec::new(),
-                    &mut selections,
-                );
-                if selections.len() >= MAX_DECLARATION_OPTIONS {
-                    break;
-                }
-            }
-            selections
-        }
-
-        let mut assignments = vec![CastingDeclaration {
-            decisions: BTreeMap::new(),
-            targets: BTreeMap::new(),
-            target_order: Vec::new(),
-        }];
-        if is_room_definition(card) {
-            assignments = room_mana_costs(card)
-                .iter()
-                .enumerate()
-                .map(|(door_index, _)| CastingDeclaration {
-                    decisions: BTreeMap::from([("roomDoor".to_string(), Value::from(door_index))]),
-                    targets: BTreeMap::new(),
-                    target_order: Vec::new(),
-                })
-                .collect();
-        }
         let has_explicit_x_declaration = card
             .printed_rules()
             .iter()
@@ -115,6 +41,17 @@ impl GameEngine {
                 })
                 .collect();
         }
+        Ok(assignments)
+    }
+
+    /// Expands declarations by every number of graveyard cards delve can exile.
+    pub(super) fn expand_delve_declarations<E>(
+        &self,
+        card: &CardDefinition,
+        controller_id: &str,
+        casting_source: Option<&CardInstance>,
+        mut assignments: Vec<CastingDeclaration>,
+    ) -> Result<Vec<CastingDeclaration>, Failure<E>> {
         if card.printed_rules().iter().any(|rule| {
             value_kind(rule) == Some("keywordAbility")
                 && value_kind(&rule["ability"]) == Some("delve")
@@ -169,6 +106,20 @@ impl GameEngine {
             }
             assignments = expanded;
         }
+        Ok(assignments)
+    }
+
+    /// Expands declarations by every kicker and multikicker payment.
+    pub(super) fn expand_kicker_declarations<E, B>(
+        &self,
+        card: &CardDefinition,
+        controller_id: &str,
+        mut assignments: Vec<CastingDeclaration>,
+        resolve_budget: &mut B,
+    ) -> Result<Vec<CastingDeclaration>, Failure<E>>
+    where
+        B: FnMut(&str, Option<&CardDefinition>) -> Result<usize, E>,
+    {
         for ability in card
             .printed_rules()
             .iter()
@@ -220,54 +171,17 @@ impl GameEngine {
                 assignments = expanded;
             }
         }
-        for _ability in card
-            .printed_rules()
-            .iter()
-            .filter(|rule| value_kind(rule) == Some("keywordAbility"))
-            .filter_map(|rule| {
-                awaken_ability_supported(&rule["ability"]).then_some(&rule["ability"])
-            })
-        {
-            let land_targets = self
-                .target_candidates(
-                    controller_id,
-                    &json!({
-                        "kind": "permanents",
-                        "controller": {
-                            "kind": "controllerOf",
-                            "object": { "kind": "self" },
-                        },
-                        "where": { "kind": "cardTypeContains", "value": "Land" },
-                    }),
-                )
-                .unwrap_or_default();
-            let mut expanded = Vec::new();
-            for assignment in assignments {
-                let mut normal = assignment.clone();
-                normal
-                    .decisions
-                    .insert("awakened".to_string(), Value::Bool(false));
-                expanded.push(normal);
-                for target in &land_targets {
-                    let mut awakened = assignment.clone();
-                    awakened
-                        .decisions
-                        .insert("awakened".to_string(), Value::Bool(true));
-                    awakened
-                        .targets
-                        .insert("awakenLand".to_string(), target.clone());
-                    awakened.target_order.push("awakenLand".to_string());
-                    expanded.push(awakened);
-                    if expanded.len() >= MAX_DECLARATION_OPTIONS {
-                        break;
-                    }
-                }
-                if expanded.len() >= MAX_DECLARATION_OPTIONS {
-                    break;
-                }
-            }
-            assignments = expanded;
-        }
+        Ok(assignments)
+    }
+
+    /// Expands declarations by every number of artifacts improvise can tap.
+    pub(super) fn expand_improvise_declarations<E>(
+        &self,
+        card: &CardDefinition,
+        controller_id: &str,
+        casting_source: Option<&CardInstance>,
+        mut assignments: Vec<CastingDeclaration>,
+    ) -> Result<Vec<CastingDeclaration>, Failure<E>> {
         if self.card_has_improvise(card, controller_id) {
             let available_artifacts = self
                 .player_index(controller_id)
@@ -312,6 +226,16 @@ impl GameEngine {
             }
             assignments = expanded;
         }
+        Ok(assignments)
+    }
+
+    /// Expands declarations by every number of creatures convoke can tap.
+    pub(super) fn expand_convoke_declarations(
+        &self,
+        card: &CardDefinition,
+        controller_id: &str,
+        mut assignments: Vec<CastingDeclaration>,
+    ) -> Vec<CastingDeclaration> {
         if self.card_has_convoke(card, controller_id) {
             let available_creatures = self
                 .player_index(controller_id)
@@ -345,6 +269,16 @@ impl GameEngine {
             }
             assignments = expanded;
         }
+        assignments
+    }
+
+    /// Expands declarations by every creature group that can pay a teamwork cost.
+    pub(super) fn expand_teamwork_declarations(
+        &self,
+        card: &CardDefinition,
+        controller_id: &str,
+        mut assignments: Vec<CastingDeclaration>,
+    ) -> Vec<CastingDeclaration> {
         for (rule_index, ability) in card
             .printed_rules()
             .iter()
@@ -419,6 +353,15 @@ impl GameEngine {
             }
             assignments = expanded;
         }
+        assignments
+    }
+
+    /// Expands declarations by paying or not paying each offspring cost.
+    pub(super) fn expand_offspring_declarations(
+        &self,
+        card: &CardDefinition,
+        mut assignments: Vec<CastingDeclaration>,
+    ) -> Vec<CastingDeclaration> {
         for (rule_index, _) in card.printed_rules().iter().enumerate().filter(|(_, rule)| {
             value_kind(rule) == Some("keywordAbility")
                 && offspring_ability_supported(&rule["ability"])
@@ -439,34 +382,16 @@ impl GameEngine {
             }
             assignments = expanded;
         }
-        if card.printed_rules().iter().any(|rule| {
-            value_kind(rule) == Some("keywordAbility") && gift_ability_supported(&rule["ability"])
-        }) {
-            let opponents = self
-                .state
-                .players
-                .iter()
-                .filter(|player| !player.has_lost && player.id != controller_id)
-                .map(|player| player.id.clone())
-                .collect::<Vec<_>>();
-            let mut expanded = Vec::new();
-            for assignment in assignments {
-                let mut without_gift = assignment.clone();
-                without_gift
-                    .decisions
-                    .insert("giftRecipient".to_string(), Value::Null);
-                expanded.push(without_gift);
-                for opponent_id in &opponents {
-                    let mut gifted = assignment.clone();
-                    gifted.decisions.insert(
-                        "giftRecipient".to_string(),
-                        Value::String(opponent_id.clone()),
-                    );
-                    expanded.push(gifted);
-                }
-            }
-            assignments = expanded;
-        }
+        assignments
+    }
+
+    /// Expands declarations by each creature an alternative sacrifice cost can sacrifice.
+    pub(super) fn expand_sacrifice_creature_alternative_cost_declarations(
+        &self,
+        card: &CardDefinition,
+        controller_id: &str,
+        mut assignments: Vec<CastingDeclaration>,
+    ) -> Vec<CastingDeclaration> {
         if let Some(ability) = card.printed_rules().iter().find_map(|rule| {
             (value_kind(rule) == Some("keywordAbility")
                 && sacrifice_creature_alternative_cost_supported(&rule["ability"]))
@@ -512,6 +437,16 @@ impl GameEngine {
             }
             assignments = expanded;
         }
+        assignments
+    }
+
+    /// Expands declarations by paying or not paying a nonmana alternative cost.
+    pub(super) fn expand_alternative_cost_declarations(
+        &self,
+        card: &CardDefinition,
+        controller_id: &str,
+        mut assignments: Vec<CastingDeclaration>,
+    ) -> Vec<CastingDeclaration> {
         if let Some(ability) = card.printed_rules().iter().find_map(|rule| {
             (value_kind(rule) == Some("keywordAbility")
                 && alternative_cost_supported(&rule["ability"]))
@@ -634,8 +569,16 @@ impl GameEngine {
             }
             assignments = expanded;
         }
-        assignments =
-            self.expand_alternative_object_declarations(controller_id, casting_source, assignments);
+        assignments
+    }
+
+    /// Expands declarations by every number of replicate payments.
+    pub(super) fn expand_replicate_declarations(
+        &self,
+        card: &CardDefinition,
+        controller_id: &str,
+        mut assignments: Vec<CastingDeclaration>,
+    ) -> Vec<CastingDeclaration> {
         for (instance_index, _) in self.replicate_costs(card, controller_id).iter().enumerate() {
             let decision_id = replicate_decision_id(instance_index);
             let max_count = MAX_REPLICATE_PAYMENTS.min(
@@ -661,6 +604,15 @@ impl GameEngine {
             }
             assignments = expanded;
         }
+        assignments
+    }
+
+    /// Expands declarations by every waterbend payment.
+    pub(super) fn expand_waterbend_declarations(
+        &self,
+        card: &CardDefinition,
+        mut assignments: Vec<CastingDeclaration>,
+    ) -> Vec<CastingDeclaration> {
         for (rule_index, rule) in card.printed_rules().iter().enumerate().filter(|(_, rule)| {
             value_kind(rule) == Some("keywordAbility")
                 && waterbend_ability_supported(&rule["ability"])
@@ -697,6 +649,16 @@ impl GameEngine {
             }
             assignments = expanded;
         }
+        assignments
+    }
+
+    /// Expands declarations by every choice of half the controlled lands to sacrifice.
+    pub(super) fn expand_sacrifice_half_lands_declarations(
+        &self,
+        card: &CardDefinition,
+        controller_id: &str,
+        mut assignments: Vec<CastingDeclaration>,
+    ) -> Vec<CastingDeclaration> {
         if card.printed_rules().iter().any(|rule| {
             value_kind(&rule["castingInstruction"]) == Some("sacrificeHalfControlledLands")
         }) {
@@ -738,6 +700,16 @@ impl GameEngine {
             }
             assignments = expanded;
         }
+        assignments
+    }
+
+    /// Expands declarations by every pair of creatures that can pay each conspire cost.
+    pub(super) fn expand_conspire_declarations(
+        &self,
+        card: &CardDefinition,
+        controller_id: &str,
+        mut assignments: Vec<CastingDeclaration>,
+    ) -> Vec<CastingDeclaration> {
         let conspire_instances = self.conspire_instance_count(card, controller_id);
         let spell_colors = card_color_symbols(card);
         for conspire_index in 0..conspire_instances {
@@ -786,362 +758,16 @@ impl GameEngine {
             }
             assignments = expanded;
         }
-        assignments = self.expand_casualty_declarations(card, controller_id, assignments);
-        if let Some(enchant_ability) = card.printed_rules().iter().find_map(|rule| {
-            (value_kind(rule) == Some("keywordAbility")
-                && value_kind(&rule["ability"]) == Some("enchant"))
-            .then_some(&rule["ability"])
-        }) {
-            let candidates_shape = enchant_candidates_shape(enchant_ability);
-            let candidates = self
-                .target_candidates(controller_id, &candidates_shape)
-                .ok_or(Failure::GrammarRejected)?;
-            let mut expanded = Vec::new();
-            for assignment in assignments {
-                for target in &candidates {
-                    let mut next = assignment.clone();
-                    next.targets
-                        .insert("enchantTarget".to_string(), target.clone());
-                    next.target_order.push("enchantTarget".to_string());
-                    expanded.push(next);
-                }
-            }
-            assignments = expanded;
-        }
-        if let Some(bestow_cost) = card.printed_rules().iter().find_map(|rule| {
-            (value_kind(rule) == Some("keywordAbility")
-                && value_kind(&rule["ability"]) == Some("bestow"))
-            .then(|| rule["ability"]["manaCost"].as_str())
-            .flatten()
-        }) {
-            let candidates = self
-                .target_candidates(
-                    controller_id,
-                    &json!({
-                        "kind": "permanents",
-                        "where": { "kind": "cardTypeContains", "value": "Creature" },
-                    }),
-                )
-                .ok_or(Failure::GrammarRejected)?;
-            let mut expanded = Vec::new();
-            for assignment in assignments {
-                let mut creature_cast = assignment.clone();
-                creature_cast
-                    .decisions
-                    .insert("useBestow".to_string(), Value::Bool(false));
-                expanded.push(creature_cast);
-                for target in &candidates {
-                    let mut bestowed = assignment.clone();
-                    bestowed
-                        .decisions
-                        .insert("useBestow".to_string(), Value::Bool(true));
-                    bestowed.decisions.insert(
-                        "bestowManaCost".to_string(),
-                        Value::String(bestow_cost.to_string()),
-                    );
-                    bestowed
-                        .targets
-                        .insert("enchantTarget".to_string(), target.clone());
-                    bestowed.target_order.push("enchantTarget".to_string());
-                    expanded.push(bestowed);
-                }
-            }
-            assignments = expanded;
-        }
-        for rule in card
-            .printed_rules()
-            .iter()
-            .filter(|rule| value_kind(rule) == Some("spellAbility"))
-        {
-            if !declaration_shape_supported(rule) {
-                return Err(Failure::GrammarRejected);
-            }
-            for decision in rule["declaration"]["decisions"]
-                .as_array()
-                .into_iter()
-                .flatten()
-            {
-                let id = decision["id"]
-                    .as_str()
-                    .ok_or(Failure::GrammarRejected)?
-                    .to_string();
-                match value_kind(decision) {
-                    Some("chooseNumber") => {
-                        let minimum = integer_value(&decision["minimum"])
-                            .or_else(|| {
-                                self.numeric_expression(&decision["minimum"], controller_id)
-                            })
-                            .ok_or(Failure::GrammarRejected)?;
-                        let explicit_maximum = decision.get("maximum").and_then(|maximum| {
-                            integer_value(maximum)
-                                .or_else(|| self.numeric_expression(maximum, controller_id))
-                        });
-                        let maximum = match explicit_maximum {
-                            Some(maximum) => maximum,
-                            None if id == "xValue"
-                                || id == casting_cost::ADDITIONAL_COST_REPETITIONS_DECISION =>
-                            {
-                                resolve_budget(controller_id, Some(card))
-                                    .map_err(Failure::Dependency)?
-                                    as i32
-                            }
-                            None => (MAX_DECLARATION_OPTIONS - 1) as i32,
-                        };
-                        let mut next = Vec::new();
-                        for assignment in &assignments {
-                            for value in minimum..=maximum {
-                                let mut expanded = assignment.clone();
-                                expanded.decisions.insert(id.clone(), Value::from(value));
-                                next.push(expanded);
-                                if next.len() >= MAX_DECLARATION_OPTIONS {
-                                    break;
-                                }
-                            }
-                            if next.len() >= MAX_DECLARATION_OPTIONS {
-                                break;
-                            }
-                        }
-                        assignments = next;
-                    }
-                    Some("chooseModes") => {
-                        let mut next = Vec::new();
-                        for assignment in &assignments {
-                            let minimum = usize::try_from(
-                                self.numeric_expression_with_source_and_decisions(
-                                    &decision["minimum"],
-                                    controller_id,
-                                    None,
-                                    &assignment.decisions,
-                                )
-                                .ok_or(Failure::GrammarRejected)?,
-                            )
-                            .ok()
-                            .ok_or(Failure::GrammarRejected)?;
-                            let maximum = usize::try_from(
-                                self.numeric_expression_with_source_and_decisions(
-                                    &decision["maximum"],
-                                    controller_id,
-                                    None,
-                                    &assignment.decisions,
-                                )
-                                .ok_or(Failure::GrammarRejected)?,
-                            )
-                            .ok()
-                            .ok_or(Failure::GrammarRejected)?;
-                            if maximum < minimum {
-                                return Err(Failure::GrammarRejected);
-                            }
-                            let selections = mode_selections(
-                                decision["options"]
-                                    .as_array()
-                                    .ok_or(Failure::GrammarRejected)?,
-                                minimum,
-                                maximum,
-                                decision["allowRepeated"].as_bool().unwrap_or(false),
-                            );
-                            for selection in &selections {
-                                let mut expanded = assignment.clone();
-                                expanded.decisions.insert(id.clone(), selection.clone());
-                                next.push(expanded);
-                                if next.len() >= MAX_DECLARATION_OPTIONS {
-                                    break;
-                                }
-                            }
-                            next.extend(keyword_programs::entwined_mode_declarations(
-                                card,
-                                decision,
-                                &id,
-                                assignment,
-                                &selections,
-                            ));
-                            if next.len() >= MAX_DECLARATION_OPTIONS {
-                                break;
-                            }
-                        }
-                        assignments = next;
-                    }
-                    Some("chooseOption") => {
-                        let mut next = Vec::new();
-                        for assignment in &assignments {
-                            for option in decision["options"]
-                                .as_array()
-                                .ok_or(Failure::GrammarRejected)?
-                            {
-                                let mut expanded = assignment.clone();
-                                expanded.decisions.insert(id.clone(), option.clone());
-                                next.push(expanded);
-                                if next.len() >= MAX_DECLARATION_OPTIONS {
-                                    break;
-                                }
-                            }
-                            if next.len() >= MAX_DECLARATION_OPTIONS {
-                                break;
-                            }
-                        }
-                        assignments = next;
-                    }
-                    Some("chooseTargets" | "chooseObjects") => {
-                        let is_target_choice = value_kind(decision) == Some("chooseTargets");
-                        let mut next = Vec::new();
-                        for assignment in assignments {
-                            let candidates = self
-                                .selection_candidates_with_decisions(
-                                    controller_id,
-                                    &decision["candidates"],
-                                    &assignment.decisions,
-                                    is_target_choice,
-                                )
-                                .ok_or(Failure::GrammarRejected)?;
-                            let (minimum_value, maximum_value) = if is_target_choice {
-                                (
-                                    self.numeric_expression_with_source_and_decisions(
-                                        &decision["minimum"],
-                                        controller_id,
-                                        None,
-                                        &assignment.decisions,
-                                    )
-                                    .ok_or(Failure::GrammarRejected)?,
-                                    self.numeric_expression_with_source_and_decisions(
-                                        &decision["maximum"],
-                                        controller_id,
-                                        None,
-                                        &assignment.decisions,
-                                    )
-                                    .ok_or(Failure::GrammarRejected)?,
-                                )
-                            } else {
-                                let quantity = chosen_object_costs::declared_chosen_quantity(
-                                    &decision["quantity"],
-                                    &assignment.decisions,
-                                )
-                                .ok_or(Failure::GrammarRejected)?;
-                                (quantity, quantity)
-                            };
-                            let minimum = usize::try_from(minimum_value)
-                                .ok()
-                                .ok_or(Failure::GrammarRejected)?;
-                            let maximum = usize::try_from(maximum_value)
-                                .ok()
-                                .ok_or(Failure::GrammarRejected)?
-                                .min(MAX_DECLARATION_OPTIONS);
-                            let is_active = decision.get("condition").is_none_or(|condition| {
-                                self.condition_value(
-                                    condition,
-                                    controller_id,
-                                    &assignment.decisions,
-                                )
-                            });
-                            if !is_active {
-                                next.push(assignment);
-                                continue;
-                            }
-                            if maximum < minimum {
-                                continue;
-                            }
-                            for count in minimum..=maximum.min(candidates.len()) {
-                                for selection in Self::target_selections(
-                                    &candidates,
-                                    count,
-                                    MAX_DECLARATION_OPTIONS.saturating_sub(next.len()),
-                                )
-                                .into_iter()
-                                .filter(|selection| {
-                                    decision
-                                        .get("selectionConstraint")
-                                        .is_none_or(|constraint| {
-                                            self.target_selection_satisfies_constraint(
-                                                selection,
-                                                constraint,
-                                                &assignment,
-                                            )
-                                        })
-                                }) {
-                                    let mut expanded = assignment.clone();
-                                    expanded.decisions.insert(
-                                        id.clone(),
-                                        Value::Array(
-                                            selection
-                                                .iter()
-                                                .map(|target| {
-                                                    serde_json::to_value(target)
-                                                        .unwrap_or(Value::Null)
-                                                })
-                                                .collect(),
-                                        ),
-                                    );
-                                    for (target_index, target) in selection.into_iter().enumerate()
-                                    {
-                                        let target_id = if count == 1 {
-                                            id.clone()
-                                        } else {
-                                            format!("{id}:{target_index}")
-                                        };
-                                        expanded.targets.insert(target_id.clone(), target);
-                                        if is_target_choice {
-                                            expanded.target_order.push(target_id);
-                                        }
-                                    }
-                                    next.push(expanded);
-                                    if next.len() >= MAX_DECLARATION_OPTIONS {
-                                        break;
-                                    }
-                                }
-                                if next.len() >= MAX_DECLARATION_OPTIONS {
-                                    break;
-                                }
-                            }
-                            if next.len() >= MAX_DECLARATION_OPTIONS {
-                                break;
-                            }
-                        }
-                        assignments = next;
-                    }
-                    Some("divideQuantityAmongTargets") => {
-                        let target_decision_id = decision["targetsDecisionId"]
-                            .as_str()
-                            .ok_or(Failure::GrammarRejected)?;
-                        let minimum = integer_value(&decision["minimumPerTarget"])
-                            .ok_or(Failure::GrammarRejected)?;
-                        let mut next = Vec::new();
-                        for assignment in assignments {
-                            let target_count = assignment
-                                .decisions
-                                .get(target_decision_id)
-                                .ok_or(Failure::GrammarRejected)?
-                                .as_array()
-                                .ok_or(Failure::GrammarRejected)?
-                                .len();
-                            let quantity = self
-                                .numeric_expression_with_source_and_decisions(
-                                    &decision["quantity"],
-                                    controller_id,
-                                    None,
-                                    &assignment.decisions,
-                                )
-                                .ok_or(Failure::GrammarRejected)?;
-                            for division in positive_integer_compositions(
-                                quantity,
-                                target_count,
-                                minimum,
-                                MAX_DECLARATION_OPTIONS.saturating_sub(next.len()),
-                            ) {
-                                let mut expanded = assignment.clone();
-                                expanded.decisions.insert(
-                                    id.clone(),
-                                    Value::Array(division.into_iter().map(Value::from).collect()),
-                                );
-                                next.push(expanded);
-                            }
-                            if next.len() >= MAX_DECLARATION_OPTIONS {
-                                break;
-                            }
-                        }
-                        assignments = next;
-                    }
-                    _ => return Err(Failure::GrammarRejected),
-                }
-            }
-        }
+        assignments
+    }
+
+    /// Expands declarations by every number of escalate payments.
+    pub(super) fn expand_escalate_declarations<E>(
+        &self,
+        card: &CardDefinition,
+        controller_id: &str,
+        mut assignments: Vec<CastingDeclaration>,
+    ) -> Result<Vec<CastingDeclaration>, Failure<E>> {
         for (rule_index, cost) in
             card.printed_rules()
                 .iter()
@@ -1187,123 +813,6 @@ impl GameEngine {
             }
             assignments = expanded;
         }
-        assignments.retain(|assignment| {
-            self.declared_x_is_legal_for_selected_casting_cost(
-                card,
-                controller_id,
-                &assignment.decisions,
-            ) && assignment.target_order.iter().all(|target_id| {
-                let Some(target) = assignment.targets.get(target_id) else {
-                    return false;
-                };
-                match target {
-                    TargetRef::Permanent { instance_id } => self
-                        .permanent_position(instance_id)
-                        .map(|(player_index, card_index)| {
-                            let permanent =
-                                &self.state.players[player_index].battlefield[card_index];
-                            !self.permanent_is_protected_from_card(permanent, card)
-                                && !self.static_targeting_prohibited(
-                                    permanent,
-                                    controller_id,
-                                    card,
-                                    true,
-                                )
-                                && !(permanent.controller != controller_id
-                                    && self.permanent_has_hexproof_from_own_colors_against(
-                                        permanent, card,
-                                    ))
-                                && !(permanent.controller != controller_id
-                                    && self.permanent_has_keyword(
-                                        permanent,
-                                        "protectionFromOpponents",
-                                    ))
-                                && (permanent.controller == controller_id
-                                    || !self.temporary_hexproof_from_card_for_permanent(
-                                        permanent, card,
-                                    ))
-                        })
-                        .unwrap_or(true),
-                    TargetRef::Player { player_id } => {
-                        player_id == controller_id
-                            || !self.temporary_hexproof_from_card_for_player(player_id, card)
-                    }
-                    TargetRef::Card { .. } | TargetRef::StackObject { .. } => true,
-                }
-            })
-        });
-        for assignment in &mut assignments {
-            self.capture_declared_target_incarnations(assignment)
-                .map_err(Failure::Capture)?;
-        }
-        let elapsed = started.elapsed();
-        if elapsed >= Duration::from_millis(250) {
-            eprintln!(
-                "[engine-slow] declarations elapsedMs={} card={:?} controller={} count={}",
-                elapsed.as_millis(),
-                card.name,
-                controller_id,
-                assignments.len(),
-            );
-        }
         Ok(assignments)
     }
-}
-
-fn positive_integer_compositions(
-    total: i32,
-    parts: usize,
-    minimum: i32,
-    maximum: usize,
-) -> Vec<Vec<i32>> {
-    fn build(
-        remaining: i32,
-        parts_left: usize,
-        minimum: i32,
-        current: &mut Vec<i32>,
-        results: &mut Vec<Vec<i32>>,
-        maximum: usize,
-    ) {
-        if results.len() >= maximum {
-            return;
-        }
-        if parts_left == 1 {
-            if remaining >= minimum {
-                current.push(remaining);
-                results.push(current.clone());
-                current.pop();
-            }
-            return;
-        }
-        let reserved = minimum.saturating_mul(parts_left.saturating_sub(1) as i32);
-        for value in minimum..=remaining.saturating_sub(reserved) {
-            current.push(value);
-            build(
-                remaining - value,
-                parts_left - 1,
-                minimum,
-                current,
-                results,
-                maximum,
-            );
-            current.pop();
-            if results.len() >= maximum {
-                return;
-            }
-        }
-    }
-
-    if parts == 0 || minimum < 1 || total < minimum.saturating_mul(parts as i32) {
-        return Vec::new();
-    }
-    let mut results = Vec::new();
-    build(
-        total,
-        parts,
-        minimum,
-        &mut Vec::new(),
-        &mut results,
-        maximum,
-    );
-    results
 }
