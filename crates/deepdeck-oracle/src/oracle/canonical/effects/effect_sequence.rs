@@ -84,6 +84,9 @@ fn lower_duration(duration: &EffectDurationNode) -> Option<Value> {
         EffectDurationNode::WhileSourceOnBattlefield => {
             json!({ "kind": "whileSourceOnBattlefield" })
         }
+        // A counter on the affected object is watched per object; only the
+        // type-change primitives record one watch per object so far.
+        EffectDurationNode::WhileAffectedObjectHasCounter(_) => return None,
     })
 }
 
@@ -2663,6 +2666,16 @@ fn lower_local_effect_sequence_with_collections(
                 if destroy.cannot_regenerate {
                     lowered["cannotRegenerate"] = json!(true);
                 }
+                // CR 610.3: the shared permanent exile links the exiled
+                // object to the source and returns it when the source leaves.
+                if let Some(ZoneChangeUntilNode::SourceLeavesBattlefield) = destroy.until {
+                    cursor.enter("lower.destroy-reference.until");
+                    cursor.require(
+                        destroy.action == ReferencedPermanentAction::Exile,
+                        "an `until` duration only on an exile action",
+                    )?;
+                    lowered["until"] = json!({ "kind": "sourceLeavesBattlefield" });
+                }
                 effects.push(lowered);
             }
             LocalEffectNode::DealDamage(damage) if damage.fixed_source().is_none() => {
@@ -5110,6 +5123,7 @@ fn apply_performer(
         }
         // `the player to your left|right` (CR 101.4).
         PerformerNode::SeatNeighbor(direction) => lower_seat_neighbor(*direction),
+        PerformerNode::LinkedExileOwner => super::linked_exile_owner_performer(),
         // CR 608.2d: the controller chooses one player of the population on
         // resolution; every primitive of the action (and of the verbs that
         // continue it) names the same choice. The choice is the shared

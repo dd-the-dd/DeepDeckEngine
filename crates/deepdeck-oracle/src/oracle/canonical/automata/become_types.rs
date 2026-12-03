@@ -911,7 +911,12 @@ fn run_become_frame<'tokens, Subject: Clone>(
             BecomeTypesState::Duration => {
                 cursor.enter("effect.become-types.duration");
                 let change = cursor.require_value(node.as_mut(), "a type-change subject")?;
-                change.duration = if preposed_duration.is_some() || word_at(cursor, 0, "until") {
+                // `until ...` or `for as long as STATE` (CR 611.2b): the
+                // shared duration reader owns every written window.
+                change.duration = if preposed_duration.is_some()
+                    || word_at(cursor, 0, "until")
+                    || super::source_control_duration_starts(cursor)
+                {
                     Some(recognize_trailing_or_supplied_duration(
                         cursor,
                         preposed_duration,

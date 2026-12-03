@@ -66,6 +66,12 @@ fn source_state_windows_are_effect_durations() {
             "for as long as this creature remains on the battlefield",
             EffectDurationNode::WhileSourceOnBattlefield,
         ),
+        // The departure of the source bounds a continuous effect the same
+        // way (CR 611.2b).
+        (
+            "until this creature leaves the battlefield",
+            EffectDurationNode::WhileSourceOnBattlefield,
+        ),
     ] {
         let tokens = recognize_entities(text);
         let mut cursor = OracleTokenCursor::new("duration-test", &tokens);
@@ -78,15 +84,51 @@ fn source_state_windows_are_effect_durations() {
     }
 }
 
-/// Near misses: the state of another object is not a source window, and
+/// A counter on the affected object is a watched window (CR 611.2b, 122.1):
+/// the written object is an anaphor (`it`, `that NOUN`) and the counter name
+/// is the shared opaque counter reader's.
+#[test]
+fn affected_object_counter_windows_are_effect_durations() {
+    for (text, counter) in [
+        ("for as long as it has a flood counter on it", "flood"),
+        (
+            "for as long as that creature has a bounty counter on it",
+            "bounty",
+        ),
+        (
+            "for as long as that land has a blaze counter on it",
+            "blaze",
+        ),
+    ] {
+        let tokens = recognize_entities(text);
+        let mut cursor = OracleTokenCursor::new("duration-test", &tokens);
+        assert_eq!(
+            recognize_effect_duration(&mut cursor),
+            Ok(EffectDurationNode::WhileAffectedObjectHasCounter(
+                crate::oracle::counter_name::CounterName::from_parts([counter])
+                    .expect("a counter name")
+            )),
+            "{text}"
+        );
+        assert_eq!(cursor.position(), tokens.len(), "{text}");
+    }
+}
+
+/// Near misses: another state of another object is not a watched window, a
+/// counter elsewhere than on the watched object is not this window, and
 /// `until your next upkeep` is neither `until end of turn` nor `until your
 /// next turn`.
 #[test]
 fn other_watched_objects_and_upkeep_windows_fail_with_their_own_state() {
-    let tokens = recognize_entities("for as long as that creature has a bounty counter on it");
+    let tokens = recognize_entities("for as long as that creature remains tapped");
     let mut cursor = OracleTokenCursor::new("duration-test", &tokens);
     let failure = recognize_effect_duration(&mut cursor).expect_err("another object's state");
     assert_eq!(failure.state, "duration.while-condition.subject");
+
+    let tokens = recognize_entities("for as long as it has a flood counter on this land");
+    let mut cursor = OracleTokenCursor::new("duration-test", &tokens);
+    let failure = recognize_effect_duration(&mut cursor).expect_err("a counter on another object");
+    assert_eq!(failure.state, "duration.while-affected-object.location");
 
     let tokens = recognize_entities("until your next upkeep");
     let mut cursor = OracleTokenCursor::new("duration-test", &tokens);

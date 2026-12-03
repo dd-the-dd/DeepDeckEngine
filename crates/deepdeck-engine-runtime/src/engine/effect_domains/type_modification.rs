@@ -72,10 +72,12 @@ fn supports_known_effect(effect: &Value) -> bool {
                     )
                 )
                 && effect["retainExistingTypes"].as_bool() == Some(true)
-                && matches!(
+                && (matches!(
                     value_kind(&effect["duration"]),
                     Some("untilEndOfCurrentTurn" | "permanent")
-                )
+                ) || condition_durations::object_watched_duration_supported(
+                    &effect["duration"],
+                ))
         }
         Some("setAllColorsUntilEndOfTurn") => {
             target_reference_supported(&effect["object"])
@@ -551,6 +553,26 @@ impl GameEngine {
                                     format!("{} {card_type}", permanent.definition.type_line)
                                 };
                             }
+                        }
+                    } else if condition_durations::is_watched_duration(&effect["duration"]) {
+                        // CR 611.2b: the added type lasts while the watched
+                        // state holds; only its watch ends it.
+                        match self.begin_object_watched_duration(
+                            &effect["duration"],
+                            stack_object,
+                            &instance_id,
+                        ) {
+                            condition_durations::WatchedDurationStart::Watch(watch) => {
+                                let mut modifier = json!({
+                                    "kind": "temporaryCardType",
+                                    "objectId": instance_id.clone(),
+                                    "cardType": effect["cardType"],
+                                });
+                                modifier[condition_durations::WATCH_FIELD] = watch;
+                                self.state.rule_modifiers.push(modifier);
+                            }
+                            condition_durations::WatchedDurationStart::NeverStarts
+                            | condition_durations::WatchedDurationStart::Unwatched => continue,
                         }
                     } else {
                         self.state.rule_modifiers.push(json!({

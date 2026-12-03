@@ -1544,6 +1544,13 @@ pub(super) enum EffectDurationNode {
     /// `for as long as SOURCE remains on the battlefield` (CR 611.2b): ends
     /// when that source object leaves the battlefield.
     WhileSourceOnBattlefield,
+    /// `for as long as it|that NOUN has a COUNTER counter on it` (CR 611.2b,
+    /// 122.1): ends the first time the object the effect changes has no
+    /// counter of that kind, or becomes a new object (CR 400.7). The written
+    /// object is an anaphor of that affected object. Produced only by
+    /// `recognize_condition_duration`; a consumer without a per-object watch
+    /// refuses it.
+    WhileAffectedObjectHasCounter(crate::oracle::counter_name::CounterName),
     /// No stated duration (CR 611.2a): the effect lasts indefinitely, and an
     /// effect on an object ends when that object becomes a new object
     /// (CR 400.7). Produced only at the end of a continuous-effect clause.

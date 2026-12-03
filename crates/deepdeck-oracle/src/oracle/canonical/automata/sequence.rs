@@ -1485,7 +1485,7 @@ fn recognize_effect_sequence_attempt_scoped(
                         match legacy {
                             Ok(effect) => Ok(effect),
                             Err(failure)
-                                if !memory.effects.is_empty() && {
+                                if {
                                     let head = super::read_effect_head(attempt);
                                     head.subject == super::EffectSubjectKind::Controller
                                         && head.modality == super::ClauseModality::May
@@ -1505,17 +1505,43 @@ fn recognize_effect_sequence_attempt_scoped(
                                     memory.last_player_target.map(|binding| {
                                         super::inherited_player_binding(binding.effect_index)
                                     });
-                                attempt
-                                    .attempt(|body| {
+                                // The permission reading owns the clause once
+                                // its body failed past the `you may` the
+                                // ordinary readers stopped at: that deeper
+                                // failure names the missing concept, never
+                                // the subject sink at `you`.
+                                if memory.effects.is_empty() {
+                                    // The program's first clause: the
+                                    // program-level permission frames (`You
+                                    // may X. If you do, Y.`) own its reading,
+                                    // so this sequence reads the permission
+                                    // body only to keep the failure that
+                                    // reached further; it never accepts it.
+                                    let mut probe = attempt.clone();
+                                    match probe.attempt(|body| {
                                         super::recognize_optional_sequence(
                                             body,
                                             name_links,
                                             name_failure,
                                             &permission_context,
                                         )
-                                    })
-                                    .map(LocalEffectNode::OptionalSequence)
-                                    .or(Err(failure))
+                                    }) {
+                                        Ok(_) => Err(failure),
+                                        Err(body) => Err(furthest_failure(failure, body)),
+                                    }
+                                } else {
+                                    attempt
+                                        .attempt(|body| {
+                                            super::recognize_optional_sequence(
+                                                body,
+                                                name_links,
+                                                name_failure,
+                                                &permission_context,
+                                            )
+                                        })
+                                        .map(LocalEffectNode::OptionalSequence)
+                                        .map_err(|body| furthest_failure(failure, body))
+                                }
                             }
                             Err(failure) => Err(failure),
                         }
@@ -2365,6 +2391,24 @@ fn recognize_effect_sequence_attempt_scoped(
                             if trial.consume(",").is_err() {
                                 return Err(failure);
                             }
+                            // `For as long as that creature has a COUNTER
+                            // counter on it, it ...` (CR 611.2b): the window
+                            // watches the object the scoped clause changes,
+                            // so that clause names it again by `it`.
+                            if matches!(
+                                duration,
+                                super::EffectDurationNode::WhileAffectedObjectHasCounter(_)
+                            ) && !trial.peek().is_some_and(|raw| {
+                                ["it", "it's", "it\u{2019}s"]
+                                    .iter()
+                                    .any(|word| raw.eq_ignore_ascii_case(word))
+                            }) {
+                                attempt_frame.commit();
+                                trial.enter("sequence.preposed-duration.affected-object");
+                                return Err(trial.fail(
+                                    "the object a preposed counter window watches, named again by `it` as the subject of the clause it scopes",
+                                ));
+                            }
                             *cursor = trial;
                             attempt_frame.clear();
                             preposed_duration = Some(duration);
@@ -3111,17 +3155,12 @@ fn recognize_effect_sequence_attempt_scoped(
                             cursor.enter("sequence.granted-keyword-cost.terminator");
                             cursor.consume(".")?;
                         }
+                        // The look an action of the program performs, also as
+                        // the body of a permission or of another performer
+                        // (`each player may scry 1. (To scry 1, ...)`).
                         if library_look_reminder_starts_at(cursor)
                             && let Some(reminded) =
-                                memory.effects.iter().rev().find_map(|effect| match effect {
-                                    LocalEffectNode::Scry(scry) => {
-                                        Some((LibraryLookAction::Scry, &scry.count))
-                                    }
-                                    LocalEffectNode::Surveil(surveil) => {
-                                        Some((LibraryLookAction::Surveil, &surveil.count))
-                                    }
-                                    _ => None,
-                                })
+                                memory.effects.iter().rev().find_map(reminded_library_look)
                         {
                             let (action, count) = reminded;
                             recognize_library_look_reminder(cursor, action, count)?;
@@ -3177,15 +3216,23 @@ fn recognize_effect_sequence_attempt_scoped(
                         // `manifest dread` restates its own look in its
                         // reminder (CR 701.62a); a library-look reminder is
                         // otherwise owned by the scry/surveil validation above.
-                        let reminder_owned_by_action = matches!(
-                            memory.effects.last(),
-                            Some(LocalEffectNode::ControllerKeywordAction(
-                                super::ControllerKeywordActionNode {
-                                    action: super::ControllerKeywordAction::ManifestDread,
-                                    ..
-                                }
-                            ))
-                        );
+                        // Any action of the closed sentence owns it (`manifest
+                        // dread, then attach this Equipment to that creature.
+                        // (Look at ...)`): the reminder follows the sentence.
+                        let reminder_owned_by_action = memory.effects
+                            [memory.sentence_start.min(memory.effects.len())..]
+                            .iter()
+                            .any(|effect| {
+                                matches!(
+                                    effect,
+                                    LocalEffectNode::ControllerKeywordAction(
+                                        super::ControllerKeywordActionNode {
+                                            action: super::ControllerKeywordAction::ManifestDread,
+                                            ..
+                                        }
+                                    )
+                                )
+                            });
                         if cursor.peek() == Some("(")
                             && !activation_annotation_follows
                             && (reminder_owned_by_action
@@ -3394,6 +3441,28 @@ fn recognize_effect_sequence_attempt_scoped(
                         }
                         SequenceState::ConnectorOrEnd
                     }
+                    // The same adjunct after an exile of one bound permanent
+                    // (`exile that creature until NAME leaves the
+                    // battlefield`, CR 610.3).
+                    Some("until")
+                        if super::zone_change_until_starts(cursor)
+                            && matches!(
+                                memory.effects.last(),
+                                Some(LocalEffectNode::ReferencedPermanentAction(action))
+                                    if action.action == super::ReferencedPermanentAction::Exile
+                                        && action.until.is_none()
+                            ) =>
+                    {
+                        attempt_frame.commit();
+                        let until =
+                            super::recognize_zone_change_until(cursor, name_links, name_failure)?;
+                        if let Some(LocalEffectNode::ReferencedPermanentAction(action)) =
+                            memory.effects.last_mut()
+                        {
+                            action.until = Some(until);
+                        }
+                        SequenceState::ConnectorOrEnd
+                    }
                     // The same adjunct after an exile of every permanent a
                     // query matches (`exile all artifacts your opponents
                     // control until this enchantment leaves the battlefield`).
@@ -3590,10 +3659,95 @@ fn apply_player_action_multiplier(
     }
 }
 
-/// Consumes one parenthetical, including nested parentheses and quoted text.
+/// The library look an action performs, for the typed reminder that restates
+/// it (CR 701.22a scry, 701.25a surveil): the action itself, or the one
+/// action of a permission body or of a performed clause (`each player may
+/// scry 1`), whose reminder is written in the instruction's own second person.
+fn reminded_library_look(
+    effect: &LocalEffectNode,
+) -> Option<(LibraryLookAction, &super::NumericExpression)> {
+    match effect {
+        LocalEffectNode::Scry(scry) => Some((LibraryLookAction::Scry, &scry.count)),
+        LocalEffectNode::Surveil(surveil) => Some((LibraryLookAction::Surveil, &surveil.count)),
+        LocalEffectNode::Performed(performed) => reminded_library_look(&performed.effect),
+        LocalEffectNode::OptionalSequence(body) => match body.effects.as_slice() {
+            [only] => reminded_library_look(only),
+            _ => None,
+        },
+        _ => None,
+    }
+}
 
-fn skip_balanced_parenthetical(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+/// The failure that reached further in the written text: `candidate` when
+/// it stopped strictly after `original`, else `original`. A retry reads its
+/// body on a cursor of its own (`recognize_optional_sequence`), whose token
+/// indices restart at the body: the comparison uses the written span, which
+/// every cursor over the same text shares, never a token-index threshold.
+/// The kept failure's owner is assigned against the whole ability's tokens
+/// by the same span (`failure_owner.rs`).
+fn furthest_failure(original: MachineFailure, candidate: MachineFailure) -> MachineFailure {
+    if candidate.span_start > original.span_start {
+        candidate
+    } else {
+        original
+    }
+}
+
+/// Consumes one parenthetical, including nested parentheses and quoted text.
+/// Shared by every program frame that records a reminder parenthetical after
+/// a complete sentence (CR 207.2).
+pub(in crate::oracle::canonical) fn skip_balanced_parenthetical(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<()> {
     cursor.consume("(")?;
+    let mut depth = 1usize;
+    while depth > 0 {
+        match cursor.peek() {
+            None => return Err(cursor.fail("a closing parenthesis for the reminder text")),
+            Some("(") => depth += 1,
+            Some(")") => depth -= 1,
+            Some(_) => {}
+        }
+        cursor.advance_to(cursor.position() + 1)?;
+    }
+    Ok(())
+}
+
+/// Whether a parenthetical opening with an activation sentence stands at the
+/// cursor (`(Activate only as an instant. ...)`). Lexical lookahead only.
+pub(in crate::oracle::canonical) fn activation_parenthetical_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    cursor.peek() == Some("(")
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("activate"))
+}
+
+/// A reminder parenthetical whose first sentence restates the default
+/// timing of an activated ability (`(Activate only as an instant. To mill a
+/// card, put ...)`, CR 602.2, 207.2). The sentence is read by the shared
+/// restriction reader and must restrict nothing: `as an instant` alone. The
+/// parenthetical stays balanced across its inner periods: every later
+/// sentence up to its closing parenthesis is reminder text. Any other
+/// restriction (`only as a sorcery`, `only once each turn`) is a real
+/// restriction the caller must own, and fails here.
+pub(in crate::oracle::canonical) fn recognize_restating_activation_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<()> {
+    cursor.enter("sequence.activation-reminder.open");
+    cursor.consume("(")?;
+    cursor.enter("sequence.activation-reminder.restriction");
+    let restriction = super::recognize_activation_restriction_sentence(cursor, None)?;
+    cursor.require(
+        restriction
+            == super::ActivationRestrictionsNode {
+                timing: Some(super::ActivationTiming::Instant),
+                ..Default::default()
+            },
+        "an activation sentence restating the default timing (`Activate only as an instant.`)",
+    )?;
+    cursor.enter("sequence.activation-reminder.rest");
     let mut depth = 1usize;
     while depth > 0 {
         match cursor.peek() {
