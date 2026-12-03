@@ -1600,6 +1600,10 @@ fn producer_connector_at(
             let (start, end) = producer?;
             restated_declined_connector_at(cursor, offset, start, end)
                 .map(|width| (PerformanceOutcome::Declined, width))
+                .or_else(|| {
+                    restated_reflexive_connector_at(cursor, offset, start, end)
+                        .map(|width| (PerformanceOutcome::Reflexive, width))
+                })
         })
 }
 
@@ -1654,6 +1658,24 @@ fn read_outcome_connector(
             outcome: PerformanceOutcome::Reflexive,
             restated: false,
             result: Some(result),
+        });
+    }
+    // `When it connives this way,` (CR 603.12): the restated instruction's
+    // reflexive ability, read as `When you do,`.
+    if let Some((start, end)) = producer
+        && outcome_connector_at(cursor, 0).is_none()
+        && let Some(width) = restated_reflexive_connector_at(cursor, 0, start, end)
+    {
+        cursor.enter("program.outcome.restated-reflexive");
+        cursor.require(
+            slot.performer != OutcomePerformer::OtherPlayer,
+            "a restated reflexive `When ... this way` after an instruction the controller performs",
+        )?;
+        cursor.advance_to(cursor.position() + width)?;
+        return Ok(ConnectorReading {
+            outcome: PerformanceOutcome::Reflexive,
+            restated: false,
+            result: None,
         });
     }
     if let Some((start, end)) = producer

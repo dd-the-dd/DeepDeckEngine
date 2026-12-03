@@ -11,9 +11,16 @@ pub(in crate::oracle::canonical) enum DelayedStepTurnNode {
     /// `the next turn's STEP`: that step of the turn after this one, never a
     /// later step of the current turn.
     NextTurn,
-    /// `this turn's next STEP`: that step of the current turn only; the
-    /// trigger ends with the turn when no such step comes (CR 603.7a).
+    /// `this turn's next STEP` / `the next STEP this turn`: that step of the
+    /// current turn only; the trigger ends with the turn when no such step
+    /// comes (CR 603.7a).
     ThisTurn,
+    /// `your next STEP this turn`: the controller's step of the current turn
+    /// only.
+    ControllerThisTurn,
+    /// `the STEP on|of your next turn`: that step of the controller's next
+    /// turn, never a step of the current turn.
+    ControllerNextTurn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,7 +85,8 @@ fn this_turns_next_end_of_combat(cursor: &OracleTokenCursor<'_>, offset: usize) 
         && word(5, "combat")
 }
 
-/// Reads `at the beginning of {the|your} next [turn's] {end step|upkeep}`.
+/// Reads `at the beginning of {the|your} next [turn's] STEP [this turn]`
+/// or `at the beginning of the STEP {on|of} your next turn`.
 pub(in crate::oracle::canonical) fn recognize_delayed_step_timing(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<DelayedStepTimingNode> {
@@ -120,14 +128,27 @@ pub(in crate::oracle::canonical) fn recognize_delayed_step_timing(
         }
         _ => return Err(cursor.fail("`the next` or `your next`")),
     };
+    // `the STEP on|of your next turn` (CR 500.1): the step names its turn
+    // after it.
+    if turn == DelayedStepTurnNode::AnyTurn && !word_at(cursor, 0, "next") {
+        cursor.enter("delayed-step.timing.step");
+        let step = recognize_turn_step(cursor)?;
+        cursor.enter("delayed-step.timing.following-turn");
+        if !(word_at(cursor, 0, "on") || word_at(cursor, 0, "of")) {
+            return Err(cursor.fail("`on your next turn` or `of your next turn`"));
+        }
+        let relation = cursor.peek().expect("checked relation").to_string();
+        cursor.consume(&relation)?;
+        cursor.consume_phrase(&["your", "next", "turn"])?;
+        return Ok(DelayedStepTimingNode {
+            step,
+            turn: DelayedStepTurnNode::ControllerNextTurn,
+        });
+    }
     cursor.enter("delayed-step.timing.next");
     cursor.consume("next")?;
     // `the next turn's STEP`: the step of the following turn (CR 500.1).
-    let turn = if turn == DelayedStepTurnNode::AnyTurn
-        && cursor
-            .peek()
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("turn's") || raw == "turn\u{2019}s")
-    {
+    let turn = if turn == DelayedStepTurnNode::AnyTurn && possessive_turn_at(cursor, 0) {
         cursor.enter("delayed-step.timing.next-turn");
         let possessive = cursor.peek().expect("checked possessive turn").to_string();
         cursor.consume(&possessive)?;
@@ -136,18 +157,76 @@ pub(in crate::oracle::canonical) fn recognize_delayed_step_timing(
         turn
     };
     cursor.enter("delayed-step.timing.step");
-    let step = match cursor.peek().map(str::to_ascii_lowercase).as_deref() {
+    let step = recognize_turn_step(cursor)?;
+    // `the next STEP this turn`: that step of the current turn only
+    // (CR 603.7a).
+    if word_at(cursor, 0, "this") && word_at(cursor, 1, "turn") {
+        cursor.enter("delayed-step.timing.this-turn");
+        let turn = match turn {
+            DelayedStepTurnNode::AnyTurn => DelayedStepTurnNode::ThisTurn,
+            DelayedStepTurnNode::ControllerTurn => DelayedStepTurnNode::ControllerThisTurn,
+            _ => return Err(cursor.fail("`this turn` after the next step of any or your turn")),
+        };
+        cursor.consume_phrase(&["this", "turn"])?;
+        return Ok(DelayedStepTimingNode { step, turn });
+    }
+    Ok(DelayedStepTimingNode { step, turn })
+}
+
+fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
+    cursor
+        .peek_ahead(offset)
+        .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+}
+
+fn possessive_turn_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    cursor
+        .peek_ahead(offset)
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("turn's") || raw == "turn\u{2019}s")
+}
+
+/// One step or phase of a turn (CR 500.1): `upkeep`, `draw step`, `end
+/// step`, `combat [phase]` (its beginning of combat step, CR 507) and
+/// `[precombat | first | postcombat | second] main phase` (CR 505.1a).
+fn recognize_turn_step(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<DelayedTurnStep> {
+    let lowered = cursor.peek().map(str::to_ascii_lowercase);
+    match lowered.as_deref() {
         Some("upkeep") => {
             cursor.consume("upkeep")?;
-            DelayedTurnStep::Upkeep
+            Ok(DelayedTurnStep::Upkeep)
         }
         Some("end") => {
             cursor.consume_phrase(&["end", "step"])?;
-            DelayedTurnStep::EndStep
+            Ok(DelayedTurnStep::EndStep)
         }
-        _ => return Err(cursor.fail("`upkeep` or `end step`")),
-    };
-    Ok(DelayedStepTimingNode { step, turn })
+        Some("draw") => {
+            cursor.consume_phrase(&["draw", "step"])?;
+            Ok(DelayedTurnStep::Draw)
+        }
+        Some("combat") => {
+            cursor.consume("combat")?;
+            if word_at(cursor, 0, "phase") {
+                cursor.consume("phase")?;
+            }
+            Ok(DelayedTurnStep::BeginCombat)
+        }
+        Some("main") => {
+            cursor.consume_phrase(&["main", "phase"])?;
+            Ok(DelayedTurnStep::MainPhase)
+        }
+        Some(ordinal @ ("precombat" | "first" | "postcombat" | "second")) => {
+            let step = if matches!(ordinal, "precombat" | "first") {
+                DelayedTurnStep::PrecombatMain
+            } else {
+                DelayedTurnStep::PostcombatMain
+            };
+            let raw = cursor.peek().expect("checked ordinal").to_string();
+            cursor.consume(&raw)?;
+            cursor.consume_phrase(&["main", "phase"])?;
+            Ok(step)
+        }
+        _ => Err(cursor.fail("`upkeep`, `draw step`, `combat`, a main phase or `end step`")),
+    }
 }
 
 #[cfg(test)]

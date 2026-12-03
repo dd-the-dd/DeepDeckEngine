@@ -104,3 +104,27 @@ impl GameEngine {
         self.publish_created_site_occurrences(triggers, decisions);
     }
 }
+
+/// Whether a delayed step trigger waiting for `waiting` wakes when `step`
+/// begins (CR 603.7a). `mainPhase` waits for either main phase (CR 505.1):
+/// `at the beginning of your next main phase`.
+pub(super) fn delayed_step_wakes(waiting: &str, step: &str) -> bool {
+    waiting == step
+        || (waiting == "mainPhase" && matches!(step, "precombatMain" | "postcombatMain"))
+}
+
+/// The steps and phases a delayed step trigger can wait for: each begins
+/// with a step-trigger publication (`enqueue_step_triggers`).
+pub(super) fn delayed_step_supported(step: &str) -> bool {
+    matches!(
+        step,
+        "upkeep"
+            | "draw"
+            | "beginCombat"
+            | "precombatMain"
+            | "postcombatMain"
+            | "mainPhase"
+            | "endStep"
+            | "endOfCombat"
+    )
+}

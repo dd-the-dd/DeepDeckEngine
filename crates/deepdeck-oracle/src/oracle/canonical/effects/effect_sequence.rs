@@ -3583,6 +3583,7 @@ fn lower_local_effect_sequence_with_collections(
         &target_bindings,
         &inherited_bindings,
         &mut action_starts,
+        &mut decisions,
         &mut effects,
     )?;
     apply_unless_frames(
