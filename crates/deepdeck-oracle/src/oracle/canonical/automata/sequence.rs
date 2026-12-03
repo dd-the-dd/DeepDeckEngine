@@ -1485,7 +1485,7 @@ fn recognize_effect_sequence_attempt_scoped(
                         match legacy {
                             Ok(effect) => Ok(effect),
                             Err(failure)
-                                if !memory.effects.is_empty() && {
+                                if {
                                     let head = super::read_effect_head(attempt);
                                     head.subject == super::EffectSubjectKind::Controller
                                         && head.modality == super::ClauseModality::May
@@ -1510,17 +1510,38 @@ fn recognize_effect_sequence_attempt_scoped(
                                 // ordinary readers stopped at: that deeper
                                 // failure names the missing concept, never
                                 // the subject sink at `you`.
-                                attempt
-                                    .attempt(|body| {
+                                if memory.effects.is_empty() {
+                                    // The program's first clause: the
+                                    // program-level permission frames (`You
+                                    // may X. If you do, Y.`) own its reading,
+                                    // so this sequence reads the permission
+                                    // body only to keep the failure that
+                                    // reached further; it never accepts it.
+                                    let mut probe = attempt.clone();
+                                    match probe.attempt(|body| {
                                         super::recognize_optional_sequence(
                                             body,
                                             name_links,
                                             name_failure,
                                             &permission_context,
                                         )
-                                    })
-                                    .map(LocalEffectNode::OptionalSequence)
-                                    .map_err(|body| furthest_failure(failure, body))
+                                    }) {
+                                        Ok(_) => Err(failure),
+                                        Err(body) => Err(furthest_failure(failure, body)),
+                                    }
+                                } else {
+                                    attempt
+                                        .attempt(|body| {
+                                            super::recognize_optional_sequence(
+                                                body,
+                                                name_links,
+                                                name_failure,
+                                                &permission_context,
+                                            )
+                                        })
+                                        .map(LocalEffectNode::OptionalSequence)
+                                        .map_err(|body| furthest_failure(failure, body))
+                                }
                             }
                             Err(failure) => Err(failure),
                         }
@@ -3679,6 +3700,54 @@ pub(in crate::oracle::canonical) fn skip_balanced_parenthetical(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<()> {
     cursor.consume("(")?;
+    let mut depth = 1usize;
+    while depth > 0 {
+        match cursor.peek() {
+            None => return Err(cursor.fail("a closing parenthesis for the reminder text")),
+            Some("(") => depth += 1,
+            Some(")") => depth -= 1,
+            Some(_) => {}
+        }
+        cursor.advance_to(cursor.position() + 1)?;
+    }
+    Ok(())
+}
+
+/// Whether a parenthetical opening with an activation sentence stands at the
+/// cursor (`(Activate only as an instant. ...)`). Lexical lookahead only.
+pub(in crate::oracle::canonical) fn activation_parenthetical_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    cursor.peek() == Some("(")
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("activate"))
+}
+
+/// A reminder parenthetical whose first sentence restates the default
+/// timing of an activated ability (`(Activate only as an instant. To mill a
+/// card, put ...)`, CR 602.2, 207.2). The sentence is read by the shared
+/// restriction reader and must restrict nothing: `as an instant` alone. The
+/// parenthetical stays balanced across its inner periods: every later
+/// sentence up to its closing parenthesis is reminder text. Any other
+/// restriction (`only as a sorcery`, `only once each turn`) is a real
+/// restriction the caller must own, and fails here.
+pub(in crate::oracle::canonical) fn recognize_restating_activation_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<()> {
+    cursor.enter("sequence.activation-reminder.open");
+    cursor.consume("(")?;
+    cursor.enter("sequence.activation-reminder.restriction");
+    let restriction = super::recognize_activation_restriction_sentence(cursor, None)?;
+    cursor.require(
+        restriction
+            == super::ActivationRestrictionsNode {
+                timing: Some(super::ActivationTiming::Instant),
+                ..Default::default()
+            },
+        "an activation sentence restating the default timing (`Activate only as an instant.`)",
+    )?;
+    cursor.enter("sequence.activation-reminder.rest");
     let mut depth = 1usize;
     while depth > 0 {
         match cursor.peek() {

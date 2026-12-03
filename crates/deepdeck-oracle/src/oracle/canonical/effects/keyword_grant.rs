@@ -42,9 +42,13 @@ fn lower_keyword_grant_duration(duration: EffectDurationNode) -> Option<Value> {
         EffectDurationNode::WhileSourceOnBattlefield => {
             json!({ "kind": "whileSourceOnBattlefield" })
         }
-        // The grant runtime watches only the source (one watch per grant).
-        EffectDurationNode::UntilEndOfNextTurn { .. }
-        | EffectDurationNode::WhileAffectedObjectHasCounter(_) => return None,
+        // CR 611.2b: a counter on each affected object, watched per object
+        // by the grant runtime (`engine/condition_durations.rs`).
+        EffectDurationNode::WhileAffectedObjectHasCounter(counter) => json!({
+            "kind": "whileAffectedObjectHasCounter",
+            "counter": counter.as_str(),
+        }),
+        EffectDurationNode::UntilEndOfNextTurn { .. } => return None,
     })
 }
 
@@ -120,6 +124,29 @@ fn quoted_ability_grantable(rule: &Value, object: &Value, duration: &Value) -> b
     );
     let temporary = duration["kind"].as_str() == Some("untilEndOfCurrentTurn");
     let indefinite_single = duration["kind"].as_str() == Some("permanent") && single;
+    // A watched window (CR 611.2b) is recorded on one object with its watch.
+    let watched_single = single
+        && matches!(
+            duration["kind"].as_str(),
+            Some(
+                "whileSourceControlled"
+                    | "whileSourceTapped"
+                    | "whileSourceOnBattlefield"
+                    | "whileAffectedObjectHasCounter"
+            )
+        );
+    if watched_single {
+        return matches!(
+            rule["kind"].as_str(),
+            Some(
+                "triggeredAbility"
+                    | "activatedAbility"
+                    | "manaAbility"
+                    | "keywordAbility"
+                    | "staticAbility"
+            )
+        );
+    }
     (temporary || indefinite_single)
         && (single || object["kind"].as_str() == Some("eachPermanent"))
         && match rule["kind"].as_str() {

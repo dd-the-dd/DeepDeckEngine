@@ -935,6 +935,252 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-skyclave-apparition-exiled-card-owner-creates",
+      "request": {
+        "cardName": "Skyclave Apparition",
+        "typeLine": "Creature — Kor Spirit",
+        "manaCost": "{1}{W}{W}",
+        "oracleText": "When this creature enters, exile up to one target nonland, nontoken permanent you don't control with mana value 4 or less.\nWhen this creature leaves the battlefield, the exiled card's owner creates an X/X blue Illusion creature token, where X is the mana value of the exiled card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/linkToSource",
+                "equals": true
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/performer",
+                "equals": {
+                  "kind": "ownerOf",
+                  "object": {
+                    "kind": "cardExiledWithSource",
+                    "link": "pair"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-obsidian-fireheart-counter-window-grant",
+      "request": {
+        "cardName": "Obsidian Fireheart",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{1}{R}{R}{R}",
+        "oracleText": "{1}{R}{R}: Put a blaze counter on target land without a blaze counter on it. For as long as that land has a blaze counter on it, it has \"At the beginning of your upkeep, this land deals 1 damage to you.\" (The land continues to burn after this creature has left the battlefield.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/1/duration",
+                "equals": {
+                  "kind": "whileAffectedObjectHasCounter",
+                  "counter": "blaze"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-makeshift-mannequin-counter-window-grant",
+      "request": {
+        "cardName": "Makeshift Mannequin",
+        "typeLine": "Instant",
+        "manaCost": "{3}{B}",
+        "oracleText": "Return target creature card from your graveyard to the battlefield with a mannequin counter on it. For as long as that creature has a mannequin counter on it, it has \"When this creature becomes the target of a spell or ability, sacrifice it.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-everglove-courier-stative-has-tapped-window",
+      "request": {
+        "cardName": "Everglove Courier",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{2}{G}",
+        "oracleText": "You may choose not to untap this creature during your untap step.\n{2}{G}, {T}: Target Elf creature gets +2/+2 and has trample for as long as this creature remains tapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/duration",
+                "equals": {
+                  "kind": "whileSourceTapped"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-stative-has-source-battlefield-window",
+      "request": {
+        "cardName": "Stative Sibling",
+        "typeLine": "Creature — Human Knight",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this creature enters, target creature you control gets +1/+1 and has vigilance for as long as this creature remains on the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/duration",
+                "equals": {
+                  "kind": "whileSourceOnBattlefield"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-stative-has-without-window",
+      "request": {
+        "cardName": "Windowless Sibling",
+        "typeLine": "Creature — Human Knight",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this creature enters, target creature you control gets +1/+1 and has vigilance.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-millikin-restating-instant-reminder",
+      "request": {
+        "cardName": "Millikin",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{2}",
+        "oracleText": "{T}, Mill a card: Add {C}. (Activate only as an instant. To mill a card, put the top card of your library into your graveyard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-sorcery-reminder-restricts-a-mana-ability",
+      "request": {
+        "cardName": "Sorcery Reminder Sibling",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{2}",
+        "oracleText": "{T}, Mill a card: Add {C}. (Activate only as a sorcery. To mill a card, put the top card of your library into your graveyard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exiled-card-owner-gains-life",
+      "request": {
+        "cardName": "Owner Life Sibling",
+        "typeLine": "Creature — Kor Spirit",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this creature enters, exile up to one target creature an opponent controls.\nWhen this creature leaves the battlefield, the exiled card's owner gains 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/performer",
+                "equals": {
+                  "kind": "ownerOf",
+                  "object": {
+                    "kind": "cardExiledWithSource",
+                    "link": "pair"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

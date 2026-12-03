@@ -241,7 +241,23 @@ fn supports_known_effect(effect: &Value) -> bool {
                     // A granted parameterized keyword (CR 702.1): Ward,
                     // protection or a count keyword read from the rules.
                     || keyword_rule_supported(&effect["ability"]));
+            // CR 611.2b: one target or the source has the rule for as long
+            // as a watched state holds (`For as long as that land has a
+            // blaze counter on it, it has "..."`); the rule carries its
+            // watch and ends at the state check after the state stops.
+            let watched_single_supported = (matches!(
+                value_kind(&effect["object"]),
+                Some("self" | "abilitySource")
+            ) || target_reference_supported(&effect["object"]))
+                && condition_durations::object_watched_duration_supported(&effect["duration"])
+                && (triggered_rule_supported(&effect["ability"])
+                    || activated_rule_supported(&effect["ability"])
+                    || mana_rule_supported(&effect["ability"])
+                    || keyword_rule_supported(&effect["ability"])
+                    || value_kind(&effect["ability"]) == Some("staticAbility")
+                        && rule_supported(&effect["ability"]));
             permanent_trigger_supported
+                || watched_single_supported
                 || flashback_supported
                 || temporary_trigger_supported
                 || temporary_static_supported
@@ -296,7 +312,9 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && (matches!(
                     value_kind(&effect["duration"]),
                     Some("untilEndOfCurrentTurn" | "untilNextTurn" | "permanent")
-                ) || condition_durations::watched_duration_supported(&effect["duration"]))
+                ) || condition_durations::object_watched_duration_supported(
+                    &effect["duration"],
+                ))
                 && (value_kind(&effect["duration"]) != Some("untilNextTurn")
                     || player_reference_supported(&effect["duration"]["player"]))
         }
@@ -475,6 +493,45 @@ impl GameEngine {
                         bindings,
                         decisions,
                     )?;
+                } else if condition_durations::is_watched_duration(&effect["duration"]) {
+                    // CR 611.2b: the granted rule carries the watch of its
+                    // window on the incarnation it was granted to; the
+                    // state check removes it once the watch fails.
+                    let instance_id = if matches!(
+                        value_kind(&effect["object"]),
+                        Some("self" | "abilitySource")
+                    ) {
+                        Some(stack_object.card.instance_id.clone())
+                    } else {
+                        self.resolve_target(&effect["object"], stack_object, bindings)
+                            .and_then(|target| match target {
+                                TargetRef::Permanent { instance_id } => Some(instance_id),
+                                _ => None,
+                            })
+                    };
+                    if let Some(instance_id) = instance_id
+                        && let condition_durations::WatchedDurationStart::Watch(watch) = self
+                            .begin_object_watched_duration(
+                                &effect["duration"],
+                                stack_object,
+                                &instance_id,
+                            )
+                        && let Some((player_index, card_index)) =
+                            self.permanent_position(&instance_id)
+                    {
+                        let mut ability = effect["ability"].clone();
+                        ability[condition_durations::WATCH_FIELD] = watch;
+                        self.state.players[player_index].battlefield[card_index]
+                            .definition
+                            .printed_rules_mut()
+                            .push(ability.clone());
+                        self.record_event(
+                            "abilityGranted",
+                            Some(stack_object.controller.clone()),
+                            Some(instance_id),
+                            json!({ "ability": ability, "duration": effect["duration"] }),
+                        );
+                    }
                 } else if value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn") {
                     let instance_ids = if matches!(
                         value_kind(&effect["object"]),
@@ -795,7 +852,29 @@ impl GameEngine {
                 } else {
                     self.permanent_action_expiry_turn(&effect["duration"], stack_object, bindings)?
                 };
+                // A counter window watches each affected object on its own
+                // (CR 611.2b, 400.7).
+                let per_object = condition_durations::is_watched_duration(&effect["duration"])
+                    && !condition_durations::watched_duration_supported(&effect["duration"]);
+                let expires_before_turn = if per_object {
+                    Some(condition_durations::WATCHED_EXPIRY_TURN)
+                } else {
+                    expires_before_turn
+                };
                 for instance_id in instance_ids {
+                    let watch = if per_object {
+                        match self.begin_object_watched_duration(
+                            &effect["duration"],
+                            stack_object,
+                            &instance_id,
+                        ) {
+                            condition_durations::WatchedDurationStart::Watch(watch) => Some(watch),
+                            condition_durations::WatchedDurationStart::NeverStarts
+                            | condition_durations::WatchedDurationStart::Unwatched => continue,
+                        }
+                    } else {
+                        watch.clone()
+                    };
                     if let Some(expires_before_turn) = expires_before_turn {
                         let mut modifier = json!({
                             "kind": "temporaryKeywordUntilTurn",

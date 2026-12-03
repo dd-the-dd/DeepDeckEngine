@@ -253,3 +253,50 @@ fn the_linked_exiled_cards_owner_performs_the_action() {
     assert_eq!(engine.state.players[0].hand.len(), before.0);
     assert_eq!(engine.state.players[1].hand.len(), before.1 + 1);
 }
+
+/// `For as long as that land has a blaze counter on it, it has "..."`: the
+/// granted rule carries the counter watch of its object and leaves at the
+/// state check after the last counter is removed (CR 611.2b).
+#[test]
+fn a_granted_rule_ends_with_its_counter_window() {
+    let (mut engine, stack) = setup("Land");
+    set_counter(&mut engine, "blaze", 1);
+    let grant = json!([{
+        "kind": "grantAbility",
+        "object": {"kind": "chosenTarget", "id": "t"},
+        "ability": {"kind": "keywordAbility", "ability": {"kind": "flying"}},
+        "duration": {"kind": "whileAffectedObjectHasCounter", "counter": "blaze"},
+    }]);
+    assert!(effect_supported(&grant[0]));
+    run(&mut engine, &stack, grant);
+    assert_eq!(target_markers(&engine, "keywordAbility"), 1);
+
+    engine.expire_watched_durations();
+    assert_eq!(
+        target_markers(&engine, "keywordAbility"),
+        1,
+        "the counter remains"
+    );
+
+    set_counter(&mut engine, "blaze", 0);
+    engine.expire_watched_durations();
+    assert_eq!(target_markers(&engine, "keywordAbility"), 0);
+}
+
+/// A granted rule whose counter is absent as the window would begin is
+/// never granted.
+#[test]
+fn a_granted_rule_never_starts_without_its_counter() {
+    let (mut engine, stack) = setup("Land");
+    run(
+        &mut engine,
+        &stack,
+        json!([{
+            "kind": "grantAbility",
+            "object": {"kind": "chosenTarget", "id": "t"},
+            "ability": {"kind": "keywordAbility", "ability": {"kind": "flying"}},
+            "duration": {"kind": "whileAffectedObjectHasCounter", "counter": "blaze"},
+        }]),
+    );
+    assert_eq!(target_markers(&engine, "keywordAbility"), 0);
+}

@@ -192,8 +192,11 @@ pub(in crate::oracle::canonical) fn recognize_chainable_trailing_duration(
     recognize_trailing_or_supplied_duration(cursor, supplied)
 }
 
-/// `and` followed by a third-person `loses` / `becomes` (or the base form
-/// after a plural subject) continuing the same subject.
+/// `and` followed by a third-person `loses` / `becomes` / `has` (or the base
+/// form after a plural subject) continuing the same subject. The stative
+/// `has` is a grant only with a stated window (`gets +2/+2 and has trample
+/// for as long as this creature remains tapped`); the grant reader refuses
+/// it without one.
 pub(in crate::oracle::canonical) fn chained_predicate_follows(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
@@ -207,6 +210,10 @@ pub(in crate::oracle::canonical) fn chained_predicate_follows(
                     || is_verb_form(raw, *lemma, VerbForm::Base)
             })
         })
+        || (cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("and"))
+            && super::stative_grant_window_follows(cursor, 1))
 }
 
 /// Whether the cursor stands on a written duration introducer that excludes
