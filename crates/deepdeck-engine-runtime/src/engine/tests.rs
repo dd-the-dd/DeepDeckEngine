@@ -358,6 +358,8 @@ mod parameterized_keyword_runtime;
 
 #[path = "tests/cast_play_permissions_mana_spending_runtime.rs"]
 mod cast_play_permissions_mana_spending_runtime;
+#[path = "tests/condition_cast_record_pronoun_runtime.rs"]
+mod condition_cast_record_pronoun_runtime;
 #[path = "tests/condition_duration_runtime.rs"]
 mod condition_duration_runtime;
 #[path = "tests/created_entry_replacement_runtime.rs"]
