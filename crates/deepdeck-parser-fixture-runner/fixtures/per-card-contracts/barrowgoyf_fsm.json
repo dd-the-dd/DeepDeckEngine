@@ -82,7 +82,11 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "numeric.atom.start"
+            "automaton": "generic-trigger-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "that",
+            "tokenIndex": 13
           }
         ],
         "resultAssertions": [

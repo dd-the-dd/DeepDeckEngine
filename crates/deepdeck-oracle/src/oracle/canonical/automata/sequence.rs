@@ -302,6 +302,11 @@ struct SequenceMemory {
     /// The imperative lemma of the previous action of the sentence: a gapped
     /// conjunct (`destroy A and all B`) is an argument frame of it.
     elided_lemma: Option<VerbLemma>,
+    /// The index of the last action whose verb was written: the head of the
+    /// gapped coordination its later conjuncts continue.
+    gapped_run_head: Option<usize>,
+    /// The last action was a gapped conjunct of `gapped_run_head`'s verb.
+    last_from_ellipsis: bool,
     /// Where the connector after the previous action began; the gapped
     /// conjunct writes the elided verb in the conjunction's slot.
     connector_start: Option<super::super::machine::MachineCheckpoint>,
@@ -2833,7 +2838,9 @@ fn recognize_effect_sequence_attempt_scoped(
                 memory.causative_effect = causative.then_some(effect_index);
                 // A gapped conjunct keeps the lemma it elided for the next one
                 // (`A, B, and C`); any other action names its own.
+                memory.last_from_ellipsis = from_ellipsis;
                 if !from_ellipsis {
+                    memory.gapped_run_head = Some(effect_index);
                     memory.elided_lemma = super::imperative_lemma_at(cursor, effect_start);
                     // A finite clause of an explicit player subject names its
                     // written verb for a later gapped conjunct of its sentence.
@@ -3453,68 +3460,32 @@ fn recognize_effect_sequence_attempt_scoped(
                         });
                         SequenceState::ConnectorOrEnd
                     }
+                    // CR 610.3: `until EVENT` belongs to the exile it follows
+                    // (`exile target creature until ...`, `exile that creature
+                    // until ...`, `exile all artifacts your opponents control
+                    // until ...`); the child reads only the ending event. After
+                    // a gapped conjunct (`exile target permanent and all other
+                    // permanents with the same name as that permanent until
+                    // ...`) the adjunct modifies the shared verb, so it ends
+                    // the exile of every conjunct of the coordination.
                     Some("until")
                         if super::zone_change_until_starts(cursor)
-                            && matches!(
-                                memory.effects.last(),
-                                Some(LocalEffectNode::ZoneChange(zone_change))
-                                    if zone_change.action == super::ZoneChangeAction::Exile
-                                        && zone_change.until.is_none()
-                            ) =>
-                    {
-                        // CR 610.3: `until EVENT` belongs to the exile it
-                        // follows; the child reads only the ending event.
-                        attempt_frame.commit();
-                        let until =
-                            super::recognize_zone_change_until(cursor, name_links, name_failure)?;
-                        if let Some(LocalEffectNode::ZoneChange(zone_change)) =
-                            memory.effects.last_mut()
-                        {
-                            zone_change.until = Some(until);
-                        }
-                        SequenceState::ConnectorOrEnd
-                    }
-                    // The same adjunct after an exile of one bound permanent
-                    // (`exile that creature until NAME leaves the
-                    // battlefield`, CR 610.3).
-                    Some("until")
-                        if super::zone_change_until_starts(cursor)
-                            && matches!(
-                                memory.effects.last(),
-                                Some(LocalEffectNode::ReferencedPermanentAction(action))
-                                    if action.action == super::ReferencedPermanentAction::Exile
-                                        && action.until.is_none()
-                            ) =>
+                            && memory.effects.last().is_some_and(accepts_exile_until) =>
                     {
                         attempt_frame.commit();
                         let until =
                             super::recognize_zone_change_until(cursor, name_links, name_failure)?;
-                        if let Some(LocalEffectNode::ReferencedPermanentAction(action)) =
-                            memory.effects.last_mut()
-                        {
-                            action.until = Some(until);
-                        }
-                        SequenceState::ConnectorOrEnd
-                    }
-                    // The same adjunct after an exile of every permanent a
-                    // query matches (`exile all artifacts your opponents
-                    // control until this enchantment leaves the battlefield`).
-                    Some("until")
-                        if super::zone_change_until_starts(cursor)
-                            && matches!(
-                                memory.effects.last(),
-                                Some(LocalEffectNode::SelectedPermanents(selected))
-                                    if selected.action == super::SelectedPermanentAction::Exile
-                                        && selected.until.is_none()
-                            ) =>
-                    {
-                        attempt_frame.commit();
-                        let until =
-                            super::recognize_zone_change_until(cursor, name_links, name_failure)?;
-                        if let Some(LocalEffectNode::SelectedPermanents(selected)) =
-                            memory.effects.last_mut()
-                        {
-                            selected.until = Some(until);
+                        let run_start = memory
+                            .gapped_run_head
+                            .filter(|_| memory.last_from_ellipsis)
+                            .unwrap_or(memory.effects.len() - 1);
+                        cursor.enter("sequence.until.coordinated-exile");
+                        cursor.require(
+                            memory.effects[run_start..].iter().all(accepts_exile_until),
+                            "an exile of every conjunct the shared `until` adjunct ends",
+                        )?;
+                        for effect in &mut memory.effects[run_start..] {
+                            set_exile_until(effect, until);
                         }
                         SequenceState::ConnectorOrEnd
                     }
@@ -5320,3 +5291,29 @@ mod sequence_attempt_tests;
 #[cfg(test)]
 #[path = "effect_dispatch_tests.rs"]
 mod effect_dispatch_tests;
+
+/// An exile action that a trailing `until EVENT` (CR 610.3) can end and that
+/// has no ending event yet.
+fn accepts_exile_until(effect: &LocalEffectNode) -> bool {
+    match effect {
+        LocalEffectNode::ZoneChange(zone_change) => {
+            zone_change.action == super::ZoneChangeAction::Exile && zone_change.until.is_none()
+        }
+        LocalEffectNode::ReferencedPermanentAction(action) => {
+            action.action == super::ReferencedPermanentAction::Exile && action.until.is_none()
+        }
+        LocalEffectNode::SelectedPermanents(selected) => {
+            selected.action == super::SelectedPermanentAction::Exile && selected.until.is_none()
+        }
+        _ => false,
+    }
+}
+
+fn set_exile_until(effect: &mut LocalEffectNode, until: super::ZoneChangeUntilNode) {
+    match effect {
+        LocalEffectNode::ZoneChange(zone_change) => zone_change.until = Some(until),
+        LocalEffectNode::ReferencedPermanentAction(action) => action.until = Some(until),
+        LocalEffectNode::SelectedPermanents(selected) => selected.until = Some(until),
+        _ => {}
+    }
+}

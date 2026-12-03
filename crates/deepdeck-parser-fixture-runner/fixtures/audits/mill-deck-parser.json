@@ -2065,7 +2065,9 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "permanent.subject.object-set-anaphor.antecedent"
+            "automaton": "contextual-effect-program",
+            "state": "permanent.subject.object-set-anaphor.antecedent",
+            "found": "Each"
           }
         ]
       }
@@ -2112,7 +2114,9 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "reference.source.unresolved-name"
+            "automaton": "contextual-effect-program",
+            "state": "reference.source.unresolved-name",
+            "found": "Starting"
           }
         ]
       }

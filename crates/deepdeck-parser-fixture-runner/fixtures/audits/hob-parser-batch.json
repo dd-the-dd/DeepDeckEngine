@@ -199,7 +199,9 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "selector.predicate.start"
+            "automaton": "generic-trigger-program",
+            "state": "selector.predicate.start",
+            "found": "random"
           }
         ]
       }
@@ -482,7 +484,9 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "condition.excess-damage.reader"
+            "automaton": "generic-trigger-program",
+            "state": "condition.excess-damage.reader",
+            "found": ","
           }
         ]
       }

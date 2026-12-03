@@ -203,7 +203,16 @@ pub(super) fn recognize_with_qualifier(
         }
         WithQualifierForm::ManaValueParity => recognize_mana_value_parity(cursor)?,
         WithQualifierForm::AbilityPresence => return recognize_ability_class(cursor),
-        WithQualifierForm::Extremum => recognize_extremum(cursor)?,
+        WithQualifierForm::Extremum => {
+            let (qualifier, inherited) = recognize_extremum(cursor)?;
+            // A reader that cannot give the candidate the population's
+            // controller relation refuses the bound population.
+            cursor.require(
+                inherited.is_none(),
+                "a superlative population whose controller the candidate's query can inherit",
+            )?;
+            qualifier
+        }
         WithQualifierForm::ManaCostSymbol => {
             cursor.enter("selector.mana-cost-symbol.symbol");
             let raw = cursor
@@ -387,8 +396,29 @@ fn recognize_distinct_property(
     Ok(property)
 }
 
+/// `with the greatest|least PROPERTY among POPULATION` for an object query
+/// that keeps its own player relations. A superlative ranks a candidate
+/// within the population, so the candidate is a member of it: a population
+/// controlled by a bound player (`among creatures that player controls`)
+/// returns that controller relation for the candidate's query to inherit.
+pub(super) fn recognize_extremum_with_relation(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<(SelectorPredicate, Option<super::ReadRelation>)> {
+    cursor.enter("selector.with-qualifier.relation");
+    cursor.consume("with")?;
+    let (qualifier, inherited) = recognize_extremum(cursor)?;
+    Ok((SelectorPredicate::Qualifier(qualifier), inherited))
+}
+
 /// `the greatest|least PROPERTY among QUERY POPULATION` (after `with`).
-fn recognize_extremum(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<ObjectQualifier> {
+/// The returned relation is the population's controller when it names a
+/// bound player other than the acting player (`that player controls`): the
+/// candidate must also be controlled by that player, which the extremum's
+/// candidate-controller population alone does not state when someone else
+/// chooses (CR 608.2c).
+fn recognize_extremum(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<(ObjectQualifier, Option<super::ReadRelation>)> {
     cursor.enter("selector.superlative.extreme");
     cursor.consume("the")?;
     let raw = cursor
@@ -404,10 +434,12 @@ fn recognize_extremum(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Objec
     cursor.enter("selector.superlative.domain");
     cursor.consume("among")?;
     let mut branches = Vec::new();
+    let mut population_relation;
     let controller = loop {
         cursor.enter("selector.superlative.population");
-        let query = recognize_object_noun_query(cursor, ObjectQueryContext::ORDINARY)?
-            .into_object_query(cursor)?;
+        let recognized = recognize_object_noun_query(cursor, ObjectQueryContext::ORDINARY)?;
+        population_relation = recognized.relations.controller.clone();
+        let query = recognized.into_object_query(cursor)?;
         cursor.require(
             query.predicate.supports_domain(ObjectKind::Permanent)
                 && query.predicate.has_nominal_head(),
@@ -427,18 +459,35 @@ fn recognize_extremum(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Objec
         break query.controller;
     };
     cursor.enter("selector.superlative.population-relation");
+    let mut inherited = None;
     let population = match controller {
         Some(ObjectControllerScope::AbilityController) => ExtremumPopulation::AbilityController,
-        // `that player controls`: the player choosing among their own
-        // permanents is the candidate's controller.
-        Some(ObjectControllerScope::EventPlayer) => ExtremumPopulation::CandidateController,
+        // `that player controls`: the population is the bound player's
+        // permanents. The candidate is one of them, so it inherits the
+        // same controller relation; ranked within its controller's
+        // permanents, it is then ranked within that player's.
+        Some(ObjectControllerScope::EventPlayer) => {
+            inherited = Some(
+                population_relation
+                    .ok_or_else(|| cursor.fail("the population's written controller relation"))?,
+            );
+            ExtremumPopulation::CandidateController
+        }
         // `each opponent sacrifices a creature with the greatest mana value
-        // among creatures they control`: the distributive `they` is the
-        // acting player, who chooses among their own permanents, the
-        // candidate's controller.
+        // among creatures they control`, `for each opponent, choose a
+        // creature with the greatest power among creatures that player
+        // controls`: the distributive player's permanents. The candidate
+        // inherits that relation too; the acting player need not be the
+        // one who chooses.
         Some(ObjectControllerScope::Player(super::RelatedPlayer::Bound(
             crate::oracle::canonical::BoundPlayerReference::ActingPlayer,
-        ))) => ExtremumPopulation::CandidateController,
+        ))) => {
+            inherited = Some(
+                population_relation
+                    .ok_or_else(|| cursor.fail("the population's written controller relation"))?,
+            );
+            ExtremumPopulation::CandidateController
+        }
         Some(_) => {
             return Err(cursor.fail(
                 "a superlative population on the battlefield or of the candidate's controller",
@@ -465,12 +514,15 @@ fn recognize_extremum(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Objec
         1 => branches.pop().expect("one population branch"),
         _ => SelectorPredicate::Union(branches),
     };
-    Ok(ObjectQualifier::Extremum {
-        property,
-        extreme,
-        among: Box::new(among),
-        population,
-    })
+    Ok((
+        ObjectQualifier::Extremum {
+            property,
+            extreme,
+            among: Box::new(among),
+            population,
+        },
+        inherited,
+    ))
 }
 
 /// The comparative forms of `with` (`with greater power`, `with equal or

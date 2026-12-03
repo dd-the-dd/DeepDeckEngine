@@ -540,3 +540,76 @@ fn vine_gecko_first_kicked_spell_reduction_still_refuses() {
         reduction.rule
     );
 }
+
+// ---------------------------------------------------------------------------
+// A superlative population of a distributive player (CR 608.2c)
+// ---------------------------------------------------------------------------
+
+fn creature_with_power(id: &str, owner: &str, power: &str) -> CardInstance {
+    let mut definition = test_definition(id, "Creature \u{2014} Beast");
+    definition.power = Some(power.to_string());
+    definition.toughness = Some("9".to_string());
+    test_instance(id, definition, owner)
+}
+
+/// `for each opponent, choose a creature with the greatest power among
+/// creatures that player controls`: the candidate is a member of that
+/// player's population, so each iteration offers only that opponent's
+/// strongest creature even though you choose and control a stronger one.
+#[test]
+fn highcliff_felidar_destroys_each_opponents_own_strongest_creature() {
+    let rules = certified_rules(
+        "Highcliff Felidar",
+        "Creature \u{2014} Cat Beast",
+        "{5}{W}{W}",
+        "Vigilance\nWhen this creature enters, for each opponent, choose a creature with the greatest power among creatures that player controls. Destroy those creatures.",
+    );
+    let trigger = rule_of_kind(&rules, "triggeredAbility");
+    assert_eq!(
+        trigger["effects"][0]["effects"][0]["candidates"]["controller"],
+        json!({"kind": "boundValue", "id": "iteratedPlayer0"})
+    );
+    let mut engine = test_engine(3);
+    let mut definition = test_definition("felidar", "Creature \u{2014} Cat Beast");
+    definition.name = "Highcliff Felidar".to_string();
+    definition.power = Some("6".to_string());
+    definition.rules = rules.clone();
+    let felidar = test_instance("felidar", definition, "player-0");
+    engine.state.players[0].battlefield = vec![
+        felidar.clone(),
+        creature_with_power("mine-big", "player-0", "8"),
+    ];
+    engine.state.players[1].battlefield = vec![
+        creature_with_power("p1-big", "player-1", "4"),
+        creature_with_power("p1-small", "player-1", "1"),
+    ];
+    engine.state.players[2].battlefield = vec![
+        creature_with_power("p2-big", "player-2", "3"),
+        creature_with_power("p2-small", "player-2", "2"),
+    ];
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let (player, index) = engine
+        .permanent_position("felidar")
+        .expect("on battlefield");
+    let live = engine.state.players[player].battlefield[index].clone();
+    engine.enqueue_enter_battlefield_triggers(&live);
+    assert_eq!(
+        engine.state.stack.len(),
+        1,
+        "the entry trigger is on the stack"
+    );
+    engine
+        .resolve_top_stack(&mut EmeritusDecisionProvider)
+        .expect("the entry trigger resolves");
+    for gone in ["p1-big", "p2-big"] {
+        assert!(
+            engine.permanent_position(gone).is_none(),
+            "{gone} is destroyed"
+        );
+    }
+    for kept in ["felidar", "mine-big", "p1-small", "p2-small"] {
+        assert!(engine.permanent_position(kept).is_some(), "{kept} survives");
+    }
+}

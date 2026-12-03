@@ -1131,8 +1131,31 @@ fn recognize_object_query_frame_from(
                     // in its mana cost`, `with cycling`: the qualifier atoms
                     // read beside the printed characteristics.
                     let plural_head = frame.branch_has_plural_surface.last() == Some(&true);
-                    let predicate =
-                        qualifiers::recognize_with_qualifier(cursor, form, plural_head)?;
+                    let predicate = if form == qualifiers::WithQualifierForm::Extremum {
+                        let (predicate, inherited) =
+                            qualifiers::recognize_extremum_with_relation(cursor)?;
+                        // `a creature with the greatest power among creatures
+                        // that player controls`: the candidate is a member of
+                        // the bound player's population.
+                        if let Some(relation) = inherited {
+                            cursor.enter("selector.superlative.inherited-controller");
+                            match &frame.relations.controller {
+                                None => retain_player_relation(
+                                    cursor,
+                                    &mut frame,
+                                    RelationVerb::Control,
+                                    relation,
+                                )?,
+                                Some(own) => cursor.require(
+                                    own.scope == relation.scope,
+                                    "the candidate's controller naming the population's",
+                                )?,
+                            }
+                        }
+                        predicate
+                    } else {
+                        qualifiers::recognize_with_qualifier(cursor, form, plural_head)?
+                    };
                     let scope = if form == qualifiers::WithQualifierForm::KeywordAbility {
                         PostnominalQualifierScope::LastCoordinatedHead
                     } else {

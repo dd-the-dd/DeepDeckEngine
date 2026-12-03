@@ -721,7 +721,72 @@
       "expect": {
         "outcome": "success",
         "cardStatus": "canonical",
-        "abilityCount": 2
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/0/effects/0/player",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/0/effects/0/candidates/controller",
+                "equals": {
+                  "id": "iteratedPlayer0",
+                  "kind": "boundValue"
+                }
+              },
+              {
+                "pointer": "/effects/0/effects/0/candidates/where/operands/1/population",
+                "equals": "candidateController"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-per-member-choice-distributive-they-population",
+      "request": {
+        "cardName": "Probe Distributive Superlative",
+        "typeLine": "Creature — Cat Beast",
+        "manaCost": "{5}{W}{W}",
+        "oracleText": "When this creature enters, for each opponent, choose a creature with the least toughness among creatures they control. Exile those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/effects/0/candidates/controller",
+                "equals": {
+                  "id": "iteratedPlayer0",
+                  "kind": "boundValue"
+                }
+              }
+            ]
+          }
+        ]
       }
     },
     {

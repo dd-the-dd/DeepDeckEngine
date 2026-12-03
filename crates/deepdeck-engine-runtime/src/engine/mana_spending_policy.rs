@@ -159,11 +159,18 @@ pub(super) fn restrict_cast_x_payment(
     let Some(symbol) = cast_x_mana_restriction(card) else {
         return costs;
     };
+    // CR 107.3: every X in the cost stands for the same chosen value, so a
+    // cost with {X}{X} has twice X generic units the restriction covers.
+    let x_symbols = parse_mana_symbols(&card.mana_cost)
+        .iter()
+        .filter(|symbol| symbol.eq_ignore_ascii_case("X"))
+        .count() as i64;
     let mut remaining = decisions
         .get("xValue")
         .and_then(Value::as_i64)
         .unwrap_or(0)
-        .max(0);
+        .max(0)
+        * x_symbols.max(1);
     costs
         .into_iter()
         .map(|cost| {

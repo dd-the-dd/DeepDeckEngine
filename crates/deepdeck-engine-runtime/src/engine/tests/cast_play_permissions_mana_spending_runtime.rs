@@ -329,3 +329,21 @@ fn festival_of_embers_adds_a_life_payment_to_graveyard_casts() {
         0
     );
 }
+
+/// CR 107.3: each X of `{X}{X}` is the chosen value, so the restriction
+/// covers twice X generic units.
+#[test]
+fn a_repeated_x_restricts_every_x_unit() {
+    let rules = parsed_rules(
+        "Test Double Drain",
+        "Sorcery",
+        "{X}{X}{B}",
+        "Spend only black mana on X.\nTest Double Drain deals X damage to any target.",
+    );
+    let mut card = definition("double-drain", "Sorcery", rules);
+    card.mana_cost = "{X}{X}{B}".to_string();
+    let decisions = BTreeMap::from([("xValue".to_string(), json!(2))]);
+    let costs =
+        mana_spending_policy::restrict_cast_x_payment(&card, &decisions, vec!["{4}{B}".into()]);
+    assert_eq!(costs, vec!["{B}{B}{B}{B}{B}".to_string()]);
+}
