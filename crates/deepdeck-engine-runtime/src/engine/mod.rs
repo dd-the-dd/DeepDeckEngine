@@ -104,6 +104,7 @@ mod regeneration;
 mod replacement_pipeline;
 mod trigger_multiplicity;
 mod trigger_observer_presence;
+mod turn_designations;
 mod zone_change_events;
 #[cfg(test)]
 use mana_postcost_ordered::OrderedManaChoice;

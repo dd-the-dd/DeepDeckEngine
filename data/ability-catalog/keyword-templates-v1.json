@@ -378,7 +378,7 @@
       "rulesClause": "provoke.cr-702-39a",
       "rulesSection": "702.39a",
       "abilities": [
-        "Whenever this creature attacks, you may choose to have target creature defending player controls block this creature this combat if able. If you do, untap that creature."
+        "Whenever this creature attacks, you may have target creature defending player controls block this creature this combat if able. If you do, untap that creature."
       ],
       "reminders": [
         "Whenever this creature attacks, you may have target creature defending player controls untap and block it if able."
@@ -640,6 +640,20 @@
       ],
       "reminders": [
         "Tap any number of other creatures you control with total power $N or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery."
+      ]
+    },
+    {
+      "canonicalId": "bargain",
+      "templateVersion": 1,
+      "lexeme": "bargain",
+      "parameter": "none",
+      "rulesClause": "bargain.cr-702-166a",
+      "rulesSection": "702.166a",
+      "abilities": [
+        "As an additional cost to cast this spell, you may sacrifice an artifact, enchantment, or token."
+      ],
+      "reminders": [
+        "You may sacrifice an artifact, enchantment, or token as you cast this spell."
       ]
     },
     {

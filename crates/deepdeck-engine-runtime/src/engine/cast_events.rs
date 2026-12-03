@@ -454,6 +454,31 @@ const GIFT_FLAG: &str = "castChoice:gift";
 const TEAMWORK_FLAG: &str = "castChoice:teamwork";
 /// The record flag of a spell cast with its escape permission (CR 702.138c).
 const ESCAPE_FLAG: &str = "castChoice:escape";
+/// The record flag of a bargained spell (CR 702.166b).
+const BARGAIN_FLAG: &str = "castChoice:bargain";
+/// The record flag of a spell cast with its foretell permission (CR
+/// 702.143c-d).
+const FORETELL_FLAG: &str = "castChoice:foretell";
+
+/// CR 702.166b: a spell is bargained when its controller declared the
+/// intention to pay its bargain cost: the optional additional cost of the
+/// rule the bargain keyword expands to, announced as `pay`.
+pub(super) fn bargain_declared(
+    definition: &CardDefinition,
+    decisions: &BTreeMap<String, Value>,
+) -> bool {
+    let has_bargain = definition
+        .printed_rules()
+        .iter()
+        .any(|rule| rule["keywordProvenance"]["keyword"].as_str() == Some("bargain"));
+    has_bargain
+        && decisions.get("additionalCostMode").is_some_and(|mode| {
+            mode.as_str() == Some("pay")
+                || mode
+                    .as_array()
+                    .is_some_and(|modes| modes.iter().any(|mode| mode.as_str() == Some("pay")))
+        })
+}
 
 /// `castChoiceMade { spell: self, choice, mode?, manaCost? }`: `gift`,
 /// `teamwork`, or `alternativeCost` with exactly one of a casting `mode`
@@ -461,7 +486,7 @@ const ESCAPE_FLAG: &str = "castChoice:escape";
 pub(super) fn cast_choice_supported(condition: &Value) -> bool {
     value_kind(&condition["spell"]) == Some("self")
         && match condition["choice"].as_str() {
-            Some("gift" | "teamwork" | "escape") => {
+            Some("gift" | "teamwork" | "escape" | "bargain" | "foretell") => {
                 condition.get("mode").is_none() && condition.get("manaCost").is_none()
             }
             Some("alternativeCost") => {
@@ -490,6 +515,8 @@ pub(super) fn cast_choice_flag(condition: &Value) -> Option<String> {
         "gift" => Some(GIFT_FLAG.to_string()),
         "teamwork" => Some(TEAMWORK_FLAG.to_string()),
         "escape" => Some(ESCAPE_FLAG.to_string()),
+        "bargain" => Some(BARGAIN_FLAG.to_string()),
+        "foretell" => Some(FORETELL_FLAG.to_string()),
         "alternativeCost" => match condition["mode"].as_str() {
             Some(mode) => Some(format!("castWithAlternativeCost:{mode}")),
             None => condition["manaCost"]
@@ -520,6 +547,12 @@ impl GameEngine {
         }
         if decisions.get("useEscape").and_then(Value::as_bool) == Some(true) {
             flags.push(ESCAPE_FLAG.to_string());
+        }
+        if bargain_declared(definition, decisions) {
+            flags.push(BARGAIN_FLAG.to_string());
+        }
+        if decisions.get("useForetell").and_then(Value::as_bool) == Some(true) {
+            flags.push(FORETELL_FLAG.to_string());
         }
         if decisions.get("useAlternativeCost").and_then(Value::as_bool) == Some(true) {
             if let Some(mode) = decisions.get("alternativeCostMode").and_then(Value::as_str) {

@@ -794,8 +794,9 @@ impl ObjectPredicate {
             Self::ObjectKind(actual) => *actual == domain,
             Self::Status(status) => status.supports_domain(domain),
             // CR 702.33d: a spell is kicked as it is cast; the permanent it
-            // becomes keeps that status. Other designations are permanents'.
-            Self::Designation(PermanentDesignation::Kicked) => {
+            // becomes keeps that status (likewise bargained and foretold,
+            // CR 702.166b, 702.143d). Other designations are permanents'.
+            Self::Designation(designation) if designation.is_cast_record() => {
                 matches!(domain, ObjectKind::Permanent | ObjectKind::Spell)
             }
             // CR 108.3: a spell has an owner too, the owner of its card

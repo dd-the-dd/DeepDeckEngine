@@ -100,7 +100,16 @@ pub(in crate::engine) fn permanent_filter_supported(filter: &Value) -> bool {
         }
         Some("hasDesignation") => matches!(
             filter["designation"].as_str(),
-            Some("monstrous" | "renowned" | "suspected" | "kicked" | "faceDown" | "prepared")
+            Some(
+                "monstrous"
+                    | "renowned"
+                    | "suspected"
+                    | "kicked"
+                    | "faceDown"
+                    | "prepared"
+                    | "saddled"
+                    | "paired"
+            )
         ),
         Some("not") => permanent_filter_supported(&filter["operand"]),
         Some("or" | "and") => filter["operands"].as_array().is_some_and(|values| {
