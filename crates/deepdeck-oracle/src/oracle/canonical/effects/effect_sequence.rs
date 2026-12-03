@@ -281,6 +281,23 @@ pub(in crate::oracle::canonical) fn try_lower_local_effect_sequence_with_collect
 
 /// Whether the next action that reads or replaces the card-collection scope
 /// reads it through a lexical reference (`that card`, `it`, `them`).
+/// Whether `effect` returns the ability's source from exile (`return her
+/// to the battlefield transformed under her owner's control`), directly or
+/// as the action an outcome observes.
+fn returns_source_from_exile(effect: &LocalEffectNode) -> bool {
+    match effect {
+        LocalEffectNode::MoveSource(movement) => {
+            movement.source == LocalObjectReference::SourceSelf
+                && movement.from == SourceZone::Exile
+        }
+        LocalEffectNode::Performed(performed) => returns_source_from_exile(&performed.effect),
+        LocalEffectNode::OptionalSequence(body) => {
+            body.effects.iter().any(returns_source_from_exile)
+        }
+        _ => false,
+    }
+}
+
 pub(super) fn reads_card_collection_reference(following: &[LocalEffectNode]) -> bool {
     following.iter().find_map(|effect| match effect {
         LocalEffectNode::CardAction(
@@ -417,8 +434,25 @@ fn lower_local_effect_sequence_with_collections(
         .effects
         .iter()
         .flat_map(|effect| match effect {
+            // `becomes a copy of another target ...`: the copied object is
+            // one more declared slot of the same action, numbered with the
+            // changed object's so the two declarations stay distinct.
+            LocalEffectNode::BecomeTypes(change) => {
+                let mut ids = operand_target_base_ids(&change.objects);
+                if let Some(copied) = &change.copy_of {
+                    ids.extend(operand_target_base_ids(copied));
+                }
+                ids
+            }
+            // The object a token copies or enters attached to (`Create a
+            // Role token attached to up to one target creature`) is a slot
+            // the same shared permanent-subject lowering declares.
+            LocalEffectNode::CreateExplicitTokens(node) => node
+                .body
+                .object_operand()
+                .map(operand_target_base_ids)
+                .unwrap_or_default(),
             LocalEffectNode::ModifyStats(_)
-            | LocalEffectNode::BecomeTypes(_)
             | LocalEffectNode::PutCounters(_)
             | LocalEffectNode::MoveCounters(_)
             | LocalEffectNode::TapPermanents(_)
@@ -1206,14 +1240,49 @@ fn lower_local_effect_sequence_with_collections(
                     && movement.face_change == SourceFaceChange::Preserve =>
             {
                 cursor.enter("lower.move-source.exile");
-                let bind = (reads_card_collection_reference(&sequence.effects[effect_index + 1..])
-                    || collections
-                        .continuation_reads_cards_after(effect_index, sequence.effects.len()))
-                .then(|| collections.observe_exiled_object());
+                // `exile NAME, then return her to the battlefield
+                // transformed`: a later return of the source from exile
+                // reads the object it became (CR 400.7).
+                let returned_later = sequence.effects[effect_index + 1..]
+                    .iter()
+                    .any(returns_source_from_exile);
+                let bind = if returned_later {
+                    Some(collections.observe_exiled_source())
+                } else {
+                    (reads_card_collection_reference(&sequence.effects[effect_index + 1..])
+                        || collections
+                            .continuation_reads_cards_after(effect_index, sequence.effects.len()))
+                    .then(|| collections.observe_exiled_object())
+                };
                 effects.push(lower_source_move_effect(
                     movement,
                     self_ref(),
                     bind.as_deref(),
+                ));
+            }
+            // `then return her to the battlefield transformed under her
+            // owner's control`: the source left the battlefield through an
+            // earlier exile of this program, so the returned card is the
+            // object that exile bound (CR 400.7, 712.14a). Without that
+            // exile the source has no proved place in exile.
+            LocalEffectNode::MoveSource(movement)
+                if movement.source == LocalObjectReference::SourceSelf
+                    && movement.from == SourceZone::Exile
+                    && movement.to == SourceZone::Battlefield
+                    && movement.attached_to.is_none() =>
+            {
+                cursor.enter("lower.move-source.return-from-exile");
+                let exiled = collections
+                    .exiled_source_binding()
+                    .map(str::to_owned)
+                    .ok_or_else(|| cursor.fail("an earlier exile of the source by this program"))?;
+                let bind = collections
+                    .allocate_moved_onto_battlefield()
+                    .then_some(MOVED_ONTO_BATTLEFIELD_BINDING);
+                effects.push(lower_source_move_effect(
+                    movement,
+                    json!({"kind": "boundObjects", "binding": exiled}),
+                    bind,
                 ));
             }
             // `shuffle NAME into its owner's library` (CR 701.24b): the move
@@ -3562,7 +3631,13 @@ fn lower_local_effect_sequence_with_collections(
     action_starts.push((effects.len(), decisions.len()));
     let result_object_plans = plan_action_result_objects(sequence, &action_starts, &mut effects);
     install_action_result_bindings(cursor, sequence, &action_starts, &mut effects)?;
-    install_action_result_quantities(cursor, &action_starts, &mut effects)?;
+    install_action_result_quantities(
+        cursor,
+        &action_starts,
+        &sequence.conditionals,
+        &conditional_scopes.conditions,
+        &mut effects,
+    )?;
     install_action_result_object_counts(&action_starts, &mut effects).map_err(|expected| {
         cursor.enter("lower.action-result.count");
         EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
@@ -4303,9 +4378,19 @@ fn bind_action_result_quantity(value: &mut Value, reader: usize, quantity: &str,
 /// program whose lowering records that quantity in one top-level runtime
 /// action. An existing binding of the same field is reused. A reader without
 /// a producer, or whose nearest producer records several candidates, fails.
+///
+/// Two other typed producers answer an anaphor (`action_result_producers`):
+/// a population loop whose member action records the quantity, read per
+/// member by a later loop over the same population (`Each player shuffles
+/// the cards from their hand into their library, then draws that many
+/// cards`), and the one recorded quantity the condition of the reader's own
+/// sentence reads (`If excess damage was dealt to a permanent this way,
+/// create that many ... tokens`). Two candidates are ambiguous and fail.
 fn install_action_result_quantities(
     cursor: &mut OracleTokenCursor<'_>,
     action_starts: &[(usize, usize)],
+    conditionals: &[SentenceConditionalNode],
+    conditions: &[Option<Value>],
     effects: &mut [Value],
 ) -> Result<(), EffectSequenceLoweringFailure> {
     let mut pending = Vec::new();
@@ -4323,7 +4408,7 @@ fn install_action_result_quantities(
         } else {
             0
         };
-        let producer = (earliest..reader).rev().find_map(|index| {
+        let top_level = |index: usize| {
             let (from, _) = *action_starts.get(index)?;
             let (to, _) = *action_starts.get(index + 1)?;
             let producers = (from..to)
@@ -4348,8 +4433,73 @@ fn install_action_result_quantities(
             } else {
                 producers
             };
-            (!producers.is_empty()).then_some((index, producers))
-        });
+            (!producers.is_empty()).then_some(producers)
+        };
+        let producer = (earliest..reader)
+            .rev()
+            .find_map(|index| top_level(index).map(|producers| (index, producers)));
+        // The quantity the condition of the reader's own sentence restates
+        // (`If excess damage was dealt ... this way, create that many`): the
+        // first action of the governed branch reads it as its antecedent.
+        let condition_quantity = if kind.is_anaphor() {
+            conditionals
+                .iter()
+                .zip(conditions)
+                .find(|(conditional, _)| conditional.then_first == reader)
+                .and_then(|(_, condition)| condition.as_ref())
+                .and_then(|condition| {
+                    let (before, _) = *action_starts.get(reader)?;
+                    condition_restated_quantity(condition, &effects[..before])
+                })
+        } else {
+            None
+        };
+        // A population loop whose member action records the quantity.
+        let member = if kind.is_anaphor() && producer.is_none() {
+            reader.checked_sub(1).and_then(|index| {
+                let (from, _) = *action_starts.get(index)?;
+                let (to, _) = *action_starts.get(index + 1)?;
+                member_loop_producer(&effects[..], from, to, &kind).map(|member| (index, member))
+            })
+        } else {
+            None
+        };
+        if let Some(bound) = condition_quantity {
+            // The preceding action records the very quantity the condition
+            // reads (`discard any number of cards. If you discarded two or
+            // more cards this way, draw that many`): one antecedent.
+            let same_as_producer = producer.as_ref().is_some_and(|(_, producers)| {
+                matches!(producers.as_slice(), [(position, field)]
+                    if effects[*position]
+                        .get(field.ir_field())
+                        .and_then(Value::as_str)
+                        .is_some_and(|existing| field.reader(existing) == bound))
+            });
+            if !same_as_producer {
+                if producer.is_some() || member.as_ref().is_some_and(|(_, member)| member.is_ok()) {
+                    cursor.enter("lower.action-result.ambiguous-quantity");
+                    return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                        cursor.fail(AMBIGUOUS_RESTATED_QUANTITY),
+                    ));
+                }
+                effects.iter_mut().for_each(|effect| {
+                    bind_action_result_quantity(effect, reader, &quantity, &bound)
+                });
+                continue;
+            }
+        }
+        if let Some((producer_index, member)) = member {
+            cursor.enter("lower.action-result.member-quantity");
+            let member = member.map_err(|expected| {
+                EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
+            })?;
+            bind_member_loop_reader(effects, &member, producer_index, reader, &quantity).map_err(
+                |expected| {
+                    EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
+                },
+            )?;
+            continue;
+        }
         let Some((producer_index, producers)) = producer else {
             return Err(cursor
                 .fail("an earlier action of this program that produces the restated quantity")

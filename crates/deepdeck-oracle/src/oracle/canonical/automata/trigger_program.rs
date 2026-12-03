@@ -827,6 +827,15 @@ fn guard_subject_is_source(guard: &SentenceConditionNode) -> bool {
                     super::PermanentEffectReference::Source(LocalObjectReference::SourceSelf),
                 )
         }
+        // `if this card is in your graveyard` (CR 113.6k): the source card,
+        // wherever the ability functions, is the subject.
+        super::BooleanConditionNode::Atom(super::ConditionAtom::ObjectZone(node)) => {
+            !node.negated
+                && node.object
+                    == super::ConditionObjectReference::Permanent(
+                        super::PermanentEffectReference::Source(LocalObjectReference::SourceSelf),
+                    )
+        }
         super::BooleanConditionNode::And(operands) | super::BooleanConditionNode::Or(operands) => {
             !operands.is_empty() && operands.iter().all(guard_subject_is_source)
         }
@@ -849,6 +858,15 @@ fn trigger_guard_context(event: &GenericTriggerEventNode) -> EffectRecognitionCo
         | GenericTriggerEventNode::Local(LocalTriggerEventNode::SourceDealtDamage { .. })
         | GenericTriggerEventNode::SourceCounterState(_)
         | GenericTriggerEventNode::SourceEvent(_) => {
+            EffectRecognitionContext::for_source(LocalObjectReference::SourceSelf)
+                .with_source_event_subject(LocalObjectReference::SourceSelf)
+        }
+        // `When there are four or more page counters on this artifact,`: a
+        // state trigger whose condition is about the source makes the
+        // source the subject `it` names (CR 603.8).
+        GenericTriggerEventNode::StateCondition(condition)
+            if guard_subject_is_source(condition) =>
+        {
             EffectRecognitionContext::for_source(LocalObjectReference::SourceSelf)
                 .with_source_event_subject(LocalObjectReference::SourceSelf)
         }

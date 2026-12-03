@@ -303,7 +303,8 @@ pub(in crate::oracle::canonical) fn optional_search_player(
 /// `them`, `those cards` and `the rest` of the following ordinary actions
 /// read exactly those identities. A searched library is shuffled only by a
 /// later written instruction (`then shuffle`, `Then that player
-/// shuffles.`); a search without one is refused, never silently shuffled.
+/// shuffles.`), of this sentence group or of a later step of the program;
+/// a search without one is refused, never silently shuffled.
 pub(in crate::oracle::canonical) fn observe_bound_library_search(
     cursor: &mut OracleTokenCursor<'_>,
     collections: &mut CardCollectionMemory,
@@ -316,7 +317,8 @@ pub(in crate::oracle::canonical) fn observe_bound_library_search(
     cursor.enter("lower.library-search.bound-result.shuffle");
     cursor.require(
         !search.origin.zones.contains(&CardZoneName::Library)
-            || later.iter().any(effect_shuffles_a_library),
+            || later.iter().any(effect_shuffles_a_library)
+            || collections.later_step_shuffles_library(),
         "a later instruction that shuffles the searched library (CR 701.23a)",
     )?;
     collections.observe_searched_cards(search_found_cards(search), search_found_maximum(search));
@@ -326,7 +328,7 @@ pub(in crate::oracle::canonical) fn observe_bound_library_search(
 /// Whether an action of the program shuffles a library: `shuffle`, a
 /// player's own `shuffles`, a `shuffle ... into` move, or such an action
 /// inside an optional block.
-fn effect_shuffles_a_library(effect: &LocalEffectNode) -> bool {
+pub(in crate::oracle::canonical) fn effect_shuffles_a_library(effect: &LocalEffectNode) -> bool {
     match effect {
         LocalEffectNode::CardAction(CardActionNode::Shuffle { .. }) => true,
         LocalEffectNode::CardAction(CardActionNode::Move { destination, .. }) => {
