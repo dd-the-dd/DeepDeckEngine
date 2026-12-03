@@ -285,3 +285,7 @@ impl GameEngine {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "program_iteration_collection_tests.rs"]
+mod collection_member_tests;

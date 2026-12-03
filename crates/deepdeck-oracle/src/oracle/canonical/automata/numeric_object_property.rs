@@ -253,8 +253,17 @@ pub(in crate::oracle::canonical) fn recognize_environment_possessive_property(
     // mana value`), else the event's grammatical subject.
     let reference = match super::prior_step_possessive_antecedent(environment) {
         Some(reference) => reference,
-        None => super::resolve_possessive_antecedent(environment)
-            .map_err(|expected| cursor.fail(expected))?,
+        None => match super::resolve_possessive_antecedent(environment) {
+            Ok(reference) => reference,
+            // `Draw cards equal to the sacrificed creature's toughness, then
+            // discard cards equal to its power`: the one object a cost of
+            // this activation paid with, the farthest producer.
+            Err(expected) => {
+                return super::cost_paid_antecedent(environment, &[], expected)
+                    .map(|slot| slot.property(property))
+                    .ok_or_else(|| cursor.fail(expected));
+            }
+        },
     };
     // A declared target keeps the declared-slot property, validated against
     // its selector on lowering; a toughness read requires the creature

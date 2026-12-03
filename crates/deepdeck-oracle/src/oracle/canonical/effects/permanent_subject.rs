@@ -1,6 +1,44 @@
 //! One subject-lowering boundary for ordinary permanent actions.
 use super::super::*;
 
+/// The runtime binding of the one object a resolution cost paid with: the
+/// optional-cost program records it when the cost is paid (`bindPaidObject`,
+/// `crates/deepdeck-engine-runtime/src/engine/resolution_cost_paid_object.rs`), with its last known
+/// information (CR 608.2h).
+pub(in crate::oracle::canonical) const RESOLUTION_COST_PAID_OBJECT: &str =
+    "resolutionCostPaidObject";
+
+/// Names, in the lowered outcome of an optional resolution cost, every
+/// reader of the object the payment moved (`with_resolution_cost_result`,
+/// CR 603.12, 608.2c) by the binding the paid cost records. Returns whether
+/// any reader was found: only then does the program ask the runtime to
+/// record the paid object.
+pub(in crate::oracle::canonical) fn bind_resolution_cost_readers(values: &mut [Value]) -> bool {
+    fn rebind(value: &mut Value, pending: &str) -> bool {
+        match value {
+            Value::Object(map) => {
+                let mut found = false;
+                if map.get("kind").and_then(Value::as_str) == Some("singleBoundObject")
+                    && map.get("binding").and_then(Value::as_str) == Some(pending)
+                {
+                    map.insert("binding".to_owned(), json!(RESOLUTION_COST_PAID_OBJECT));
+                    found = true;
+                }
+                map.values_mut()
+                    .fold(found, |found, child| rebind(child, pending) | found)
+            }
+            Value::Array(items) => items
+                .iter_mut()
+                .fold(false, |found, child| rebind(child, pending) | found),
+            _ => false,
+        }
+    }
+    let pending = action_result_binding(PRIOR_STEP_RESULT_OFFSET + RESOLUTION_COST_PRODUCER);
+    values
+        .iter_mut()
+        .fold(false, |found, value| rebind(value, &pending) | found)
+}
+
 pub(in crate::oracle::canonical) fn lower_bound_permanent_reference(
     cursor: &OracleTokenCursor<'_>,
     reference: PermanentEffectReference,
@@ -36,6 +74,24 @@ pub(in crate::oracle::canonical) fn bound_permanent_reference_value(
         }
         PermanentEffectReference::Attached(_) => {
             Some(json!({"kind":"attachedPermanent","attachment":self_ref()}))
+        }
+        // The member of the enclosing collection iteration (`For each
+        // creature you control, ... that creature`): the loop rebinds it to
+        // each permanent in turn (`forEachObject.bind`).
+        PermanentEffectReference::ActionResult(result)
+            if result.effect_index >= ITERATION_MEMBER_OFFSET =>
+        {
+            Some(json!({
+                "kind": "boundValue",
+                "id": iteration_member_binding(result.effect_index - ITERATION_MEMBER_OFFSET),
+            }))
+        }
+        // Every permanent the preceding move of several cards put onto the
+        // battlefield: the move's own binding holds them all (`moveCards.bind`).
+        PermanentEffectReference::ActionResult(result)
+            if result.effect_index == MOVED_ONTO_BATTLEFIELD_SET =>
+        {
+            Some(json!({"kind":"boundObjects","binding":MOVED_ONTO_BATTLEFIELD_BINDING}))
         }
         // The one object an earlier action of the program selected or moved;
         // the program lowering binds that action's result under this id
@@ -89,6 +145,8 @@ pub(super) fn single_object_reference(value: Value) -> Option<Value> {
         })),
         "self"
         | "chosenTarget"
+        // The member of a collection iteration (`iteration_member_binding`).
+        | "boundValue"
         | "attachedPermanent"
         | "triggeringPermanent"
         | "observedEventObject"
@@ -288,3 +346,7 @@ pub(in crate::oracle::canonical) fn lower_ordinary_permanent_subject(
     }
     Ok(objects)
 }
+
+#[cfg(test)]
+#[path = "resolution_cost_reader_tests.rs"]
+mod resolution_cost_reader_tests;

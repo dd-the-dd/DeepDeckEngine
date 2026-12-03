@@ -255,6 +255,84 @@ pub(in crate::oracle::canonical) fn cost_paid_participle_property(
     ))
 }
 
+/// The one object a chosen cost of the enclosing activation paid with, as
+/// an antecedent producer (CR 601.2h via 602.2b, 608.2h): the cost action
+/// and the selector its choice guarantees. A nominal anaphor (`that
+/// creature's power`) or a possessive (`its toughness`) the program cannot
+/// resolve otherwise names it; the read is the same symbolic cost-paid
+/// property `the sacrificed creature's power` is, bound to the cost after
+/// card composition (`contextual_binding.rs`). Only the activation parent
+/// publishes it, from its own typed costs (`cost_paid_object_slot`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct CostPaidObjectSlot {
+    pub action: CostObjectAction,
+    pub selector: super::TargetSelector,
+}
+
+impl CostPaidObjectSlot {
+    /// The symbolic read of `property` of the paid object, when the cost
+    /// records it (a chosen permanent's or card's power, toughness and mana
+    /// value; every producer of this slot records the three).
+    pub(in crate::oracle::canonical) fn property(
+        &self,
+        property: super::SelectorNumericProperty,
+    ) -> NumericExpression {
+        NumericExpression::SacrificedCostObjectProperty(CostPaidObjectProperty {
+            action: self.action,
+            property: match property {
+                super::SelectorNumericProperty::Power => NumericObjectProperty::Power,
+                super::SelectorNumericProperty::Toughness => NumericObjectProperty::Toughness,
+                super::SelectorNumericProperty::ManaValue => NumericObjectProperty::ManaValue,
+            },
+        })
+    }
+
+    /// A singular nominal names the paid object when the cost's choice
+    /// guarantees it (`another creature` is a creature).
+    pub(in crate::oracle::canonical) fn names(&self, nominals: &[super::TargetNominal]) -> bool {
+        super::selector_names_nominals(&self.selector, nominals)
+    }
+}
+
+/// The one object exactly one chosen cost of `costs` paid with (one
+/// sacrificed permanent, one discarded, exiled or revealed card chosen
+/// while paying). Several such costs name no single object, and a random
+/// discard records no characteristic: neither publishes a slot.
+pub(in crate::oracle::canonical) fn cost_paid_object_slot(
+    costs: &super::ActivationCostSequenceNode,
+) -> Option<CostPaidObjectSlot> {
+    use super::LocalActivationCostNode as Cost;
+    let card = |filter: &super::ObjectPredicate| {
+        super::TargetSelector::Object(super::ObjectPredicate::Intersection(vec![
+            super::ObjectPredicate::ObjectKind(super::ObjectKind::Card),
+            filter.clone(),
+        ]))
+    };
+    let mut slots = costs.costs.iter().filter_map(|cost| match cost {
+        Cost::SacrificeObject(node) => (node.count == 1).then(|| CostPaidObjectSlot {
+            action: CostObjectAction::Sacrificed,
+            selector: super::TargetSelector::Object(node.object.predicate.clone()),
+        }),
+        Cost::DiscardCard(node) => (node.count == 1
+            && node.method == super::CollectionSelectionMethod::Choice)
+            .then(|| CostPaidObjectSlot {
+                action: CostObjectAction::DiscardedCard,
+                selector: card(&node.filter),
+            }),
+        Cost::ExileCards(node) => (node.count == 1).then(|| CostPaidObjectSlot {
+            action: CostObjectAction::ExiledCard,
+            selector: card(&node.filter),
+        }),
+        Cost::RevealCards(node) => (node.count == 1).then(|| CostPaidObjectSlot {
+            action: CostObjectAction::RevealedCard,
+            selector: card(&node.filter),
+        }),
+        _ => None,
+    });
+    let slot = slots.next()?;
+    slots.next().is_none().then_some(slot)
+}
+
 /// Reads a cost-paid object property (see the module grammar).
 pub(in crate::oracle::canonical) fn recognize_cost_paid_object_property(
     cursor: &mut OracleTokenCursor<'_>,

@@ -832,14 +832,20 @@ fn recognize_optional_cost_block(
     let outcome = recognize_outcome_connector_after(cursor, permission_performer(player))?;
     let guard = recognize_reflexive_guard(cursor, outcome, name_links, name_failure, context)?;
     let body_start = cursor.position();
+    // The object the payment moved is the body's producer result.
+    let body_context = with_resolution_cost_result(context.clone(), &cost, outcome);
     let body = recognize_outcome_body(
         cursor,
         "program.optional-cost.body",
         outcome,
         name_links,
         name_failure,
-        context,
+        &body_context,
     )?;
+    // Targets are declared for the whole ability (CR 601.2c): the other
+    // branch (`Otherwise, that creature gets +2/+2`) names the one target
+    // the written outcome declared.
+    let complement_context = with_prior_step_target(context.clone(), body.inner_sequence());
     let otherwise = recognize_complementary_outcome(
         cursor,
         permission_performer(player),
@@ -848,7 +854,7 @@ fn recognize_optional_cost_block(
         (body_start, &body),
         name_links,
         name_failure,
-        context,
+        &complement_context,
     )?;
     Ok(EffectProgramNode::Outcome {
         permission: Some(player),

@@ -155,6 +155,40 @@ pub(in crate::oracle::canonical) fn moved_onto_battlefield_selector(
     }
 }
 
+/// The card predicate of a battlefield move of several cards (`all artifact
+/// cards from your graveyard`, `up to two target creature cards`, `any
+/// number of creature cards from among them`). `Some(None)` is a plural move
+/// without a card predicate. A move of at most one card is the singular
+/// producer (`moved_onto_battlefield_selector`), never a set.
+fn moved_onto_battlefield_set(effect: &LocalEffectNode) -> Option<Option<ObjectPredicate>> {
+    let LocalEffectNode::CardAction(CardActionNode::Move { cards, destination }) = effect else {
+        return None;
+    };
+    if destination.zone != CardZoneName::Battlefield {
+        return None;
+    }
+    let plural = |quantity: &CardSelectionQuantityNode| match quantity {
+        CardSelectionQuantityNode::Exactly(count) | CardSelectionQuantityNode::UpTo(count) => {
+            *count != NumericExpression::from(1)
+        }
+        CardSelectionQuantityNode::AnyNumber | CardSelectionQuantityNode::All { .. } => true,
+    };
+    match cards {
+        CardOperandNode::ZoneCollection(zone) if zone.quantity.as_ref().is_none_or(plural) => {
+            Some(zone.predicate.clone())
+        }
+        CardOperandNode::Selection(selection) if plural(&selection.quantity) => {
+            Some(selection.predicate.clone())
+        }
+        CardOperandNode::Targets(targets)
+            if targets.unbounded || targets.cardinality.maximum != NumericAtom::Integer(1) =>
+        {
+            Some(Some(targets.predicate.clone()))
+        }
+        _ => None,
+    }
+}
+
 pub(in crate::oracle::canonical) fn permanent_antecedent(
     context: &EffectRecognitionContext,
 ) -> Option<PermanentEffectReference> {
@@ -664,6 +698,47 @@ fn created_token_set(body: &TokenCreationBodyNode) -> ObjectSetAntecedent {
     }
 }
 
+/// The battlefield collection an action's own amount counted (`draw a card
+/// for each creature you control with a +1/+1 counter on it`), as the
+/// object set a later `those creatures` names: the count's query is the
+/// set's query, and it denotes the same objects afterwards because the
+/// action changes none of the characteristics it tests (a draw or a life
+/// change moves no permanent and modifies none, CR 608.2c). A count of
+/// distinct colors, names or land types counts no objects; a count inside a
+/// larger expression names no single collection.
+fn counted_collection_set(effect: &LocalEffectNode) -> Option<ObjectSetAntecedent> {
+    let amount = match effect {
+        LocalEffectNode::DrawCards(node) => &node.count,
+        LocalEffectNode::PlayerAction(PlayerActionNode {
+            action: SingularPlayerAction::Draw(count),
+            ..
+        }) => count,
+        _ => return None,
+    };
+    let NumericExpression::PermanentCount(count) = amount else {
+        return None;
+    };
+    if count.measure != PermanentCountMeasure::Objects {
+        return None;
+    }
+    let query = ObjectQueryNode {
+        predicate: count.predicate.clone(),
+        controller: count.controller,
+        exclude_source: count.exclude_source,
+    };
+    (query.denotes_battlefield_permanents() && collection_survives(effect, &query.predicate)).then(
+        || ObjectSetAntecedent {
+            denotes: ObjectSetDenotation::Collection {
+                query: query.clone(),
+                exclude_source: count.exclude_source,
+            },
+            selector: Some(TargetSelector::Object(count.predicate.clone())),
+            number: GrammaticalNumber::Plural,
+            tokens: false,
+        },
+    )
+}
+
 /// The object set the immediately preceding action of a program declared or
 /// produced (CR 608.2c): the one plural target slot of an ordinary permanent
 /// action, a set an earlier `those NOUNs` already named, or the tokens a
@@ -681,6 +756,13 @@ pub(in crate::oracle::canonical) fn prior_object_set(
     }
     if let LocalEffectNode::CreateExplicitTokens(node) = effect {
         return Some(created_token_set(&node.body));
+    }
+    // `Draw a card for each creature you control with a +1/+1 counter on
+    // it. Those creatures gain indestructible ...`: the battlefield
+    // collection the action's amount counted, read again by the same query.
+    // The action changes none of the characteristics it tests (CR 608.2c).
+    if let Some(set) = counted_collection_set(effect) {
+        return Some(set);
     }
     // `that player creates a 4/2 red Pirate creature token ... The token is
     // goaded`: one player's creation produces the same token set as the
@@ -731,6 +813,17 @@ pub(in crate::oracle::canonical) fn prior_object_set(
                 exclude_source: collection.exclude_source,
             },
             selector: Some(TargetSelector::Object(collection.objects.predicate.clone())),
+            number: GrammaticalNumber::Plural,
+            tokens: false,
+        });
+    }
+    // `Return all artifact cards from your graveyard to the battlefield.
+    // They gain haste`: the permanents a move of several cards put onto the
+    // battlefield, named with the card predicate the move declared.
+    if let Some(predicate) = moved_onto_battlefield_set(effect) {
+        return Some(ObjectSetAntecedent {
+            denotes: ObjectSetDenotation::Bound(moved_onto_battlefield_set_reference()),
+            selector: predicate.map(TargetSelector::Object),
             number: GrammaticalNumber::Plural,
             tokens: false,
         });
@@ -1621,3 +1714,27 @@ pub(in crate::oracle::canonical) fn recognize_contextual_permanent_operand(
 #[cfg(test)]
 #[path = "action_result_antecedent_tests.rs"]
 mod action_result_antecedent_tests;
+
+/// `for each opponent, choose a creature with the greatest power among
+/// creatures that player controls. Destroy those creatures.`: a singular
+/// choice performed once per member of a player frame that closed with it
+/// leaves every chosen object (CR 608.2c, 608.2d); the frame republishes
+/// the choice's binding as the union of its passes. The caller proves the
+/// frame ends with the choice; inside the frame the choice stays singular.
+pub(in crate::oracle::canonical) fn per_member_choice_set(
+    effects: &[LocalEffectNode],
+) -> Option<ObjectSetAntecedent> {
+    let effect_index = effects.len().checked_sub(1)?;
+    let effect = &effects[effect_index];
+    let PermanentEffectReference::Target(binding) =
+        super::resolution_choice_subject(effect, effect_index)?
+    else {
+        return None;
+    };
+    Some(ObjectSetAntecedent {
+        denotes: ObjectSetDenotation::Bound(PermanentEffectReference::TargetSet(binding)),
+        selector: super::resolution_choice_selector(effect, 0).cloned(),
+        number: GrammaticalNumber::Plural,
+        tokens: false,
+    })
+}

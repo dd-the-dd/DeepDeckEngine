@@ -518,7 +518,11 @@ impl GameEngine {
                     let TargetRef::Permanent { instance_id } =
                         self.resolve_target(&expression["object"], stack_object, bindings)?
                     else {
-                        return None;
+                        return self.card_reference_printed_stat(
+                            expression,
+                            stack_object,
+                            bindings,
+                        );
                     };
                     self.permanent_position(&instance_id)
                         .map(|(player_index, card_index)| {

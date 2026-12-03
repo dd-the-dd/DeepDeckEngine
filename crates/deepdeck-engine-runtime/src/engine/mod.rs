@@ -106,6 +106,7 @@ mod zone_change_events;
 #[cfg(test)]
 use mana_postcost_ordered::OrderedManaChoice;
 use mana_postcost_ordered::OrderedManaState;
+mod card_reference_stats;
 mod card_selection;
 mod color_set_query;
 mod entry_observation;
@@ -194,6 +195,7 @@ mod rebound;
 mod referenced_object;
 mod resolution_casting;
 mod resolution_checkpoint;
+mod resolution_cost_paid_object;
 mod resolution_costs;
 mod resolution_permissions;
 mod resolution_preflight;

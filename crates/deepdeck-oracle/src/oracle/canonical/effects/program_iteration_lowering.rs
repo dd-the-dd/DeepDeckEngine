@@ -10,7 +10,9 @@
 //!
 //! A `For each of SET, BODY.` frame becomes the shared `forEachObject` loop
 //! over the objects one plural target slot declared; the body's singular
-//! reference to that slot names the bound member.
+//! reference to that slot names the bound member. A `For each OBJECTS, BODY.`
+//! frame whose body names its member iterates the battlefield collection the
+//! query denotes; the member reference is lowered to the loop's binding.
 //!
 //! `repeat this process` lowers to a step that asks the runtime to perform
 //! the process again; the rule drafter wraps the process, the program read
@@ -227,6 +229,18 @@ pub(super) fn apply_iteration_frames(
                 target_bindings.retain(|(binding, _)| *binding != slot);
                 lowered
             }
+            IterationDomain::Collection {
+                member,
+                objects,
+                exclude_source,
+            } => lower_collection_iteration(
+                cursor,
+                member,
+                objects,
+                exclude_source,
+                body,
+                &effects[to..],
+            )?,
         };
         effects.splice(from..to, [lowered]);
         for start in action_starts.iter_mut() {
@@ -421,6 +435,49 @@ fn lower_member_iteration(
     let mut lowered = json!({
         "kind": "forEachObject",
         "objects": {"kind": "chosenTargets", "id": id},
+        "bind": bind,
+        "effects": body,
+    });
+    if let Some(collect) = collect {
+        lowered["collect"] = collect;
+    }
+    Ok(lowered)
+}
+
+/// `For each OBJECTS, BODY` over the battlefield permanents a query
+/// denotes as the frame begins (CR 608.2c): one pass per permanent, the
+/// body's member reference (`that creature`) rebound to it in turn. The
+/// member is local to the frame: a reader after it names nothing.
+fn lower_collection_iteration(
+    cursor: &mut OracleTokenCursor<'_>,
+    member: usize,
+    objects: ObjectQueryNode,
+    exclude_source: bool,
+    body: Vec<Value>,
+    after: &[Value],
+) -> Result<Value, EffectSequenceLoweringFailure> {
+    cursor.enter("lower.for-each-object.collection");
+    let collection = lower_nontargeted_permanent_operand(&PermanentOperandNode::Collection {
+        objects,
+        exclude_source,
+    })
+    .map_err(|error| limit(cursor, error.expectation()))?;
+    let bind = iteration_member_binding(member);
+    cursor.enter("lower.for-each-object.reference");
+    if !mentions_identifier(&body, &bind) {
+        return Err(limit(cursor, "a body that names the iterated member"));
+    }
+    cursor.enter("lower.for-each-object.scope");
+    if mentions_identifier(after, &bind) {
+        return Err(limit(
+            cursor,
+            "no reference to the iterated member after its frame",
+        ));
+    }
+    let collect = loop_collection(cursor, &body, after)?;
+    let mut lowered = json!({
+        "kind": "forEachObject",
+        "objects": collection,
         "bind": bind,
         "effects": body,
     });

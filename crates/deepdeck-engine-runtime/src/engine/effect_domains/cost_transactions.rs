@@ -17,6 +17,7 @@ fn supports_known_effect(effect: &Value) -> bool {
         Some("optionalPayCostPerformEffects") => {
             player_reference_supported(&effect["player"])
                 && super::super::once_per_turn::once_per_turn_supported(effect)
+                && effect.get("bindPaidObject").is_none_or(Value::is_string)
                 && super::super::resolution_costs::cost_program_supported(&effect["cost"])
                 && effect["effects"]
                     .as_array()
@@ -121,6 +122,10 @@ impl GameEngine {
                     bindings,
                     decisions,
                 )?;
+                // The object the payment moves, read by the outcome.
+                let paid_object = effect["bindPaidObject"]
+                    .as_str()
+                    .map(|binding| (binding, self.resolution_cost_paid_snapshot(&player_id)));
                 let outcome = self.choose_and_commit_resolution_payment(
                     prepared,
                     None,
@@ -129,6 +134,11 @@ impl GameEngine {
                 )?;
                 let branch = if outcome.paid() {
                     self.record_once_per_turn(effect, stack_object);
+                    if let Some((binding, snapshot)) = paid_object {
+                        self.record_resolution_cost_paid_object(
+                            binding, snapshot, &player_id, bindings, decisions,
+                        );
+                    }
                     &effect["effects"]
                 } else {
                     &effect["declineEffects"]
