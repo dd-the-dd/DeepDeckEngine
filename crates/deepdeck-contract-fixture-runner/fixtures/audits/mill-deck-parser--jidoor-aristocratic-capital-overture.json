@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/mill-deck-parser--jidoor-aristocratic-capital-overture",
+  "cardName": "Jidoor, Aristocratic Capital // Overture",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "mill-deck-parser--jidoor-aristocratic-capital-overture",
+    "faceId": "jidoor",
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Jidoor, Aristocratic Capital // Overture",
+      "typeLine": "Land — Town // Sorcery — Adventure",
+      "manaCost": "{4}{U}{U}",
+      "oracleText": null,
+      "layout": "adventure",
+      "faces": [
+        {
+          "id": "jidoor",
+          "name": "Jidoor, Aristocratic Capital",
+          "typeLine": "Land — Town",
+          "manaCost": null,
+          "oracleText": "This land enters tapped.\n{T}: Add {U}.",
+          "power": null,
+          "toughness": null,
+          "loyalty": null
+        },
+        {
+          "id": "overture",
+          "name": "Overture",
+          "typeLine": "Sorcery — Adventure",
+          "manaCost": "{4}{U}{U}",
+          "oracleText": "Target opponent mills half their library, rounded down. (Then exile this card. You may play the land later from exile.)",
+          "power": null,
+          "toughness": null,
+          "loyalty": null
+        }
+      ]
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

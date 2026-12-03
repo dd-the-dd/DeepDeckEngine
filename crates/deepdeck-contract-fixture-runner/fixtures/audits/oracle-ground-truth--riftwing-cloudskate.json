@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--riftwing-cloudskate",
+  "cardName": "Riftwing Cloudskate",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--riftwing-cloudskate",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Riftwing Cloudskate",
+      "typeLine": "Creature — Illusion",
+      "manaCost": "{3}{U}{U}",
+      "oracleText": "When this creature enters, return target permanent to its owner's hand.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

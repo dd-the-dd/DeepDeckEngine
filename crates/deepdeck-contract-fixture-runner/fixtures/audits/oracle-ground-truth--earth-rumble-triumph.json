@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--earth-rumble-triumph",
+  "cardName": "Earth Rumble Triumph",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--earth-rumble-triumph",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Earth Rumble Triumph",
+      "typeLine": "Sorcery",
+      "manaCost": "{X}",
+      "oracleText": "Choose one â€”\nâ€¢ Draw cards equal to the greatest power among non-Human creatures you control.\nâ€¢ Non-Human creatures you control get +3/+3 until end of turn.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

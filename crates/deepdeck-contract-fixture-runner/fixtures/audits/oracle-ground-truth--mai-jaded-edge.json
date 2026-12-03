@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--mai-jaded-edge",
+  "cardName": "Mai, Jaded Edge",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--mai-jaded-edge",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Mai, Jaded Edge",
+      "typeLine": "Legendary Creature — Human Assassin",
+      "manaCost": null,
+      "oracleText": "Exhaust — {3}: Put a double strike counter on Mai. (Activate each exhaust ability only once.)",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

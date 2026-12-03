@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/hob-parser-batch--gleam-of-death",
+  "cardName": "Gleam of Death",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "hob-parser-batch--gleam-of-death",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Gleam of Death",
+      "typeLine": "Sorcery - Adventure",
+      "manaCost": "{3}{U}",
+      "oracleText": "Mill six cards, then put all instant and sorcery cards from among them into your hand. (Then exile this card. You may cast the artifact later from exile.)",
+      "layout": null,
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

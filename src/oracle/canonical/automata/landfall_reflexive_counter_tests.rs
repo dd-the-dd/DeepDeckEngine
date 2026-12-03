@@ -65,16 +65,28 @@ fn sibling_varies_label_event_source_counter_threshold_target_and_keyword() {
 
 #[test]
 fn wrong_reflexive_player_is_a_committed_structured_failure() {
-    let failure = recognize(
-        "Landfall \u{2014} Whenever a land you control enters, put a quest counter on this enchantment. When an opponent does, if it has four or more quest counters on it, put a +1/+1 counter on target creature you control. It gains trample until end of turn.",
-    )
-    .expect_err("a different reflexive actor must not be approximated");
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2, v3) in [
+        (
+            "wrong_reflexive_player_is_a_committed_structured_failure",
+            "Landfall \u{2014} Whenever a land you control enters, put a quest counter on this enchantment. When an opponent does, if it has four or more quest counters on it, put a +1/+1 counter on target creature you control. It gains trample until end of turn.",
+            "a different reflexive actor must not be approximated",
+            "trigger.labeled-reflexive-counter.reflexive-player",
+            "an",
+        ),
+        (
+            "unsupported_counter_comparator_stays_visible",
+            "Landfall \u{2014} Whenever a land you control enters, put a quest counter on this enchantment. When you do, if it has four or exactly quest counters on it, put a +1/+1 counter on target creature you control. It gains trample until end of turn.",
+            "an unsupported comparator must remain explicit",
+            "condition.source-counter-threshold.comparator-direction",
+            "exactly",
+        ),
+    ] {
+        let failure = recognize(v0).expect_err(v1);
 
-    assert_eq!(
-        failure.state,
-        "trigger.labeled-reflexive-counter.reflexive-player"
-    );
-    assert_eq!(failure.actual.as_deref(), Some("an"));
+        assert_eq!(failure.state, v2);
+        assert_eq!(failure.actual.as_deref(), Some(v3));
+    }
 }
 
 #[test]
@@ -86,18 +98,4 @@ fn a_collection_does_not_declare_a_singular_source_for_it() {
 
     assert_eq!(failure.state, "condition.source-counter-threshold.source");
     assert_eq!(failure.expected, "a source binding for `it`");
-}
-
-#[test]
-fn unsupported_counter_comparator_stays_visible() {
-    let failure = recognize(
-        "Landfall \u{2014} Whenever a land you control enters, put a quest counter on this enchantment. When you do, if it has four or exactly quest counters on it, put a +1/+1 counter on target creature you control. It gains trample until end of turn.",
-    )
-    .expect_err("an unsupported comparator must remain explicit");
-
-    assert_eq!(
-        failure.state,
-        "condition.source-counter-threshold.comparator-direction"
-    );
-    assert_eq!(failure.actual.as_deref(), Some("exactly"));
 }

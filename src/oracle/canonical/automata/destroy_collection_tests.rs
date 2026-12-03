@@ -96,12 +96,36 @@ fn controller_on_an_intermediate_branch_stops_before_the_connector() {
 
 #[test]
 fn unsupported_collection_quantifier_fails_at_the_quantifier_state() {
-    let tokens = recognize_entities("Destroy every creature");
-    let mut cursor = OracleTokenCursor::new("test.destroy-collection", &tokens);
-    let failure = recognize_destroy_permanent_collection_effect(&mut cursor)
-        .expect_err("unsupported quantifier must not be approximated as each");
-    assert_eq!(failure.state, "destroy.collection.quantifier");
-    assert_eq!(failure.actual.as_deref(), Some("every"));
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2, v3) in [
+        (
+            "unsupported_collection_quantifier_fails_at_the_quantifier_state",
+            "Destroy every creature",
+            "unsupported quantifier must not be approximated as each",
+            "destroy.collection.quantifier",
+            "every",
+        ),
+        (
+            "cards_from_a_source_zone_do_not_cross_into_the_permanent_domain",
+            "Destroy all creature cards in your graveyard",
+            "graveyard cards are not battlefield permanents",
+            "destroy.collection.permanent-domain",
+            "in",
+        ),
+        (
+            "plural_controller_relation_rejects_unknown_ownership_word",
+            "Destroy all creatures your opponents own",
+            "ownership is not a controller relation",
+            "selector.controller-qualifier.relation-or-negation",
+            "own",
+        ),
+    ] {
+        let tokens = recognize_entities(v0);
+        let mut cursor = OracleTokenCursor::new("test.destroy-collection", &tokens);
+        let failure = recognize_destroy_permanent_collection_effect(&mut cursor).expect_err(v1);
+        assert_eq!(failure.state, v2);
+        assert_eq!(failure.actual.as_deref(), Some(v3));
+    }
 }
 
 #[test]
@@ -112,27 +136,4 @@ fn cards_without_a_permanent_domain_fail_visibly() {
         .expect_err("cards are not an explicit permanent collection");
     assert_eq!(failure.state, "destroy.collection.permanent-domain");
     assert!(failure.expected.contains("battlefield-permanent"));
-}
-
-#[test]
-fn cards_from_a_source_zone_do_not_cross_into_the_permanent_domain() {
-    let tokens = recognize_entities("Destroy all creature cards in your graveyard");
-    let mut cursor = OracleTokenCursor::new("test.destroy-collection", &tokens);
-    let failure = recognize_destroy_permanent_collection_effect(&mut cursor)
-        .expect_err("graveyard cards are not battlefield permanents");
-    assert_eq!(failure.state, "destroy.collection.permanent-domain");
-    assert_eq!(failure.actual.as_deref(), Some("in"));
-}
-
-#[test]
-fn plural_controller_relation_rejects_unknown_ownership_word() {
-    let tokens = recognize_entities("Destroy all creatures your opponents own");
-    let mut cursor = OracleTokenCursor::new("test.destroy-collection", &tokens);
-    let failure = recognize_destroy_permanent_collection_effect(&mut cursor)
-        .expect_err("ownership is not a controller relation");
-    assert_eq!(
-        failure.state,
-        "selector.controller-qualifier.relation-or-negation"
-    );
-    assert_eq!(failure.actual.as_deref(), Some("own"));
 }

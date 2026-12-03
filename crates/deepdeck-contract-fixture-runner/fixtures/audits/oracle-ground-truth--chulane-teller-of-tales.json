@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--chulane-teller-of-tales",
+  "cardName": "Chulane, Teller of Tales",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--chulane-teller-of-tales",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Chulane, Teller of Tales",
+      "typeLine": "Legendary Creature — Human Druid",
+      "manaCost": "{2}{G}{W}{U}",
+      "oracleText": "{3}, {T}: Return target creature you control to its owner's hand.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

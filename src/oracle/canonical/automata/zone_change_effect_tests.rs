@@ -32,20 +32,23 @@ fn negative_card_type_qualifies_an_explicit_permanent_domain() {
 
 #[test]
 fn a_negative_type_does_not_establish_the_permanent_domain_by_itself() {
-    let tokens = recognize_entities("Exile target nonland");
-    let mut cursor = OracleTokenCursor::new("zone-change-test", &tokens);
-    let failure = recognize_zone_change_effect(&mut cursor)
-        .expect_err("a negative characteristic alone is not a permanent target domain");
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1) in [
+        (
+            "a_negative_type_does_not_establish_the_permanent_domain_by_itself",
+            "Exile target nonland",
+            "a negative characteristic alone is not a permanent target domain",
+        ),
+        (
+            "a_card_domain_is_not_silently_treated_as_a_battlefield_permanent",
+            "Exile target nonland card",
+            "a card-zone selector is not a battlefield permanent selector",
+        ),
+    ] {
+        let tokens = recognize_entities(v0);
+        let mut cursor = OracleTokenCursor::new("zone-change-test", &tokens);
+        let failure = recognize_zone_change_effect(&mut cursor).expect_err(v1);
 
-    assert_eq!(failure.expected, "a permanent target selector");
-}
-
-#[test]
-fn a_card_domain_is_not_silently_treated_as_a_battlefield_permanent() {
-    let tokens = recognize_entities("Exile target nonland card");
-    let mut cursor = OracleTokenCursor::new("zone-change-test", &tokens);
-    let failure = recognize_zone_change_effect(&mut cursor)
-        .expect_err("a card-zone selector is not a battlefield permanent selector");
-
-    assert_eq!(failure.expected, "a permanent target selector");
+        assert_eq!(failure.expected, "a permanent target selector");
+    }
 }

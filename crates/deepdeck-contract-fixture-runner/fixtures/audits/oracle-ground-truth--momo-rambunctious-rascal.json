@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--momo-rambunctious-rascal",
+  "cardName": "Momo, Rambunctious Rascal",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--momo-rambunctious-rascal",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Momo, Rambunctious Rascal",
+      "typeLine": "Creature - Animal Ally",
+      "manaCost": null,
+      "oracleText": "When Momo enters, he deals 4 damage to target tapped creature an opponent controls.",
+      "layout": null,
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

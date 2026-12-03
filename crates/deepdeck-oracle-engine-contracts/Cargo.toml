@@ -8,10 +8,6 @@ publish = false
 
 [features]
 parser-standalone = []
-# Runs tests quarantined in docs/coverage-targets.md as ordinary tests.
-# Without it they are reported as ignored with their coverage-target reason;
-# CI executes them with `-- --ignored` in its continue-on-error step.
-coverage-targets = []
 
 [dependencies]
 deepdeck-engine-runtime = { path = "../deepdeck-engine-runtime", default-features = false }

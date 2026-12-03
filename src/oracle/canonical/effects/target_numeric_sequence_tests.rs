@@ -10,30 +10,37 @@ fn lower(text: &str) -> MachineResult<LoweredEffectSequence> {
 
 #[test]
 fn live_numeric_read_remains_after_the_characteristic_modifier() {
-    let result=lower("Target creature gets +2/+2 until end of turn. You gain life equal to that creature's power.").unwrap();
-    assert_eq!(result.decisions.len(), 1);
-    assert_eq!(result.effects[0]["kind"], "modifyPowerToughness");
-    assert_eq!(
-        result.effects[1],
-        json!({"kind":"gainLife","player":{"kind":"controllerOf","object":{"kind":"self"}},"amount":{"kind":"powerOf","object":{"kind":"chosenTarget","id":"targetPermanent"}}})
-    );
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2, v3) in [
+        (
+            "live_numeric_read_remains_after_the_characteristic_modifier",
+            "Target creature gets +2/+2 until end of turn. You gain life equal to that creature's power.",
+            "modifyPowerToughness",
+            "gainLife",
+            "powerOf",
+        ),
+        (
+            "permanent_property_read_after_destruction_preserves_primitive_sequence",
+            "Destroy target creature or enchantment an opponent controls. You lose life equal to that permanent's mana value.",
+            "destroyPermanent",
+            "loseLife",
+            "manaValueOf",
+        ),
+    ] {
+        let result = lower(v0).unwrap();
+        assert_eq!(result.decisions.len(), 1);
+        assert_eq!(result.effects[0]["kind"], v1);
+        assert_eq!(
+            result.effects[1],
+            json!({"kind":v2,"player":{"kind":"controllerOf","object":{"kind":"self"}},"amount":{"kind":v3,"object":{"kind":"chosenTarget","id":"targetPermanent"}}})
+        );
+    }
 }
 
 #[test]
 fn qualified_reference_cannot_rename_the_original_target() {
     let failure=lower("Target creature gets +2/+2 until end of turn. You gain life equal to that artifact's power.").err().expect("noun mismatch must reject");
     assert_eq!(failure.state, "sequence.target-numeric.nominal");
-}
-
-#[test]
-fn permanent_property_read_after_destruction_preserves_primitive_sequence() {
-    let result=lower("Destroy target creature or enchantment an opponent controls. You lose life equal to that permanent's mana value.").unwrap();
-    assert_eq!(result.decisions.len(), 1);
-    assert_eq!(result.effects[0]["kind"], "destroyPermanent");
-    assert_eq!(
-        result.effects[1],
-        json!({"kind":"loseLife","player":{"kind":"controllerOf","object":{"kind":"self"}},"amount":{"kind":"manaValueOf","object":{"kind":"chosenTarget","id":"targetPermanent"}}})
-    );
 }
 
 #[test]

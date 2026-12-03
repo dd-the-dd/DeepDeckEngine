@@ -88,38 +88,32 @@ fn exalted_without_reminder_keeps_the_same_primitive_shape() {
 
 #[test]
 fn parameterized_exalted_is_a_committed_native_failure() {
-    let parsed = parse_creature(
-        "Malformed Exalted Creature",
-        "Creature — Human",
-        "{1}{G}",
-        "Exalted 2",
-    );
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2, v3) in [
+        (
+            "parameterized_exalted_is_a_committed_native_failure",
+            "Malformed Exalted Creature",
+            "Creature — Human",
+            "{1}{G}",
+            "Exalted 2",
+        ),
+        (
+            "exalted_reminder_with_the_wrong_modifier_is_rejected_natively",
+            "Malformed Exalted Reminder Creature",
+            "Creature — Human Knight",
+            "{1}{W}",
+            "Exalted (Whenever a creature you control attacks alone, that creature gets +2/+2 until end of turn.)",
+        ),
+    ] {
+        let parsed = parse_creature(v0, v1, v2, v3);
 
-    assert_eq!(parsed.status, "unsupported");
-    assert_eq!(parsed.abilities.len(), 1);
-    assert_eq!(parsed.abilities[0].recognizer, RecognizerProvenance::Native);
-    assert!(parsed.abilities[0].rule.is_none());
-    assert_eq!(
-        parsed.abilities[0].diagnostics[0].code,
-        "oracle_machine_failure"
-    );
-}
-
-#[test]
-fn exalted_reminder_with_the_wrong_modifier_is_rejected_natively() {
-    let parsed = parse_creature(
-        "Malformed Exalted Reminder Creature",
-        "Creature — Human Knight",
-        "{1}{W}",
-        "Exalted (Whenever a creature you control attacks alone, that creature gets +2/+2 until end of turn.)",
-    );
-
-    assert_eq!(parsed.status, "unsupported");
-    assert_eq!(parsed.abilities.len(), 1);
-    assert_eq!(parsed.abilities[0].recognizer, RecognizerProvenance::Native);
-    assert!(parsed.abilities[0].rule.is_none());
-    assert_eq!(
-        parsed.abilities[0].diagnostics[0].code,
-        "oracle_machine_failure"
-    );
+        assert_eq!(parsed.status, "unsupported");
+        assert_eq!(parsed.abilities.len(), 1);
+        assert_eq!(parsed.abilities[0].recognizer, RecognizerProvenance::Native);
+        assert!(parsed.abilities[0].rule.is_none());
+        assert_eq!(
+            parsed.abilities[0].diagnostics[0].code,
+            "oracle_machine_failure"
+        );
+    }
 }

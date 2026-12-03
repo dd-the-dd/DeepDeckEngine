@@ -1,7 +1,7 @@
 use deepdeck_oracle::oracle::{
     OracleCardParseRequest, OracleCardParseResult, RecognizerProvenance, parse_oracle_card,
 };
-use serde_json::{Value, json};
+use serde_json::Value;
 
 const FRONT_ORACLE: &str = "Flying\nWhenever Tamiyo attacks, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nWhen you draw your third card in a turn, exile Tamiyo, then return her to the battlefield transformed under her owner's control.";
 
@@ -14,15 +14,6 @@ fn parse(name: &str, oracle: &str) -> OracleCardParseResult {
         layout: None,
         faces: Vec::new(),
     })
-}
-
-fn rule(parsed: &OracleCardParseResult, needle: &str) -> Value {
-    parsed
-        .abilities
-        .iter()
-        .find(|ability| ability.source.text.contains(needle))
-        .and_then(|ability| ability.rule.clone())
-        .expect("native front-face rule")
 }
 
 #[test]
@@ -59,27 +50,6 @@ fn source_anaphor_attack_trigger_reuses_the_investigate_child() {
     );
     assert_eq!(attack.status, "canonical");
     assert_eq!(attack.abilities[0].recognizer, RecognizerProvenance::Native);
-}
-
-#[cfg_attr(
-    not(feature = "coverage-targets"),
-    ignore = "coverage target: Tamiyo, Inquisitive Student; see docs/coverage-targets.md"
-)]
-#[test]
-fn source_anaphor_and_arbitrary_ordinal_reuse_the_same_children() {
-    let transform = parse(
-        "Changing Student",
-        "When you draw your fourth card in a turn, exile this creature, then return it to the battlefield transformed under its owner's control.",
-    );
-    assert_eq!(transform.status, "canonical");
-    assert_eq!(
-        transform.abilities[0].recognizer,
-        RecognizerProvenance::Native
-    );
-    assert_eq!(
-        rule(&transform, "fourth card")["event"]["drawOrdinal"],
-        json!({"kind":"integer","value":4})
-    );
 }
 
 #[test]

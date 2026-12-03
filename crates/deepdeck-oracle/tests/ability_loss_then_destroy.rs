@@ -106,34 +106,25 @@ fn literal_threshold_and_another_permanent_type_reuse_the_same_sequence() {
 
 #[test]
 fn mismatched_those_reference_is_rejected() {
-    let parsed = parse_spell(
-        "Test Eclipse",
-        "{X}{B}",
-        "Each creature with mana value X or less loses all abilities until end of turn. Destroy those artifacts.",
-    );
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0) in [
+        (
+            "mismatched_those_reference_is_rejected",
+            "Each creature with mana value X or less loses all abilities until end of turn. Destroy those artifacts.",
+        ),
+        (
+            "unsupported_duration_is_not_approximated",
+            "Each creature with mana value X or less loses all abilities for as long as Test Eclipse remains on the stack. Destroy those creatures.",
+        ),
+    ] {
+        let parsed = parse_spell("Test Eclipse", "{X}{B}", v0);
 
-    assert_eq!(parsed.status, "unsupported");
-    assert!(
-        parsed
-            .abilities
-            .iter()
-            .all(|ability| ability.rule.is_none())
-    );
-}
-
-#[test]
-fn unsupported_duration_is_not_approximated() {
-    let parsed = parse_spell(
-        "Test Eclipse",
-        "{X}{B}",
-        "Each creature with mana value X or less loses all abilities for as long as Test Eclipse remains on the stack. Destroy those creatures.",
-    );
-
-    assert_eq!(parsed.status, "unsupported");
-    assert!(
-        parsed
-            .abilities
-            .iter()
-            .all(|ability| ability.rule.is_none())
-    );
+        assert_eq!(parsed.status, "unsupported");
+        assert!(
+            parsed
+                .abilities
+                .iter()
+                .all(|ability| ability.rule.is_none())
+        );
+    }
 }

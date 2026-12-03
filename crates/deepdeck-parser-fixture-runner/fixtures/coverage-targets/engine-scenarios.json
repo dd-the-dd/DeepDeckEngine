@@ -1,0 +1,4542 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "coverage-targets/engine-scenarios",
+  "cases": [
+    {
+      "id": "aragorn-arwen-mass-counters-exclude-source-and-life-counts-allies",
+      "request": {
+        "cardName": "Aragorn and Arwen, Wed",
+        "typeLine": "Legendary Creature — Human Elf Noble",
+        "manaCost": "{4}{G}{W}",
+        "oracleText": "Vigilance\nWhenever Aragorn and Arwen enters or attacks, put a +1/+1 counter on each other creature you control. You gain 1 life for each other creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "archive-trap-can-be-cast-for-zero-after-an-opponents-fetch-land-searches",
+      "request": {
+        "cardName": "Archive Trap",
+        "typeLine": "Instant — Trap",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "If an opponent searched their library this turn, you may pay {0} rather than pay this spell's mana cost.\nTarget opponent mills thirteen cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bending-events-draw-and-transform-avatar-aang",
+      "request": {
+        "cardName": "Avatar Aang // Aang, Master of Elements",
+        "typeLine": "Legendary Creature — Human Avatar Ally // Legendary Creature — Avatar Ally",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "257928ba-27ae-4a11-ae41-76dfcd626ed4:face-0",
+            "name": "Avatar Aang",
+            "typeLine": "Legendary Creature — Human Avatar Ally",
+            "manaCost": "{R}{G}{W}{U}",
+            "oracleText": "Flying, firebending 2\nWhenever you waterbend, earthbend, firebend, or airbend, draw a card. Then if you've done all four this turn, transform Avatar Aang.",
+            "power": "4",
+            "toughness": "4",
+            "loyalty": null
+          },
+          {
+            "id": "257928ba-27ae-4a11-ae41-76dfcd626ed4:face-1",
+            "name": "Aang, Master of Elements",
+            "typeLine": "Legendary Creature — Avatar Ally",
+            "manaCost": "",
+            "oracleText": "Flying\nSpells you cast cost {W}{U}{B}{R}{G} less to cast. (This can reduce generic costs.)\nAt the beginning of each upkeep, you may transform Aang, Master of Elements. If you do, you gain 4 life, draw four cards, put four +1/+1 counters on him, and he deals 4 damage to each opponent.",
+            "power": "6",
+            "toughness": "6",
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 5,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 4,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.keyword.expansion",
+            "found": "firebending"
+          }
+        ]
+      }
+    },
+    {
+      "id": "boundless-realms-keeps-maximum-size-search-choices-available",
+      "request": {
+        "cardName": "Boundless Realms",
+        "typeLine": "Sorcery",
+        "manaCost": "{6}{G}",
+        "oracleText": "Search your library for up to X basic land cards, where X is the number of lands you control, put them onto the battlefield tapped, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "call-forth-repeated-cascade-creates-one-trigger-per-keyword-instance",
+      "request": {
+        "cardName": "Call Forth the Tempest",
+        "typeLine": "Sorcery",
+        "manaCost": "{5}{R}{R}{R}",
+        "oracleText": "Cascade, cascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom of your library in a random order. Then do it again.)\nCall Forth the Tempest deals damage to each creature your opponents control equal to the total mana value of other spells you've cast this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword.reminder.body",
+            "found": "of"
+          }
+        ]
+      }
+    },
+    {
+      "id": "call-forth-spell-cast-event-mana-values-drive-opposing-permanent-damage",
+      "request": {
+        "cardName": "Call Forth the Tempest",
+        "typeLine": "Sorcery",
+        "manaCost": "{5}{R}{R}{R}",
+        "oracleText": "Cascade, cascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom of your library in a random order. Then do it again.)\nCall Forth the Tempest deals damage to each creature your opponents control equal to the total mana value of other spells you've cast this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword.reminder.body",
+            "found": "of"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cast-from-graveyard-counter-amendment-excludes-the-primary-target",
+      "request": {
+        "cardName": "Moment of Glory",
+        "typeLine": "Sorcery",
+        "manaCost": "{W}",
+        "oracleText": "Put a +1/+1 counter on target creature you control. If this spell was cast from a graveyard, also put a +1/+1 counter on each other creature you control.\nFlashback {4}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.start",
+            "found": "also"
+          }
+        ]
+      }
+    },
+    {
+      "id": "chosen-name-reveal-until-moves-cards-and-loses-life-per-exile",
+      "request": {
+        "cardName": "Spoils of the Vault",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Choose a card name. Reveal cards from the top of your library until you reveal a card with that name, then put that card into your hand. Exile all other cards revealed this way, and you lose 1 life for each of the exiled cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "selector.predicate.start",
+            "found": "of"
+          }
+        ]
+      }
+    },
+    {
+      "id": "combat-damage-received-groups-sources-and-limits-each-opponents-sacrifice",
+      "request": {
+        "cardName": "Witch-king of Angmar",
+        "typeLine": "Legendary Creature — Wraith Noble",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Flying\nWhenever one or more creatures deal combat damage to you, each opponent sacrifices a creature of their choice that dealt combat damage to you this turn. The Ring tempts you.\nDiscard a card: Witch-king of Angmar gains indestructible until end of turn. Tap him.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "conditional-exile-permission-tracks-the-live-battlefield",
+      "request": {
+        "cardName": "Gandalf, Goblins' Bane // Flameshape",
+        "typeLine": "Legendary Creature — Avatar Wizard // Sorcery — Adventure",
+        "manaCost": "{2}{R} // {1}{R}",
+        "oracleText": null,
+        "layout": "adventure",
+        "faces": [
+          {
+            "id": "0db45ef8-5bc5-4914-9918-dae4ebf48153:face-0",
+            "name": "Gandalf, Goblins' Bane",
+            "typeLine": "Legendary Creature — Avatar Wizard",
+            "manaCost": "{2}{R}",
+            "oracleText": "Whenever you cast a noncreature spell, Gandalf gets +1/+1 until end of turn and deals 1 damage to each opponent.",
+            "power": "2",
+            "toughness": "3",
+            "loyalty": null
+          },
+          {
+            "id": "0db45ef8-5bc5-4914-9918-dae4ebf48153:face-1",
+            "name": "Flameshape",
+            "typeLine": "Sorcery — Adventure",
+            "manaCost": "{1}{R}",
+            "oracleText": "Look at the top two cards of your library and exile them face down. For as long as they remain exiled, you may play them if you control a Wizard.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "controlled-army-combat-damage-tempts-then-enqueues-hand-replacement",
+      "request": {
+        "cardName": "Sauron, the Dark Lord",
+        "typeLine": "Legendary Creature — Avatar Horror",
+        "manaCost": "{3}{U}{B}{R}",
+        "oracleText": "Ward—Sacrifice a legendary artifact or legendary creature.\nWhenever an opponent casts a spell, amass Orcs 1.\nWhenever an Army you control deals combat damage to a player, the Ring tempts you.\nWhenever the Ring tempts you, you may discard your hand. If you do, draw four cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword.ward.cost",
+            "found": "Sacrifice"
+          }
+        ]
+      }
+    },
+    {
+      "id": "counter-history-selectors-and-linked-ability-loss-execute-and-expire",
+      "request": {
+        "cardName": "Kid Loki",
+        "typeLine": "Legendary Creature — God Hero Villain",
+        "manaCost": "{U}",
+        "oracleText": "Each creature you control that you've put one or more +1/+1 counters on this turn has hexproof.\nWhenever you draw your second card each turn, put a +1/+1 counter on Kid Loki.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-continuous-effect",
+            "state": "static.continuous.predicate",
+            "found": "that"
+          }
+        ]
+      }
+    },
+    {
+      "id": "counter-linked-characteristics-follow-the-target-counter",
+      "request": {
+        "cardName": "Minas Morgul, Dark Fortress",
+        "typeLine": "Legendary Land",
+        "manaCost": "",
+        "oracleText": "Minas Morgul enters tapped.\n{T}: Add {B}.\n{3}{B}, {T}: Put a shadow counter on target creature. For as long as that creature has a shadow counter on it, it's a Wraith in addition to its other types. (A creature with shadow can block or be blocked by only creatures with shadow.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility"
+          },
+          {
+            "index": 2,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.start",
+            "found": "For"
+          }
+        ]
+      }
+    },
+    {
+      "id": "counter-placement-triggers-use-the-placing-player-and-respect-source-exclusion",
+      "request": {
+        "cardName": "Ant-Man, Colony Commander",
+        "typeLine": "Legendary Creature — Human Rogue Hero",
+        "manaCost": "{1}{G}{U}",
+        "oracleText": "Whenever Ant-Man attacks, you may pay {1}. When you do, put a +1/+1 counter on target creature.\nWhenever you put a +1/+1 counter on a creature, create a 1/1 green Insect creature token. This ability triggers only once each turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "event.counters.batch",
+            "found": "a"
+          }
+        ]
+      }
+    },
+    {
+      "id": "creatures-put-onto-the-battlefield-attacking-do-not-trigger-attack-abilities",
+      "request": {
+        "cardName": "Redoubled Stormsinger",
+        "typeLine": "Creature — Orc Wizard",
+        "manaCost": "{2}{R}",
+        "oracleText": "First strike\nWhenever this creature attacks, for each creature token you control that entered this turn, create a tapped and attacking token that's a copy of that token. At the beginning of the next end step, sacrifice those tokens.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "permanent.subject.object-set-anaphor.antecedent",
+            "found": "that"
+          }
+        ]
+      }
+    },
+    {
+      "id": "doomsday-exiles-each-library-except-its-bottom-cards",
+      "request": {
+        "cardName": "Doomsday Excruciator",
+        "typeLine": "Creature — Demon",
+        "manaCost": "{B}{B}{B}{B}{B}{B}",
+        "oracleText": "Flying\nWhen this creature enters, if it was cast, each player exiles all but the bottom six cards of their library face down.\nAt the beginning of your upkeep, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "selector.predicate.start",
+            "found": "but"
+          }
+        ]
+      }
+    },
+    {
+      "id": "equipped-attack-alternates-tokens-and-counters-from-trigger-context",
+      "request": {
+        "cardName": "Andúril, Flame of the West",
+        "typeLine": "Legendary Artifact — Equipment",
+        "manaCost": "{3}",
+        "oracleText": "Equipped creature gets +3/+1.\nWhenever equipped creature attacks, create two tapped 1/1 white Spirit creature tokens with flying. If that creature is legendary, instead create two of those tokens that are tapped and attacking.\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "token.named.catalog-identity",
+            "found": "of"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exile-until-matching-card-can-be-cast-from-another-players-exile",
+      "request": {
+        "cardName": "Gríma, Saruman's Footman",
+        "typeLine": "Legendary Creature — Human Advisor",
+        "manaCost": "{2}{U}{B}",
+        "oracleText": "Gríma can't be blocked.\nWhenever Gríma deals combat damage to a player, that player exiles cards from the top of their library until they exile an instant or sorcery card. You may cast that card without paying its mana cost. Then that player puts the exiled cards that weren't cast this way on the bottom of their library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exiled-spell-life-alternative-uses-its-mana-value-and-no-mana",
+      "request": {
+        "cardName": "Inside Information",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{B}{B}",
+        "oracleText": "Exile the top X cards of target opponent's library. You may play those cards this turn. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "condition.history.scope",
+            "found": "this"
+          }
+        ]
+      }
+    },
+    {
+      "id": "expansion-and-explosion-are-cast-as-distinct-split-card-halves",
+      "request": {
+        "cardName": "Expansion // Explosion",
+        "typeLine": "Instant // Instant",
+        "manaCost": "{U/R}{U/R} // {X}{U}{U}{R}{R}",
+        "oracleText": null,
+        "layout": "split",
+        "faces": [
+          {
+            "id": "42cacf46-6f84-4198-877b-1544cff2f837:face-0",
+            "name": "Expansion",
+            "typeLine": "Instant",
+            "manaCost": "{U/R}{U/R}",
+            "oracleText": "Copy target instant or sorcery spell with mana value 4 or less. You may choose new targets for the copy.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          },
+          {
+            "id": "42cacf46-6f84-4198-877b-1544cff2f837:face-1",
+            "name": "Explosion",
+            "typeLine": "Instant",
+            "manaCost": "{X}{U}{U}{R}{R}",
+            "oracleText": "Explosion deals X damage to any target. Target player draws X cards.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "external-entry-counters-use-the-static-sources-current-stat",
+      "request": {
+        "cardName": "Arwen, Weaver of Hope",
+        "typeLine": "Legendary Creature — Elf Noble",
+        "manaCost": "{1}{G}{G}",
+        "oracleText": "Each other creature you control enters with a number of additional +1/+1 counters on it equal to Arwen's toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-continuous-effect",
+            "state": "numeric.atom.complete",
+            "found": "number"
+          }
+        ]
+      }
+    },
+    {
+      "id": "filtered-attacker-connive-targets-the-triggering-permanent",
+      "request": {
+        "cardName": "Swordsman, Sharp Scoundrel",
+        "typeLine": "Legendary Creature — Human Hero Villain",
+        "manaCost": "{1}{B}",
+        "oracleText": "Whenever another Villain you control enters, attach up to one target Equipment you control to target creature you control.\nWhenever an equipped creature you control attacks, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "final-saga-chapter-resolution-triggers-observer-and-puts-revealed-saga-in-play",
+      "request": {
+        "cardName": "Tom Bombadil",
+        "typeLine": "Legendary Creature — God Bard",
+        "manaCost": "{W}{U}{B}{R}{G}",
+        "oracleText": "As long as there are four or more lore counters among Sagas you control, Tom Bombadil has hexproof and indestructible.\nWhenever the final chapter ability of a Saga you control resolves, reveal cards from the top of your library until you reveal a Saga card. Put that card onto the battlefield and the rest on the bottom of your library in a random order. This ability triggers only once each turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-source-combat-restriction",
+            "state": "selector.search-card.predicate",
+            "found": "lore"
+          }
+        ]
+      }
+    },
+    {
+      "id": "flame-of-anor-modal-declarations-expand-from-one-to-two-with-wizard",
+      "request": {
+        "cardName": "Flame of Anor",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}{R}",
+        "oracleText": "Choose one. If you control a Wizard as you cast this spell, you may choose two instead.\n• Target player draws two cards.\n• Destroy target artifact.\n• Flame of Anor deals 5 damage to target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "flying-creature-cannot-be-blocked-without-flying-or-reach",
+      "request": {
+        "cardName": "Avatar Aang // Aang, Master of Elements",
+        "typeLine": "Legendary Creature — Human Avatar Ally // Legendary Creature — Avatar Ally",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "257928ba-27ae-4a11-ae41-76dfcd626ed4:face-0",
+            "name": "Avatar Aang",
+            "typeLine": "Legendary Creature — Human Avatar Ally",
+            "manaCost": "{R}{G}{W}{U}",
+            "oracleText": "Flying, firebending 2\nWhenever you waterbend, earthbend, firebend, or airbend, draw a card. Then if you've done all four this turn, transform Avatar Aang.",
+            "power": "4",
+            "toughness": "4",
+            "loyalty": null
+          },
+          {
+            "id": "257928ba-27ae-4a11-ae41-76dfcd626ed4:face-1",
+            "name": "Aang, Master of Elements",
+            "typeLine": "Legendary Creature — Avatar Ally",
+            "manaCost": "",
+            "oracleText": "Flying\nSpells you cast cost {W}{U}{B}{R}{G} less to cast. (This can reduce generic costs.)\nAt the beginning of each upkeep, you may transform Aang, Master of Elements. If you do, you gain 4 life, draw four cards, put four +1/+1 counters on him, and he deals 4 damage to each opponent.",
+            "power": "6",
+            "toughness": "6",
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 5,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 4,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.keyword.expansion",
+            "found": "firebending"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fuse-casts-both-split-halves-with-independent-targets",
+      "request": {
+        "cardName": "Give // Take",
+        "typeLine": "Sorcery // Sorcery",
+        "manaCost": "{2}{G} // {2}{U}",
+        "oracleText": null,
+        "layout": "split",
+        "faces": [
+          {
+            "id": "700bea94-5ad8-4c62-87b3-1c2027d44ac2:face-0",
+            "name": "Give",
+            "typeLine": "Sorcery",
+            "manaCost": "{2}{G}",
+            "oracleText": "Put three +1/+1 counters on target creature.\nFuse (You may cast one or both halves of this card from your hand.)",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          },
+          {
+            "id": "700bea94-5ad8-4c62-87b3-1c2027d44ac2:face-1",
+            "name": "Take",
+            "typeLine": "Sorcery",
+            "manaCost": "{2}{U}",
+            "oracleText": "Remove all +1/+1 counters from target creature you control. Draw that many cards.\nFuse (You may cast one or both halves of this card from your hand.)",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 2,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "lower.action-result.quantity"
+          }
+        ]
+      }
+    },
+    {
+      "id": "greatest-opponent-count-and-triggering-player-token-quantity-execute",
+      "request": {
+        "cardName": "Cavern-Hoard Dragon",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{7}{R}{R}",
+        "oracleText": "This spell costs {X} less to cast, where X is the greatest number of artifacts an opponent controls.\nFlying, trample, haste\nWhenever this creature deals combat damage to a player, you create a Treasure token for each artifact that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-spell-reduction",
+            "state": "numeric.most-common.collection",
+            "found": "artifacts"
+          }
+        ]
+      }
+    },
+    {
+      "id": "greatest-toughness-draw-then-hand-creatures-enter-together",
+      "request": {
+        "cardName": "Last March of the Ents",
+        "typeLine": "Sorcery",
+        "manaCost": "{6}{G}{G}",
+        "oracleText": "This spell can't be countered.\nDraw cards equal to the greatest toughness among creatures you control, then put any number of creature cards from your hand onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "group-attachment-creates-a-reflexive-trigger-with-the-attached-creature-as-source",
+      "request": {
+        "cardName": "Thorin, Mountain-king",
+        "typeLine": "Legendary Creature — Dwarf Noble",
+        "manaCost": "{3}{R}",
+        "oracleText": "Trample\nWhen Thorin enters, attach any number of target Equipment you control to target creature you control. When one or more Equipment become attached to that creature this way, that creature deals damage equal to its power to up to one target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "effect.start",
+            "found": "When"
+          }
+        ]
+      }
+    },
+    {
+      "id": "kicked-phase-out-instead-resolves-single-or-target-players-creatures",
+      "request": {
+        "cardName": "Galadriel's Dismissal",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Kicker {2}{W} (You may pay an additional {2}{W} as you cast this spell.)\nTarget creature phases out. If this spell was kicked, each creature target player controls phases out instead. (Treat phased-out creatures and anything attached to them as though they don't exist until their controller's next turn.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "least-power-sacrifice-offers-only-tied-minimum-creatures",
+      "request": {
+        "cardName": "Witch-king, Bringer of Ruin",
+        "typeLine": "Legendary Creature — Wraith Noble",
+        "manaCost": "{4}{B}{B}",
+        "oracleText": "Flying\nWhenever Witch-king attacks, defending player sacrifices a creature with the least power among creatures they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linked-exchange-targets-and-resolution-share-one-player",
+      "request": {
+        "cardName": "Goblin Welder",
+        "typeLine": "Creature — Goblin Artificer",
+        "manaCost": "{R}",
+        "oracleText": "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "sequence.connector-or-end",
+            "found": "a"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linked-exile-saga-searches-retrieves-and-installs-targeted-attack-bonus",
+      "request": {
+        "cardName": "Roads Go Ever, Ever On",
+        "typeLine": "Enchantment — Saga",
+        "manaCost": "{1}{W}",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Search your library for up to two basic Plains cards, exile them, then shuffle. You gain 2 life.\nII, III — Put a card exiled with this Saga into its owner's hand.\nIV — Whenever you attack this turn, target creature you control gets +1/+1 until end of turn for each Plains you control.",
+        "layout": "saga",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "rulesMarker"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 3,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 3,
+            "code": "oracle_machine_failure",
+            "automaton": "saga-chapter",
+            "state": "lower.created-trigger.own-targets"
+          }
+        ]
+      }
+    },
+    {
+      "id": "megamorph-casts-face-down-and-counters-when-turned-face-up",
+      "request": {
+        "cardName": "Stratus Dancer",
+        "typeLine": "Creature — Djinn Monk",
+        "manaCost": "{1}{U}",
+        "oracleText": "Flying\nMegamorph {1}{U} (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its megamorph cost and put a +1/+1 counter on it.)\nWhen this creature is turned face up, counter target instant or sorcery spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "miracle-offers-the-first-drawn-card-at-its-alternative-cost",
+      "request": {
+        "cardName": "Terminus",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{W}{W}",
+        "oracleText": "Put all creatures on the bottom of their owners' libraries.\nMiracle {W} (You may cast this card for its miracle cost when you draw it if it's the first card you drew this turn.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "selector.predicate.complete",
+            "found": "on"
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-lands-engine-braids-and-broodship-preserve-linked-cost-semantics",
+      "request": {
+        "cardName": "Braids, Arisen Nightmare",
+        "typeLine": "Legendary Creature — Nightmare",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "At the beginning of your end step, you may sacrifice an artifact, creature, enchantment, land, or planeswalker. If you do, each opponent may sacrifice a permanent of their choice that shares a card type with it. For each opponent who doesn't, that player loses 2 life and you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "sequence.connector-or-end",
+            "found": "that"
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-lands-engine-deflecting-swat-green-sun-and-buyback-resolve-spell-semantics",
+      "request": {
+        "cardName": "Green Sun's Zenith",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{G}",
+        "oracleText": "Search your library for a green creature card with mana value X or less, put it onto the battlefield, then shuffle. Shuffle Green Sun's Zenith into its owner's library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-lands-engine-glacial-chasm-and-field-of-the-dead-execute-their-thresholds",
+      "request": {
+        "cardName": "Glacial Chasm",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "Cumulative upkeep—Pay 2 life. (At the beginning of your upkeep, put an age counter on this permanent, then sacrifice it unless you pay its upkeep cost for each age counter on it.)\nWhen this land enters, sacrifice a land.\nCreatures you control can't attack.\nPrevent all damage that would be dealt to you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-lands-engine-links-sacrificed-land-to-its-actual-mana-types",
+      "request": {
+        "cardName": "Squandered Resources",
+        "typeLine": "Enchantment",
+        "manaCost": "{B}{G}",
+        "oracleText": "Sacrifice a land: Add one mana of any type the sacrificed land could produce.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.add-mana.output-domain.validation",
+            "found": "the"
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-lands-engine-sylvan-library-uses-only-cards-drawn-this-turn",
+      "request": {
+        "cardName": "Sylvan Library",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{G}",
+        "oracleText": "At the beginning of your draw step, you may draw two additional cards. If you do, choose two cards in your hand drawn this turn. For each of those cards, pay 4 life or put the card on top of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "effect.draw-cards.unsupported-qualifier",
+            "found": "additional"
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-lands-engine-zone-and-static-rules-mutate-live-state",
+      "request": {
+        "cardName": "Ashaya, Soul of the Wild",
+        "typeLine": "Legendary Creature — Elemental",
+        "manaCost": "{3}{G}{G}",
+        "oracleText": "Ashaya's power and toughness are each equal to the number of lands you control.\nNontoken creatures you control are Forest lands in addition to their other types. (They're still affected by summoning sickness.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "opponent-first-filtered-spell-trigger-counts-only-matching-spells",
+      "request": {
+        "cardName": "The Queen of Dale",
+        "typeLine": "Legendary Creature — Human Noble",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever an opponent casts their first noncreature spell each turn, you recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "opponent-mill-reflexive-copy-targets-by-owner-and-triggering-mana-value",
+      "request": {
+        "cardName": "Saruman of Many Colors",
+        "typeLine": "Legendary Creature — Avatar Wizard",
+        "manaCost": "{3}{W}{U}{B}",
+        "oracleText": "Ward—Discard an enchantment, instant, or sorcery card.\nWhenever you cast your second spell each turn, each opponent mills two cards. When one or more cards are milled this way, exile target enchantment, instant, or sorcery card with equal or lesser mana value than that spell from an opponent's graveyard. Copy the exiled card. You may cast the copy without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword.ward.cost",
+            "found": "Discard"
+          }
+        ]
+      }
+    },
+    {
+      "id": "outrageous-robbery-pays-x-and-grants-cross-owner-exile-casting",
+      "request": {
+        "cardName": "Outrageous Robbery",
+        "typeLine": "Instant",
+        "manaCost": "{X}{B}{B}",
+        "oracleText": "Target opponent exiles the top X cards of their library face down. You may look at and play those cards for as long as they remain exiled. If you cast a spell this way, you may spend mana as though it were mana of any type to cast it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "condition.history.scope",
+            "found": "this"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-activation-reduction-is-applied-only-for-matching-selected-target",
+      "request": {
+        "cardName": "Raft Security Officer",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "{2}, {T}: Tap target creature. This ability costs {1} less to activate if it targets a creature with power 3 or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-alternative-cast-and-land-entry-events-share-one-live-effect",
+      "request": {
+        "cardName": "Necklace of Girion",
+        "typeLine": "Legendary Artifact",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever you cast a green spell and whenever a Forest you control enters, put a +1/+1 counter on target creature you control.\n{T}: Add {G}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-attached-ability-loss-clears-counters-and-suppresses-the-enchanted-card",
+      "request": {
+        "cardName": "Enchanted River's Grasp",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{U}",
+        "oracleText": "Enchant creature\nWhen this Aura enters, tap enchanted creature and remove all counters from it.\nEnchanted creature loses all abilities and doesn't untap during its controller's untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-attachment-upkeep-counter-history-and-effect-choice-execute",
+      "request": {
+        "cardName": "Super Intelligence",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{U}",
+        "oracleText": "Enchant creature\nAt the beginning of the upkeep of enchanted creature's controller, that player draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-attack-trigger-casts-from-graveyard-and-links-the-exile-replacement",
+      "request": {
+        "cardName": "Bilbo, Thief in the Night",
+        "typeLine": "Legendary Creature — Halfling Rogue",
+        "manaCost": "{1}{U}",
+        "oracleText": "Spells you cast from anywhere other than your hand cost {1} less to cast.\nWhenever Bilbo attacks, you may cast an artifact, instant, or sorcery spell from your graveyard. If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-attacking-alone-activation-filters-target-and-executes-sequence",
+      "request": {
+        "cardName": "Crowd of True Believers",
+        "typeLine": "Creature — Human Citizen",
+        "manaCost": "{W}",
+        "oracleText": "{T}: Target creature you control that's attacking alone gets +1/+0 until end of turn. You gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "clause.verb.unsupported",
+            "found": "alone"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-azog-uses-last-known-controller-and-power-for-amass-and-draw",
+      "request": {
+        "cardName": "Azog, Moria's Ruin",
+        "typeLine": "Legendary Creature — Goblin Soldier",
+        "manaCost": "{2}{B}",
+        "oracleText": "When Azog enters, destroy up to one other target creature. Its controller amasses Goblins X, where X is that creature's power. If you controlled that creature, draw a card. (To amass Goblins X, that player puts X +1/+1 counters on an Army they control. It's also a Goblin. If they don't control an Army, they create a 0/0 black Goblin Army creature token first.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "found": "creature"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-blight-costs-offer-only-controlled-creatures-and-place-counters-when-paid",
+      "request": {
+        "cardName": "Dawnhand Dissident",
+        "typeLine": "Creature — Elf Warlock",
+        "manaCost": "{B}",
+        "oracleText": "{T}, Blight 1: Surveil 1.\n{T}, Blight 2: Exile target card from a graveyard.\nDuring your turn, you may cast creature spells from among cards you own exiled with this creature by removing three counters from among creatures you control in addition to paying their other costs.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          },
+          {
+            "index": 2,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "automaton": "static-casting-permission",
+            "state": "permission.origin.zone",
+            "found": "among"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-bounded-delayed-blink-exiles-and-returns-every-selected-permanent",
+      "request": {
+        "cardName": "Elrond, Moon-Reader",
+        "typeLine": "Legendary Creature — Elf Noble",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever you activate an ability of a creature, draw a card. This ability triggers only once each turn.\n{5}{U}{U}: Exile up to two other target nonland permanents you control. Return those cards to the battlefield under their owner's control at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "event.player.ability-query.relative",
+            "found": ","
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-bounded-free-hand-cast-evaluates-the-current-permanent-count",
+      "request": {
+        "cardName": "Gandalf, Party Guest",
+        "typeLine": "Legendary Creature — Avatar Wizard",
+        "manaCost": "{1}{U}{R}{W}",
+        "oracleText": "At the beginning of combat on your turn, you may cast an instant or sorcery spell with mana value X or less from your hand without paying its mana cost, where X is twice the number of legendary Wizards you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-bounded-multi-target-tap-taps-every-selected-creature",
+      "request": {
+        "cardName": "Velvetwing Butterflies // Gaze in Wonder",
+        "typeLine": "Creature — Insect // Instant — Adventure",
+        "manaCost": "{2}{W} // {1}{W}",
+        "oracleText": null,
+        "layout": "adventure",
+        "faces": [
+          {
+            "id": "5cc0f994-5048-4898-926e-b56cbc97e0ca:face-0",
+            "name": "Velvetwing Butterflies",
+            "typeLine": "Creature — Insect",
+            "manaCost": "{2}{W}",
+            "oracleText": "Flying",
+            "power": "2",
+            "toughness": "2",
+            "loyalty": null
+          },
+          {
+            "id": "5cc0f994-5048-4898-926e-b56cbc97e0ca:face-1",
+            "name": "Gaze in Wonder",
+            "typeLine": "Instant — Adventure",
+            "manaCost": "{1}{W}",
+            "oracleText": "Tap one or two target creatures. (Then exile this card. You may cast the creature later from exile.)",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-conditional-instead-spell-uses-its-actual-cast-zone",
+      "request": {
+        "cardName": "Plunder the Trollshaws",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draw a card. If this spell was cast from a graveyard, draw two cards instead.\nFlashback {3}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-conditional-source-sacrifice-only-creates-the-reward-after-sacrifice",
+      "request": {
+        "cardName": "The Misty Mountains Cold",
+        "typeLine": "Enchantment — Saga",
+        "manaCost": "{2}{R}",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II, III, IV — Create a Treasure token. Then if you control four or more Treasures, sacrifice this Saga. If you do, create a 6/6 red Dragon creature token with flying. (A Treasure token is an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+        "layout": "saga",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "rulesMarker"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-controlled-creature-damage-retaliation-executes-once-each-turn",
+      "request": {
+        "cardName": "Jennifer Walters // The Sensational She-Hulk",
+        "typeLine": "Legendary Creature — Human Advisor Hero // Legendary Creature — Gamma Hero",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "modal_dfc",
+        "faces": [
+          {
+            "id": "61237530-ad49-469c-a952-67c92315708e:face-0",
+            "name": "Jennifer Walters",
+            "typeLine": "Legendary Creature — Human Advisor Hero",
+            "manaCost": "{1}{W}",
+            "oracleText": "Your opponents can't cast spells during your turn.\n{3}{G}{W}{W}: Transform Jennifer Walters. Activate only as a sorcery.",
+            "power": "2",
+            "toughness": "3",
+            "loyalty": null
+          },
+          {
+            "id": "61237530-ad49-469c-a952-67c92315708e:face-1",
+            "name": "The Sensational She-Hulk",
+            "typeLine": "Legendary Creature — Gamma Hero",
+            "manaCost": "{3}{G}{W}{W}",
+            "oracleText": "Reach, trample\nYour opponents can't cast spells during your turn.\nWhenever a creature you control is dealt damage, you may have The Sensational She-Hulk deal that much damage to any target. Do this only once each turn.",
+            "power": "6",
+            "toughness": "6",
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 5,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup"
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 4,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-counter-follow-up-recruits-only-for-the-matching-mana-value",
+      "request": {
+        "cardName": "Sound the Trumpets",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Counter target spell. If that spell's mana value was 2 or less, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-creature-ability-activation-trigger-draws-only-once-each-turn",
+      "request": {
+        "cardName": "Elrond, Moon-Reader",
+        "typeLine": "Legendary Creature — Elf Noble",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever you activate an ability of a creature, draw a card. This ability triggers only once each turn.\n{5}{U}{U}: Exile up to two other target nonland permanents you control. Return those cards to the battlefield under their owner's control at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "event.player.ability-query.relative",
+            "found": ","
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-damage-then-death-replacement-exiles-the-lethally-damaged-target",
+      "request": {
+        "cardName": "Pinecone Strike",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Choose one or both —\n• Pinecone Strike deals 3 damage to target creature. If that creature would die this turn, exile it instead.\n• Destroy target artifact token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-dealt-damage-enrage-adds-combat-only-while-source-is-attacking",
+      "request": {
+        "cardName": "Bruce Banner // The Incredible Hulk",
+        "typeLine": "Legendary Creature — Human Scientist Hero // Legendary Creature — Gamma Berserker Hero",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "modal_dfc",
+        "faces": [
+          {
+            "id": "0ccb6a0e-a8aa-413d-8e6d-f25447800ed4:face-0",
+            "name": "Bruce Banner",
+            "typeLine": "Legendary Creature — Human Scientist Hero",
+            "manaCost": "{U}",
+            "oracleText": "{X}{X}, {T}: Draw X cards. Activate only as a sorcery.\n{2}{R}{R}{G}{G}: Transform Bruce Banner. Activate only as a sorcery.",
+            "power": "1",
+            "toughness": "1",
+            "loyalty": null
+          },
+          {
+            "id": "0ccb6a0e-a8aa-413d-8e6d-f25447800ed4:face-1",
+            "name": "The Incredible Hulk",
+            "typeLine": "Legendary Creature — Gamma Berserker Hero",
+            "manaCost": "{2}{R}{R}{G}{G}",
+            "oracleText": "Reach, trample\nEnrage — Whenever The Incredible Hulk is dealt damage, put a +1/+1 counter on him. If he's attacking, untap him and there is an additional combat phase after this phase.",
+            "power": "8",
+            "toughness": "8",
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup"
+          },
+          {
+            "index": 3,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 3,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "reference.source.unresolved-name",
+            "found": "he's"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-divided-damage-applies-the-declared-positive-distribution",
+      "request": {
+        "cardName": "Gandalf, Spark Starter",
+        "typeLine": "Legendary Creature — Avatar Wizard",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "Reach\nWhen Gandalf enters, he deals 3 damage divided as you choose among one, two, or three targets.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "effect.damage.destination",
+            "found": "divided"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-echo-copy-filters-stack-sources-and-copies-the-selected-ability",
+      "request": {
+        "cardName": "Echo, Perceptive Prodigy",
+        "typeLine": "Legendary Creature — Human Hero",
+        "manaCost": "{2}{U}",
+        "oracleText": "Vigilance\n{1}, {T}: Copy target activated or triggered ability you control from a creature source. You may choose new targets for the copy. (Mana abilities can't be targeted.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "sequence.connector-or-end",
+            "found": "from"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-enduring-story-bonus-updates-source-stats-and-keyword",
+      "request": {
+        "cardName": "Ori, Keeper of Songs",
+        "typeLine": "Legendary Creature — Dwarf Bard",
+        "manaCost": "{2}{W}",
+        "oracleText": "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, Ori gets +1/+0 and has vigilance.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordExpansion"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-equip-targeting-reduction-changes-the-payable-equip-cost",
+      "request": {
+        "cardName": "Dwarven Mauler",
+        "typeLine": "Creature — Dwarf Warrior",
+        "manaCost": "{R}",
+        "oracleText": "Equip abilities you activate that target this creature cost {2} less to activate.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-exact-count-blink-returns-every-target-under-its-owners-control",
+      "request": {
+        "cardName": "Lake-town Mariners // Gone Fishing",
+        "typeLine": "Creature — Human Citizen // Instant — Adventure",
+        "manaCost": "{4}{U}{U} // {3}{U}",
+        "oracleText": null,
+        "layout": "adventure",
+        "faces": [
+          {
+            "id": "4202a678-a5f4-47f9-9c18-e88ab9ad20a4:face-0",
+            "name": "Lake-town Mariners",
+            "typeLine": "Creature — Human Citizen",
+            "manaCost": "{4}{U}{U}",
+            "oracleText": "Vigilance\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)",
+            "power": "6",
+            "toughness": "5",
+            "loyalty": null
+          },
+          {
+            "id": "4202a678-a5f4-47f9-9c18-e88ab9ad20a4:face-1",
+            "name": "Gone Fishing",
+            "typeLine": "Instant — Adventure",
+            "manaCost": "{3}{U}",
+            "oracleText": "Exile two target creatures and/or lands you control, then return them to the battlefield under their owner's control.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-filtered-counter-exiles-only-permanents-and-grants-a-free-cast",
+      "request": {
+        "cardName": "Thranduil's Decree",
+        "typeLine": "Instant",
+        "manaCost": "{4}{U}{U}",
+        "oracleText": "Counter target spell. If a permanent spell is countered this way, exile it instead of putting it into its owner's graveyard. You may cast that card without paying its mana cost for as long as it remains exiled.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "condition.sentence.atom-kind",
+            "found": "a"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-first-creature-reduction-and-flash-stop-after-the-first-cast",
+      "request": {
+        "cardName": "Radagast of Rhosgobel",
+        "typeLine": "Legendary Creature — Avatar Wizard",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "The first creature spell you cast each turn costs {2} less to cast and can be cast as though it had flash.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-spell-reduction",
+            "state": "casting-reduction.terminator",
+            "found": "and"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-graveyard-threshold-and-mill-selection-mutate-the-expected-zones",
+      "request": {
+        "cardName": "Most Decrepit Old Bird // Speak Secrets",
+        "typeLine": "Creature — Bird // Sorcery — Adventure",
+        "manaCost": "{U} // {1}{U}",
+        "oracleText": null,
+        "layout": "adventure",
+        "faces": [
+          {
+            "id": "289a6c72-3d0d-402d-8e27-9ad0e254d5f6:face-0",
+            "name": "Most Decrepit Old Bird",
+            "typeLine": "Creature — Bird",
+            "manaCost": "{U}",
+            "oracleText": "Flying\nThreshold — This creature gets +1/+1 as long as there are seven or more cards in your graveyard.",
+            "power": "1",
+            "toughness": "1",
+            "loyalty": null
+          },
+          {
+            "id": "289a6c72-3d0d-402d-8e27-9ad0e254d5f6:face-1",
+            "name": "Speak Secrets",
+            "typeLine": "Sorcery — Adventure",
+            "manaCost": "{1}{U}",
+            "oracleText": "Mill four cards, then put an instant or sorcery card from among them into your hand.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-graveyard-threshold-bonus-counts-each-active-players-zone",
+      "request": {
+        "cardName": "Master's Councillors",
+        "typeLine": "Creature — Human Advisor",
+        "manaCost": "{1}{U}",
+        "oracleText": "Vigilance\nThis creature gets +2/+0 for each graveyard with seven or more cards in it.\nWhenever you draw your second card each turn, target player mills three cards. (They put the top three cards of their library into their graveyard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "static-continuous-effect",
+            "state": "selector.predicate.start",
+            "found": "graveyard"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-graveyard-threshold-selects-the-runtime-branch",
+      "request": {
+        "cardName": "HYDRA Troopers",
+        "typeLine": "Creature — Human Soldier Villain",
+        "manaCost": "{2}{B}",
+        "oracleText": "When this creature enters, create a tapped 2/1 black Villain creature token with menace if there are two or more creature cards in your graveyard. Otherwise, mill two cards. (Put the top two cards of your library into your graveyard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-group-exile-searches-for-the-number-actually-exiled",
+      "request": {
+        "cardName": "Settle the Wreckage",
+        "typeLine": "Instant",
+        "manaCost": "{2}{W}{W}",
+        "oracleText": "Exile all attacking creatures target player controls. That player may search their library for that many basic land cards, put those cards onto the battlefield tapped, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "player-subject.bound.resolve",
+            "found": "That"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-hob-linked-target-effects-mutate-the-target-before-the-threshold-check",
+      "request": {
+        "cardName": "Beorn the Fierce",
+        "typeLine": "Legendary Creature — Bear Shapeshifter Warrior",
+        "manaCost": "{3}{G}{G}",
+        "oracleText": "Trample\nOther Bears you control get +2/+2.\nAt the beginning of combat on your turn, put a trample counter on up to one target creature you control. It becomes a Bear in addition to its other types. Then if you control three or more Bears, draw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-hob-permanent-animation-and-top-partition-execute-their-rule-ir",
+      "request": {
+        "cardName": "Beorn's Hospitality",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{G}",
+        "oracleText": "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature you control.\n{5}{G}{G}: This enchantment becomes a Bear creature in addition to its other types and gains \"This creature's power and toughness are each equal to the number of lands you control.\" (This effect doesn't end.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-improvise-taps-only-artifacts-and-respects-granted-spell-filter",
+      "request": {
+        "cardName": "Fen Hauler",
+        "typeLine": "Creature — Insect",
+        "manaCost": "{6}{B}",
+        "oracleText": "Improvise (Your artifacts can help cast this spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)\nThis creature can't be blocked by artifact creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-inline-modal-trigger-executes-each-selected-primitive-branch",
+      "request": {
+        "cardName": "White Widow, Free Agent",
+        "typeLine": "Legendary Creature — Human Hero Villain",
+        "manaCost": "{3}{W}",
+        "oracleText": "When White Widow enters, choose one —\n• Put a +1/+1 counter on each of up to two target creatures.\n• Return target artifact or enchantment card from your graveyard to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-landfall-can-temporarily-set-the-sources-base-power-and-toughness",
+      "request": {
+        "cardName": "Mirkwood Meditator",
+        "typeLine": "Creature — Elf Druid",
+        "manaCost": "{2}{U}",
+        "oracleText": "Landfall — Whenever a land you control enters, you may have this creature's base power and toughness become 4/2 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "reference.source.possessive",
+            "found": "creature's"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-linked-target-sequence-untaps-buffs-and-attaches-a-chosen-equipment",
+      "request": {
+        "cardName": "Vow to Erebor",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Untap target creature you control. It gets +2/+2 until end of turn. If it's a Dwarf, you may attach an Equipment you control to it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "lower.attach.distinct-operands"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-mana-symbol-cast-trigger-filters-and-uses-the-symbol-count-for-tokens",
+      "request": {
+        "cardName": "Namor the Sub-Mariner",
+        "typeLine": "Legendary Creature — Mutant Merfolk Villain",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Flying\nNamor's power is equal to the number of Merfolk you control.\nWhenever you cast a noncreature spell with one or more blue mana symbols in its mana cost, create that many 1/1 blue Merfolk creature tokens.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 2,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "selector.keyword-qualifier.keyword",
+            "found": "one"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-multiplayer-control-and-dynamic-fixed-mana-mutate-live-state",
+      "request": {
+        "cardName": "Bilbo's Burglaring",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{U}{U}",
+        "oracleText": "For each opponent, gain control of up to one target artifact that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-named-source-stat-expression-executes",
+      "request": {
+        "cardName": "War Machine, Legacy of Iron",
+        "typeLine": "Legendary Artifact Creature — Human Hero",
+        "manaCost": "{2}{R/W}",
+        "oracleText": "Flying\nAt the beginning of combat on your turn, another target creature you control gets +X/+0 until end of turn, where X is War Machine's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-named-token-supplement-preserves-quantity-without-recursing",
+      "request": {
+        "cardName": "Bilbo, Fellow Conspirator",
+        "typeLine": "Legendary Creature — Halfling Citizen",
+        "manaCost": "{2}{G}",
+        "oracleText": "If you would create a Food token, instead create a Food token and a Treasure token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.replacement.event",
+            "found": "create"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-object-history-filters-target-runtime-candidates",
+      "request": {
+        "cardName": "Red Guardian, Super-Soldier",
+        "typeLine": "Legendary Creature — Human Soldier Villain",
+        "manaCost": "{2}{W}",
+        "oracleText": "Flash\nWhen Red Guardian enters, destroy target creature an opponent controls that dealt damage this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-owner-library-choice-is-made-by-the-owner",
+      "request": {
+        "cardName": "Uneasy Partings",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}",
+        "oracleText": "This spell costs {1} less to cast if it targets an attacking nontoken creature.\nTarget creature's owner puts it on their choice of the top or bottom of their library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-power-up-deploys-and-optionally-transforms-selected-double-faced-card",
+      "request": {
+        "cardName": "Nick Fury, Agent of S.H.I.E.L.D.",
+        "typeLine": "Legendary Creature — Human Spy Hero",
+        "manaCost": "{W}",
+        "oracleText": "Power-up — {W}{U}{B}{R}{G}: Put two +1/+1 counters on Nick Fury, then look at the top seven cards of your library. You may put a Hero, Equipment, or Vehicle card from among them onto the battlefield. If it's a double-faced card, you may transform it. Put the rest on the bottom of your library in a random order. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "selector.predicate.start",
+            "found": "double-faced"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-random-revealed-creature-moves-to-battlefield-without-a-player-choice",
+      "request": {
+        "cardName": "Getaway Barrel",
+        "typeLine": "Artifact",
+        "manaCost": "{3}{R}",
+        "oracleText": "When this artifact is put into a graveyard from the battlefield, reveal the top thirteen cards of your library. Put a random creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "collection.card-noun",
+            "found": "random"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-reflexive-equipment-attaches-then-filters-attacking-creatures",
+      "request": {
+        "cardName": "Dáin Ironfoot",
+        "typeLine": "Legendary Creature — Dwarf Warrior",
+        "manaCost": "{2}{R}",
+        "oracleText": "When Dáin enters, create a colorless Equipment artifact token named Axe with \"Equipped creature gets +1/+0\" and equip {2}. When you do, attach it to target creature you control.\nWhenever Dáin attacks, each equipped attacking creature gains double strike until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "keyword.unsupported.equip",
+            "found": "equip"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-reveal-threshold-moves-the-creature-to-battlefield-or-hand",
+      "request": {
+        "cardName": "Part in Friendship",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{G}",
+        "oracleText": "Whenever a nontoken creature you control dies, reveal cards from the top of your library until you reveal a creature card. If its mana value is less than or equal to the number of lands you control, put it onto the battlefield. Otherwise, put it into your hand. Put the rest on the bottom of your library in a random order. This ability triggers only once each turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "selector.numeric-comparison.rhs-context",
+            "found": ","
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-saga-chapters-trigger-and-execute-shared-engine-effects",
+      "request": {
+        "cardName": "The Mountain-king's Return",
+        "typeLine": "Enchantment — Saga",
+        "manaCost": "{2}{W}",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)\nII — Return target creature card with mana value 3 or less from your graveyard to the battlefield.\nIII — Put a +1/+1 counter on up to one target creature.",
+        "layout": "saga",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "rulesMarker"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-saga-links-end-when-the-saga-leaves-battlefield",
+      "request": {
+        "cardName": "Old Fat Spider Can't See Me",
+        "typeLine": "Enchantment — Saga",
+        "manaCost": "{2}{U}",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Target creature you control gains hexproof for as long as this Saga remains on the battlefield.\nII — Prevent all damage that would be dealt by up to one target creature for as long as this Saga remains on the battlefield.\nIII, IV — Draw a card.",
+        "layout": "saga",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "rulesMarker"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "automaton": "saga-chapter",
+            "state": "effect.prevent.duration",
+            "found": "for"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-saga-multi-chapter-blink-exiles-and-returns-the-selected-land",
+      "request": {
+        "cardName": "Roll-Roll-Roll-Roll",
+        "typeLine": "Enchantment — Saga",
+        "manaCost": "{2}{U}",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II, III, IV — Exile up to one target creature or land you control. If you do, return it to the battlefield under its owner's control at the beginning of the next end step.",
+        "layout": "saga",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "rulesMarker"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-saga-optional-hand-deployment-draws-only-when-no-target-was-chosen",
+      "request": {
+        "cardName": "Origin of the Avengers",
+        "typeLine": "Enchantment — Saga",
+        "manaCost": "{1}{W}",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Scry 2.\nII — You may put a Hero creature card with mana value 3 or less from your hand onto the battlefield. If you don't, draw a card.\nIII — Put a +1/+1 counter on each creature you control.",
+        "layout": "saga",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "rulesMarker"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-shared-card-type-control-exchange-moves-both-permanents",
+      "request": {
+        "cardName": "Bilbo, Luckwearer // Burglar's Plot",
+        "typeLine": "Legendary Creature — Halfling Rogue // Sorcery — Adventure",
+        "manaCost": "{1}{U} // {4}{U}",
+        "oracleText": null,
+        "layout": "adventure",
+        "faces": [
+          {
+            "id": "09f8b967-96fa-4c2b-b331-85b3704770c0:face-0",
+            "name": "Bilbo, Luckwearer",
+            "typeLine": "Legendary Creature — Halfling Rogue",
+            "manaCost": "{1}{U}",
+            "oracleText": "Bilbo can't be blocked.\nWhenever Bilbo deals combat damage to a player, draw a card, then discard a card.",
+            "power": "1",
+            "toughness": "1",
+            "loyalty": null
+          },
+          {
+            "id": "09f8b967-96fa-4c2b-b331-85b3704770c0:face-1",
+            "name": "Burglar's Plot",
+            "typeLine": "Sorcery — Adventure",
+            "manaCost": "{4}{U}",
+            "oracleText": "Exchange control of two target nonland permanents that share a card type. (Then exile this card. You may cast the creature later from exile.)",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-shield-counter-and-conditional-shared-hexproof-execute",
+      "request": {
+        "cardName": "Captain America, Super-Soldier",
+        "typeLine": "Legendary Creature — Human Soldier Hero",
+        "manaCost": "{1}{W}{W}",
+        "oracleText": "First strike\nCaptain America enters with a shield counter on him. (If he would be dealt damage or destroyed, remove a shield counter from him instead.)\nAs long as Captain America has a shield counter on him, you and other Heroes you control have hexproof.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 2,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "source-entry-counters",
+            "state": "keyword.reminder.granted",
+            "found": "("
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-source-bonuses-count-other-permanents-and-matching-attachments",
+      "request": {
+        "cardName": "Winter Soldier, Icy Assassin",
+        "typeLine": "Legendary Creature — Human Assassin Villain",
+        "manaCost": "{W}{B}",
+        "oracleText": "Vigilance, menace\nWinter Soldier gets +2/+0 for each Equipment attached to him.\n{3}{W}{B}: Return this card from your graveyard to the battlefield with a finality counter on him. Then you may attach an Equipment you control to him. (If a creature with a finality counter on it would die, exile it instead.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 2,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "collection.destination.entering-counter-holder",
+            "found": "him"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-source-owner-shuffle-moves-the-source-and-draws-for-its-owner",
+      "request": {
+        "cardName": "Gandalf, Wandering Wizard",
+        "typeLine": "Legendary Creature — Avatar Wizard",
+        "manaCost": "{4}{U}",
+        "oracleText": "Ward {3} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {3}.)\n{6}: Gandalf's owner shuffles him into their library and draws three cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.damage.action",
+            "found": "owner"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-targeted-spell-trigger-grants-dynamic-hand-size-power-until-cleanup",
+      "request": {
+        "cardName": "Ms. Marvel, Kamala Khan",
+        "typeLine": "Legendary Creature — Mutant Inhuman Hero",
+        "manaCost": "{2}{U}",
+        "oracleText": "Reach, vigilance\nYou have no maximum hand size.\nEmbiggen Fist — Whenever you cast a spell that targets a creature you control, draw a card. Until end of turn, Ms. Marvel gains \"Ms. Marvel's base power is equal to the number of cards in your hand.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 2,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "quoted-ability.body",
+            "found": "Ms"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-targeted-token-keeps-keywords-and-compiled-quoted-rule",
+      "request": {
+        "cardName": "The Sentry, Golden Guardian",
+        "typeLine": "Legendary Creature — Human Hero",
+        "manaCost": "{3}{W}",
+        "oracleText": "Flying, vigilance, indestructible\nWhen The Sentry enters, target opponent creates The Void, a legendary 5/5 black Horror Villain creature token with flying, indestructible, and \"The Void attacks each combat if able.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "effect.start",
+            "found": "\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-teamwork-modal-executes-targeted-token-and-bounded-returns",
+      "request": {
+        "cardName": "Atlantis Attacks",
+        "typeLine": "Sorcery",
+        "manaCost": "{5}{U}{U}",
+        "oracleText": "Teamwork 4 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 4 or more.)\nChoose one. If this spell was cast using teamwork, choose both instead.\n• Target player creates a 6/5 blue Leviathan creature token with hexproof.\n• Return one or two target nonland permanents to their owners' hands.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-temporal-conditions-conditional-flash-and-attachment-counts-execute",
+      "request": {
+        "cardName": "Avengers Assemble!",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{W}",
+        "oracleText": "Flash\nHeroes you control get +2/+2.\nAt the beginning of each end step, if you attacked with a Hero this turn or a Hero entered the battlefield under your control this turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-top-card-piles-move-only-the-chosen-partition-to-hand",
+      "request": {
+        "cardName": "Riddles in the Dark",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Look at the top four cards of your library and separate them into a face-down pile and a face-up pile. An opponent chooses one of the piles. Put that pile into your hand and the other into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.unsupported-verb.separate",
+            "found": "separate"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-trigger-mana-spent-draws-then-discards-when-accepted",
+      "request": {
+        "cardName": "Uncover the Moon-Letters",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{U}",
+        "oracleText": "Whenever you cast a noncreature spell, you may draw X cards, where X is the amount of mana spent to cast that spell. If you do, discard two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-turn-history-scaling-and-temporary-reduction-execute",
+      "request": {
+        "cardName": "Misty Knight, Hero for Hire",
+        "typeLine": "Legendary Creature — Human Detective Hero",
+        "manaCost": "{1}{R}",
+        "oracleText": "{2}, {T}, Discard a card: Draw a card for each card you've discarded this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-wizards-staff-equips-only-wizards-and-doubles-granted-prowess",
+      "request": {
+        "cardName": "Wizard's Staff",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{1}{U}",
+        "oracleText": "Equipped creature has prowess. (Whenever its controller casts a noncreature spell, that creature gets +1/+1 until end of turn.)\nIf a triggered ability of equipped creature triggers, that ability triggers an additional time.\nEquip Wizard {1}\nEquip {3}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "trigger-multiplicity",
+            "state": "trigger-multiplicity.subject",
+            "found": "equipped"
+          }
+        ]
+      }
+    },
+    {
+      "id": "parsed-zone-ability-inheritance-tracks-matching-graveyard-cards",
+      "request": {
+        "cardName": "Thranduil, the Elvenking",
+        "typeLine": "Legendary Creature — Elf Noble",
+        "manaCost": "{2}{B}{G}{U}",
+        "oracleText": "Thranduil has all activated abilities of all Elf cards in your graveyard.\nWhenever another legendary Elf you control enters, draw two cards, then discard a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-continuous-effect",
+            "state": "keyword-list.item",
+            "found": "all"
+          }
+        ]
+      }
+    },
+    {
+      "id": "petrified-hamlet-stores-a-land-name-and-applies-both-static-modifiers",
+      "request": {
+        "cardName": "Petrified Hamlet",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "When this land enters, choose a land card name.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities.\nLands with the chosen name have \"{T}: Add {C}.\"\n{T}: Add {C}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 2,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "automaton": "card-context-binding",
+            "state": "binding.chosen-card-name.consumer",
+            "found": "a chosen card name reference"
+          }
+        ]
+      }
+    },
+    {
+      "id": "plasm-capture-adds-the-countered-spells-mana-value-next-first-main",
+      "request": {
+        "cardName": "Plasm Capture",
+        "typeLine": "Instant",
+        "manaCost": "{G}{G}{U}{U}",
+        "oracleText": "Counter target spell. At the beginning of your next first main phase, add X mana in any combination of colors, where X is that spell's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "delayed-step.timing.step",
+            "found": "first"
+          }
+        ]
+      }
+    },
+    {
+      "id": "recent-opponent-graveyard-cards-enter-with-replaced-characteristics",
+      "request": {
+        "cardName": "Supper for Spiders",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Put onto the battlefield under your control all creature cards in your opponents' graveyards that were put there from the battlefield this turn. They are Food artifacts with \"{2}, {T}, Sacrifice this artifact: You gain 3 life.\" (They lose all other types and subtypes.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "collection.zone.name",
+            "found": "opponents'"
+          }
+        ]
+      }
+    },
+    {
+      "id": "shared-move-operation-pays-graveyard-exile-prepare-activation",
+      "request": {
+        "cardName": "Lluwen, Exchange Student // Pest Friend",
+        "typeLine": "Legendary Creature — Elf Druid // Sorcery",
+        "manaCost": "{2}{B}{G} // {B/G}",
+        "oracleText": null,
+        "layout": "prepare",
+        "faces": [
+          {
+            "id": "a0bcb638-c3c8-4973-9537-5c471f43f34f:face-0",
+            "name": "Lluwen, Exchange Student",
+            "typeLine": "Legendary Creature — Elf Druid",
+            "manaCost": "{2}{B}{G}",
+            "oracleText": "Lluwen enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)\nExile a creature card from your graveyard: Lluwen becomes prepared. Activate only as a sorcery.",
+            "power": "3",
+            "toughness": "4",
+            "loyalty": null
+          },
+          {
+            "id": "a0bcb638-c3c8-4973-9537-5c471f43f34f:face-1",
+            "name": "Pest Friend",
+            "typeLine": "Sorcery",
+            "manaCost": "{B/G}",
+            "oracleText": "Create a 1/1 black and green Pest creature token with \"Whenever this token attacks, you gain 1 life.\"",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sneak-attack-keeps-the-creature-until-its-delayed-trigger-resolves",
+      "request": {
+        "cardName": "Sneak Attack",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{R}",
+        "oracleText": "{R}: You may put a creature card from your hand onto the battlefield. That creature gains haste. Sacrifice the creature at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "source-counter-removal-controls-if-you-do-and-zero-counter-followup",
+      "request": {
+        "cardName": "Dawn of a New Age",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "This enchantment enters with a hope counter on it for each creature you control.\nAt the beginning of your end step, remove a hope counter from this enchantment. If you do, draw a card. Then if this enchantment has no hope counters on it, sacrifice it and you gain 4 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "station-requires-an-untapped-creature-and-unlocks-adagias-copy-ability",
+      "request": {
+        "cardName": "Adagia, Windswept Bastion",
+        "typeLine": "Land — Planet",
+        "manaCost": "",
+        "oracleText": "This land enters tapped.\n{T}: Add {W}.\nStation (Tap another creature you control: Put charge counters equal to its power on this Planet. Station only as a sorcery.)\n12+ | {3}{W}, {T}: Create a token that's a copy of target artifact or enchantment you control, except it's legendary. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordExpansion"
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "temporary-control-sequence-restores-controller-at-cleanup",
+      "request": {
+        "cardName": "Sauron, the Lidless Eye",
+        "typeLine": "Legendary Creature — Avatar Horror",
+        "manaCost": "{3}{B}{R}",
+        "oracleText": "When Sauron enters, gain control of target creature an opponent controls until end of turn. Untap it. It gains haste until end of turn.\n{1}{B}{R}: Creatures you control get +2/+0 until end of turn. Each opponent loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "yenna-aura-copy-uses-composed-untap-and-scry-effects",
+      "request": {
+        "cardName": "Yenna, Redtooth Regent",
+        "typeLine": "Legendary Creature — Elf Noble",
+        "manaCost": "{2}{G}{W}",
+        "oracleText": "{2}, {T}: Choose target enchantment you control that doesn't have the same name as another permanent you control. Create a token that's a copy of it, except it isn't legendary. If the token is an Aura, untap Yenna, then scry 2. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "selector.predicate.start",
+            "found": "another"
+          }
+        ]
+      }
+    },
+    {
+      "id": "graveyard-destination-replacement-runtime--global-replacement-exiles-cards-for-every-player-and-tokens-before-they-cease",
+      "request": {
+        "cardName": "Rest in Peace",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this enchantment enters, exile all graveyards.\nIf a card or token would be put into a graveyard from anywhere, exile it instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linked-exile-copy-runtime--opposing-target-is-copied-from-lki-then-returns-and-copy-expires-with-the-aura",
+      "request": {
+        "cardName": "Secret Invasion",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Enchant creature you control\nWhen this Aura enters, exile up to one target creature other than enchanted creature until this Aura leaves the battlefield. Enchanted creature becomes a copy of that creature until this Aura leaves the battlefield.\nEnchanted creature has ward {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "sequence.connector-or-end",
+            "found": "other"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linked-exile-copy-runtime--optional-zero-target-binds-empty-and-leaves-the-enchanted-creature-unchanged",
+      "request": {
+        "cardName": "Secret Invasion",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Enchant creature you control\nWhen this Aura enters, exile up to one target creature other than enchanted creature until this Aura leaves the battlefield. Enchanted creature becomes a copy of that creature until this Aura leaves the battlefield.\nEnchanted creature has ward {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "sequence.connector-or-end",
+            "found": "other"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linked-exile-copy-runtime--trigger-declaration-excludes-the-permanent-attached-to-the-source",
+      "request": {
+        "cardName": "Secret Invasion",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Enchant creature you control\nWhen this Aura enters, exile up to one target creature other than enchanted creature until this Aura leaves the battlefield. Enchanted creature becomes a copy of that creature until this Aura leaves the battlefield.\nEnchanted creature has ward {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "sequence.connector-or-end",
+            "found": "other"
+          }
+        ]
+      }
+    },
+    {
+      "id": "plan-counter-reflexive-runtime--controlled-creature-tap-resolves-draw-discard-then-plan-counter",
+      "request": {
+        "cardName": "Rewrite History",
+        "typeLine": "Enchantment — Plan",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever one or more creatures you control become tapped, draw a card, then discard a card and put a plan counter on this enchantment.\nWhen the fourth plan counter is put on this enchantment, sacrifice it. When you do, return up to two target instant and/or sorcery cards from your graveyard to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "plan-counter-reflexive-runtime--fourth-plan-counter-sacrifices-source-then-returns-two-spells-reflexively",
+      "request": {
+        "cardName": "Rewrite History",
+        "typeLine": "Enchantment — Plan",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever one or more creatures you control become tapped, draw a card, then discard a card and put a plan counter on this enchantment.\nWhen the fourth plan counter is put on this enchantment, sacrifice it. When you do, return up to two target instant and/or sorcery cards from your graveyard to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    }
+  ]
+}

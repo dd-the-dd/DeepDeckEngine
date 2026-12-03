@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--outcaster-trailblazer",
+  "cardName": "Outcaster Trailblazer",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--outcaster-trailblazer",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Outcaster Trailblazer",
+      "typeLine": "Creature — Human Druid",
+      "manaCost": "{2}{G}",
+      "oracleText": "When this creature enters, add one mana of any color.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

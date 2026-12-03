@@ -28,16 +28,19 @@ fn assert_executable(oracle_text: &str, expected_zone_change: &str) {
 
 #[test]
 fn destroy_then_optional_search_is_primitive_and_executable() {
-    assert_executable(
-        "Destroy target creature or planeswalker. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle.",
-        "destroyPermanent",
-    );
-}
-
-#[test]
-fn exile_then_optional_search_reuses_the_same_executable_contract() {
-    assert_executable(
-        "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
-        "exilePermanent",
-    );
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1) in [
+        (
+            "destroy_then_optional_search_is_primitive_and_executable",
+            "Destroy target creature or planeswalker. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+            "destroyPermanent",
+        ),
+        (
+            "exile_then_optional_search_reuses_the_same_executable_contract",
+            "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+            "exilePermanent",
+        ),
+    ] {
+        assert_executable(v0, v1);
+    }
 }

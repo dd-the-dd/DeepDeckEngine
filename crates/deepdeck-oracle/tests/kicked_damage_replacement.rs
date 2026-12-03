@@ -278,24 +278,22 @@ fn unsupported_kicked_condition_is_reported_instead_of_approximated() {
 
 #[test]
 fn mismatched_source_anaphora_is_not_accepted() {
-    let parsed = parse_spell(
-        "Test Spark",
-        "Test Spark deals 2 damage to any target. If this spell was kicked, you deal 4 damage instead.",
-    );
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0) in [
+        (
+            "mismatched_source_anaphora_is_not_accepted",
+            "Test Spark deals 2 damage to any target. If this spell was kicked, you deal 4 damage instead.",
+        ),
+        (
+            "a_different_named_source_is_not_treated_as_the_spell_itself",
+            "Other Spark deals 2 damage to any target. If this spell was kicked, it deals 4 damage instead.",
+        ),
+    ] {
+        let parsed = parse_spell("Test Spark", v0);
 
-    assert_eq!(parsed.status, "unsupported");
-    assert!(parsed.abilities[0].rule.is_none());
-}
-
-#[test]
-fn a_different_named_source_is_not_treated_as_the_spell_itself() {
-    let parsed = parse_spell(
-        "Test Spark",
-        "Other Spark deals 2 damage to any target. If this spell was kicked, it deals 4 damage instead.",
-    );
-
-    assert_eq!(parsed.status, "unsupported");
-    assert!(parsed.abilities[0].rule.is_none());
+        assert_eq!(parsed.status, "unsupported");
+        assert!(parsed.abilities[0].rule.is_none());
+    }
 }
 
 #[test]

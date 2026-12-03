@@ -131,26 +131,22 @@ fn a_nonopponent_search_event_reads_its_own_player_relation() {
 
 #[test]
 fn a_counter_on_the_triggering_player_is_not_rebound_to_the_source() {
-    let parsed = parse_card(
-        "Test Archive",
-        "Artifact",
-        "Whenever an opponent searches their library, put a charge counter on that player and draw a card.",
-    );
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0) in [
+        (
+            "a_counter_on_the_triggering_player_is_not_rebound_to_the_source",
+            "Whenever an opponent searches their library, put a charge counter on that player and draw a card.",
+        ),
+        (
+            "a_different_named_source_is_not_treated_as_self",
+            "Whenever an opponent searches their library, put a charge counter on Other Archive and draw a card.",
+        ),
+    ] {
+        let parsed = parse_card("Test Archive", "Artifact", v0);
 
-    assert_eq!(parsed.status, "unsupported");
-    assert!(parsed.abilities[0].rule.is_none());
-}
-
-#[test]
-fn a_different_named_source_is_not_treated_as_self() {
-    let parsed = parse_card(
-        "Test Archive",
-        "Artifact",
-        "Whenever an opponent searches their library, put a charge counter on Other Archive and draw a card.",
-    );
-
-    assert_eq!(parsed.status, "unsupported");
-    assert!(parsed.abilities[0].rule.is_none());
+        assert_eq!(parsed.status, "unsupported");
+        assert!(parsed.abilities[0].rule.is_none());
+    }
 }
 
 #[test]

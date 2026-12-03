@@ -11,47 +11,6 @@ fn parse_enchantment(name: &str, oracle_text: &str) -> OracleCardParseResult {
     })
 }
 
-#[cfg_attr(
-    not(feature = "coverage-targets"),
-    ignore = "coverage target: Rewrite History; see docs/coverage-targets.md"
-)]
-#[test]
-fn controlled_creature_taps_compose_loot_counter_and_reflexive_return() {
-    let parsed = parse_enchantment(
-        "Rewrite History",
-        "Whenever one or more creatures you control become tapped, draw a card, then discard a card and put a plan counter on this enchantment.\nWhen the fourth plan counter is put on this enchantment, sacrifice it. When you do, return up to two target instant and/or sorcery cards from your graveyard to your hand.",
-    );
-
-    assert_eq!(parsed.status, "canonical", "{:#?}", parsed.abilities);
-    assert_eq!(parsed.abilities.len(), 2);
-
-    let tap_rule = parsed.abilities[0]
-        .rule
-        .as_ref()
-        .expect("the controlled-tap trigger should be canonical");
-    assert_eq!(tap_rule["event"]["kind"], "controlledPermanentsTapped");
-    assert_eq!(tap_rule["event"]["where"]["kind"], "cardTypeContains");
-    assert_eq!(tap_rule["event"]["where"]["value"], "Creature");
-    assert_eq!(tap_rule["effects"][0]["kind"], "drawCards");
-    assert_eq!(tap_rule["effects"][1]["kind"], "discardCards");
-    assert_eq!(tap_rule["effects"][2]["kind"], "putCounters");
-    assert_eq!(tap_rule["effects"][2]["counter"], "plan");
-
-    let counter_rule = parsed.abilities[1]
-        .rule
-        .as_ref()
-        .expect("the ordinal-counter trigger should be canonical");
-    assert_eq!(counter_rule["event"]["kind"], "countersPlaced");
-    assert_eq!(counter_rule["event"]["counter"], "plan");
-    assert_eq!(counter_rule["event"]["resultingCount"]["value"], 4);
-    assert_eq!(counter_rule["effects"][0]["kind"], "sacrificePermanent");
-    assert_eq!(counter_rule["effects"][1]["kind"], "createReflexiveTrigger");
-    let reflexive = &counter_rule["effects"][1]["ability"];
-    assert_eq!(reflexive["declaration"]["decisions"][0]["minimum"], 0);
-    assert_eq!(reflexive["declaration"]["decisions"][0]["maximum"], 2);
-    assert_eq!(reflexive["effects"][0]["kind"], "moveCards");
-}
-
 #[test]
 fn tap_subject_and_loot_counts_are_independent_axes() {
     let parsed = parse_enchantment(

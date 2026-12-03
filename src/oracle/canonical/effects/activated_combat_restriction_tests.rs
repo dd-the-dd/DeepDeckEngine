@@ -49,9 +49,24 @@ fn lowers_cost_target_restriction_and_duration_as_primitives() {
 
 #[test]
 fn malformed_combat_duration_remains_a_hard_failure() {
-    let failure = parse("{2}, {T}: Target creature can't be blocked this combat.")
-        .expect_err("a committed malformed duration must remain a hard failure");
-    assert_eq!(failure.state, "duration.until-end-of-turn.unit");
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2) in [
+        (
+            "malformed_combat_duration_remains_a_hard_failure",
+            "{2}, {T}: Target creature can't be blocked this combat.",
+            "a committed malformed duration must remain a hard failure",
+            "duration.until-end-of-turn.unit",
+        ),
+        (
+            "unsupported_selector_threshold_is_not_approximated",
+            "{T}: Target creature with power enormous can't be blocked this turn.",
+            "an unsupported numeric threshold must not parse",
+            "numeric.atom.start",
+        ),
+    ] {
+        let failure = parse(v0).expect_err(v1);
+        assert_eq!(failure.state, v2);
+    }
 }
 
 #[test]
@@ -79,11 +94,4 @@ fn target_collection_restriction_uses_the_shared_plural_reference() {
     assert_eq!(decision["maximum"], 2);
     assert_eq!(parsed.rule["effects"][0]["object"]["kind"], "chosenTargets");
     assert_eq!(parsed.rule["effects"][0]["object"]["id"], decision["id"]);
-}
-
-#[test]
-fn unsupported_selector_threshold_is_not_approximated() {
-    let failure = parse("{T}: Target creature with power enormous can't be blocked this turn.")
-        .expect_err("an unsupported numeric threshold must not parse");
-    assert_eq!(failure.state, "numeric.atom.start");
 }

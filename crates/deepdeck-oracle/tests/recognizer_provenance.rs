@@ -18,40 +18,32 @@ fn request(
 
 #[test]
 fn lightning_helix_is_entirely_native() {
-    let parsed = parse_oracle_card(request(
-        "Lightning Helix",
-        "Instant",
-        "{R}{W}",
-        "Lightning Helix deals 3 damage to any target and you gain 3 life.",
-    ));
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2) in [
+        (
+            "lightning_helix_is_entirely_native",
+            "Lightning Helix",
+            "{R}{W}",
+            "Lightning Helix deals 3 damage to any target and you gain 3 life.",
+        ),
+        (
+            "burst_lightning_is_entirely_native_after_kicker_promotion",
+            "Burst Lightning",
+            "{R}",
+            "Kicker {4} (You may pay an additional {4} as you cast this spell.)\nBurst Lightning deals 2 damage to any target. If this spell was kicked, it deals 4 damage to that target instead.",
+        ),
+    ] {
+        let parsed = parse_oracle_card(request(v0, "Instant", v1, v2));
 
-    assert_eq!(parsed.status, "canonical");
-    assert!(!parsed.abilities.is_empty());
-    assert!(
-        parsed
-            .abilities
-            .iter()
-            .all(|ability| ability.recognizer == RecognizerProvenance::Native)
-    );
-}
-
-#[test]
-fn burst_lightning_is_entirely_native_after_kicker_promotion() {
-    let parsed = parse_oracle_card(request(
-        "Burst Lightning",
-        "Instant",
-        "{R}",
-        "Kicker {4} (You may pay an additional {4} as you cast this spell.)\nBurst Lightning deals 2 damage to any target. If this spell was kicked, it deals 4 damage to that target instead.",
-    ));
-
-    assert_eq!(parsed.status, "canonical");
-    assert!(!parsed.abilities.is_empty());
-    assert!(
-        parsed
-            .abilities
-            .iter()
-            .all(|ability| ability.recognizer == RecognizerProvenance::Native)
-    );
+        assert_eq!(parsed.status, "canonical");
+        assert!(!parsed.abilities.is_empty());
+        assert!(
+            parsed
+                .abilities
+                .iter()
+                .all(|ability| ability.recognizer == RecognizerProvenance::Native)
+        );
+    }
 }
 
 #[test]

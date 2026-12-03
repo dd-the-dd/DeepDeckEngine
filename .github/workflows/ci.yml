@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,9 +34,9 @@ jobs:
       - name: Verify unit-test inventory and integration harnesses
         shell: pwsh
         run: ./scripts/check-unit-test-partitions.ps1
-      - name: Verify coverage-target quarantine list
+      - name: Verify test migration ledger
         shell: pwsh
-        run: ./scripts/check-coverage-targets.ps1
+        run: ./scripts/check-test-migration-ledger.ps1
       - name: Run unit tests
         shell: pwsh
         run: |
@@ -64,30 +65,43 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
+          # Card-domain library and the fixture runners' own self-tests.
+          cargo test --locked -p deepdeck-card-domain -p deepdeck-parser-fixture-runner -p deepdeck-contract-fixture-runner -p deepdeck-runtime-fixture-runner
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+      - name: Run parser, contract and runtime fixtures
+        shell: pwsh
+        # Reuse the job's Cargo target instead of the wrappers' local default
+        # (.tmp/targets/card-migration), which would rebuild the engine.
+        run: ./scripts/run-fixture-gates.ps1 -TargetDirectory target
+      - name: Run fixture runner wrapper self-tests
+        # The wrapper smoke tests copy the Windows runner executable.
+        if: runner.os == 'Windows'
+        shell: pwsh
+        # Each smoke test throws on a failed check; the native commands it runs
+        # on purpose leave non-zero exit codes behind, so do not test those.
+        run: |
+          ./scripts/tests/run-contract-fixture.Tests.ps1 -RunnerBinary target/debug/deepdeck-contract-fixture-runner.exe -SmokeRoot target/contract-wrapper-smoke
+          ./scripts/tests/run-runtime-fixture.Tests.ps1
+          exit 0
       - name: Run integration tests
         run: cargo test --locked --test integration --test playable_model
-      - name: Run quarantined reviewed-fixture audits
-        continue-on-error: true
-        run: >-
-          cargo test --locked --test audits --
-          four_color_random_games::
-          hob_parser_batch::
-          hoc_parser_batch::
-          oracle_ground_truth::
-      - name: Run coverage-target quarantine (docs/coverage-targets.md)
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $failed = $false
-          cargo test --locked -p deepdeck-oracle --tests --no-fail-fast -- --ignored
-          if ($LASTEXITCODE -ne 0) { $failed = $true }
-          cargo test --locked -p deepdeck-oracle-engine-contracts --tests --no-fail-fast -- --ignored
-          if ($LASTEXITCODE -ne 0) { $failed = $true }
-          cargo test --locked --test integration --test playable_model --no-fail-fast -- --ignored
-          if ($LASTEXITCODE -ne 0) { $failed = $true }
-          ./scripts/run-test-partitions.ps1 -Package deepdeck-engine-runtime -Target lib -Partitions 4 -Ignored
-          if ($LASTEXITCODE -ne 0) { $failed = $true }
-          if ($failed) { exit 1 }
       - name: Audit public tree
         shell: pwsh
         run: ./scripts/check-public-tree.ps1
+
+  slow:
+    name: Slow suites (non-blocking)
+    # Full-game simulations and deck playthroughs (tests/slow.rs). They prove
+    # engine robustness rather than per-change behavior, so they run on main
+    # and on demand, and never block a pull request.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - name: Run slow suites
+        run: cargo test --locked --test slow

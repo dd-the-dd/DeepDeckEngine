@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/hob-parser-batch--the-sackville-bagginses",
+  "cardName": "The Sackville-Bagginses",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "hob-parser-batch--the-sackville-bagginses",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "The Sackville-Bagginses",
+      "typeLine": "Legendary Creature - Halfling Noble",
+      "manaCost": "{2}{B}{G}",
+      "oracleText": "Whenever you sacrifice a token, target opponent loses 1 life.\nWhen The Sackville-Bagginses enter, you may sacrifice another creature or artifact. If you do, draw a card and create a Treasure token.",
+      "layout": null,
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

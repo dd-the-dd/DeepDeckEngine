@@ -43,30 +43,30 @@ fn article_quantity_places_one_plus_counter() {
 
 #[test]
 fn literal_negative_counters_on_a_creature() {
-    let draft = parse(
-        "Creature - Elemental",
-        "This creature enters with two -1/-1 counters on it.",
-    )
-    .expect("entry counter");
-    assert_eq!(replacement(&draft)["counter"], "-1/-1");
-    assert_eq!(
-        replacement(&draft)["count"],
-        json!({"kind":"integer","value":2})
-    );
-}
-
-#[test]
-fn named_counter_on_a_non_creature_source() {
-    let draft = parse(
-        "Artifact",
-        "This artifact enters with three film counters on it.",
-    )
-    .expect("entry counter");
-    assert_eq!(replacement(&draft)["counter"], "film");
-    assert_eq!(
-        replacement(&draft)["count"],
-        json!({"kind":"integer","value":3})
-    );
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2, v3) in [
+        (
+            "literal_negative_counters_on_a_creature",
+            "Creature - Elemental",
+            "This creature enters with two -1/-1 counters on it.",
+            "-1/-1",
+            2,
+        ),
+        (
+            "named_counter_on_a_non_creature_source",
+            "Artifact",
+            "This artifact enters with three film counters on it.",
+            "film",
+            3,
+        ),
+    ] {
+        let draft = parse(v0, v1).expect("entry counter");
+        assert_eq!(replacement(&draft)["counter"], v2);
+        assert_eq!(
+            replacement(&draft)["count"],
+            json!({"kind":"integer","value":v3})
+        );
+    }
 }
 
 #[test]

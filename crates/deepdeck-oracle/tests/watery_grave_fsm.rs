@@ -2,7 +2,6 @@ use deepdeck_oracle::oracle::{OracleCardParseRequest, RecognizerProvenance, pars
 use serde_json::json;
 
 const WATERY_GRAVE_ORACLE: &str = "({T}: Add {U} or {B}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.";
-const STEAM_VENTS_ORACLE: &str = "({T}: Add {U} or {R}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.";
 
 fn parse_land(
     card_name: &str,
@@ -88,30 +87,6 @@ fn watery_grave_composes_parenthetical_mana_and_optional_entry_automata() {
 }
 
 #[test]
-fn steam_vents_reuses_the_same_machines_with_different_mana_symbols() {
-    let parsed = parse_land("Steam Vents", "Land — Island Mountain", STEAM_VENTS_ORACLE);
-
-    assert_eq!(parsed.status, "canonical");
-    assert!(
-        parsed
-            .abilities
-            .iter()
-            .all(|ability| ability.recognizer == RecognizerProvenance::Native)
-    );
-    assert_eq!(
-        parsed.abilities[0].rule.as_ref().expect("mana rule")["effects"][0]["mana"],
-        json!({ "kind": "chooseOne", "options": ["{U}", "{R}"] })
-    );
-    assert_optional_life_entry(
-        parsed.abilities[1]
-            .rule
-            .as_ref()
-            .expect("native optional-entry rule"),
-        2,
-    );
-}
-
-#[test]
 fn parenthetical_envelope_reuses_fixed_mana_choice_lists() {
     for (oracle, options) in [
         ("({T}: Add {G}.)", json!("{G}")),
@@ -179,26 +154,4 @@ fn malformed_two_option_comma_list_is_not_accepted() {
             .as_deref()
             .is_some_and(|state| state.contains("complete"))
     );
-}
-
-#[test]
-fn committed_optional_entry_family_rejects_a_different_payment_subject() {
-    let parsed = parse_land(
-        "Test Shock Land",
-        "Land",
-        "As this land enters, you may pay 2 life. If they don't, it enters tapped.",
-    );
-
-    let ability = &parsed.abilities[0];
-    assert_eq!(ability.recognizer, RecognizerProvenance::Native);
-    assert_ne!(ability.status, "canonical");
-    let diagnostic = ability.diagnostics.first().expect("native entry failure");
-    assert_eq!(diagnostic.automaton.as_deref(), Some("optional-life-entry"));
-    // `If they don't` is read by the shared condition language, which has
-    // no `they` performer for the paying player: it fails at the atom.
-    assert_eq!(
-        diagnostic.state.as_deref(),
-        Some("condition.envelope.atom-kind")
-    );
-    assert_eq!(diagnostic.found.as_deref(), Some("they"));
 }

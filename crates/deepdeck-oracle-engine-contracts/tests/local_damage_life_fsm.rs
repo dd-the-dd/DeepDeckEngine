@@ -43,29 +43,30 @@ fn assert_independent_executable_primitives(rule: &Value) {
 
 #[test]
 fn lightning_helix_is_an_executable_sequence_of_two_primitives() {
-    let rule = parse_damage_life_rule(
-        "Lightning Helix",
-        "Lightning Helix deals 3 damage to any target and you gain 3 life.",
-    );
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2, v3, v4) in [
+        (
+            "lightning_helix_is_an_executable_sequence_of_two_primitives",
+            "Lightning Helix",
+            "Lightning Helix deals 3 damage to any target and you gain 3 life.",
+            3,
+            3,
+            "targetDamageable",
+        ),
+        (
+            "this_spell_and_target_player_reuse_the_same_primitive_contract",
+            "Example Source",
+            "This spell deals 4 damage to target player then you gain two life.",
+            4,
+            2,
+            "targetPlayer",
+        ),
+    ] {
+        let rule = parse_damage_life_rule(v0, v1);
 
-    assert_independent_executable_primitives(&rule);
-    assert_eq!(rule["effects"][0]["amount"]["value"], 3);
-    assert_eq!(rule["effects"][1]["amount"]["value"], 3);
-    assert_eq!(
-        rule["declaration"]["decisions"][0]["id"],
-        "targetDamageable"
-    );
-}
-
-#[test]
-fn this_spell_and_target_player_reuse_the_same_primitive_contract() {
-    let rule = parse_damage_life_rule(
-        "Example Source",
-        "This spell deals 4 damage to target player then you gain two life.",
-    );
-
-    assert_independent_executable_primitives(&rule);
-    assert_eq!(rule["effects"][0]["amount"]["value"], 4);
-    assert_eq!(rule["effects"][1]["amount"]["value"], 2);
-    assert_eq!(rule["declaration"]["decisions"][0]["id"], "targetPlayer");
+        assert_independent_executable_primitives(&rule);
+        assert_eq!(rule["effects"][0]["amount"]["value"], v2);
+        assert_eq!(rule["effects"][1]["amount"]["value"], v3);
+        assert_eq!(rule["declaration"]["decisions"][0]["id"], v4);
+    }
 }

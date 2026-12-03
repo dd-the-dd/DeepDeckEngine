@@ -1,8 +1,6 @@
 use deepdeck_oracle::oracle::{OracleCardParseRequest, RecognizerProvenance, parse_oracle_card};
 use serde_json::json;
 
-const REST_IN_PEACE_ORACLE: &str = "When this enchantment enters, exile all graveyards.\nIf a card or token would be put into a graveyard from anywhere, exile it instead.";
-
 fn parse_enchantment(oracle_text: &str) -> deepdeck_oracle::oracle::OracleCardParseResult {
     parse_oracle_card(OracleCardParseRequest {
         card_name: "Test Graveyard Seal".to_string(),
@@ -12,59 +10,6 @@ fn parse_enchantment(oracle_text: &str) -> deepdeck_oracle::oracle::OracleCardPa
         layout: Some("normal".to_string()),
         faces: Vec::new(),
     })
-}
-
-#[cfg_attr(
-    not(feature = "coverage-targets"),
-    ignore = "coverage target: Rest in Peace; see docs/coverage-targets.md"
-)]
-#[test]
-fn rest_in_peace_uses_native_entry_and_zone_destination_automata() {
-    let parsed = parse_enchantment(REST_IN_PEACE_ORACLE);
-
-    assert_eq!(parsed.status, "canonical");
-    assert_eq!(parsed.abilities.len(), 2);
-    assert!(
-        parsed
-            .abilities
-            .iter()
-            .all(|ability| ability.recognizer == RecognizerProvenance::Native)
-    );
-    assert!(parsed.abilities.iter().all(|ability| {
-        ability
-            .entities
-            .iter()
-            .all(|entity| entity.token_type != "unknown")
-    }));
-
-    assert_eq!(
-        parsed.abilities[0].rule.as_ref(),
-        Some(&json!({
-            "kind": "triggeredAbility",
-            "source": { "kind": "self" },
-            "event": { "kind": "enterBattlefield", "object": { "kind": "self" } },
-            "effects": [{ "kind": "exileAllGraveyards" }],
-        }))
-    );
-    assert_eq!(
-        parsed.abilities[1].rule.as_ref(),
-        Some(&json!({
-            "kind": "staticAbility",
-            "source": { "kind": "self" },
-            "activeWhile": {
-                "kind": "inZone",
-                "object": { "kind": "self" },
-                "zone": { "kind": "battlefield" },
-            },
-            "modifiers": [{
-                "kind": "replaceGraveyardDestination",
-                "graveyardOwners": { "kind": "eachPlayer" },
-                "where": null,
-                "from": { "kind": "anyZone" },
-                "to": { "kind": "exile" },
-            }],
-        }))
-    );
 }
 
 #[test]

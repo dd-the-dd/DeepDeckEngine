@@ -246,29 +246,6 @@ fn claimed_near_misses_fail_at_precise_states_without_legacy_fallback() {
 }
 
 #[test]
-#[cfg_attr(
-    not(feature = "coverage-targets"),
-    ignore = "coverage target: Faerie Macabre missing-colon diagnostic; see docs/coverage-targets.md"
-)]
-fn missing_colon_activation_fails_at_the_family_separator() {
-    let parsed = parse("Discard this card Exile up to two target cards from graveyards.");
-    let ability = &parsed.abilities[0];
-
-    assert_eq!(ability.recognizer, RecognizerProvenance::Native);
-    assert_eq!(ability.status, "unsupported");
-    let diagnostic = &ability.diagnostics[0];
-    assert_eq!(
-        diagnostic.automaton.as_deref(),
-        Some("activated-card-zone-change")
-    );
-    assert_eq!(
-        diagnostic.state.as_deref(),
-        Some("activation.card-zone-change.effect-separator")
-    );
-    assert_eq!(diagnostic.found.as_deref(), Some("Exile"));
-}
-
-#[test]
 fn exact_oracle_has_no_unknown_tokens() {
     let parsed = parse(EXACT_ORACLE);
     let unknown = parsed

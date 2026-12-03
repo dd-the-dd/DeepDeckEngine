@@ -4,7 +4,7 @@ use mtg_engine::engine::{
 };
 use mtg_engine::model::{PlayableCardInput, compile_playable_card};
 use mtg_engine::oracle::{OracleCardFace, OracleCardParseRequest};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -64,44 +64,16 @@ fn request_from_truth(truth: &Value) -> OracleCardParseRequest {
     }
 }
 
+// The deck is compiled by the production compiler from each reviewed card's
+// Oracle context. Rule equality with the reviewed truth is checked by the
+// parser fixture rows in
+// crates/deepdeck-parser-fixture-runner/fixtures/audits/oracle-ground-truth.json;
+// this slow suite only plays the deck.
 fn definition_from_truth(card_id: &str, truth: &Value) -> CardDefinition {
     let context = &truth["context"];
     let primary_face = context["faces"].as_array().and_then(|faces| faces.first());
     let face_id = primary_face.and_then(|face| face["id"].as_str());
     let card_context = primary_face.unwrap_or(context);
-    let mut expected_rules = truth["abilities"]
-        .as_array()
-        .expect("ground-truth abilities")
-        .iter()
-        .filter(|ability| {
-            face_id.is_none()
-                || ability["source"]["faceId"].as_str() == face_id
-                || ability["source"]["faceId"].is_null()
-        })
-        .map(|ability| ability["expectedRule"].clone())
-        .collect::<Vec<_>>();
-    if context["layout"] == "prepare"
-        && let Some(spell_face) = context["faces"].as_array().and_then(|faces| faces.get(1))
-    {
-        let spell_face_id = spell_face["id"].as_str().expect("prepare spell face ID");
-        let spell_rules = truth["abilities"]
-            .as_array()
-            .expect("ground-truth abilities")
-            .iter()
-            .filter(|ability| ability["source"]["faceId"].as_str() == Some(spell_face_id))
-            .map(|ability| ability["expectedRule"].clone())
-            .collect::<Vec<_>>();
-        expected_rules.push(json!({
-            "kind": "prepareSpell",
-            "spell": {
-                "id": spell_face_id,
-                "name": spell_face["name"],
-                "typeLine": spell_face["typeLine"],
-                "manaCost": spell_face["manaCost"],
-                "rules": spell_rules,
-            }
-        }));
-    }
     let compilation = compile_playable_card(PlayableCardInput {
         face_id: face_id.map(ToOwned::to_owned),
         id: card_id.to_string(),
@@ -114,10 +86,6 @@ fn definition_from_truth(card_id: &str, truth: &Value) -> CardDefinition {
     })
     .unwrap_or_else(|error| panic!("{card_id} playable compilation failed: {error}"));
 
-    assert_eq!(
-        compilation.card.rules, expected_rules,
-        "{card_id} production parser rules diverged from reviewed truth"
-    );
     compilation.card
 }
 

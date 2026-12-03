@@ -11,35 +11,6 @@ fn parse_enchantment(oracle_text: &str) -> OracleCardParseResult {
     })
 }
 
-#[cfg_attr(
-    not(feature = "coverage-targets"),
-    ignore = "coverage target: Rest in Peace; see docs/coverage-targets.md"
-)]
-#[test]
-fn cards_and_tokens_for_every_graveyard_compile_to_one_filtered_replacement() {
-    let parsed = parse_enchantment(
-        "When this enchantment enters, exile all graveyards.\nIf a card or token would be put into a graveyard from anywhere, exile it instead.",
-    );
-
-    assert_eq!(parsed.status, "canonical");
-    assert_eq!(
-        parsed.abilities[0]
-            .rule
-            .as_ref()
-            .expect("the entry trigger should parse")["effects"][0]["kind"],
-        "exileAllGraveyards"
-    );
-    let modifier = &parsed.abilities[1]
-        .rule
-        .as_ref()
-        .expect("the graveyard replacement should parse")["modifiers"][0];
-    assert_eq!(modifier["kind"], "replaceGraveyardDestination");
-    assert_eq!(modifier["graveyardOwners"]["kind"], "eachPlayer");
-    assert!(modifier["where"].is_null());
-    assert_eq!(modifier["from"]["kind"], "anyZone");
-    assert_eq!(modifier["to"]["kind"], "exile");
-}
-
 #[test]
 fn owner_scope_and_object_kind_are_independent_subgrammar_choices() {
     let opponent_cards = parse_enchantment(

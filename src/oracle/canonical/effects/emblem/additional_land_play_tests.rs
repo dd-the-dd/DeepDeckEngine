@@ -43,24 +43,25 @@ fn two_lands_preserve_the_numeric_count_field() {
 
 #[test]
 fn variable_allowance_is_not_emitted_to_an_integer_only_runtime_contract() {
-    let failure = parse("You may play X additional lands on each of your turns.")
-        .expect_err("static runtime contract requires a literal count");
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1) in [
+        (
+            "variable_allowance_is_not_emitted_to_an_integer_only_runtime_contract",
+            "You may play X additional lands on each of your turns.",
+            "static runtime contract requires a literal count",
+        ),
+        (
+            "count_above_the_runtime_integer_range_is_rejected_before_ir",
+            "You may play 2147483648 additional lands on each of your turns.",
+            "runtime integer contract is i32-bounded",
+        ),
+    ] {
+        let failure = parse(v0).expect_err(v1);
 
-    assert_eq!(failure.state, "modifier.additional-land-play.lower.count");
-    assert_eq!(
-        failure.expected,
-        "a positive i32 literal additional-land count"
-    );
-}
-
-#[test]
-fn count_above_the_runtime_integer_range_is_rejected_before_ir() {
-    let failure = parse("You may play 2147483648 additional lands on each of your turns.")
-        .expect_err("runtime integer contract is i32-bounded");
-
-    assert_eq!(failure.state, "modifier.additional-land-play.lower.count");
-    assert_eq!(
-        failure.expected,
-        "a positive i32 literal additional-land count"
-    );
+        assert_eq!(failure.state, "modifier.additional-land-play.lower.count");
+        assert_eq!(
+            failure.expected,
+            "a positive i32 literal additional-land count"
+        );
+    }
 }

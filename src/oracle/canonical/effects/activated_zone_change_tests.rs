@@ -45,11 +45,23 @@ fn lowers_return_after_shared_activation_costs() {
 
 #[test]
 fn action_words_inside_quotes_do_not_open_the_activated_move_family() {
-    let text = "{2}, Discard a card named \"Return target card\": Add {G}.";
-    assert!(!with_input(
-        text,
-        claims_promoted_activated_card_zone_change_family
-    ));
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0) in [
+        (
+            "action_words_inside_quotes_do_not_open_the_activated_move_family",
+            "{2}, Discard a card named \"Return target card\": Add {G}.",
+        ),
+        (
+            "permanent_return_to_owner_hand_remains_outside_the_card_move_family",
+            "{T}: Return target legendary creature to its owner's hand.",
+        ),
+    ] {
+        let text = v0;
+        assert!(!with_input(
+            text,
+            claims_promoted_activated_card_zone_change_family
+        ));
+    }
 }
 
 #[test]
@@ -63,14 +75,4 @@ fn malformed_return_after_the_root_colon_reports_the_child_state() {
         .expect_err("a claimed malformed destination must not fall back");
 
     assert_eq!(failure.state, "card-action.move.destination");
-}
-
-#[test]
-fn permanent_return_to_owner_hand_remains_outside_the_card_move_family() {
-    let text = "{T}: Return target legendary creature to its owner's hand.";
-
-    assert!(!with_input(
-        text,
-        claims_promoted_activated_card_zone_change_family
-    ));
 }

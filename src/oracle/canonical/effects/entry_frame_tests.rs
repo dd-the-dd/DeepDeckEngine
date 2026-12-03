@@ -177,24 +177,23 @@ fn an_optional_entry_cost_outcome_lowers_through_the_shared_entering_state() {
 
 #[test]
 fn an_optional_entry_cost_without_an_entry_runtime_fails_explicitly() {
-    assert_eq!(
-        failure_state(
+    // Table-driven: one row per former value-only duplicate test.
+    for (_case, v0, v1, v2) in [
+        (
+            "an_optional_entry_cost_without_an_entry_runtime_fails_explicitly",
             "Creature - Dragon",
             "As this creature enters, you may discard a Dragon card. If you don't, this creature enters tapped.",
+            "engine.gap.resolution-cost-action",
         ),
-        "engine.gap.resolution-cost-action"
-    );
-}
-
-#[test]
-fn a_copy_exception_without_a_runtime_primitive_fails_explicitly() {
-    assert_eq!(
-        failure_state(
+        (
+            "a_copy_exception_without_a_runtime_primitive_fails_explicitly",
             "Creature - Shapeshifter",
             "You may have this creature enter as a copy of any creature on the battlefield, except it's an artifact in addition to its other types.",
+            "replacement.entry-frame.copy-exception.runtime",
         ),
-        "replacement.entry-frame.copy-exception.runtime"
-    );
+    ] {
+        assert_eq!(failure_state(v0, v1,), v2);
+    }
 }
 
 #[test]

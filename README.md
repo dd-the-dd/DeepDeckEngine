@@ -100,8 +100,12 @@ static inventory: dedicated engine test files must be reachable, legacy
 `mod` of exactly one `[[test]]` harness (packages set `autotests = false`, so a
 new file that is not registered would otherwise never compile).
 CI also executes the `integration` and `playable_model` harnesses of the root
-package. The reviewed-fixture audits (`--test audits`) remain advisory CI steps while
-their explicitly linked parser regressions are repaired; their fixtures are not
-weakened to make a release pass.
+package, and blocks on the data fixture gates (`scripts/run-fixture-gates.ps1`:
+parser fixtures in NativeOnly and Full mode, contract and runtime fixtures).
+Known grammar gaps are known-gap fixture rows that pin today's diagnostic, never
+ignored Rust tests; `docs/test-migration-ledger.md` maps every Rust test that a
+fixture replaced, and `scripts/check-test-migration-ledger.ps1` keeps it valid.
+Full-game simulations (`cargo test --test slow`) run in the non-blocking `slow`
+job on pushes to main and on manual dispatch.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
