@@ -180,6 +180,14 @@ pub(in crate::oracle::canonical) enum VerbLemma {
     /// `copy a SPELL` (CR 707.10): an event-only row; a player copies a
     /// spell when an effect puts a copy of it onto the stack.
     Copy,
+    /// `conjure CARDS into|onto ZONE` (Alchemy, digital-only): a new card is
+    /// created and put into a zone of the conjuring player. It is a card,
+    /// never a token (`digital_card_action.rs`).
+    Conjure,
+    /// `seek N QUERY card(s)` (Alchemy, digital-only): N cards matching the
+    /// query are put at random from the seeking player's library into their
+    /// hand (`digital_card_action.rs`).
+    Seek,
 }
 
 /// One inflected form of a lemma.
@@ -990,6 +998,34 @@ const VERB_LEXICON: &[VerbEntry] = &[
         },
         frames: &[ArgumentFrame::ObjectSelection],
         voices: &[Voice::Active, Voice::Passive],
+    },
+    // The digital-only card-creation and library-selection verbs: each is
+    // the performer's own instruction (`each player conjures ...`, `the
+    // exiled card's owner seeks ...`, CR 608.2c), read by the keyword-action
+    // frame before the clause head.
+    VerbEntry {
+        lemma: VerbLemma::Conjure,
+        forms: VerbForms {
+            base: "conjure",
+            third_person_singular: "conjures",
+            past: "conjured",
+            past_participle: "conjured",
+            present_participle: "conjuring",
+        },
+        frames: &[ArgumentFrame::ObjectToZone],
+        voices: &[Voice::Active],
+    },
+    VerbEntry {
+        lemma: VerbLemma::Seek,
+        forms: VerbForms {
+            base: "seek",
+            third_person_singular: "seeks",
+            past: "sought",
+            past_participle: "sought",
+            present_participle: "seeking",
+        },
+        frames: &[ArgumentFrame::ObjectSelection],
+        voices: &[Voice::Active],
     },
 ];
 

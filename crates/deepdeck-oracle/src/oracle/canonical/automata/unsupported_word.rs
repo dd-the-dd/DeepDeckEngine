@@ -15,11 +15,11 @@ use crate::oracle::model::RecognizedEntity;
 /// keyword actions, nor in the tokenizer's action vocabulary, nor in the shared
 /// verb lexicon (`verb_lexicon.rs`). Diagnostic data only: it gives these verbs
 /// no grammar. A verb that gains a performed lexicon entry (`ALL_LEMMAS`, read
-/// below) leaves this list: `flip`, `roll`, `move`, `skip` and `take` did.
+/// below) leaves this list: `flip`, `roll`, `move`, `skip`, `take`, `conjure` and `seek`
+/// did.
 const UNSUPPORTED_RULES_VERBS: &[&str] = &[
     "ask",
     "assign",
-    "conjure",
     "count",
     "distribute",
     "draft",
@@ -30,7 +30,6 @@ const UNSUPPORTED_RULES_VERBS: &[&str] = &[
     "note",
     "repeat",
     "say",
-    "seek",
     "separate",
     "switch",
     "turn",
