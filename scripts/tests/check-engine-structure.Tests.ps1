@@ -1,13 +1,14 @@
 $ErrorActionPreference = 'Stop'
 
-# Fixture tests for the crate-local #[path] and engine-root validator guards
+# Fixture tests for the crate-local #[path], engine-root validator and
+# engine-root size/impl guards
 # of check-engine-structure.ps1.
 $checkerPath = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\check-engine-structure.ps1'))
 $tokens = $null
 $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($checkerPath, [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors.Count) { throw "check-engine-structure.ps1 parse errors: $($parseErrors.Message -join '; ')" }
-foreach ($name in @('Get-RepoRelativePath', 'Get-OwningPackage', 'Get-CrossCrateModulePaths', 'Get-RootFreeValidators')) {
+foreach ($name in @('Get-RepoRelativePath', 'Get-OwningPackage', 'Get-CrossCrateModulePaths', 'Get-RootFreeValidators', 'Get-EngineRootViolations')) {
     $function = $ast.Find({
         param($node)
         $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
@@ -53,8 +54,18 @@ try {
         throw "Unexpected engine-root validator report: $($validators.Name -join ', ')"
     }
     if ($validators[0].Location -ne 'engine/mod.rs:6') { throw "Wrong validator location: $($validators[0].Location)" }
+
+    Write-Fixture 'engine/clean.rs' "mod domain;`npub use domain::GameEngine;`n// impl GameEngine lives in domain.rs`n"
+    $clean = @(Get-EngineRootViolations $fixtureRoot (Join-Path $fixtureRoot 'engine/clean.rs') 3)
+    if ($clean.Count -ne 0) { throw "A clean engine root was rejected: $($clean -join '; ')" }
+    $rootViolations = @(Get-EngineRootViolations $fixtureRoot (Join-Path $fixtureRoot 'engine/mod.rs') 3)
+    if ($rootViolations.Count -ne 2 -or
+        $rootViolations[0] -notmatch '^engine/mod\.rs: 8 lines exceed the 3-line' -or
+        $rootViolations[1] -notmatch '^engine/mod\.rs:3: impl GameEngine') {
+        throw "Unexpected engine-root report: $($rootViolations -join '; ')"
+    }
 }
 finally {
     if (Test-Path -LiteralPath $fixtureRoot) { Remove-Item -LiteralPath $fixtureRoot -Recurse -Force }
 }
-Write-Host 'Engine structure #[path] and validator guard harness passed.'
+Write-Host 'Engine structure #[path], validator and engine-root guard harness passed.'
