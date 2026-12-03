@@ -832,10 +832,10 @@
     {
       "id": "near-miss-static-consumer-keeps-literal-thresholds",
       "request": {
-        "cardName": "Ensnaring Bridge",
+        "cardName": "Static Threshold Probe",
         "typeLine": "Artifact",
         "manaCost": "{3}",
-        "oracleText": "Creatures with power greater than the number of cards in your hand can't attack.",
+        "oracleText": "Creatures with power greater than the number of cards in your hand get -1/-0.",
         "layout": "normal",
         "faces": []
       },

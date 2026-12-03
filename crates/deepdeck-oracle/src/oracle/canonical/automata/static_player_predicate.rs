@@ -117,6 +117,13 @@ pub(in crate::oracle::canonical) enum ProhibitedPlayerActionNode {
         maximum: i64,
         objects: ObjectQueryNode,
     },
+    /// `attack with OBJECTS` / `block with OBJECTS` (CR 508.1a, 509.1a): the
+    /// players can't declare those objects, which they control, as
+    /// attackers or blockers.
+    CombatWith {
+        block: bool,
+        objects: ObjectQueryNode,
+    },
 }
 
 /// A change to a player's maximum hand size (CR 402.2).
@@ -581,8 +588,20 @@ fn recognize_prohibited_player_action(
         consume_current(cursor)?;
         return Ok(ProhibitedPlayerActionNode::UntapMoreThan { maximum, objects });
     }
+    if (word_is(cursor, 0, "attack") || word_is(cursor, 0, "block")) && word_is(cursor, 1, "with") {
+        cursor.enter("static.player.prohibition.combat-objects");
+        let block = word_is(cursor, 0, "block");
+        cursor.consume(if block { "block" } else { "attack" })?;
+        cursor.consume("with")?;
+        let objects = recognize_object_collection(cursor)?;
+        cursor.require(
+            objects.controller.is_none() && !objects.exclude_source,
+            "a combatant collection without its own controller relation; the prohibited players control it",
+        )?;
+        return Ok(ProhibitedPlayerActionNode::CombatWith { block, objects });
+    }
     Err(cursor.fail(
-        "a prohibited player action: gain life, lose or win the game, play lands, draw cards, cast spells, activate abilities, draw or untap more than N",
+        "a prohibited player action: gain life, lose or win the game, play lands, draw cards, cast spells, activate abilities, draw or untap more than N, attack or block with OBJECTS",
     ))
 }
 

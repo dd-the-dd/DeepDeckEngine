@@ -6,8 +6,16 @@
 //! WithQualifier := "with" ( "different" PROPERTY-PLURAL           set constraint
 //!                         | "total" PROPERTY N "or" "less"          set constraint
 //!                         | "the" EXTREME PROPERTY "among" QUERY POPULATION
+//!                         | "equal" PROPERTY                          set constraint
 //!                         | MANA-SYMBOL "in" "its" "mana" "cost"
+//!                         | "an" PARITY "mana" "value" | PARITY "mana" "values"
+//!                         | ABILITY-CLASS
 //!                         | ["a"] KEYWORD ["ability" | "abilities"] )
+//! PARITY        := "even" | "odd"                          CR 202.3
+//! ABILITY-CLASS := "no" "abilities" | "abilities"           CR 113.1
+//!                | "a" "mana" "ability" | "mana" "abilities"  CR 605.1
+//!                | "an" "activated" "ability" "that" "isn't" "a" "mana" "ability"
+//!                | "activated" "abilities" "that" "aren't" "mana" "abilities"
 //! DamageHistory := "dealt" "damage" ["by" SOURCE] "this" "turn"
 //! Comparative   := "with" ["equal" "or"] ("greater" | "lesser") PROPERTY
 //!                  ["than" ANCHOR]                       CR 107.1
@@ -24,10 +32,10 @@
 //! `among` has no domain to rank in and fails.
 
 use crate::oracle::canonical::automata::{
-    DistinctProperty, EventNumericBinding, Extreme, ExtremumPopulation, KeywordAbilityName,
-    ManaCostSymbolClass, NumericAtom, NumericComparisonOperator, NumericExpression,
-    NumericObjectProperty, ObjectControllerScope, ObjectKind, ObjectQualifier, ObjectStatus,
-    PermanentEffectReference, SelectorNumericProperty, SelectorPredicate,
+    AbilityClass, DistinctProperty, EventNumericBinding, Extreme, ExtremumPopulation,
+    KeywordAbilityName, ManaCostSymbolClass, NumericAtom, NumericComparisonOperator,
+    NumericExpression, NumericObjectProperty, ObjectControllerScope, ObjectKind, ObjectQualifier,
+    ObjectStatus, Parity, PermanentEffectReference, SelectorNumericProperty, SelectorPredicate,
     bound_object_numeric_property, bound_object_property_starts, bound_object_reference_starts,
     installed_binding_environment, recognize_bound_object_property,
     recognize_bound_object_reference, recognize_query_numeric_expression,
@@ -51,9 +59,25 @@ fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> boo
 pub(super) enum WithQualifierForm {
     Distinct,
     Total,
+    Equal,
     Extremum,
     ManaCostSymbol,
+    ManaValueParity,
+    AbilityPresence,
     KeywordAbility,
+}
+
+/// Whether an ability class starts at `offset` after `with`: `no
+/// abilities`, `abilities`, `a mana ability`, `mana abilities`, `an
+/// activated ability`, `activated abilities`. Pure lookahead; the reader
+/// requires the rest of the class.
+fn ability_class_starts(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    let article = word_at(cursor, offset, "a") || word_at(cursor, offset, "an");
+    let noun = offset + usize::from(article);
+    (word_at(cursor, offset, "no") && word_at(cursor, offset + 1, "abilities"))
+        || (!article && word_at(cursor, offset, "abilities"))
+        || ((word_at(cursor, noun, "mana") || word_at(cursor, noun, "activated"))
+            && (word_at(cursor, noun + 1, "ability") || word_at(cursor, noun + 1, "abilities")))
 }
 
 pub(super) fn with_qualifier_form(cursor: &OracleTokenCursor<'_>) -> Option<WithQualifierForm> {
@@ -66,6 +90,11 @@ pub(super) fn with_qualifier_form(cursor: &OracleTokenCursor<'_>) -> Option<With
     if word_at(cursor, 1, "total") {
         return Some(WithQualifierForm::Total);
     }
+    // `with equal toughness`; `with equal or lesser power` is the
+    // comparative, which its own reader claims first.
+    if word_at(cursor, 1, "equal") && !word_at(cursor, 2, "or") && !word_at(cursor, 2, "to") {
+        return Some(WithQualifierForm::Equal);
+    }
     if word_at(cursor, 1, "the") && cursor.peek_ahead(2).and_then(extreme_from_word).is_some() {
         return Some(WithQualifierForm::Extremum);
     }
@@ -75,6 +104,18 @@ pub(super) fn with_qualifier_form(cursor: &OracleTokenCursor<'_>) -> Option<With
         .is_some_and(|token| mana_symbol_class(&token.raw).is_some());
     if symbol && word_at(cursor, 2, "in") {
         return Some(WithQualifierForm::ManaCostSymbol);
+    }
+    let parity_offset = if word_at(cursor, 1, "an") { 2 } else { 1 };
+    if cursor
+        .peek_ahead(parity_offset)
+        .and_then(Parity::from_word)
+        .is_some()
+        && word_at(cursor, parity_offset + 1, "mana")
+    {
+        return Some(WithQualifierForm::ManaValueParity);
+    }
+    if ability_class_starts(cursor, 1) {
+        return Some(WithQualifierForm::AbilityPresence);
     }
     let keyword_offset = if word_at(cursor, 1, "a") || word_at(cursor, 1, "an") {
         2
@@ -150,6 +191,18 @@ pub(super) fn recognize_with_qualifier(
                 _ => SelectorPredicate::Intersection(constraints),
             });
         }
+        WithQualifierForm::Equal => {
+            cursor.enter("selector.set-constraint.equal.head");
+            cursor.require(
+                plural_head,
+                "a plural object head for a constraint over the chosen set",
+            )?;
+            cursor.consume("equal")?;
+            cursor.enter("selector.set-constraint.equal.property");
+            ObjectQualifier::EqualValues(recognize_selector_numeric_property(cursor)?)
+        }
+        WithQualifierForm::ManaValueParity => recognize_mana_value_parity(cursor)?,
+        WithQualifierForm::AbilityPresence => return recognize_ability_class(cursor),
         WithQualifierForm::Extremum => recognize_extremum(cursor)?,
         WithQualifierForm::ManaCostSymbol => {
             cursor.enter("selector.mana-cost-symbol.symbol");
@@ -191,6 +244,71 @@ pub(super) fn recognize_with_qualifier(
         }
     };
     Ok(SelectorPredicate::Qualifier(qualifier))
+}
+
+/// `an even mana value` / `odd mana values` (after `with`): the article
+/// and the noun's number agree.
+fn recognize_mana_value_parity(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ObjectQualifier> {
+    cursor.enter("selector.mana-value-parity.determiner");
+    let article = word_at(cursor, 0, "an");
+    if article {
+        cursor.consume("an")?;
+    }
+    cursor.enter("selector.mana-value-parity.parity");
+    let parity = cursor
+        .peek()
+        .and_then(Parity::from_word)
+        .ok_or_else(|| cursor.fail("`even` or `odd`"))?;
+    cursor.advance_to(cursor.position() + 1)?;
+    cursor.enter("selector.mana-value-parity.property");
+    cursor.consume("mana")?;
+    cursor.consume(if article { "value" } else { "values" })?;
+    Ok(ObjectQualifier::ManaValueParity(parity))
+}
+
+/// An ability class after `with` (CR 113.1). `no abilities` negates the
+/// presence of any ability. An activated ability is read only with its
+/// `that isn't a mana ability` restriction: a bare `activated ability`
+/// includes the activated mana abilities (CR 605.1a), which no single
+/// runtime class names, and fails here.
+fn recognize_ability_class(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<SelectorPredicate> {
+    cursor.enter("selector.ability-class.determiner");
+    if word_at(cursor, 0, "no") {
+        cursor.consume_phrase(&["no", "abilities"])?;
+        return Ok(SelectorPredicate::Not(Box::new(
+            SelectorPredicate::Qualifier(ObjectQualifier::AbilityPresence(AbilityClass::Any)),
+        )));
+    }
+    let article = word_at(cursor, 0, "a") || word_at(cursor, 0, "an");
+    if article {
+        let raw = cursor.peek().expect("checked article").to_string();
+        cursor.consume(&raw)?;
+    }
+    cursor.enter("selector.ability-class.class");
+    let noun = if article { "ability" } else { "abilities" };
+    let class = if word_at(cursor, 0, "mana") {
+        cursor.consume_phrase(&["mana", noun])?;
+        AbilityClass::Mana
+    } else if word_at(cursor, 0, "activated") {
+        cursor.consume_phrase(&["activated", noun])?;
+        cursor.enter("selector.ability-class.non-mana-restriction");
+        if article {
+            cursor.consume_phrase(&["that", "isn't", "a", "mana", "ability"])?;
+        } else {
+            cursor.consume_phrase(&["that", "aren't", "mana", "abilities"])?;
+        }
+        AbilityClass::NonManaActivated
+    } else if !article {
+        cursor.consume("abilities")?;
+        AbilityClass::Any
+    } else {
+        return Err(cursor.fail("`mana ability` or `activated ability`"));
+    };
+    Ok(SelectorPredicate::Qualifier(
+        ObjectQualifier::AbilityPresence(class),
+    ))
 }
 
 /// One set constraint after `with` (or after its coordinating `and`).

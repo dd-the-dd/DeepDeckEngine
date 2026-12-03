@@ -328,6 +328,15 @@ fn lower_object_qualifier(qualifier: &ObjectQualifier, domain: ObjectPredicateDo
         ObjectQualifier::ManaCostSymbol(ManaCostSymbolClass::VariableX) => {
             json!({ "kind": "manaCostContainsX" })
         }
+        ObjectQualifier::ManaValueParity(parity) => json!({
+            "kind": "manaValueParity",
+            "parity": parity.ir_name(),
+        }),
+        ObjectQualifier::AbilityPresence(class) => json!({ "kind": class.ir_kind() }),
+        ObjectQualifier::EqualValues(property) => json!({
+            "kind": "equalValues",
+            "property": numeric_property_ir_name(*property),
+        }),
         ObjectQualifier::DamagedBySourceThisTurn => {
             json!({ "kind": "wasDealtDamageBySourceThisTurn" })
         }

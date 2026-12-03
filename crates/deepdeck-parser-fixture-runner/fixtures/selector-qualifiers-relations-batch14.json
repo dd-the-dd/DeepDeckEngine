@@ -803,6 +803,531 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-void-winnower-even-mana-values",
+      "request": {
+        "cardName": "Void Winnower",
+        "typeLine": "Creature — Eldrazi",
+        "manaCost": "{9}",
+        "oracleText": "Your opponents can't cast spells with even mana values. (Zero is even.)\nYour opponents can't block with creatures with even mana values.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "{\"kind\":\"manaValueParity\",\"parity\":\"even\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"prohibitCast\""
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "{\"kind\":\"manaValueParity\",\"parity\":\"even\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"cantBlock\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"opponentsOf\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-spell-with-an-odd-mana-value-cast-trigger",
+      "request": {
+        "cardName": "Probe Parity",
+        "typeLine": "Creature — Robot",
+        "manaCost": "{3}",
+        "oracleText": "Whenever you cast a spell with an odd mana value, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "{\"kind\":\"manaValueParity\",\"parity\":\"odd\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-desecrate-reality-odd-permanent-card",
+      "request": {
+        "cardName": "Probe Adamant Return",
+        "typeLine": "Sorcery",
+        "manaCost": "{7}",
+        "oracleText": "Return a permanent card with an odd mana value from your graveyard to the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "{\"kind\":\"manaValueParity\",\"parity\":\"odd\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-parity-article-and-number-disagree",
+      "request": {
+        "cardName": "Probe Parity",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}",
+        "oracleText": "Destroy each creature with an even mana values.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "selector.mana-value-parity.property"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ruxa-no-abilities-known-gap-third-ability",
+      "request": {
+        "cardName": "Ruxa, Patient Professor",
+        "typeLine": "Legendary Creature — Bear Druid",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "Whenever Ruxa enters or attacks, return target creature card with no abilities from your graveyard to your hand.\nCreatures you control with no abilities get +1/+1.\nFor each creature you control with no abilities, you may have that creature assign its combat damage as though it weren't blocked.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "ability-frame.static.subject",
+            "abilityIndex": 2
+          }
+        ],
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "{\"kind\":\"not\",\"operand\":{\"kind\":\"hasAbility\"}}"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "{\"kind\":\"not\",\"operand\":{\"kind\":\"hasAbility\"}}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tsabos-web-activated-ability-that-isnt-a-mana-ability",
+      "request": {
+        "cardName": "Tsabo's Web",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "When this artifact enters, draw a card.\nEach land with an activated ability that isn't a mana ability doesn't untap during its controller's untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "{\"kind\":\"hasActivatedAbility\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-creature-with-a-mana-ability-gets",
+      "request": {
+        "cardName": "Probe Boss",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{3}",
+        "oracleText": "Each creature you control with a mana ability gets +2/+2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "{\"kind\":\"hasManaAbility\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-creatures-with-abilities-cant-block",
+      "request": {
+        "cardName": "Probe Ability Wall",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Creatures with abilities can't block.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "{\"kind\":\"hasAbility\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"cantBlock\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-bare-activated-ability-includes-mana-abilities",
+      "request": {
+        "cardName": "Probe Activated",
+        "typeLine": "Instant",
+        "manaCost": "{1}",
+        "oracleText": "Destroy target creature with an activated ability.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "selector.ability-class.non-mana-restriction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-any-number-of-targets-with-equal-toughness",
+      "request": {
+        "cardName": "Probe Equal",
+        "typeLine": "Instant",
+        "manaCost": "{3}",
+        "oracleText": "Destroy any number of target creatures with equal toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "{\"kind\":\"equalValues\",\"property\":\"toughness\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-equal-toughness-needs-a-plural-set",
+      "request": {
+        "cardName": "Probe Equal",
+        "typeLine": "Instant",
+        "manaCost": "{3}",
+        "oracleText": "Destroy target creature with equal toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "selector.set-constraint.equal.head"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ensnaring-bridge-hand-size-threshold",
+      "request": {
+        "cardName": "Ensnaring Bridge",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Creatures with power greater than the number of cards in your hand can't attack.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"cantAttack\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"operator\":\">\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"hand\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-kraken-of-the-straits-islands-threshold",
+      "request": {
+        "cardName": "Kraken of the Straits",
+        "typeLine": "Creature — Kraken",
+        "manaCost": "{5}{U}{U}",
+        "oracleText": "Creatures with power less than the number of Islands you control can't block this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"blockRestriction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"operator\":\"<\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Island\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-source-bound-subject-refuses-a-pt-predicate",
+      "request": {
+        "cardName": "Probe Bridge",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Creatures with power greater than the number of cards in your hand get -1/-0.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-source-bound-subject-refuses-an-unbound-combat-marker",
+      "request": {
+        "cardName": "Probe Bridge",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Creatures with power greater than the number of cards in your hand can't attack alone.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-powder-keg-coordinated-collection-source-counters",
+      "request": {
+        "cardName": "Powder Keg",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of your upkeep, you may put a fuse counter on this artifact.\n{T}, Sacrifice this artifact: Destroy each artifact and creature with mana value equal to the number of fuse counters on this artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"counter\":\"fuse\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Artifact\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Creature\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-combination-players-cant-attack-with-creatures-with-no-abilities",
+      "request": {
+        "cardName": "Probe Pacifist",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Your opponents can't attack with creatures with no abilities.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "{\"kind\":\"not\",\"operand\":{\"kind\":\"hasAbility\"}}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"cantAttack\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"opponentsOf\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-phyrexian-obliterator-known-gap-source-controller",
+      "request": {
+        "cardName": "Phyrexian Obliterator",
+        "typeLine": "Creature — Phyrexian Horror",
+        "manaCost": "{B}{B}{B}{B}",
+        "oracleText": "Trample\nWhenever a source deals damage to this creature, that source's controller sacrifices that many permanents of their choice.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 1
+          }
+        ]
+      }
     }
   ]
 }

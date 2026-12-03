@@ -1,7 +1,10 @@
 //! Runtime proofs of the selector qualifiers and relations of batch 14: a
 //! damage source named only by its controller (CR 120.1: any object), the
 //! anchor `other` names before a collection related to a bound object (CR
-//! 201.2), and the literal alternatives of one property (CR 202.3). Each real
+//! 201.2), the literal alternatives of one property (CR 202.3), the parity
+//! of a mana value, the abilities an object has (CR 113.1, 605.1), and a
+//! combat restriction whose threshold is an amount relative to the source's
+//! controller (CR 611.3a). Each real
 //! card is parsed from its Oracle text and certified executable, then run; a
 //! near miss shows the non-matching occurrence or the kept object.
 use super::super::source_damage_observation::DamageRecipientRef;
@@ -285,4 +288,136 @@ fn literal_alternatives_admit_each_listed_mana_value() {
     assert!(matches_card_filter(&artifact("{3}{U}{U}"), filter));
     assert!(!matches_card_filter(&artifact("{3}"), filter));
     assert!(!matches_card_filter(&artifact("{6}"), filter));
+}
+
+/// A creature of `owner` with the given power and mana cost.
+fn creature(id: &str, owner: &str, power: &str, mana_cost: &str) -> CardInstance {
+    let mut definition = test_definition(id, "Creature \u{2014} Beast");
+    definition.power = Some(power.to_string());
+    definition.mana_cost = mana_cost.to_string();
+    test_instance(id, definition, owner)
+}
+
+fn hand_of(count: usize, owner: &str) -> Vec<CardInstance> {
+    (0..count)
+        .map(|index| {
+            test_instance(
+                &format!("{owner}-hand-{index}"),
+                test_definition("Hand Card", "Instant"),
+                owner,
+            )
+        })
+        .collect()
+}
+
+fn has_keyword(engine: &GameEngine, player: usize, index: usize, keyword: &str) -> bool {
+    let permanent = engine.state.players[player].battlefield[index].clone();
+    engine.permanent_has_keyword(&permanent, keyword)
+}
+
+#[test]
+fn ensnaring_bridge_attack_restriction_tracks_hand_size() {
+    // The threshold is the number of cards in the source controller's hand,
+    // read each time the restriction is checked (CR 611.3a).
+    let rules = parsed_rules(
+        "Ensnaring Bridge",
+        "Artifact",
+        "Creatures with power greater than the number of cards in your hand can't attack.",
+    );
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield = vec![with_rules(
+        named("bridge", "Ensnaring Bridge", "Artifact", "player-0"),
+        rules,
+    )];
+    engine.state.players[1].battlefield = vec![
+        creature("big", "player-1", "3", "{3}"),
+        creature("small", "player-1", "2", "{2}"),
+    ];
+    engine.state.players[0].hand = hand_of(2, "player-0");
+    assert!(has_keyword(&engine, 1, 0, "cantAttack"), "3 > 2 cards");
+    assert!(!has_keyword(&engine, 1, 1, "cantAttack"), "2 is not > 2");
+    engine.state.players[0].hand = hand_of(3, "player-0");
+    assert!(!has_keyword(&engine, 1, 0, "cantAttack"), "3 is not > 3");
+    // The opponent's hand is not the source controller's hand.
+    engine.state.players[0].hand.clear();
+    engine.state.players[1].hand = hand_of(7, "player-1");
+    assert!(has_keyword(&engine, 1, 1, "cantAttack"), "2 > 0 cards");
+}
+
+#[test]
+fn void_winnower_reads_the_parity_of_the_mana_value() {
+    // Zero is even (CR 202.3); only the opponents are restricted.
+    let rules = parsed_rules(
+        "Void Winnower",
+        "Creature \u{2014} Eldrazi",
+        "Your opponents can't cast spells with even mana values. (Zero is even.)\nYour opponents can't block with creatures with even mana values.",
+    );
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield = vec![
+        with_rules(creature("winnower", "player-0", "11", "{9}"), rules),
+        creature("own-even", "player-0", "2", "{2}"),
+    ];
+    engine.state.players[1].battlefield = vec![
+        creature("even", "player-1", "2", "{1}{G}"),
+        creature("odd", "player-1", "2", "{2}{G}"),
+        creature("zero", "player-1", "0", "{0}"),
+    ];
+    let mut even_spell = test_definition("Even Spell", "Sorcery");
+    even_spell.mana_cost = "{1}{R}".to_string();
+    let mut odd_spell = test_definition("Odd Spell", "Sorcery");
+    odd_spell.mana_cost = "{R}".to_string();
+    assert!(engine.static_card_cast_prohibited("player-1", &even_spell));
+    assert!(!engine.static_card_cast_prohibited("player-1", &odd_spell));
+    assert!(!engine.static_card_cast_prohibited("player-0", &even_spell));
+    assert!(has_keyword(&engine, 1, 0, "cantBlock"));
+    assert!(!has_keyword(&engine, 1, 1, "cantBlock"));
+    assert!(has_keyword(&engine, 1, 2, "cantBlock"), "zero is even");
+    assert!(
+        !has_keyword(&engine, 0, 1, "cantBlock"),
+        "the controller's own"
+    );
+}
+
+#[test]
+fn ability_presence_reads_the_abilities_an_object_has() {
+    // `with no abilities` (CR 113.1) and `with a mana ability` (CR 605.1):
+    // a printed keyword is an ability, an activated mana ability is a mana
+    // ability, a vanilla creature has none.
+    let no_abilities = parsed_rules(
+        "Probe Professor",
+        "Creature \u{2014} Elder Dragon",
+        "Creatures you control with no abilities get +1/+1.",
+    );
+    let mana_ability = parsed_rules(
+        "Probe Boss",
+        "Creature \u{2014} Goblin",
+        "Each creature you control with a mana ability gets +2/+2.",
+    );
+    let flying = parsed_rules("Probe Flyer", "Creature \u{2014} Bird", "Flying");
+    let elf = parsed_rules("Probe Elf", "Creature \u{2014} Elf", "{T}: Add {G}.");
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield = vec![
+        with_rules(creature("professor", "player-0", "2", "{2}"), no_abilities),
+        with_rules(creature("boss", "player-0", "2", "{2}"), mana_ability),
+        creature("vanilla", "player-0", "2", "{2}"),
+        with_rules(creature("flyer", "player-0", "2", "{2}"), flying),
+        with_rules(creature("elf", "player-0", "2", "{2}"), elf),
+    ];
+    engine.state.players[1].battlefield = vec![creature("theirs", "player-1", "2", "{2}")];
+    let power = |engine: &GameEngine, player: usize, index: usize| {
+        let permanent = engine.state.players[player].battlefield[index].clone();
+        engine.current_power(&permanent)
+    };
+    assert_eq!(
+        power(&engine, 0, 2),
+        3,
+        "the vanilla creature has no abilities"
+    );
+    assert_eq!(power(&engine, 0, 3), 2, "flying is an ability");
+    assert_eq!(
+        power(&engine, 0, 4),
+        4,
+        "the elf's mana ability is an ability"
+    );
+    assert_eq!(power(&engine, 1, 0), 2, "another player's creature");
 }

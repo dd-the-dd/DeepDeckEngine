@@ -335,7 +335,7 @@ pub(in crate::engine) fn target_selection_constraint_supported(constraint: &Valu
             target_selection_constraint_supported,
         ),
         Some("distinctCardNames") => true,
-        Some("distinctValues" | "totalAtMost" | "sharedValue") => {
+        Some("distinctValues" | "totalAtMost" | "sharedValue" | "equalValues") => {
             object_predicate_eval::set_constraint_supported(constraint)
         }
         Some("shareCardType") => true,

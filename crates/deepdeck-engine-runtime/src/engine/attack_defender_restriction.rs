@@ -17,6 +17,9 @@ impl GameEngine {
         selector: &Value,
         permanent: &CardInstance,
     ) -> bool {
+        // Amounts relative to the source, read as the restriction is checked.
+        let bound = self.bind_static_source_selector(selector, source);
+        let selector = bound.as_ref();
         if value_kind(selector) != Some("permanents")
             || value_kind(&selector["where"]) == Some("chosenCreatureType")
             || selector.get("history").is_some()

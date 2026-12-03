@@ -148,7 +148,15 @@ pub(super) fn spell_candidate_filter_supported(filter: &Value) -> bool {
 fn spell_definition_atom_supported(filter: &Value) -> bool {
     matches!(
         value_kind(filter),
-        Some("isPermanentCard" | "manaCostContainsX" | "historic")
+        Some(
+            "isPermanentCard"
+                | "manaCostContainsX"
+                | "historic"
+                | "manaValueParity"
+                | "hasAbility"
+                | "hasManaAbility"
+                | "hasActivatedAbility"
+        )
     ) && super::object_predicate::definition_atom_supported(filter)
 }
 
@@ -197,6 +205,8 @@ pub(super) fn set_constraint_supported(constraint: &Value) -> bool {
             SetProperty::from_ir(constraint["property"].as_str()).is_some()
                 && integer_value(&constraint["value"]).is_some()
         }
+        // `with equal toughness`: one value of a numeric property.
+        Some("equalValues") => SetProperty::from_ir(constraint["property"].as_str()).is_some(),
         // `that share a creature type` among the chosen set.
         Some("sharedValue") => super::object_relation_eval::shared_set_characteristic_supported(
             constraint["characteristic"].as_str(),
@@ -434,6 +444,16 @@ impl GameEngine {
                         })
                         .is_some_and(|total| total <= i64::from(maximum))
                 }
+                // `with equal toughness` (CR 208.1): every member has the
+                // value of the first; an unreadable member fails it.
+                Some("equalValues") => SetProperty::from_ir(constraint["property"].as_str())
+                    .is_some_and(|property| {
+                        selection
+                            .iter()
+                            .map(|id| self.selected_numeric_property(id, property))
+                            .collect::<Option<Vec<_>>>()
+                            .is_some_and(|values| values.windows(2).all(|pair| pair[0] == pair[1]))
+                    }),
                 Some("sharedValue") => {
                     constraint["characteristic"]
                         .as_str()

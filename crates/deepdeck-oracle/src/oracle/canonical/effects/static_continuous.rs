@@ -511,6 +511,11 @@ struct StaticObjectSubject {
     possessive: bool,
     /// `it's`: the subject pronoun carried the copula of the first predicate.
     contracted_copula: bool,
+    /// The collection compares a candidate with an amount the engine binds
+    /// for the ability source as a combat restriction is checked (`creatures
+    /// with power greater than the number of cards in your hand`, CR 611.3a).
+    /// Only those combat clauses read such a subject.
+    source_bound_amounts: bool,
 }
 
 fn read_subject_predicates(
@@ -573,6 +578,7 @@ fn read_static_subject_list(
             number: TypeChangeNumber::Singular,
             possessive: false,
             contracted_copula,
+            source_bound_amounts: false,
         })]);
     }
     let mut items = Vec::new();
@@ -813,6 +819,10 @@ fn read_object_predicates(
         } else {
             static_predicate_head(cursor)
         };
+        cursor.require(
+            !subject.source_bound_amounts || matches!(head, Some(StaticPredicateHead::Combat)),
+            "a combat restriction, the one predicate that binds the subject's source-relative amount",
+        )?;
         match head {
             Some(StaticPredicateHead::Combat) => {
                 // The shared combat clause (CR 508.1c-d, 509.1b-c) lowers on
@@ -826,6 +836,11 @@ fn read_object_predicates(
                     &mut None,
                 )?;
                 cursor.enter("static.continuous.combat-clause.lowering");
+                cursor.require(
+                    !subject.source_bound_amounts
+                        || clauses.iter().all(combat_clause_binds_source_amounts),
+                    "a combat clause whose objects the engine binds for the source",
+                )?;
                 for clause in &clauses {
                     modifiers.push(lower_static_combat_clause(cursor, objects, clause)?);
                 }
@@ -2650,6 +2665,7 @@ fn read_static_subject_reading(
                 number: TypeChangeNumber::Singular,
                 possessive: false,
                 contracted_copula: false,
+                source_bound_amounts: false,
             });
         }
         let word = attachment.expect("checked attachment word");
@@ -2671,6 +2687,7 @@ fn read_static_subject_reading(
             number: TypeChangeNumber::Singular,
             possessive,
             contracted_copula: false,
+            source_bound_amounts: false,
         });
     }
     // A sentence-initial word the name resolver could not link (`Nonblack
@@ -2707,6 +2724,7 @@ fn read_static_subject_reading(
             number: TypeChangeNumber::Singular,
             possessive: false,
             contracted_copula: false,
+            source_bound_amounts: false,
         });
     }
     read_static_collection_subject(cursor)
@@ -2730,7 +2748,33 @@ fn read_static_collection_subject(
         }
         _ => TypeChangeNumber::Plural,
     };
-    let query = recognize_object_collection(cursor)?;
+    // `creatures with power greater than the number of cards in your hand
+    // can't attack`: an ordinary collection compares with literals only. A
+    // combat restriction is checked for its source, which binds the amounts
+    // a source-bound query admits (the source's controller's counts, the
+    // source's counters and power); the subject is read so only when that
+    // clause follows, and the predicate list admits no other predicate.
+    let (query, source_bound_amounts) = match cursor.attempt(recognize_object_collection) {
+        Ok(query) => (query, false),
+        Err(ordinary) => {
+            let mut trial = cursor.clone();
+            match recognize_object_collection_in_context(
+                &mut trial,
+                ObjectQueryContext::SOURCE_BOUND_EVENT,
+            ) {
+                Ok(query)
+                    if matches!(
+                        static_predicate_head(&trial),
+                        Some(StaticPredicateHead::Combat)
+                    ) =>
+                {
+                    *cursor = trial;
+                    (query, true)
+                }
+                _ => return Err(ordinary),
+            }
+        }
+    };
     let objects = lower_static_permanent_query(cursor, &query)?;
     Ok(StaticObjectSubject {
         objects,
@@ -2738,7 +2782,28 @@ fn read_static_collection_subject(
         number,
         possessive: false,
         contracted_copula: false,
+        source_bound_amounts,
     })
+}
+
+/// The combat clauses whose objects the engine matches through its
+/// source-bound combat selector (`combat_restriction_selector_matches`,
+/// `block_restriction_selector_matches`), which binds a source-bound
+/// subject's amounts for the source.
+fn combat_clause_binds_source_amounts(clause: &CombatClause) -> bool {
+    matches!(
+        clause,
+        CombatClause::Prohibit(_)
+            | CombatClause::BlockedByAtMostOneCreature
+            | CombatClause::AttacksEachCombat
+            | CombatClause::BlocksEachCombat
+            | CombatClause::MustBeBlocked
+            | CombatClause::CantBeBlockedBy(_)
+            | CombatClause::CantBeBlockedExceptBy(_)
+            | CombatClause::CantBlockObjects(_)
+            | CombatClause::CantBlockSource
+            | CombatClause::BlockOnly(_)
+    )
 }
 
 /// A battlefield-permanent collection as a static object selector: its
