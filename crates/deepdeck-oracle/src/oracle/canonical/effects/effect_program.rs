@@ -103,7 +103,8 @@ pub(in crate::oracle::canonical) fn step_reads_observed_cards(step: &EffectProgr
         }
         EffectProgramNode::Alternatives { .. }
         | EffectProgramNode::Offer { .. }
-        | EffectProgramNode::CreatedReplacement { .. } => return false,
+        | EffectProgramNode::CreatedReplacement { .. }
+        | EffectProgramNode::Modal { .. } => return false,
     };
     super::effect_sequence::next_action_reads_observed_cards(&sequence.effects)
 }
@@ -266,7 +267,15 @@ fn lower_unlimited_program_step<E>(
             PerformanceOutcome::Reflexive => scope.clear_antecedent(),
         }
         scope.set_inherited_player_targets(producer_players.clone());
-        let mut body = lower_with(cursor, body.inner_sequence(), scope)?;
+        // `When you do, choose one — ...`: a modal reflexive body is the
+        // shared modal lowering (its `chooseModes` declaration becomes the
+        // reflexive ability's own, CR 603.12, 700.2b).
+        let mut body = match body.as_ref() {
+            EffectProgramNode::Modal { modal, .. } => {
+                lower_effect_sequence_modal(cursor, modal).map_err(&program_failure)?
+            }
+            _ => lower_with(cursor, body.inner_sequence(), scope)?,
+        };
         // `If you do, ... that creature's power`: the body's reads of the
         // object the instruction selected or moved name its recording.
         cursor.enter("lower.program.outcome.producer-result");
@@ -454,6 +463,21 @@ fn lower_unlimited_program_step<E>(
     // it observes or narrows does not escape to the later sentences. A plain
     // sentence's last observing action records what it observed when the
     // next sentence reads it.
+    // `you may pay {E}{E}. When you do, choose one — ...`: a modal reflexive
+    // body has no written sequence; the wrapper lowers its modes.
+    if let EffectProgramNode::Outcome {
+        producer: OutcomeProducer::Cost(_),
+        body,
+        ..
+    } = step
+        && matches!(body.as_ref(), EffectProgramNode::Modal { .. })
+    {
+        let empty = LoweredEffectSequence {
+            decisions: Vec::new(),
+            effects: Vec::new(),
+        };
+        return wrap_lowered_effect_program(cursor, step, empty).map_err(program_failure);
+    }
     let before = scope.clone();
     let wrapped = !matches!(step, EffectProgramNode::Sequence(_));
     scope.set_continuation_reads_cards(!wrapped && later_reads_cards);
@@ -1489,6 +1513,16 @@ pub(in crate::oracle::canonical) fn wrap_lowered_effect_program(
         EffectProgramNode::OncePerTurn { .. } => {
             cursor.enter("lower.program.once-each-turn");
             Err(cursor.fail("a once-each-turn rider lowered around its program's steps"))
+        }
+        // The modal body of a reflexive ability: its written sequence is
+        // empty, and its modes are the shared modal lowering.
+        EffectProgramNode::Modal { modal, .. } => {
+            cursor.enter("lower.program.reflexive.modal");
+            cursor.require(
+                lowered.decisions.is_empty() && lowered.effects.is_empty(),
+                "a modal reflexive body without a written sequence of its own",
+            )?;
+            lower_effect_sequence_modal(cursor, modal)
         }
         EffectProgramNode::Outcome {
             producer: OutcomeProducer::Action(_),

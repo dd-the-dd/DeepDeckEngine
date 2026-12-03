@@ -33,6 +33,13 @@ pub(crate) const RESOLUTION_COLOR_DECISION: &str = "resolutionColor";
 /// from a name stored on a permanent by an `As ... enters` choice.
 pub(crate) const RESOLUTION_CARD_NAME_DECISION: &str = "resolutionCardName";
 
+/// Decision ids of a card type and a land type chosen while an effect
+/// program resolves (CR 608.2d, 205.2a, 205.3i). Only a choice step of the
+/// same rule produces each; `chosenCardType` / `chosenLandType` (and a
+/// `becomes that type` subtype change) read it.
+pub(crate) const RESOLUTION_CARD_TYPE_DECISION: &str = "resolutionCardType";
+pub(crate) const RESOLUTION_LAND_TYPE_DECISION: &str = "resolutionLandType";
+
 /// The cost that records a cost-paid object binding when it is paid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CostObjectProducer {
@@ -291,6 +298,27 @@ pub(crate) fn validate_native_contextual_bindings(
                 span_end: Some(source_span_end),
                 expected: Some(expected.to_string()),
                 found: Some("a chosen creature type reference".to_string()),
+                trace: Vec::new(),
+                owner: None,
+            });
+            continue;
+        }
+        if let Some((state, expected)) = resolution_type_binding_failure(rule) {
+            let source_span_end = ability.source.text.len();
+            ability.status = "unsupported".to_string();
+            ability.rule = None;
+            ability.iterations.clear();
+            ability.diagnostics.push(ParserDiagnostic {
+                code: "oracle_context_binding_failure".to_string(),
+                message: "A card type or land type chosen on resolution needs exactly one producing choice step and a consumer of the same rule.".to_string(),
+                severity: "unsupported".to_string(),
+                automaton: Some("card-context-binding".to_string()),
+                state: Some(state.to_string()),
+                token_index: None,
+                span_start: Some(0),
+                span_end: Some(source_span_end),
+                expected: Some(expected.to_string()),
+                found: Some("a chosen card or land type".to_string()),
                 trace: Vec::new(),
                 owner: None,
             });
@@ -613,6 +641,34 @@ fn resolution_card_name_binding_failure(rule: &Value) -> Option<(&'static str, &
             "an executable binding consumer of the same rule that reads the chosen card name",
         ))
     }
+}
+
+/// CR 608.2d: a card type or land type chosen while the rule resolves is
+/// produced once and read by the same rule. A reference without its
+/// producer, or a choice no instruction reads, is refused.
+fn resolution_type_binding_failure(rule: &Value) -> Option<(&'static str, &'static str)> {
+    for (decision, reader) in [
+        (RESOLUTION_CARD_TYPE_DECISION, "chosenCardType"),
+        (RESOLUTION_LAND_TYPE_DECISION, "chosenLandType"),
+    ] {
+        let produced = count_decision_kind(rule, "chooseOption", "id", decision)
+            + count_decision_kind(rule, "chooseBasicLandType", "id", decision);
+        let read = count_decision_kind(rule, reader, "decisionId", decision)
+            + count_decision_kind(rule, "decisionResult", "decisionId", decision);
+        if read > 0 && produced != 1 {
+            return Some((
+                "binding.chosen-type.source",
+                "exactly one `choose a card type` / `choose a land type` step of the same rule",
+            ));
+        }
+        if read == 0 && produced > 0 {
+            return Some((
+                "binding.chosen-type.consumer",
+                "an instruction of the same rule that reads the chosen card or land type",
+            ));
+        }
+    }
+    None
 }
 
 pub(crate) fn references_resolution_creature_type(value: &Value) -> bool {

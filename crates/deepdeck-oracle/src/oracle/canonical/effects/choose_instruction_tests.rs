@@ -165,9 +165,15 @@ fn unsupported_choices_and_unproved_bindings_fail_at_their_own_state() {
             "Choose a creature type. Choose a creature type. Draw a card for each permanent you control of that type.",
             "lower.choose.creature-type",
         ),
+        // A chosen card type that nothing reads is refused, not a no-op.
         (
-            "Choose a creature type other than Wall. Draw a card for each permanent you control of that type.",
-            "choose.domain.creature-type.exclusion",
+            "Choose a card type. Draw a card.",
+            "binding.chosen-type.consumer",
+        ),
+        // A card type is no subtype: `becomes that type` has no reader.
+        (
+            "Choose a card type. Target creature becomes that type until end of turn.",
+            "lower.choose.type.consumer",
         ),
         // A restricted color set has no producer yet.
         (
@@ -213,8 +219,19 @@ fn unsupported_choices_and_unproved_bindings_fail_at_their_own_state() {
             "Choose a number. Draw a card.",
             "choose.domain.number.range",
         ),
+        // `any target` is declared as written; a declaration nothing reads
+        // is refused, not lowered as a target without effect.
         (
             "Choose any target. Draw a card.",
+            "lower.choose.declared-targets.consumer",
+        ),
+        (
+            "Choose target spell. Draw a card.",
+            "lower.choose.declared-targets.consumer",
+        ),
+        // A source exclusion names an earlier object the frame does not prove.
+        (
+            "Choose another target player. Draw a card.",
             "choose.domain.target.kind",
         ),
         // A graveyard card target is the card action's declaration; a card
@@ -310,6 +327,116 @@ fn a_random_player_choice_recombines_with_a_count_of_absent_counters() {
     assert!(amount.contains("\"hasCounter\""), "{amount}");
 }
 
+/// Finds the first object of `value`, at any depth, whose `kind` is `kind`.
+fn find_kind<'a>(value: &'a Value, kind: &str) -> Option<&'a Value> {
+    match value {
+        Value::Object(map) => {
+            if map.get("kind").and_then(Value::as_str) == Some(kind) {
+                return Some(value);
+            }
+            map.values().find_map(|child| find_kind(child, kind))
+        }
+        Value::Array(items) => items.iter().find_map(|child| find_kind(child, kind)),
+        _ => None,
+    }
+}
+
+#[test]
+fn any_number_of_permanents_with_a_total_power_keeps_the_chosen_set() {
+    // Real card (Slaughter the Strong / Destined Confrontation): each player
+    // chooses an unbounded set under a total-power constraint, then
+    // sacrifices its own other creatures.
+    let rule = canonical_rule(
+        "Slaughter the Strong",
+        "Sorcery",
+        "Each player chooses any number of creatures they control with total power 4 or less, then sacrifices all other creatures they control.",
+    );
+    let choice = find_kind(&rule, "choosePermanents").expect("a permanent choice");
+    assert_eq!(
+        choice["setConstraints"][0]["kind"], "totalAtMost",
+        "{choice}"
+    );
+    assert_eq!(choice["setConstraints"][0]["property"], "power");
+    assert_eq!(choice["maximum"]["kind"], "countPermanents");
+    assert!(
+        !choice["candidates"]["where"]
+            .to_string()
+            .contains("totalAtMost")
+    );
+    let sacrifice = find_kind(&rule, "sacrificePermanents").expect("the rest is sacrificed");
+    assert_eq!(sacrifice["objects"]["kind"], "boundObjects");
+}
+
+#[test]
+fn a_reflexive_ability_may_be_modal() {
+    // Real cards: `When you do, choose one|two —` after an optional
+    // sacrifice or an optional energy payment (CR 603.12, 700.2b).
+    for (name, type_line, text, maximum) in [
+        (
+            "Gorbag of Minas Morgul",
+            "Legendary Creature — Orc Soldier",
+            "Whenever a Goblin or Orc you control deals combat damage to a player, you may sacrifice it. When you do, choose one —\n• Draw a card.\n• Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+            1,
+        ),
+        (
+            "Voltstorm Angel",
+            "Creature — Angel",
+            "At the beginning of combat on your turn, you may pay {E}{E}. When you do, choose one —\n• This creature gains vigilance and lifelink until end of turn.\n• Other creatures you control get +1/+1 until end of turn.",
+            1,
+        ),
+        // Previously unused combination: an optional draw and two of three
+        // modes, one with its own target.
+        (
+            "Generalized Reflexive Choice",
+            "Sorcery",
+            "You may draw a card. When you do, choose two —\n• You gain 3 life.\n• Target player mills two cards.\n• Create a Treasure token.",
+            2,
+        ),
+    ] {
+        let rule = canonical_rule(name, type_line, text);
+        let reflexive = find_kind(&rule, "createReflexiveTrigger").expect("a reflexive ability");
+        let decision = &reflexive["ability"]["declaration"]["decisions"][0];
+        assert_eq!(decision["kind"], "chooseModes", "{name}: {reflexive}");
+        assert_eq!(decision["maximum"]["value"], maximum, "{name}");
+        // The modes are the reflexive ability's own, chosen as it is put on
+        // the stack; the enclosing ability declares none of them.
+        assert!(
+            find_kind(&rule["declaration"], "chooseModes").is_none(),
+            "{name}: {rule}"
+        );
+    }
+    // Near-miss: a header the modal container does not read stays explicit.
+    let states = failure_states(
+        "Near Miss",
+        "Sorcery",
+        "You may draw a card. When you do, choose one that wasn't chosen —\n• Draw a card.\n• You gain 3 life.",
+    );
+    assert!(
+        states
+            .iter()
+            .any(|state| state.starts_with("modal.header.qualifier")),
+        "{states:?}"
+    );
+}
+
+#[test]
+fn a_spell_target_choice_is_declared_and_its_unread_use_stays_explicit() {
+    // Aether Spike: `choose target spell` is declared as a stack object; the
+    // ability fails later, at the reader of the chosen spell, never at the
+    // choose frame.
+    let states = failure_states(
+        "Aether Spike",
+        "Instant",
+        "Choose target spell. You get {E}{E} (two energy counters), then you may pay any amount of {E}. Counter that spell unless its controller pays {1} for each {E} paid this way.",
+    );
+    assert!(
+        states
+            .iter()
+            .all(|state| !state.starts_with("choose.domain")),
+        "{states:?}"
+    );
+}
+
 #[test]
 fn a_stored_entry_choice_binds_the_static_reference_instead_of_a_resolution_one() {
     // The `As ... enters` replacement stores its own decision; a static
@@ -332,4 +459,60 @@ fn a_stored_entry_choice_binds_the_static_reference_instead_of_a_resolution_one(
     let text = lord.rule.as_ref().expect("lord rule").to_string();
     assert!(text.contains(&format!("\"{stored}\"")), "{text}");
     assert!(!text.contains("resolutionCreatureType"), "{text}");
+}
+
+/// Real cards: Creeping Renaissance (a permanent type read by a graveyard
+/// collection), Standardize (a creature type other than Wall read by
+/// `becomes that type`), Terraformer (a basic land type read by the same
+/// subtype change, rebound to the land class). New combination: an
+/// exclusion read by a permanent count.
+#[test]
+fn chosen_type_domains_bind_their_readers_by_class() {
+    let rule = canonical_rule(
+        "Creeping Renaissance",
+        "Sorcery",
+        "Choose a permanent type. Return all cards of the chosen type from your graveyard to your hand.",
+    );
+    let rendered = rule.to_string();
+    assert_eq!(rule["effects"][0]["kind"], "chooseOption");
+    assert_eq!(rule["effects"][0]["id"], "resolutionCardType");
+    assert!(rendered.contains("\"chosenCardType\""), "{rendered}");
+    assert!(!rendered.contains("resolutionCreatureType"), "{rendered}");
+
+    let rule = canonical_rule(
+        "Standardize",
+        "Instant",
+        "Choose a creature type other than Wall. Each creature becomes that type until end of turn.",
+    );
+    assert_eq!(rule["effects"][0]["kind"], "chooseCreatureType");
+    assert_eq!(
+        rule["effects"][0]["excludedOptions"],
+        serde_json::json!(["Wall"])
+    );
+    let change = &rule["effects"][1];
+    assert_eq!(change["kind"], "modifySubtypeSet");
+    assert_eq!(change["subtypeClass"], "creature");
+    assert_eq!(change["subtypes"]["decisionId"], "resolutionCreatureType");
+
+    let rule = canonical_rule(
+        "Terraformer",
+        "Creature — Human Wizard",
+        "{1}: Choose a basic land type. Each land you control becomes that type until end of turn.",
+    );
+    let rendered = rule.to_string();
+    assert_eq!(rule["effects"][0]["kind"], "chooseBasicLandType");
+    assert_eq!(rule["effects"][0]["id"], "resolutionLandType");
+    assert!(rendered.contains("\"subtypeClass\":\"land\""), "{rendered}");
+    assert!(!rendered.contains("resolutionCreatureType"), "{rendered}");
+
+    let rule = canonical_rule(
+        "Generalized Excluded Muster",
+        "Sorcery",
+        "Choose a creature type other than Wall. Draw a card for each permanent you control of that type.",
+    );
+    assert_eq!(
+        rule["effects"][0]["excludedOptions"],
+        serde_json::json!(["Wall"])
+    );
+    assert!(rule["effects"][1].to_string().contains("countPermanents"));
 }

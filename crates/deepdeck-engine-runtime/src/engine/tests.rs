@@ -20633,6 +20633,9 @@ mod player_population_designation_runtime;
 #[path = "tests/resolution_object_choice_runtime.rs"]
 mod resolution_object_choice_runtime;
 
+#[path = "tests/choose_instruction_domains_runtime.rs"]
+mod choose_instruction_domains_runtime;
+
 #[path = "tests/chosen_operand_runtime.rs"]
 mod chosen_operand_runtime;
 

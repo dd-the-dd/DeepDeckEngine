@@ -91,6 +91,16 @@ pub(in crate::oracle::canonical) enum EffectProgramNode {
     OncePerTurn {
         body: Box<EffectProgramNode>,
     },
+    /// `When you do, choose one|two — • A • B`: the body of a reflexive
+    /// ability that is itself modal (CR 603.12, 700.2b). The modes are the
+    /// shared modal container; they are chosen as the reflexive ability is
+    /// put on the stack, with its own targets. Only a reflexive outcome body
+    /// is modal: `sentence` is its empty written sequence, like a created
+    /// replacement's, and the lowering visits `modal` instead.
+    Modal {
+        modal: Box<EffectSequenceModalNode>,
+        sentence: EffectSequenceNode,
+    },
 }
 
 /// The part of an instruction producer an outcome connector observes.
@@ -143,7 +153,7 @@ impl EffectProgramNode {
                 declined,
                 ..
             } => declined.as_ref().or(performed.as_ref()).unwrap_or(producer),
-            Self::CreatedReplacement { sentence, .. } => sentence,
+            Self::CreatedReplacement { sentence, .. } | Self::Modal { sentence, .. } => sentence,
             Self::OncePerTurn { body } => body.inner_sequence(),
         }
     }
@@ -193,6 +203,7 @@ impl EffectProgramNode {
             // The one rule-creating instruction of the sentence.
             Self::CreatedReplacement { .. } => 1,
             Self::OncePerTurn { body } => body.action_count(),
+            Self::Modal { modal, .. } => modal.action_count(),
         }
     }
 }
@@ -1379,6 +1390,39 @@ fn recognize_outcome_body(
     context: &EffectRecognitionContext,
 ) -> MachineResult<EffectProgramNode> {
     cursor.enter(state);
+    // `When you do, choose one — • A • B`: the reflexive ability is modal
+    // (CR 603.12, 700.2b). It owns the rest of the enclosing ability, read
+    // by the shared modal container; the header and every mode fail in
+    // their own states once the `choose` head and a bullet commit it.
+    // Only a mode count after `choose` (`one`, `two`, `up to`, `any
+    // number`) opens the modal container; `choose target ...` stays the
+    // choose instruction of an ordinary body.
+    let mode_count_follows = cursor.peek_ahead(1).is_some_and(|raw| {
+        raw.eq_ignore_ascii_case("up")
+            || raw.eq_ignore_ascii_case("any")
+            || (!raw.eq_ignore_ascii_case("a")
+                && !raw.eq_ignore_ascii_case("an")
+                && super::super::parse_number_word(raw).is_some())
+    });
+    if outcome == PerformanceOutcome::Reflexive && mode_count_follows && modal_body_starts(cursor) {
+        cursor.enter("program.reflexive.modal");
+        let ability_end = reflexive_ability_end(cursor, context);
+        let modal = cursor.bounded(ability_end, |cursor| {
+            recognize_effect_sequence_modal_with_context(cursor, name_links, name_failure, context)
+        })?;
+        return Ok(EffectProgramNode::Modal {
+            modal: Box::new(modal),
+            sentence: EffectSequenceNode {
+                effects: Vec::new(),
+                connectors: Vec::new(),
+                where_x: Vec::new(),
+                conditionals: Vec::new(),
+                unless: Vec::new(),
+                delayed: Vec::new(),
+                iterations: Vec::new(),
+            },
+        });
+    }
     // `If you do, put a +1/+1 counter on it. If it's a Unicorn, put two
     // +1/+1 counters on it instead.`: the replacing sentence amends the
     // outcome's own sentence and belongs to the same outcome body.

@@ -74,6 +74,10 @@ impl TypeChangeRetention {
 pub(in crate::oracle::canonical) enum ChosenSubtypeClass {
     CreatureType,
     BasicLandType,
+    /// `becomes that type` / `becomes the chosen type`: the type an earlier
+    /// `choose` instruction of the same program chose (CR 608.2d). The
+    /// producer owns its class; the effect sequence binds the reference.
+    ProgramChoice,
 }
 
 /// Characteristics stated by `with ...`, or by a coordinated `has`/`loses`/
@@ -678,6 +682,23 @@ fn run_become_frame<'tokens, Subject: Clone>(
                     BecomeTypesState::Coordination
                 } else if article_here {
                     BecomeTypesState::Article
+                } else if (word_at(cursor, 0, "that") && word_at(cursor, 1, "type"))
+                    || (word_at(cursor, 0, "the")
+                        && word_at(cursor, 1, "chosen")
+                        && word_at(cursor, 2, "type"))
+                {
+                    cursor.enter("effect.become-types.chosen-type-anaphor");
+                    cursor.require(
+                        change.chosen_subtype.is_none() && !change.names_types(),
+                        "one chosen type, without other stated types",
+                    )?;
+                    if word_at(cursor, 0, "that") {
+                        cursor.consume_phrase(&["that", "type"])?;
+                    } else {
+                        cursor.consume_phrase(&["the", "chosen", "type"])?;
+                    }
+                    change.chosen_subtype = Some(ChosenSubtypeClass::ProgramChoice);
+                    BecomeTypesState::Coordination
                 } else if word_at(cursor, 0, "the")
                     && (word_at(cursor, 1, "creature") || word_at(cursor, 1, "basic"))
                 {
@@ -1328,7 +1349,8 @@ pub(in crate::oracle::canonical) fn last_program_action_mut(
         | super::EffectProgramNode::Alternatives { .. }
         | super::EffectProgramNode::Offer { .. }
         | super::EffectProgramNode::CreatedReplacement { .. }
-        | super::EffectProgramNode::OncePerTurn { .. } => None,
+        | super::EffectProgramNode::OncePerTurn { .. }
+        | super::EffectProgramNode::Modal { .. } => None,
     }
 }
 

@@ -1,0 +1,658 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "choose-instruction-domains-batch14",
+  "cases": [
+    {
+      "id": "gorbag-reflexive-modal-body",
+      "request": {
+        "cardName": "Gorbag of Minas Morgul",
+        "typeLine": "Legendary Creature — Orc Soldier",
+        "manaCost": "{1}{B}",
+        "oracleText": "Whenever a Goblin or Orc you control deals combat damage to a player, you may sacrifice it. When you do, choose one —\n• Draw a card.\n• Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "caesar-reflexive-choose-two",
+      "request": {
+        "cardName": "Caesar, Legion's Emperor",
+        "typeLine": "Legendary Creature — Human Soldier",
+        "manaCost": "{1}{R}{W}{B}",
+        "oracleText": "Whenever you attack, you may sacrifice another creature. When you do, choose two —\n• Create two 1/1 red and white Soldier creature tokens with haste that are tapped and attacking.\n• You draw a card and you lose 1 life.\n• Caesar deals damage equal to the number of creature tokens you control to target opponent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "voltstorm-angel-cost-reflexive-modal",
+      "request": {
+        "cardName": "Voltstorm Angel",
+        "typeLine": "Creature — Angel",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "Flying\nWhen this creature enters, you get {E}{E}{E} (three energy counters).\nAt the beginning of combat on your turn, you may pay {E}{E}. When you do, choose one —\n• This creature gains vigilance and lifelink until end of turn.\n• Other creatures you control get +1/+1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-optional-draw-reflexive-choose-two",
+      "request": {
+        "cardName": "Generalized Reflexive Choice",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "You may draw a card. When you do, choose two —\n• You gain 3 life.\n• Target player mills two cards.\n• Create a Treasure token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reflexive-modal-unread-history-window",
+      "request": {
+        "cardName": "Test Reflexive",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "You may draw a card. When you do, choose one that wasn't chosen —\n• Draw a card.\n• You gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "modal.header.qualifier.history"
+          }
+        ]
+      }
+    },
+    {
+      "id": "slaughter-the-strong-total-power-choice",
+      "request": {
+        "cardName": "Slaughter the Strong",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}{W}",
+        "oracleText": "Each player chooses any number of creatures they control with total power 4 or less, then sacrifices all other creatures they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "destined-confrontation-total-power-choice",
+      "request": {
+        "cardName": "Destined Confrontation",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}{W}",
+        "oracleText": "Each player chooses any number of creatures they control with total power 4 or less, then sacrifices all other creatures they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-any-number-with-different-names-destroy-rest",
+      "request": {
+        "cardName": "Generalized Distinct Keep",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{W}",
+        "oracleText": "Choose any number of creatures you control with different names. Destroy the rest.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-total-without-bound",
+      "request": {
+        "cardName": "Test Total",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Each player chooses any number of creatures they control with total power, then sacrifices all other creatures they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-random-card-without-zone",
+      "request": {
+        "cardName": "Test Random Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Choose a card at random. Put that card into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aether-spike-spell-target-choice-reaches-the-counter",
+      "request": {
+        "cardName": "Aether Spike",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Choose target spell. You get {E}{E} (two energy counters), then you may pay any amount of {E}. Counter that spell unless its controller pays {1} for each {E} paid this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-combination-artifact-or-enchantment-spell-choice-unread",
+      "request": {
+        "cardName": "Test Spell Choice",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Choose target artifact or enchantment spell. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "lower.choose.declared-targets.consumer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-another-target-player",
+      "request": {
+        "cardName": "Test Another",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Choose another target player. That player loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "choose.domain.target.kind"
+          }
+        ]
+      }
+    },
+    {
+      "id": "creeping-renaissance-permanent-type-read-by-a-graveyard-collection",
+      "request": {
+        "cardName": "Creeping Renaissance",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{G}{G}",
+        "oracleText": "Choose a permanent type. Return all cards of the chosen type from your graveyard to your hand.\nFlashback {5}{G}{G} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "resolutionCardType"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenCardType"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolutionCreatureType"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "world-queller-optional-card-type-read-after-if-you-do",
+      "request": {
+        "cardName": "World Queller",
+        "typeLine": "Creature — Avatar",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "At the beginning of your upkeep, you may choose a card type. If you do, each player sacrifices a permanent of their choice of that type.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "resolutionCardType"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenCardType"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolutionCreatureType"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "standardize-creature-type-other-than-wall-becomes-that-type",
+      "request": {
+        "cardName": "Standardize",
+        "typeLine": "Instant",
+        "manaCost": "{U}{U}",
+        "oracleText": "Choose a creature type other than Wall. Each creature becomes that type until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "excludedOptions"
+              },
+              {
+                "pointer": "",
+                "contains": "modifySubtypeSet"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "imagecrafter-activated-exclusion-target-becomes-that-type",
+      "request": {
+        "cardName": "Imagecrafter",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{U}",
+        "oracleText": "{T}: Choose a creature type other than Wall. Target creature becomes that type until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "excludedOptions"
+              },
+              {
+                "pointer": "",
+                "contains": "modifySubtypeSet"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "terraformer-basic-land-type-each-land-becomes-that-type",
+      "request": {
+        "cardName": "Terraformer",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "{1}: Choose a basic land type. Each land you control becomes that type until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseBasicLandType"
+              },
+              {
+                "pointer": "",
+                "contains": "resolutionLandType"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolutionCreatureType"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-card-type-destroy-all-permanents-of-the-chosen-type",
+      "request": {
+        "cardName": "Generalized Type Purge",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Choose a card type. Destroy all permanents of the chosen type.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chosenCardType"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolutionCreatureType"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-combination-card-type-list-exile-each-creature-of-that-type",
+      "request": {
+        "cardName": "Generalized Listed Exile",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Choose artifact, creature, or land. Exile all permanents of that type.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseOption"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenCardType"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-combination-nonbasic-land-type-destroy-lands-of-that-type",
+      "request": {
+        "cardName": "Generalized Nonbasic Purge",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Choose a nonbasic land type. Destroy all lands of that type.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "resolutionLandType"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenLandType"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-card-type-without-reader",
+      "request": {
+        "cardName": "Test Unread Type",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Choose a card type. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_context_binding_failure",
+            "state": "binding.chosen-type.consumer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-card-type-is-no-subtype-to-become",
+      "request": {
+        "cardName": "Test Card Type Become",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Choose a card type. Target creature becomes that type until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "lower.choose.type.consumer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-combination-triggered-opponent-chooses-one",
+      "request": {
+        "cardName": "Generalized Fateful Guest",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, an opponent chooses one —\n• You draw two cards.\n• You gain 5 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "anOpponent"
+              },
+              {
+                "pointer": "",
+                "contains": "chooseModes"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-spell-opponent-chooses-one-has-no-casting-runtime",
+      "request": {
+        "cardName": "Test Opponent Spell",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "An opponent chooses one —\n• You draw two cards.\n• You gain 5 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "modal.lower.spell-mode-choice"
+          }
+        ]
+      }
+    },
+    {
+      "id": "truth-or-dare-target-opponent-chooser-precedes-its-target",
+      "request": {
+        "cardName": "Truth or Dare",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Target opponent chooses one —\n• Truth — That player plays with their hand revealed for the rest of the game.\n• Dare — Mill all but the bottom ten cards of that player's library. (To mill, put the top card of that library into its owner's graveyard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "modal.header.chooser.target"
+          }
+        ]
+      }
+    }
+  ]
+}

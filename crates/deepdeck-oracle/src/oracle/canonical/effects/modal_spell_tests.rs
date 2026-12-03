@@ -151,6 +151,23 @@ fn a_spells_mode_choice_has_no_random_pick_or_mode_history() {
             "Choose one that wasn't chosen during your last combat \u{2014} \u{2022} Destroy all artifacts. \u{2022} Destroy all creatures.",
             "modal.header.qualifier.history",
         ),
+        // CR 700.2e: an opponent's pick has no casting-time runtime (Fatal
+        // Lore); the header itself is read.
+        (
+            "An opponent chooses one \u{2014} \u{2022} Destroy all artifacts. \u{2022} Destroy all creatures.",
+            "modal.lower.spell-mode-choice",
+        ),
+        // A targeted chooser would choose the modes before it is a target
+        // (CR 601.2b-c, Truth or Dare).
+        (
+            "Target opponent chooses one \u{2014} \u{2022} Destroy all artifacts. \u{2022} Destroy all creatures.",
+            "modal.header.chooser.target",
+        ),
+        // A delegated pick is never also random.
+        (
+            "An opponent chooses one at random \u{2014} \u{2022} Destroy all artifacts. \u{2022} Destroy all creatures.",
+            "modal.header.chooser.qualifier",
+        ),
     ] {
         let failure = modal_rule(text).expect_err(text);
         assert_eq!(failure.state, state, "{text}");

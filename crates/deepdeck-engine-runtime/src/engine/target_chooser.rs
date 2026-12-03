@@ -10,6 +10,10 @@
 //! * A modal choice `at random` (`chooser: random`, CR 700.2) is made by the
 //!   game among the modes that can be chosen; the controller still makes the
 //!   picked mode's other declarations.
+//! * A modal choice an opponent makes (`chooser: anOpponent`, CR 700.2e):
+//!   the controller names one of its opponents, who picks among the mode
+//!   selections that have a legal declaration; the controller then makes
+//!   the picked modes' other declarations.
 //! * A modal choice `that hasn't been chosen [this turn]` (`history`) excludes
 //!   the modes this ability of the same object already chose: since the
 //!   object became that object (CR 400.7) or during this turn. Every choice
@@ -126,7 +130,7 @@ pub(super) fn rule_choice_attributes_supported(rule: &Value) -> bool {
                     return false;
                 }
                 if let Some(chooser) = decision.get("chooser")
-                    && !(triggered && value_kind(chooser) == Some("random"))
+                    && !(triggered && matches!(value_kind(chooser), Some("random" | "anOpponent")))
                 {
                     return false;
                 }
@@ -320,6 +324,30 @@ impl GameEngine {
                 declarations.retain(|declaration| declaration.decisions.get(id) == Some(&picked));
             }
         }
+        if let Some(decision) = modes_decision(rule)
+            && value_kind(&decision["chooser"]) == Some("anOpponent")
+        {
+            let id = decision["id"].as_str().unwrap_or("chosenModes");
+            let mut selections: Vec<Value> = Vec::new();
+            for declaration in &declarations {
+                if let Some(selection) = declaration.decisions.get(id)
+                    && !selections.contains(selection)
+                {
+                    selections.push(selection.clone());
+                }
+            }
+            if !selections.is_empty() {
+                let opponents = self.living_opponents(&stack_object.controller);
+                let chooser = match opponents.as_slice() {
+                    [] => return Ok((None, Vec::new())),
+                    [only] => only.clone(),
+                    _ => self.choose_target_chooser(provider, stack_object, opponents)?,
+                };
+                let picked =
+                    self.choose_delegated_modes(provider, stack_object, &chooser, id, selections)?;
+                declarations.retain(|declaration| declaration.decisions.get(id) == Some(&picked));
+            }
+        }
         let Some(chooser) = declaration_decisions(rule)
             .iter()
             .find_map(|decision| {
@@ -376,6 +404,62 @@ impl GameEngine {
                 "unsupported target chooser {chooser}"
             ))),
         }
+    }
+
+    /// The opponents of `controller` still in the game.
+    fn living_opponents(&self, controller: &str) -> Vec<String> {
+        self.state
+            .players
+            .iter()
+            .filter(|player| !player.has_lost && player.id != controller)
+            .map(|player| player.id.clone())
+            .collect()
+    }
+
+    /// `chooser`'s pick among the mode selections of decision `id` that have
+    /// a legal declaration (CR 700.2e).
+    fn choose_delegated_modes(
+        &self,
+        provider: &mut dyn DecisionProvider,
+        stack_object: &StackObject,
+        chooser: &str,
+        id: &str,
+        selections: Vec<Value>,
+    ) -> Result<Value, EngineError> {
+        let options = selections
+            .iter()
+            .enumerate()
+            .map(|(index, selection)| LegalAction {
+                id: format!("modeChooser:{}:{index}", stack_object.id),
+                kind: ActionKind::ChooseResolution,
+                player_id: chooser.to_string(),
+                label: format!("Choose modes {selection}"),
+                card_instance_id: Some(stack_object.card.instance_id.clone()),
+                payment_sources: Vec::new(),
+                decisions: BTreeMap::from([(id.to_string(), selection.clone())]),
+                targets: BTreeMap::new(),
+                target_order: Vec::new(),
+                attacker_id: None,
+                blocker_id: None,
+            })
+            .collect::<Vec<_>>();
+        let choice = self.choose_action(
+            provider,
+            EngineDecisionRequest {
+                id: format!("modeChooser:{}", stack_object.id),
+                kind: DecisionKind::ResolutionChoice,
+                player_id: chooser.to_string(),
+                source_card: Some(stack_object.card.clone()),
+                source_card_instance_id: Some(stack_object.card.instance_id.clone()),
+                choice: None,
+                options,
+            },
+        )?;
+        choice
+            .decisions
+            .get(id)
+            .cloned()
+            .ok_or_else(|| EngineError::new("the delegated mode choice was not made"))
     }
 
     /// The controller's pick of the opponent who chooses the targets.

@@ -457,7 +457,13 @@ pub(in crate::oracle::canonical) fn lift_target_set_constraints(value: &mut Valu
             if map.get("kind").and_then(Value::as_str) == Some("chooseTargets") {
                 lift_slot_set_constraints(map);
             }
-            if map.get("kind").and_then(Value::as_str) == Some("chooseCards") {
+            // A resolution choice of permanents (`any number of creatures
+            // with total power 4 or less`) states its set constraints on
+            // its candidates like a card choice.
+            if matches!(
+                map.get("kind").and_then(Value::as_str),
+                Some("chooseCards" | "choosePermanents")
+            ) {
                 lift_choice_set_constraints(map);
             }
             map.values_mut().for_each(lift_target_set_constraints);
