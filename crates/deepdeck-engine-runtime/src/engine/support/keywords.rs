@@ -69,12 +69,10 @@ pub(in crate::engine) fn keyword_kind_supported(value: &Value) -> bool {
         && integer_value(&value["count"]).is_some_and(|count| count > 0))
 }
 
-/// CR 702.16a: protection from qualities the engine evaluates by name.
+/// CR 702.16a: protection from qualities the shared quality matcher
+/// evaluates (`card_facts/characteristics.rs`).
 pub(in crate::engine) fn protection_ability_supported(value: &Value) -> bool {
-    value_kind(value) == Some("protection")
-        && value["from"].as_array().is_some_and(|qualities| {
-            !qualities.is_empty() && qualities.iter().all(Value::is_string)
-        })
+    value_kind(value) == Some("protection") && protection_qualities_supported(&value["from"])
 }
 
 pub(in crate::engine) fn ward_ability_supported(value: &Value) -> bool {

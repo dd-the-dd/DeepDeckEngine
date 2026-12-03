@@ -1,0 +1,967 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "protection-quality-predicate-batch15",
+  "cases": [
+    {
+      "id": "exact-mother-of-runes-color-of-your-choice",
+      "request": {
+        "cardName": "Mother of Runes",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{W}",
+        "oracleText": "{T}: Target creature you control gains protection from the color of your choice until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "chooseColor"
+              },
+              {
+                "pointer": "/effects/0/id",
+                "equals": "resolutionColor"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/1/ability/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/effects/1/ability/ability/kind",
+                "equals": "protection"
+              },
+              {
+                "pointer": "/effects/1/ability/ability/from",
+                "equals": [
+                  {
+                    "kind": "chosenColor",
+                    "decisionId": "resolutionColor"
+                  }
+                ]
+              },
+              {
+                "pointer": "/effects/1/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exact-shelter-color-of-your-choice-then-draw",
+      "request": {
+        "cardName": "Shelter",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Target creature you control gains protection from the color of your choice until end of turn.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "chooseColor"
+              },
+              {
+                "pointer": "/effects/0/id",
+                "equals": "resolutionColor"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/1/ability/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/effects/1/ability/ability/kind",
+                "equals": "protection"
+              },
+              {
+                "pointer": "/effects/1/ability/ability/from",
+                "equals": [
+                  {
+                    "kind": "chosenColor",
+                    "decisionId": "resolutionColor"
+                  }
+                ]
+              },
+              {
+                "pointer": "/effects/1/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-stave-off-any-target-creature",
+      "request": {
+        "cardName": "Stave Off",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Target creature gains protection from the color of your choice until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "chooseColor"
+              },
+              {
+                "pointer": "/effects/0/id",
+                "equals": "resolutionColor"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/1/ability/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/effects/1/ability/ability/kind",
+                "equals": "protection"
+              },
+              {
+                "pointer": "/effects/1/ability/ability/from",
+                "equals": [
+                  {
+                    "kind": "chosenColor",
+                    "decisionId": "resolutionColor"
+                  }
+                ]
+              },
+              {
+                "pointer": "/effects/1/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "unused-combination-card-type-and-color-of-your-choice",
+      "request": {
+        "cardName": "Generalized Ward Cantrip",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Target creature you control gains protection from artifacts and from the color of your choice until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "chooseColor"
+              },
+              {
+                "pointer": "/effects/0/id",
+                "equals": "resolutionColor"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/1/ability/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/effects/1/ability/ability/kind",
+                "equals": "protection"
+              },
+              {
+                "pointer": "/effects/1/ability/ability/from",
+                "equals": [
+                  "Artifact",
+                  {
+                    "kind": "chosenColor",
+                    "decisionId": "resolutionColor"
+                  }
+                ]
+              },
+              {
+                "pointer": "/effects/1/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-choose-a-color-then-the-chosen-color",
+      "request": {
+        "cardName": "Generalized Chosen Ward",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Choose a color. Target creature gains protection from the chosen color until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "chooseColor"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/1/ability/ability/from",
+                "equals": [
+                  {
+                    "kind": "chosenColor",
+                    "decisionId": "resolutionColor"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-brave-the-elements-chosen-color-collection",
+      "request": {
+        "cardName": "Brave the Elements",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Choose a color. White creatures you control gain protection from the chosen color until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "chooseColor"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/1/object/kind",
+                "equals": "eachPermanent"
+              },
+              {
+                "pointer": "/effects/1/ability/ability/from",
+                "equals": [
+                  {
+                    "kind": "chosenColor",
+                    "decisionId": "resolutionColor"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exact-foothill-guide-subtype-quality",
+      "request": {
+        "cardName": "Foothill Guide",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{W}",
+        "oracleText": "Protection from Goblins\nMorph {W} (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its morph cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/ability",
+                "equals": {
+                  "kind": "protection",
+                  "from": [
+                    {
+                      "kind": "subtypeContains",
+                      "value": "Goblin"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "exact-elite-inquisitor-three-subtype-qualities",
+      "request": {
+        "cardName": "Elite Inquisitor",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{W}{W}",
+        "oracleText": "First strike, vigilance\nProtection from Vampires, from Werewolves, and from Zombies",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/ability",
+                "equals": {
+                  "kind": "protection",
+                  "from": [
+                    {
+                      "kind": "subtypeContains",
+                      "value": "Vampire"
+                    },
+                    {
+                      "kind": "subtypeContains",
+                      "value": "Werewolf"
+                    },
+                    {
+                      "kind": "subtypeContains",
+                      "value": "Zombie"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "exact-enemy-of-the-guildpact-multicolored",
+      "request": {
+        "cardName": "Enemy of the Guildpact",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{4}{B}",
+        "oracleText": "Protection from multicolored",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/ability",
+                "equals": {
+                  "kind": "protection",
+                  "from": [
+                    {
+                      "kind": "compare",
+                      "operator": ">=",
+                      "left": {
+                        "kind": "colorCountOf",
+                        "object": {
+                          "kind": "candidate"
+                        }
+                      },
+                      "right": {
+                        "kind": "integer",
+                        "value": 2
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-guardian-of-the-guildpact-monocolored",
+      "request": {
+        "cardName": "Guardian of the Guildpact",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{3}{W}",
+        "oracleText": "Protection from monocolored",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability",
+                "equals": {
+                  "kind": "protection",
+                  "from": [
+                    {
+                      "kind": "compare",
+                      "operator": "==",
+                      "left": {
+                        "kind": "colorCountOf",
+                        "object": {
+                          "kind": "candidate"
+                        }
+                      },
+                      "right": {
+                        "kind": "integer",
+                        "value": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-harbinger-of-spring-negated-subtype-creatures",
+      "request": {
+        "cardName": "Harbinger of Spring",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{4}{G}",
+        "oracleText": "Protection from non-Spirit creatures\nSoulshift 4 (When this creature dies, you may return target Spirit card with mana value 4 or less from your graveyard to your hand.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability",
+                "equals": {
+                  "kind": "protection",
+                  "from": [
+                    {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "not",
+                          "operand": {
+                            "kind": "subtypeContains",
+                            "value": "Spirit"
+                          }
+                        },
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-baneslayer-angel-keyword-group-subtypes",
+      "request": {
+        "cardName": "Baneslayer Angel",
+        "typeLine": "Creature — Angel",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "Flying, first strike, lifelink, protection from Demons and from Dragons",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbilityGroup"
+              },
+              {
+                "pointer": "/abilities/3",
+                "equals": {
+                  "kind": "protection",
+                  "from": [
+                    {
+                      "kind": "subtypeContains",
+                      "value": "Demon"
+                    },
+                    {
+                      "kind": "subtypeContains",
+                      "value": "Dragon"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exact-sphinx-of-the-guildpact-hexproof-from-monocolored-reminder",
+      "request": {
+        "cardName": "Sphinx of the Guildpact",
+        "typeLine": "Artifact Creature — Sphinx",
+        "manaCost": "{7}",
+        "oracleText": "Sphinx of the Guildpact is all colors.\nFlying\nHexproof from monocolored (This creature can't be the target of monocolored spells or abilities your opponents control.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/ability",
+                "equals": {
+                  "kind": "hexproofFrom",
+                  "from": [
+                    {
+                      "kind": "compare",
+                      "operator": "==",
+                      "left": {
+                        "kind": "colorCountOf",
+                        "object": {
+                          "kind": "candidate"
+                        }
+                      },
+                      "right": {
+                        "kind": "integer",
+                        "value": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "abilityCount": 3
+      }
+    },
+    {
+      "id": "exact-pentarch-ward-entry-chosen-color",
+      "request": {
+        "cardName": "Pentarch Ward",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{W}",
+        "oracleText": "Enchant creature\nAs this Aura enters, choose a color.\nWhen this Aura enters, draw a card.\nEnchanted creature has protection from the chosen color. This effect doesn't remove this Aura.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantProtection"
+              },
+              {
+                "pointer": "/modifiers/0/from",
+                "equals": [
+                  {
+                    "kind": "chosenColor",
+                    "decisionId": "chosenColor"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "abilityCount": 4
+      }
+    },
+    {
+      "id": "exact-flickering-ward-entry-chosen-color",
+      "request": {
+        "cardName": "Flickering Ward",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{W}",
+        "oracleText": "Enchant creature\nAs this Aura enters, choose a color.\nEnchanted creature has protection from the chosen color. This effect doesn't remove this Aura.\n{W}: Return this Aura to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantProtection"
+              },
+              {
+                "pointer": "/modifiers/0/from",
+                "equals": [
+                  {
+                    "kind": "chosenColor",
+                    "decisionId": "chosenColor"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "abilityCount": 4
+      }
+    },
+    {
+      "id": "exact-guildscorn-ward-granted-multicolored",
+      "request": {
+        "cardName": "Guildscorn Ward",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{W}",
+        "oracleText": "Enchant creature\nEnchanted creature has protection from multicolored.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantProtection"
+              },
+              {
+                "pointer": "/modifiers/0/from",
+                "equals": [
+                  {
+                    "kind": "compare",
+                    "operator": ">=",
+                    "left": {
+                      "kind": "colorCountOf",
+                      "object": {
+                        "kind": "candidate"
+                      }
+                    },
+                    "right": {
+                      "kind": "integer",
+                      "value": 2
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "exact-earnest-fellowship-each-of-its-colors",
+      "request": {
+        "cardName": "Earnest Fellowship",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "Each creature has protection from each of its colors.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantProtection"
+              },
+              {
+                "pointer": "/modifiers/0/from",
+                "equals": [
+                  {
+                    "kind": "sharesColorWithProtected"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-spare-from-evil-collection-negated-subtype",
+      "request": {
+        "cardName": "Spare from Evil",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Creatures you control gain protection from non-Human creatures until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/0/object/kind",
+                "equals": "eachPermanent"
+              },
+              {
+                "pointer": "/effects/0/ability/ability/from",
+                "equals": [
+                  {
+                    "kind": "and",
+                    "operands": [
+                      {
+                        "kind": "not",
+                        "operand": {
+                          "kind": "subtypeContains",
+                          "value": "Human"
+                        }
+                      },
+                      {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-chosen-color-without-producer",
+      "request": {
+        "cardName": "Unbound Ward Probe",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Target creature gains protection from the chosen color until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_context_binding_failure",
+            "state": "binding.chosen-color.source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-quality-domain-noun-is-not-a-characteristic",
+      "request": {
+        "cardName": "Generic Quality Probe",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}",
+        "oracleText": "Protection from instant spells",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "keyword.protection.quality.source-characteristic"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-quality-counter-relation-is-not-a-characteristic",
+      "request": {
+        "cardName": "Generic Quality Probe",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}",
+        "oracleText": "Protection from permanents with corruption counters on them",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "keyword.protection.quality"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-quality-state-is-not-a-characteristic",
+      "request": {
+        "cardName": "Generic Quality Probe",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}",
+        "oracleText": "Protection from modified creatures",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "keyword.protection.quality.source-characteristic"
+          }
+        ]
+      }
+    }
+  ]
+}

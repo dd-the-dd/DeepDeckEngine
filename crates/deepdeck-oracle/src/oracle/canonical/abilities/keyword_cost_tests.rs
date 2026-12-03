@@ -221,12 +221,5 @@ fn ward_life_disguise_and_hexproof_from_reuse_shared_readers() {
         "Hexproof from black (This creature can't be the target of black spells or abilities your opponents control.)",
     );
     assert_eq!(reminder["from"], json!(["black"]));
-    assert!(
-        parse(
-            "Near Miss",
-            "Creature — Human",
-            "Hexproof from multicolored"
-        )
-        .is_err()
-    );
+    assert!(parse("Near Miss", "Creature — Human", "Hexproof from permanents").is_err());
 }

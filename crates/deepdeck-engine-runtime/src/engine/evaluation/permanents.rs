@@ -216,6 +216,20 @@ impl GameEngine {
             .unwrap_or(0)
     }
 
+    /// Whether one quality of a protection's `from` list covers `source`
+    /// for the protected `permanent` (CR 702.16a): the shared quality matcher,
+    /// with the permanent's current colors for `each of its colors`.
+    pub(in crate::engine) fn protection_qualities_cover(
+        &self,
+        permanent: &CardInstance,
+        source: &CardDefinition,
+        qualities: &Value,
+    ) -> bool {
+        card_matches_any_protection_quality(source, qualities, || {
+            self.permanent_color_symbols(permanent)
+        })
+    }
+
     pub(in crate::engine) fn permanent_is_protected_from_card(
         &self,
         permanent: &CardInstance,
@@ -234,12 +248,7 @@ impl GameEngine {
                         self.state.players[self.state.active_player].id != player_id
                             || self.state.step != GameStep::Untap
                     })
-                && modifier["from"].as_array().is_some_and(|qualities| {
-                    qualities
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .any(|quality| card_matches_protection_quality(source, quality))
-                })
+                && self.protection_qualities_cover(permanent, source, &modifier["from"])
         }) || self.effective_rules(&permanent).iter().any(|rule| {
             let abilities = match value_kind(rule) {
                 Some("keywordAbility") => vec![&rule["ability"]],
@@ -250,12 +259,7 @@ impl GameEngine {
             };
             abilities.into_iter().any(|ability| {
                 value_kind(ability) == Some("protection")
-                    && ability["from"].as_array().is_some_and(|qualities| {
-                        qualities
-                            .iter()
-                            .filter_map(Value::as_str)
-                            .any(|quality| card_matches_protection_quality(source, quality))
-                    })
+                    && self.protection_qualities_cover(permanent, source, &ability["from"])
             })
         }) || self
             .battlefield_static_modifiers()
@@ -264,12 +268,7 @@ impl GameEngine {
                 Self::static_selector_matches(modifier_source, &modifier["objects"], permanent)
                     && match value_kind(modifier) {
                         Some("grantProtection") => {
-                            modifier["from"].as_array().is_some_and(|qualities| {
-                                qualities
-                                    .iter()
-                                    .filter_map(Value::as_str)
-                                    .any(|quality| card_matches_protection_quality(source, quality))
-                            })
+                            self.protection_qualities_cover(permanent, source, &modifier["from"])
                         }
                         Some("grantProtectionChosenCardType") => modifier["decisionId"]
                             .as_str()
