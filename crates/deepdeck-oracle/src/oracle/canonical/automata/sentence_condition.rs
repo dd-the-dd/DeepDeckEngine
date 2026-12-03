@@ -452,6 +452,12 @@ fn read_condition_atom(
     if super::excess_damage_condition_starts(cursor) {
         return super::recognize_excess_damage_condition_atom(cursor);
     }
+    // EventHistory in the passive voice: `4 or more damage was dealt to it
+    // this turn`, `a +1/+1 counter was put on a permanent under your control
+    // this turn` (`passive_event_history.rs`).
+    if super::passive_event_history_starts(cursor) {
+        return super::recognize_passive_event_history_atom(cursor, context);
+    }
     // Compare over the resolving ability's own record: `this is the third
     // time this ability has resolved this turn`, `this ability has been
     // activated four or more times this turn` (`ability_history.rs`).
@@ -1750,8 +1756,10 @@ fn recognize_referenced_object_atom(
         cursor.consume("it")?;
         let anaphor = resolve_typed_object_anaphor(cursor, context)?;
         refuse_untracked_object_history(cursor)?;
+        let past_possession = past_possession_at(cursor);
         let phrase = recognize_object_verb_phrase(cursor, false)?;
         let object = phrase.typed_subject(anaphor);
+        refuse_live_past_possession(cursor, context, object, past_possession)?;
         return finish_object_verb_phrase(cursor, context, object, phrase);
     }
     let object = if word_is(cursor, 0, "that") && word_is(cursor, 1, "card") {
@@ -1780,8 +1788,61 @@ fn recognize_referenced_object_atom(
         }
     };
     refuse_untracked_object_history(cursor)?;
+    let past_possession = past_possession_at(cursor);
     let phrase = recognize_object_verb_phrase(cursor, false)?;
+    refuse_live_past_possession(cursor, context, object, past_possession)?;
     finish_object_verb_phrase(cursor, context, object, phrase)
+}
+
+/// Lexical lookahead: a past possession verb (`had`, `didn't have`, `did
+/// not have`) after a referenced object.
+fn past_possession_at(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_is(cursor, 0, "had")
+        || contraction_is(cursor, 0, "didn", "t") && word_is(cursor, 1, "have")
+        || word_is(cursor, 0, "did") && word_is(cursor, 1, "not") && word_is(cursor, 2, "have")
+}
+
+/// `if it had counters on it` reads what the object had as it last existed
+/// on the battlefield (CR 603.10a, 608.2h): its antecedent must be an
+/// object some record captured that way (a moved target, a departed event
+/// object, the paid cost's object, the departed source). A live target or a
+/// card still in its zone has no last-known state to read the past
+/// possession from, so the past tense is refused instead of being read as a
+/// present characteristic.
+fn refuse_live_past_possession(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &ConditionContext<'_>,
+    object: ConditionObjectReference,
+    past_possession: bool,
+) -> MachineResult<()> {
+    if !past_possession {
+        return Ok(());
+    }
+    let recorded = match object {
+        ConditionObjectReference::DepartedTarget(_)
+        | ConditionObjectReference::CostPaid(_)
+        | ConditionObjectReference::Permanent(
+            PermanentEffectReference::Source(_) | PermanentEffectReference::ActionResult(_),
+        ) => true,
+        ConditionObjectReference::Permanent(PermanentEffectReference::Target(binding)) => context
+            .program
+            .is_some_and(|program| program.departed_targets.contains(&binding)),
+        ConditionObjectReference::Permanent(PermanentEffectReference::Observed(
+            TypedObservedEventObject::EventPermanent,
+        )) => match context.program {
+            Some(program) => condition_binding_environment(cursor, program.effects)
+                .frame
+                .event_object
+                .is_some_and(|slot| slot.departed),
+            None => false,
+        },
+        _ => false,
+    };
+    cursor.enter("condition.sentence.object.last-known-information");
+    cursor.require(
+        recorded,
+        "a past possession (`had`) of an object with last-known information (a departed or moved object), not of a live object",
+    )
 }
 
 /// A past fact of a referenced object that no runtime record keeps, at the
@@ -2629,7 +2690,7 @@ fn recognize_object_state_predicate(
                 consume_current(cursor)?;
             }
             cursor.enter("condition.sentence.object.possession");
-            let predicate = recognize_possessed_characteristic(cursor)?;
+            let predicate = recognize_possessed_characteristic_list(cursor)?;
             return Ok(if possession_negated {
                 ObjectPredicate::Not(Box::new(predicate))
             } else {
@@ -2676,6 +2737,46 @@ fn recognize_object_state_predicate(
         ObjectPredicate::Not(Box::new(predicate))
     } else {
         predicate
+    })
+}
+
+/// A coordinated list of what one object has (`has flying and a +1/+1
+/// counter on it`, `has first strike or double strike`): each item is a
+/// possessed characteristic of the same object, composed by the
+/// coordinator. A coordinator not followed by a possessed characteristic is
+/// left to the enclosing condition list (`it has flying and you control
+/// ...`); mixing `and` with `or` is refused instead of guessing a grouping.
+fn recognize_possessed_characteristic_list(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ObjectPredicate> {
+    let mut items = vec![recognize_possessed_characteristic(cursor)?];
+    let mut coordinator: Option<bool> = None;
+    loop {
+        let conjunction = if word_is(cursor, 0, "and") {
+            true
+        } else if word_is(cursor, 0, "or") {
+            false
+        } else {
+            break;
+        };
+        let mut next = cursor.clone();
+        consume_current(&mut next)?;
+        if !possessed_characteristic_starts(&next) {
+            break;
+        }
+        cursor.enter("condition.sentence.object.possession-list");
+        cursor.require(
+            coordinator.is_none_or(|previous| previous == conjunction),
+            "one coordinator in a list of possessed characteristics",
+        )?;
+        coordinator = Some(conjunction);
+        consume_current(cursor)?;
+        items.push(recognize_possessed_characteristic(cursor)?);
+    }
+    Ok(match (items.len(), coordinator) {
+        (1, _) => items.pop().expect("one possessed characteristic"),
+        (_, Some(false)) => ObjectPredicate::Union(items),
+        _ => ObjectPredicate::Intersection(items),
     })
 }
 

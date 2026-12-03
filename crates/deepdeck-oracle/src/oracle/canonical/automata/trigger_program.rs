@@ -521,9 +521,11 @@ fn event_object_slot(event: &GenericTriggerEventNode) -> Option<EventObjectSlot>
                 })
             };
             match verb {
-                ObjectEventVerb::Die | ObjectEventVerb::PutIntoGraveyardFromBattlefield => {
-                    subject_slot(true)
-                }
+                // A departed permanent, read as it last existed on the
+                // battlefield (CR 603.10a).
+                ObjectEventVerb::Die
+                | ObjectEventVerb::PutIntoGraveyardFromBattlefield
+                | ObjectEventVerb::LeaveBattlefield => subject_slot(true),
                 // A blocker is the block record's object (CR 509.1a).
                 ObjectEventVerb::Attack
                 | ObjectEventVerb::Block

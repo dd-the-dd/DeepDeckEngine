@@ -335,6 +335,9 @@ mod damage_event_model_runtime;
 #[path = "tests/zone_change_event_model_runtime.rs"]
 mod zone_change_event_model_runtime;
 
+#[path = "tests/condition_antecedents_outcomes_runtime.rs"]
+mod condition_antecedents_outcomes_runtime;
+
 #[path = "tests/event_slot_tails_runtime.rs"]
 mod event_slot_tails_runtime;
 

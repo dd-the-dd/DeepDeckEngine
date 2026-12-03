@@ -581,6 +581,37 @@ impl GameEngine {
                 "triggeringPermanentWasAttacking".to_string(),
                 Value::Bool(left.flags.get("attacking").copied().unwrap_or(false)),
             ),
+            // The departed permanent as it last existed on the battlefield,
+            // the same last-known record a death writes (CR 603.10a): an
+            // intervening `if it had counters on it` reads these.
+            (
+                "triggeringPermanentOwner".to_string(),
+                Value::String(left.owner.clone()),
+            ),
+            (
+                "triggeringPermanentToughness".to_string(),
+                Value::from(self.current_toughness(left)),
+            ),
+            (
+                "triggeringPermanentCounterCount".to_string(),
+                Value::from(left.counters.values().copied().sum::<i32>()),
+            ),
+            (
+                "triggeringPermanentCounters".to_string(),
+                serde_json::to_value(&left.counters).unwrap_or(Value::Null),
+            ),
+            (
+                "triggeringPermanentFlags".to_string(),
+                serde_json::to_value(&left.flags).unwrap_or(Value::Null),
+            ),
+            (
+                "triggeringPermanentWasCreature".to_string(),
+                Value::Bool(self.permanent_is_creature(left)),
+            ),
+            (
+                "triggeringPermanentWasToken".to_string(),
+                Value::Bool(left.definition.is_token),
+            ),
             (
                 "leftBattlefieldDestination".to_string(),
                 Value::String(destination.to_string()),
@@ -607,10 +638,12 @@ impl GameEngine {
                 .filter(|rule| {
                     triggered_rule_supported(rule)
                         && rule.get("condition").is_none_or(|condition| {
+                            // CR 603.4: the intervening `if` sees the
+                            // departure record it is published with.
                             self.condition_value_with_source(
                                 condition,
                                 &source.controller,
-                                &BTreeMap::new(),
+                                &decisions,
                                 Some(&source),
                             )
                         })
