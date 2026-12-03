@@ -17,14 +17,57 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
         return supported;
     }
     match value_kind(expression) {
-        Some("cardsDiscardedThisTurn") => true,
-        Some("eachColorAmongPermanents") => {
-            player_reference_supported(&expression["player"])
-                && expression.get("where").is_none_or(card_filter_supported)
+        Some("add" | "subtract" | "multiply" | "absoluteDifference") => {
+            numeric_expression_supported(&expression["left"])
+                && numeric_expression_supported(&expression["right"])
+                || value_kind(expression) == Some("multiply")
+                    && numeric_expression_supported(&expression["value"])
+                    && numeric_expression_supported(&expression["factor"])
         }
-        Some("startingDeckSizeAtLeast") => {
-            integer_value(&expression["threshold"]).is_some_and(|threshold| threshold > 0)
-                && integer_value(&expression["amount"]).is_some_and(|amount| amount >= 0)
+        Some("cardsDiscardedThisTurn") => true,
+        Some("countAttachedPermanents") => {
+            value_kind(&expression["attachmentSource"]) == Some("self")
+                && card_filter_supported(&expression["where"])
+                && expression
+                    .get("excludeSource")
+                    .is_none_or(Value::is_boolean)
+        }
+        Some("countAttachments") => {
+            matches!(
+                value_kind(&expression["object"]),
+                Some("self" | "abilitySource")
+            ) && card_filter_supported(&expression["where"])
+        }
+        Some("countAttackingCreatures") => player_reference_supported(&expression["player"]),
+        Some("countBoundObjects") => expression["binding"].is_string(),
+        Some("countDecisionCardsMatching") => {
+            expression["decisionId"].is_string() && card_filter_supported(&expression["where"])
+        }
+        Some("countDistinctCardTypes") => {
+            object_predicate::distinct_card_type_filter_supported(&expression["where"])
+                && match value_kind(&expression["zone"]) {
+                    Some("anyGraveyard") => true,
+                    Some("graveyard") => player_reference_supported(&expression["zone"]["player"]),
+                    _ => false,
+                }
+        }
+        Some("countDistinctPermanentNames") => {
+            player_reference_supported(&expression["player"])
+                && card_filter_supported(&expression["where"])
+        }
+        Some("countDistinctPowers" | "countDistinctColors") => {
+            player_reference_supported(&expression["player"])
+                && card_filter_supported(&expression["where"])
+                && expression
+                    .get("excludeSource")
+                    .is_none_or(Value::is_boolean)
+        }
+        Some("countOpponents" | "countOpponentsAttackedThisCombat") => {
+            player_reference_supported(&expression["player"])
+        }
+        Some("countOpponentsWithPermanent") => {
+            player_reference_supported(&expression["player"])
+                && card_filter_supported(&expression["where"])
         }
         Some("countPermanents") => {
             permanent_filter_supported(&expression["where"])
@@ -39,64 +82,26 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
                     .get("ownership")
                     .is_none_or(|value| matches!(value.as_str(), Some("owned" | "notOwned")))
         }
-        Some("greatestSharedCreatureTypeCount") => {
-            player_reference_supported(&expression["player"])
-        }
-        Some("countAttackingCreatures") => player_reference_supported(&expression["player"]),
         Some("countPermanentsControlledByOpponents") => {
             player_reference_supported(&expression["player"])
                 && permanent_filter_supported(&expression["where"])
         }
-        Some("countDistinctPermanentNames") => {
-            player_reference_supported(&expression["player"])
-                && card_filter_supported(&expression["where"])
-        }
-        Some("countDistinctPowers" | "countDistinctColors") => {
-            player_reference_supported(&expression["player"])
-                && card_filter_supported(&expression["where"])
-                && expression
-                    .get("excludeSource")
-                    .is_none_or(Value::is_boolean)
-        }
-        Some("countDistinctCardTypes") => {
-            object_predicate::distinct_card_type_filter_supported(&expression["where"])
-                && match value_kind(&expression["zone"]) {
-                    Some("graveyard") => player_reference_supported(&expression["zone"]["player"]),
-                    Some("anyGraveyard") => true,
-                    _ => false,
-                }
-        }
-        Some("countDecisionCardsMatching") => {
-            expression["decisionId"].is_string() && card_filter_supported(&expression["where"])
-        }
-        Some("countAttachedPermanents") => {
-            value_kind(&expression["attachmentSource"]) == Some("self")
-                && card_filter_supported(&expression["where"])
-                && expression
-                    .get("excludeSource")
-                    .is_none_or(Value::is_boolean)
-        }
-        Some("countAttachments") => {
-            matches!(
-                value_kind(&expression["object"]),
-                Some("self" | "abilitySource")
-            ) && card_filter_supported(&expression["where"])
-        }
-        Some("countBoundObjects") => expression["binding"].is_string(),
-        Some("add" | "subtract" | "multiply" | "absoluteDifference") => {
-            numeric_expression_supported(&expression["left"])
-                && numeric_expression_supported(&expression["right"])
-                || value_kind(expression) == Some("multiply")
-                    && numeric_expression_supported(&expression["value"])
-                    && numeric_expression_supported(&expression["factor"])
-        }
-        Some("powerDifferenceOfChosenObjects") => expression["decisionId"].is_string(),
         Some("divide") => {
             numeric_expression_supported(&expression["left"])
                 && numeric_expression_supported(&expression["right"])
                 && matches!(expression["round"].as_str(), Some("up" | "down"))
         }
         Some("domainCount") => player_reference_supported(&expression["player"]),
+        Some("eachColorAmongPermanents") => {
+            player_reference_supported(&expression["player"])
+                && expression.get("where").is_none_or(card_filter_supported)
+        }
+        Some("greatestOpponentPermanentCount") => {
+            expression
+                .get("player")
+                .is_none_or(player_reference_supported)
+                && card_filter_supported(&expression["where"])
+        }
         Some("greatestPower" | "greatestToughness") => {
             player_reference_supported(&expression["player"])
                 && card_filter_supported(&expression["where"])
@@ -106,34 +111,21 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
                 && player_reference_supported(&expression["zone"]["player"])
                 && card_filter_supported(&expression["where"])
         }
+        Some("greatestSharedCreatureTypeCount") => {
+            player_reference_supported(&expression["player"])
+        }
+        Some("powerDifferenceOfChosenObjects") => expression["decisionId"].is_string(),
+        Some("startingDeckSizeAtLeast") => {
+            integer_value(&expression["threshold"]).is_some_and(|threshold| threshold > 0)
+                && integer_value(&expression["amount"]).is_some_and(|amount| amount >= 0)
+        }
         Some("sumPowers") => {
-            player_reference_supported(&expression["player"])
-                && card_filter_supported(&expression["where"])
-        }
-        Some("greatestOpponentPermanentCount") => {
-            expression
-                .get("player")
-                .is_none_or(player_reference_supported)
-                && card_filter_supported(&expression["where"])
-        }
-        Some("countOpponents" | "countOpponentsAttackedThisCombat") => {
-            player_reference_supported(&expression["player"])
-        }
-        Some("countOpponentsWithPermanent") => {
             player_reference_supported(&expression["player"])
                 && card_filter_supported(&expression["where"])
         }
         Some(
             "countPlayers" | "minimumHandSize" | "greatestHandSize" | "greatestOpponentHandSize",
         ) => expression.get("where").is_none_or(card_filter_supported),
-        Some("countPlayerZonesByCardCount") => {
-            matches!(
-                expression["zone"].as_str(),
-                Some("graveyard" | "hand" | "library")
-            ) && matches!(expression["operator"].as_str(), Some(">=" | "<="))
-                && integer_value(&expression["count"]).is_some_and(|count| count >= 0)
-        }
-        Some("triggeringPermanentCounterCount" | "deadPermanentPower") => true,
         Some("countCounters") => {
             (matches!(
                 value_kind(&expression["object"]),
@@ -146,6 +138,13 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
                 && card_filter_supported(&expression["where"])
                 && expression["counter"].is_string()
         }
+        Some("countPlayerZonesByCardCount") => {
+            matches!(
+                expression["zone"].as_str(),
+                Some("graveyard" | "hand" | "library")
+            ) && matches!(expression["operator"].as_str(), Some(">=" | "<="))
+                && integer_value(&expression["count"]).is_some_and(|count| count >= 0)
+        }
         Some("devotion") => {
             player_reference_supported(&expression["player"])
                 && devotion_symbols(&expression["colors"]).is_some()
@@ -153,6 +152,7 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
         Some("devotionToChosenColor" | "commanderColorIdentityCount") => {
             player_reference_supported(&expression["player"])
         }
+        Some("triggeringPermanentCounterCount" | "deadPermanentPower") => true,
         Some("countCards") if value_kind(&expression["zone"]) == Some("exile") => {
             // CR 607.2a: the cards exiled with a linked source.
             matches!(
@@ -160,6 +160,16 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
                 Some("self" | "abilitySource")
             ) && expression.get("where").is_none_or(card_filter_supported)
                 && expression.get("allPlayers").is_none()
+        }
+        Some("abilitySourceLastKnownPower") => true,
+        Some("additionalCostPaymentCount") => {
+            casting_cost::additional_cost_payment_count_supported(expression)
+        }
+        Some("boundValue") => expression["id"].is_string(),
+        Some("conditionalValue") => {
+            condition_supported(&expression["condition"])
+                && numeric_expression_supported(&expression["ifTrue"])
+                && numeric_expression_supported(&expression["ifFalse"])
         }
         Some("countCards") => {
             matches!(
@@ -169,16 +179,30 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
                 && card_filter_supported(&expression["where"])
                 && expression.get("allPlayers").is_none_or(Value::is_boolean)
         }
+        Some("countDefendingPlayerPermanents") => {
+            value_kind(&expression["attacker"]) == Some("self")
+                && card_filter_supported(&expression["where"])
+        }
+        Some("countEvents" | "countEventsThisTurn" | "countEventsPreviousTurn") => {
+            event_history::event_history_supported(expression)
+        }
         Some("countManaSymbolsInTriggeringSpell") => expression["symbol"]
             .as_str()
             .is_some_and(|symbol| matches!(symbol, "W" | "U" | "B" | "R" | "G")),
-        Some("sumManaValues") => {
-            matches!(
-                value_kind(&expression["zone"]),
-                Some("battlefield" | "graveyard" | "hand")
-            ) && player_reference_supported(&expression["zone"]["player"])
-                && card_filter_supported(&expression["where"])
+        Some("countObjects") => object_expression_supported(&expression["objects"]),
+        Some("countPlaneswalkerTypes") => player_reference_supported(&expression["player"]),
+        Some("countPlayerCounters") => {
+            player_reference_supported(&expression["player"]) && expression["counter"].is_string()
         }
+        Some("countTurnsTaken") => singular_player_reference_supported(&expression["player"]),
+        Some("counterCountOf") => {
+            (matches!(
+                value_kind(&expression["object"]),
+                Some("self" | "abilitySource")
+            ) || target_reference_supported(&expression["object"]))
+                && expression["counter"].is_string()
+        }
+        Some("decisionResult") => expression["decisionId"].is_string(),
         Some("greatestManaValue") => {
             (matches!(
                 value_kind(&expression["zone"]),
@@ -188,43 +212,7 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
                     && player_reference_supported(&expression["player"]))
                 && card_filter_supported(&expression["where"])
         }
-        Some("sumEventValuesThisTurn") => {
-            player_reference_supported(&expression["player"])
-                && expression["eventKind"].as_str() == Some("spellCast")
-                && expression["detailField"].as_str() == Some("manaValue")
-                && expression
-                    .get("excludeSource")
-                    .is_none_or(Value::is_boolean)
-        }
-        Some("countPlayerCounters") => {
-            player_reference_supported(&expression["player"]) && expression["counter"].is_string()
-        }
-        Some("countPlaneswalkerTypes") => player_reference_supported(&expression["player"]),
-        Some("countDefendingPlayerPermanents") => {
-            value_kind(&expression["attacker"]) == Some("self")
-                && card_filter_supported(&expression["where"])
-        }
-        Some("powerOf" | "toughnessOf") => {
-            matches!(
-                value_kind(&expression["object"]),
-                Some("self" | "abilitySource" | "candidate")
-            ) || target_reference_supported(&expression["object"])
-                || entry_observation::observed_object_reference_supported(&expression["object"])
-        }
-        Some("counterCountOf") => {
-            (matches!(
-                value_kind(&expression["object"]),
-                Some("self" | "abilitySource")
-            ) || target_reference_supported(&expression["object"]))
-                && expression["counter"].is_string()
-        }
-        Some("abilitySourceLastKnownPower") => true,
-        Some("manaValueOf") => {
-            target_reference_supported(&expression["object"])
-                || entry_observation::observed_object_reference_supported(&expression["object"])
-                || (value_kind(&expression["object"]) == Some("boundObject")
-                    && expression["object"]["binding"].is_string())
-        }
+        Some("kickCount") => casting_cost::kick_count_supported(expression),
         Some("lifeGainedThisTurn" | "lifeLostThisTurn") => {
             player_reference_supported(&expression["player"])
         }
@@ -237,22 +225,14 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
                     Some("W" | "U" | "B" | "R" | "G" | "C")
                 )
         }
-        Some("countEvents" | "countEventsThisTurn" | "countEventsPreviousTurn") => {
-            event_history::event_history_supported(expression)
-        }
-        Some("countTurnsTaken") => singular_player_reference_supported(&expression["player"]),
-        Some("boundValue") => expression["id"].is_string(),
-        Some("decisionResult") => expression["decisionId"].is_string(),
-        Some("triggeringSpellManaValue" | "triggeringSpellManaSpent") => true,
-        Some("manaSpentToCastSource" | "colorsOfManaSpentToCastSource") => true,
         Some("manaSpentToCast") => mana_payment::mana_spent_to_cast_supported(expression),
-        Some("kickCount") => casting_cost::kick_count_supported(expression),
-        Some("additionalCostPaymentCount") => {
-            casting_cost::additional_cost_payment_count_supported(expression)
+        Some("manaSpentToCastSource" | "colorsOfManaSpentToCastSource") => true,
+        Some("manaValueOf") => {
+            target_reference_supported(&expression["object"])
+                || entry_observation::observed_object_reference_supported(&expression["object"])
+                || (value_kind(&expression["object"]) == Some("boundObject")
+                    && expression["object"]["binding"].is_string())
         }
-        Some("opponentExtremum") => opponent_extremum::opponent_extremum_supported(expression),
-        Some("sourceCastXValue") => true,
-        Some("countObjects") => object_expression_supported(&expression["objects"]),
         Some("maximumManaValue") => {
             object_expression_supported(&expression["collection"])
                 && expression
@@ -263,11 +243,31 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
             !operands.is_empty() && operands.iter().all(numeric_expression_supported)
         }),
         Some("negate") => numeric_expression_supported(&expression["operand"]),
-        Some("conditionalValue") => {
-            condition_supported(&expression["condition"])
-                && numeric_expression_supported(&expression["ifTrue"])
-                && numeric_expression_supported(&expression["ifFalse"])
+        Some("opponentExtremum") => opponent_extremum::opponent_extremum_supported(expression),
+        Some("powerOf" | "toughnessOf") => {
+            matches!(
+                value_kind(&expression["object"]),
+                Some("self" | "abilitySource" | "candidate")
+            ) || target_reference_supported(&expression["object"])
+                || entry_observation::observed_object_reference_supported(&expression["object"])
         }
+        Some("sourceCastXValue") => true,
+        Some("sumEventValuesThisTurn") => {
+            player_reference_supported(&expression["player"])
+                && expression["eventKind"].as_str() == Some("spellCast")
+                && expression["detailField"].as_str() == Some("manaValue")
+                && expression
+                    .get("excludeSource")
+                    .is_none_or(Value::is_boolean)
+        }
+        Some("sumManaValues") => {
+            matches!(
+                value_kind(&expression["zone"]),
+                Some("battlefield" | "graveyard" | "hand")
+            ) && player_reference_supported(&expression["zone"]["player"])
+                && card_filter_supported(&expression["where"])
+        }
+        Some("triggeringSpellManaValue" | "triggeringSpellManaSpent") => true,
         _ => false,
     }
 }

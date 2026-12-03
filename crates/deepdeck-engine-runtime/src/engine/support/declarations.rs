@@ -9,6 +9,13 @@ pub(in crate::engine) fn declaration_shape_supported(rule: &Value) -> bool {
     }
     let decisions_supported = declaration["decisions"].as_array().is_none_or(|decisions| {
         decisions.iter().all(|decision| match value_kind(decision) {
+            Some("chooseCreatureType") => {
+                decision["id"].is_string()
+                    && decision.get("condition").is_none_or(condition_supported)
+                    && decision.get("options").is_none_or(|options| {
+                        nominal_choices::creature_type_options(Some(options)).is_ok()
+                    })
+            }
             Some("chooseModes") => {
                 let minimum = integer_value(&decision["minimum"]);
                 // CR 700.2: `choose up to N` / `any number` allow zero modes;
@@ -23,6 +30,29 @@ pub(in crate::engine) fn declaration_shape_supported(rule: &Value) -> bool {
                     })
                     && decision["options"].as_array().is_some_and(|options| {
                         !options.is_empty() && options.iter().all(Value::is_string)
+                    })
+            }
+            Some("chooseNumber") => {
+                decision["id"].is_string()
+                    && (matches!(
+                        integer_value(&decision["minimum"]),
+                        Some(minimum) if minimum >= 0
+                    ) || integer_value(&decision["minimum"]).is_none()
+                        && numeric_expression_supported(&decision["minimum"]))
+                    && decision
+                        .get("maximum")
+                        .is_none_or(numeric_expression_supported)
+            }
+            Some("chooseObjects") => {
+                decision["id"].is_string()
+                    && chosen_object_costs::chosen_quantity_supported(&decision["quantity"])
+                    && target_candidates_supported(&decision["candidates"])
+                    && decision.get("condition").is_none_or(condition_supported)
+            }
+            Some("chooseOption") => {
+                decision["id"].is_string()
+                    && decision["options"].as_array().is_some_and(|options| {
+                        options.len() >= 2 && options.iter().all(Value::is_string)
                     })
             }
             Some("chooseTargets") => {
@@ -41,36 +71,6 @@ pub(in crate::engine) fn declaration_shape_supported(rule: &Value) -> bool {
                         || integer_value(&decision["maximum"]).is_none()
                             && numeric_expression_supported(&decision["maximum"]))
                     && target_candidates_supported(&decision["candidates"])
-            }
-            Some("chooseObjects") => {
-                decision["id"].is_string()
-                    && chosen_object_costs::chosen_quantity_supported(&decision["quantity"])
-                    && target_candidates_supported(&decision["candidates"])
-                    && decision.get("condition").is_none_or(condition_supported)
-            }
-            Some("chooseNumber") => {
-                decision["id"].is_string()
-                    && (matches!(
-                        integer_value(&decision["minimum"]),
-                        Some(minimum) if minimum >= 0
-                    ) || integer_value(&decision["minimum"]).is_none()
-                        && numeric_expression_supported(&decision["minimum"]))
-                    && decision
-                        .get("maximum")
-                        .is_none_or(numeric_expression_supported)
-            }
-            Some("chooseCreatureType") => {
-                decision["id"].is_string()
-                    && decision.get("condition").is_none_or(condition_supported)
-                    && decision.get("options").is_none_or(|options| {
-                        nominal_choices::creature_type_options(Some(options)).is_ok()
-                    })
-            }
-            Some("chooseOption") => {
-                decision["id"].is_string()
-                    && decision["options"].as_array().is_some_and(|options| {
-                        options.len() >= 2 && options.iter().all(Value::is_string)
-                    })
             }
             Some("divideQuantityAmongTargets") => {
                 decision["id"].is_string()

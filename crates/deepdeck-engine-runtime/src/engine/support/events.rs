@@ -49,27 +49,16 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
         return supported;
     }
     match value_kind(event) {
-        Some("oneOf") => event["events"].as_array().is_some_and(|events| {
-            !events.is_empty() && events.iter().all(triggered_event_supported)
-        }),
-        Some("turnedFaceUp" | "sourceCycled") => {
-            value_kind(&event["object"]) == Some("self")
-                && event.get("nontoken").is_none_or(Value::is_boolean)
-                && event.get("fromZone").is_none_or(|zone| {
-                    matches!(
-                        zone.as_str(),
-                        Some("graveyard" | "hand" | "exile" | "library" | "commandZone")
-                    )
-                })
-        }
         Some("cardPlotted" | "reflexiveTriggerCreated") => {
             value_kind(&event["object"]) == Some("self")
         }
-        Some("selfDiscarded") => player_event_matchers::self_discard_event_supported(event),
         Some("landPlayed" | "landPlayedFromExile") => {
             player_reference_supported(&event["player"])
                 && event.get("excludeSource").is_none_or(Value::is_boolean)
         }
+        Some("oneOf") => event["events"].as_array().is_some_and(|events| {
+            !events.is_empty() && events.iter().all(triggered_event_supported)
+        }),
         Some("sagaChapterReached") => {
             value_kind(&event["object"]) == Some("self")
                 && event["chapters"].as_array().is_some_and(|chapters| {
@@ -82,38 +71,46 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
         Some("sagaFinalChapterAbilityResolved") => {
             player_reference_supported(&event["player"]) && card_filter_supported(&event["where"])
         }
+        Some("selfDiscarded") => player_event_matchers::self_discard_event_supported(event),
+        Some("turnedFaceUp" | "sourceCycled") => {
+            value_kind(&event["object"]) == Some("self")
+                && event.get("nontoken").is_none_or(Value::is_boolean)
+                && event.get("fromZone").is_none_or(|zone| {
+                    matches!(
+                        zone.as_str(),
+                        Some("graveyard" | "hand" | "exile" | "library" | "commandZone")
+                    )
+                })
+        }
         Some(
             "permanentTapped"
             | "manaAbilityActivated"
             | "attachedPermanentManaAbilityActivated"
             | "doorUnlocked",
         ) => matches!(value_kind(&event["object"]), Some("self" | "abilitySource")),
-        Some("controlledPermanentsTapped") => {
-            value_kind(&event["player"]) == Some("controllerOf")
-                && value_kind(&event["player"]["object"]) == Some("self")
-                && card_filter_supported(&event["where"])
+        Some("abilityPerformed") => {
+            player_action_events::event_player_reference_supported(&event["player"])
+                && event["abilityId"]
+                    .as_str()
+                    .is_some_and(|ability_id| !ability_id.trim().is_empty())
+        }
+        Some("attachedPermanentTapped") => {
+            value_kind(&event["attachment"]) == Some("self")
+                && event.get("where").is_none_or(card_filter_supported)
         }
         Some("becameTarget") => {
             targeting_triggers::became_target_event_supported(event).unwrap_or(false)
         }
-        Some("counterRemoved") => suspend_keyword::counter_removed_event_supported(event),
-        Some("stepBegan") => {
+        Some("bendingPerformed") => {
             player_reference_supported(&event["player"])
-                && matches!(
-                    event["step"].as_str(),
-                    Some(
-                        "upkeep"
-                            | "draw"
-                            | "precombatMain"
-                            | "postcombatMain"
-                            | "endStep"
-                            | "beginCombat"
-                            | "endOfCombat"
-                    )
-                )
-                && event.get("firstOnly").is_none_or(Value::is_boolean)
-                && event.get("mainPhaseOrdinal").is_none_or(|ordinal| {
-                    event["step"].as_str().and_then(main_phase_ordinal_of_step) == ordinal.as_u64()
+                && event["forms"].as_array().is_some_and(|forms| {
+                    !forms.is_empty()
+                        && forms.iter().all(|form| {
+                            matches!(
+                                form.as_str(),
+                                Some("waterbend" | "earthbend" | "firebend" | "airbend")
+                            )
+                        })
                 })
         }
         Some("cardDrawn" | "controlledCreaturesAttacked") => {
@@ -136,49 +133,52 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
                     .get("exceptFirstInDrawStep")
                     .is_none_or(Value::is_boolean)
         }
-        Some("objectBecameTargetOfControlledAbility") => {
+        Some("combatDamageReceived") => {
             player_reference_supported(&event["player"])
-        }
-        Some("nonManaAbilityActivatedWithX") => player_reference_supported(&event["player"]),
-        Some("opponentLibraryCardsExiledByControlledEffect") => {
-            player_reference_supported(&event["player"])
+                && event.get("where").is_none_or(card_filter_supported)
         }
         Some("controlledEffectCausedExactLifeLossToController") => {
             player_reference_supported(&event["player"])
                 && event["amount"].as_i64().is_some_and(|amount| amount > 0)
         }
-        Some("randomChoicePerformed") => player_reference_supported(&event["player"]),
-        Some("dilemmaFaced") => player_reference_supported(&event["player"]),
         Some("controlledPermanentManaAbilityActivated") => {
             (event["anyPlayer"].as_bool() == Some(true)
                 || player_reference_supported(&event["player"]))
                 && card_filter_supported(&event["where"])
         }
-        Some("attachedPermanentTapped") => {
-            value_kind(&event["attachment"]) == Some("self")
-                && event.get("where").is_none_or(card_filter_supported)
+        Some("controlledPermanentsTapped") => {
+            value_kind(&event["player"]) == Some("controllerOf")
+                && value_kind(&event["player"]["object"]) == Some("self")
+                && card_filter_supported(&event["where"])
         }
-        Some("combatDamageReceived") => {
+        Some("counterRemoved") => suspend_keyword::counter_removed_event_supported(event),
+        Some("dilemmaFaced") => player_reference_supported(&event["player"]),
+        Some("nonManaAbilityActivatedWithX") => player_reference_supported(&event["player"]),
+        Some("objectBecameTargetOfControlledAbility") => {
             player_reference_supported(&event["player"])
-                && event.get("where").is_none_or(card_filter_supported)
         }
-        Some("bendingPerformed") => {
+        Some("opponentLibraryCardsExiledByControlledEffect") => {
             player_reference_supported(&event["player"])
-                && event["forms"].as_array().is_some_and(|forms| {
-                    !forms.is_empty()
-                        && forms.iter().all(|form| {
-                            matches!(
-                                form.as_str(),
-                                Some("waterbend" | "earthbend" | "firebend" | "airbend")
-                            )
-                        })
+        }
+        Some("randomChoicePerformed") => player_reference_supported(&event["player"]),
+        Some("stepBegan") => {
+            player_reference_supported(&event["player"])
+                && matches!(
+                    event["step"].as_str(),
+                    Some(
+                        "upkeep"
+                            | "draw"
+                            | "precombatMain"
+                            | "postcombatMain"
+                            | "endStep"
+                            | "beginCombat"
+                            | "endOfCombat"
+                    )
+                )
+                && event.get("firstOnly").is_none_or(Value::is_boolean)
+                && event.get("mainPhaseOrdinal").is_none_or(|ordinal| {
+                    event["step"].as_str().and_then(main_phase_ordinal_of_step) == ordinal.as_u64()
                 })
-        }
-        Some("abilityPerformed") => {
-            player_action_events::event_player_reference_supported(&event["player"])
-                && event["abilityId"]
-                    .as_str()
-                    .is_some_and(|ability_id| !ability_id.trim().is_empty())
         }
         Some(
             "nonManaAbilityActivated"
@@ -197,13 +197,63 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
                     .get("minimumLoyaltyRemoved")
                     .is_none_or(|value| integer_value(value).is_some_and(|value| value > 0))
         }
-        Some("spellCastTargetingControlledCreature" | "spellCastTargetingOpponentOrCreature") => {
-            player_reference_supported(&event["player"])
-        }
         Some("lifeGained" | "lifeLost" | "ringTempted") => {
             player_reference_supported(&event["player"])
         }
+        Some("spellCastTargetingControlledCreature" | "spellCastTargetingOpponentOrCreature") => {
+            player_reference_supported(&event["player"])
+        }
         Some("spellCast") if !cast_events::spell_cast_modifiers_supported(event) => false,
+        Some("cardsEnteredGraveyard" | "dungeonCompleted") => {
+            player_reference_supported(&event["player"])
+                && event.get("where").is_none_or(card_filter_supported)
+        }
+        Some("cardsLeftGraveyard") => {
+            player_reference_supported(
+                event
+                    .get("player")
+                    .or_else(|| event.get("sourceController"))
+                    .unwrap_or(&Value::Null),
+            ) && event.get("where").is_none_or(card_filter_supported)
+                && event.get("aggregation").is_none_or(|aggregation| {
+                    matches!(aggregation.as_str(), Some("perCard" | "oneOrMore"))
+                })
+                && event
+                    .get("greatestPowerAmongControllerCreatures")
+                    .is_none_or(Value::is_boolean)
+        }
+        Some("classLeveled") => {
+            value_kind(&event["object"]) == Some("self")
+                && integer_value(&event["level"]).is_some_and(|level| level >= 2)
+        }
+        Some("controlledObjectBecameTarget") => player_reference_supported(&event["player"]),
+        Some("countersPlaced") => {
+            player_reference_supported(&event["player"])
+                && event.get("counter").is_none_or(Value::is_string)
+                // The source itself needs no recipient filter.
+                && (value_kind(&event["object"]) == Some("self")
+                    && event.get("where").is_none()
+                    || card_filter_supported(&event["where"]))
+                && event.get("anyController").is_none_or(Value::is_boolean)
+                && event.get("placedBy").is_none_or(player_reference_supported)
+                && event.get("excludeSource").is_none_or(Value::is_boolean)
+                && event
+                    .get("object")
+                    .is_none_or(|object| value_kind(object) == Some("self"))
+                && event
+                    .get("resultingCount")
+                    .is_none_or(|count| integer_value(count).is_some_and(|count| count > 0))
+                && counter_placement::counter_occurrence_supported(event)
+        }
+        Some("librarySearched") => event["anyPlayer"].as_bool() == Some(true),
+        Some("opponentCardEnteredGraveyard") => {
+            player_reference_supported(&event["player"])
+                && event.get("where").is_none_or(card_filter_supported)
+                && event.get("preparedOnly").is_none_or(Value::is_boolean)
+        }
+        Some("opponentDestroyedControlledPermanent") => {
+            player_reference_supported(&event["player"]) && card_filter_supported(&event["where"])
+        }
         Some("spellCast") => {
             event["anyPlayer"].as_bool() == Some(true)
                 || (event["opponentOfSourceController"].as_bool() == Some(true)
@@ -248,57 +298,7 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
         Some("spellCopied") => {
             player_reference_supported(&event["player"]) && card_filter_supported(&event["where"])
         }
-        Some("librarySearched") => event["anyPlayer"].as_bool() == Some(true),
-        Some("opponentCardEnteredGraveyard") => {
-            player_reference_supported(&event["player"])
-                && event.get("where").is_none_or(card_filter_supported)
-                && event.get("preparedOnly").is_none_or(Value::is_boolean)
-        }
-        Some("opponentDestroyedControlledPermanent") => {
-            player_reference_supported(&event["player"]) && card_filter_supported(&event["where"])
-        }
-        Some("cardsEnteredGraveyard" | "dungeonCompleted") => {
-            player_reference_supported(&event["player"])
-                && event.get("where").is_none_or(card_filter_supported)
-        }
-        Some("countersPlaced") => {
-            player_reference_supported(&event["player"])
-                && event.get("counter").is_none_or(Value::is_string)
-                // The source itself needs no recipient filter.
-                && (value_kind(&event["object"]) == Some("self")
-                    && event.get("where").is_none()
-                    || card_filter_supported(&event["where"]))
-                && event.get("anyController").is_none_or(Value::is_boolean)
-                && event.get("placedBy").is_none_or(player_reference_supported)
-                && event.get("excludeSource").is_none_or(Value::is_boolean)
-                && event
-                    .get("object")
-                    .is_none_or(|object| value_kind(object) == Some("self"))
-                && event
-                    .get("resultingCount")
-                    .is_none_or(|count| integer_value(count).is_some_and(|count| count > 0))
-                && counter_placement::counter_occurrence_supported(event)
-        }
-        Some("controlledObjectBecameTarget") => player_reference_supported(&event["player"]),
         Some("stateConditionMet") => condition_supported(&event["condition"]),
-        Some("classLeveled") => {
-            value_kind(&event["object"]) == Some("self")
-                && integer_value(&event["level"]).is_some_and(|level| level >= 2)
-        }
-        Some("cardsLeftGraveyard") => {
-            player_reference_supported(
-                event
-                    .get("player")
-                    .or_else(|| event.get("sourceController"))
-                    .unwrap_or(&Value::Null),
-            ) && event.get("where").is_none_or(card_filter_supported)
-                && event.get("aggregation").is_none_or(|aggregation| {
-                    matches!(aggregation.as_str(), Some("perCard" | "oneOrMore"))
-                })
-                && event
-                    .get("greatestPowerAmongControllerCreatures")
-                    .is_none_or(Value::is_boolean)
-        }
         Some(
             "attackDeclaredWithSourceOrCommander"
             | "spellCastOrdinal"
@@ -322,12 +322,14 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
                         .get("aggregation")
                         .is_none_or(|v| matches!(v.as_str(), Some("perRecipient" | "oneOrMore"))))
         }
-        Some("playerDiscardedCard" | "cardCycled") => {
-            player_action_events::player_card_action_event_supported(event)
-        }
-        Some("playerDealtDamage") => player_event_matchers::received_damage_event_supported(event),
         Some("cardsDiscarded") => player_event_matchers::discard_batch_event_supported(event),
-        Some("spellCounteredBy") => player_event_matchers::spell_countered_event_supported(event),
+        Some("creatureExploited" | "permanentTransformed") => {
+            (event.get("object").is_none() || value_kind(&event["object"]) == Some("self"))
+                && event.get("destination").is_none_or(Value::is_string)
+                && event.get("player").is_none_or(player_reference_supported)
+                && event.get("where").is_none_or(card_filter_supported)
+                && event.get("excludeSource").is_none_or(Value::is_boolean)
+        }
         Some("opponentDealtDamage") => {
             player_reference_supported(&event["player"])
                 && event.get("noncombatOnly").is_none_or(Value::is_boolean)
@@ -337,13 +339,11 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
                     .is_none_or(|v| matches!(v.as_str(), Some("perRecipient" | "oneOrMore")))
         }
         Some("opponentSmallCreatureBlocks") => player_reference_supported(&event["player"]),
-        Some("creatureExploited" | "permanentTransformed") => {
-            (event.get("object").is_none() || value_kind(&event["object"]) == Some("self"))
-                && event.get("destination").is_none_or(Value::is_string)
-                && event.get("player").is_none_or(player_reference_supported)
-                && event.get("where").is_none_or(card_filter_supported)
-                && event.get("excludeSource").is_none_or(Value::is_boolean)
+        Some("playerDealtDamage") => player_event_matchers::received_damage_event_supported(event),
+        Some("playerDiscardedCard" | "cardCycled") => {
+            player_action_events::player_card_action_event_supported(event)
         }
+        Some("spellCounteredBy") => player_event_matchers::spell_countered_event_supported(event),
         _ => false,
     }
 }

@@ -2,33 +2,17 @@ use super::super::*;
 
 pub(in crate::engine) fn replacement_operation_supported(operation: &Value) -> bool {
     match value_kind(operation) {
-        Some("setEnteringState") => operation["tapped"].is_boolean(),
-        Some("setEnteringFlag") => operation["flag"].is_string(),
-        Some("setBasicLandType") => {
-            value_kind(&operation["object"]) == Some("self") && operation["decisionId"].is_string()
-        }
-        Some("setPrepared") => operation["value"].is_boolean(),
-        Some("putEnteringCounters") => {
-            operation["counter"].is_string()
-                && (numeric_expression_supported(&operation["count"])
-                    || value_kind(&operation["count"]) == Some("decisionResult")
-                        && operation["count"]["decisionId"].is_string())
-        }
-        Some("storeDecision") => operation["decisionId"].is_string(),
         Some("applyRiotChoice") => operation["decisionId"].is_string(),
-        Some("grantEnteringKeywords") => {
-            entering_keywords::grant_entering_keywords_supported(operation)
+        Some("conditional") => {
+            condition_supported(&operation["condition"])
+                && operation["then"].as_array().is_some_and(|operations| {
+                    operations.iter().all(replacement_operation_supported)
+                })
+                && operation["else"]
+                    .as_array()
+                    .is_none_or(|operations| operations.iter().all(replacement_operation_supported))
         }
-        Some("grantEnteringAbilities") => {
-            entering_keywords::grant_entering_abilities_supported(operation)
-        }
-        Some("discardChosenCardOrReplaceEntry") => {
-            operation["decisionId"].is_string()
-                && operation["destination"].as_str() == Some("graveyard")
-        }
-        Some("putEnteringCountersForChosenType") => {
-            operation["counter"].is_string() && operation["decisionId"].is_string()
-        }
+        Some("copyEnteringEquipment") => true,
         Some("copyEnteringGraveyardCard") => {
             operation["decisionId"].is_string()
                 && operation["name"].is_string()
@@ -57,16 +41,32 @@ pub(in crate::engine) fn replacement_operation_supported(operation: &Value) -> b
                     })
                 })
         }
-        Some("copyEnteringEquipment") => true,
-        Some("conditional") => {
-            condition_supported(&operation["condition"])
-                && operation["then"].as_array().is_some_and(|operations| {
-                    operations.iter().all(replacement_operation_supported)
-                })
-                && operation["else"]
-                    .as_array()
-                    .is_none_or(|operations| operations.iter().all(replacement_operation_supported))
+        Some("discardChosenCardOrReplaceEntry") => {
+            operation["decisionId"].is_string()
+                && operation["destination"].as_str() == Some("graveyard")
         }
+        Some("grantEnteringAbilities") => {
+            entering_keywords::grant_entering_abilities_supported(operation)
+        }
+        Some("grantEnteringKeywords") => {
+            entering_keywords::grant_entering_keywords_supported(operation)
+        }
+        Some("putEnteringCounters") => {
+            operation["counter"].is_string()
+                && (numeric_expression_supported(&operation["count"])
+                    || value_kind(&operation["count"]) == Some("decisionResult")
+                        && operation["count"]["decisionId"].is_string())
+        }
+        Some("putEnteringCountersForChosenType") => {
+            operation["counter"].is_string() && operation["decisionId"].is_string()
+        }
+        Some("setBasicLandType") => {
+            value_kind(&operation["object"]) == Some("self") && operation["decisionId"].is_string()
+        }
+        Some("setEnteringFlag") => operation["flag"].is_string(),
+        Some("setEnteringState") => operation["tapped"].is_boolean(),
+        Some("setPrepared") => operation["value"].is_boolean(),
+        Some("storeDecision") => operation["decisionId"].is_string(),
         _ => false,
     }
 }
@@ -80,10 +80,6 @@ pub(in crate::engine) fn replacement_rule_supported(rule: &Value) -> bool {
             decisions.iter().all(|decision| {
                 decision["id"].is_string()
                     && match value_kind(decision) {
-                        Some("chooseWhetherToPay") => {
-                            value_kind(&decision["cost"]) == Some("payLife")
-                                && integer_value(&decision["cost"]["amount"]).is_some()
-                        }
                         Some("chooseBasicLandType") => {
                             decision["options"].as_array().is_some_and(|options| {
                                 options
@@ -96,38 +92,6 @@ pub(in crate::engine) fn replacement_rule_supported(rule: &Value) -> bool {
                                     ]
                             })
                         }
-                        Some("chooseCreatureType") => {
-                            decision.get("options").is_none_or(|options| {
-                                nominal_choices::creature_type_options(Some(options)).is_ok()
-                            })
-                        }
-                        Some("chooseCardType") => {
-                            decision["options"].as_array().is_some_and(|options| {
-                                !options.is_empty() && options.iter().all(Value::is_string)
-                            })
-                        }
-                        Some("chooseOpponentHand" | "chooseWhether") => true,
-                        Some("chooseOption") => {
-                            decision["options"].as_array().is_some_and(|options| {
-                                options.len() >= 2 && options.iter().all(Value::is_string)
-                            })
-                        }
-                        Some("chooseCardName") => card_filter_supported(&decision["where"]),
-                        Some("chooseColor") => {
-                            decision["options"].as_array().is_some_and(|options| {
-                                !options.is_empty()
-                                    && options.iter().all(|option| {
-                                        option.as_str().is_some_and(|color| {
-                                            matches!(color, "W" | "U" | "B" | "R" | "G")
-                                        })
-                                    })
-                            })
-                        }
-                        Some("chooseUntappedLands") => {
-                            integer_value(&decision["minimum"]).is_some_and(|minimum| minimum >= 0)
-                                && integer_value(&decision["maximum"])
-                                    .is_some_and(|maximum| maximum >= 0)
-                        }
                         Some("chooseBattlefieldCreature") => {
                             decision["optional"].as_bool().is_some()
                         }
@@ -138,16 +102,44 @@ pub(in crate::engine) fn replacement_rule_supported(rule: &Value) -> bool {
                                     .get("controlledByEnteringController")
                                     .is_none_or(Value::is_boolean)
                         }
-                        Some("chooseGraveyardCard") => {
-                            decision["optional"].as_bool().is_some()
-                                && card_filter_supported(&decision["where"])
-                        }
+                        Some("chooseBehold") => card_filter_supported(&decision["where"]),
                         Some("chooseCardForReplacement") => {
                             card_filter_supported(&decision["where"])
                                 && integer_value(&decision["minimum"])
                                     .is_some_and(|minimum| minimum == 0)
                                 && integer_value(&decision["maximum"])
                                     .is_some_and(|maximum| maximum == 1)
+                        }
+                        Some("chooseCardName") => card_filter_supported(&decision["where"]),
+                        Some("chooseCardType") => {
+                            decision["options"].as_array().is_some_and(|options| {
+                                !options.is_empty() && options.iter().all(Value::is_string)
+                            })
+                        }
+                        Some("chooseColor") => {
+                            decision["options"].as_array().is_some_and(|options| {
+                                !options.is_empty()
+                                    && options.iter().all(|option| {
+                                        option.as_str().is_some_and(|color| {
+                                            matches!(color, "W" | "U" | "B" | "R" | "G")
+                                        })
+                                    })
+                            })
+                        }
+                        Some("chooseCreatureType") => {
+                            decision.get("options").is_none_or(|options| {
+                                nominal_choices::creature_type_options(Some(options)).is_ok()
+                            })
+                        }
+                        Some("chooseGraveyardCard") => {
+                            decision["optional"].as_bool().is_some()
+                                && card_filter_supported(&decision["where"])
+                        }
+                        Some("chooseOpponentHand" | "chooseWhether") => true,
+                        Some("chooseOption") => {
+                            decision["options"].as_array().is_some_and(|options| {
+                                options.len() >= 2 && options.iter().all(Value::is_string)
+                            })
                         }
                         Some("chooseRevealCard") => {
                             card_filter_supported(&decision["where"])
@@ -156,7 +148,15 @@ pub(in crate::engine) fn replacement_rule_supported(rule: &Value) -> bool {
                                 && integer_value(&decision["maximum"])
                                     .is_some_and(|maximum| maximum == 1)
                         }
-                        Some("chooseBehold") => card_filter_supported(&decision["where"]),
+                        Some("chooseUntappedLands") => {
+                            integer_value(&decision["minimum"]).is_some_and(|minimum| minimum >= 0)
+                                && integer_value(&decision["maximum"])
+                                    .is_some_and(|maximum| maximum >= 0)
+                        }
+                        Some("chooseWhetherToPay") => {
+                            value_kind(&decision["cost"]) == Some("payLife")
+                                && integer_value(&decision["cost"]["amount"]).is_some()
+                        }
                         _ => false,
                     }
             })

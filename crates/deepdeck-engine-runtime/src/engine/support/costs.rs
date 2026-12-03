@@ -11,12 +11,12 @@ pub(in crate::engine) fn alternative_cost_supported(value: &Value) -> bool {
         && value.get("condition").is_none_or(condition_supported)
         && value["costs"].as_array().is_some_and(|costs| {
             costs.iter().all(|cost| match value_kind(cost) {
-                Some("payMana" | "payLife") => cost_supported(cost),
                 Some("exileCard") => {
                     value_kind(&cost["zone"]) == Some("hand")
                         && player_reference_supported(&cost["zone"]["player"])
                         && card_filter_supported(&cost["where"])
                 }
+                Some("payMana" | "payLife") => cost_supported(cost),
                 Some("returnPermanentToOwnersHand") => card_filter_supported(&cost["where"]),
                 Some("sacrificePermanent" | "tap" | "discardCard") => {
                     keyword_programs::alternative_object_cost_supported(cost)
@@ -28,11 +28,10 @@ pub(in crate::engine) fn alternative_cost_supported(value: &Value) -> bool {
 
 pub(in crate::engine) fn cost_supported(cost: &Value) -> bool {
     match value_kind(cost) {
-        Some("payMana") => optional_payment::mana_cost_supported(
-            cost,
-            |mana_cost| parse_mana_requirement(mana_cost).is_some(),
-            numeric_expression_supported,
-        ),
+        Some("behold") => {
+            card_filter_supported(&cost["where"])
+                && integer_value(&cost["count"]).is_some_and(|count| count > 0)
+        }
         Some("conditional") => {
             condition_supported(&cost["condition"])
                 && cost["then"]
@@ -42,13 +41,6 @@ pub(in crate::engine) fn cost_supported(cost: &Value) -> bool {
                     .as_array()
                     .is_none_or(|costs| costs.iter().all(cost_supported))
         }
-        Some("sacrificePermanent") => {
-            card_filter_supported(&cost["where"])
-                || (value_kind(&cost["where"]) == Some("sharesCardTypeWithBoundObject")
-                    && cost["where"]["binding"].is_string())
-                || target_reference_supported(&cost["permanent"])
-                || value_kind(&cost["permanent"]) == Some("self")
-        }
         Some("payLife") => {
             cost["player"]
                 .as_object()
@@ -56,11 +48,17 @@ pub(in crate::engine) fn cost_supported(cost: &Value) -> bool {
                 && (numeric_expression_supported(&cost["amount"])
                     || value_kind(&cost["amount"]) == Some("sourceCastXValue"))
         }
-        Some("payWaterbend") => numeric_expression_supported(&cost["amount"]),
-        Some("behold") => {
-            card_filter_supported(&cost["where"])
+        Some("payMana") => optional_payment::mana_cost_supported(
+            cost,
+            |mana_cost| parse_mana_requirement(mana_cost).is_some(),
+            numeric_expression_supported,
+        ),
+        Some("payPlayerCounters") => {
+            cost.get("player").is_none_or(player_reference_supported)
+                && cost["counter"].is_string()
                 && integer_value(&cost["count"]).is_some_and(|count| count > 0)
         }
+        Some("payWaterbend") => numeric_expression_supported(&cost["amount"]),
         Some("removeCountersFromControlledCreatures") => {
             integer_value(&cost["count"]).is_some_and(|count| count > 0)
         }
@@ -75,10 +73,12 @@ pub(in crate::engine) fn cost_supported(cost: &Value) -> bool {
             }) && cost.get("counter").is_none_or(Value::is_string)
                 && integer_value(&cost["count"]).is_some_and(|count| count > 0)
         }
-        Some("payPlayerCounters") => {
-            cost.get("player").is_none_or(player_reference_supported)
-                && cost["counter"].is_string()
-                && integer_value(&cost["count"]).is_some_and(|count| count > 0)
+        Some("sacrificePermanent") => {
+            card_filter_supported(&cost["where"])
+                || (value_kind(&cost["where"]) == Some("sharesCardTypeWithBoundObject")
+                    && cost["where"]["binding"].is_string())
+                || target_reference_supported(&cost["permanent"])
+                || value_kind(&cost["permanent"]) == Some("self")
         }
         Some("tap") => {
             matches!(value_kind(&cost["object"]), Some("self" | "abilitySource"))
@@ -92,7 +92,6 @@ pub(in crate::engine) fn cost_supported(cost: &Value) -> bool {
         Some(creature_tap_cost::TOTAL_POWER_TAP_COST) => {
             creature_tap_cost::total_power_tap_cost_supported(cost)
         }
-        Some("discardCards") => cost_payment::random_discard_cost_supported(cost),
         Some("discardCard") => {
             target_reference_supported(&cost["card"])
                 || value_kind(&cost["card"]) == Some("self")
@@ -100,13 +99,23 @@ pub(in crate::engine) fn cost_supported(cost: &Value) -> bool {
                     where_filter.is_null() || card_filter_supported(where_filter)
                 })
         }
-        Some("exileObject") => target_reference_supported(&cost["object"]),
-        // A chosen permanent, or the source itself (`return this PERMANENT
-        // to its owner's hand`), paid after the activation is announced.
-        Some("returnPermanentToOwnersHand") => {
-            target_reference_supported(&cost["permanent"])
-                || value_kind(&cost["permanent"]) == Some("self")
+        Some("discardCards") => cost_payment::random_discard_cost_supported(cost),
+        Some("exileGraveyardCard") => target_reference_supported(&cost["card"]),
+        Some("exileHistoricManaValue") => {
+            integer_value(&cost["minimum"]).is_some_and(|minimum| minimum > 0)
         }
+        Some("exileObject") => target_reference_supported(&cost["object"]),
+        Some("exileSource") => {
+            value_kind(&cost["object"]) == Some("self")
+                && matches!(
+                    cost["zone"].as_str(),
+                    Some("hand" | "battlefield" | "graveyard")
+                )
+        }
+        Some("exileTopMatchingGraveyardCard") => {
+            player_reference_supported(&cost["player"]) && card_filter_supported(&cost["where"])
+        }
+        Some("move") => move_operation_supported(cost),
         Some("payLoyalty") => {
             matches!(value_kind(&cost["object"]), Some("self" | "abilitySource"))
                 && numeric_expression_supported(&cost["amount"])
@@ -135,20 +144,11 @@ pub(in crate::engine) fn cost_supported(cost: &Value) -> bool {
                     && cost["counter"]["decisionId"].is_string()))
                 && cost_payment::activated_cost_count_supported(&cost["count"])
         }
-        Some("exileHistoricManaValue") => {
-            integer_value(&cost["minimum"]).is_some_and(|minimum| minimum > 0)
-        }
-        Some("move") => move_operation_supported(cost),
-        Some("exileGraveyardCard") => target_reference_supported(&cost["card"]),
-        Some("exileTopMatchingGraveyardCard") => {
-            player_reference_supported(&cost["player"]) && card_filter_supported(&cost["where"])
-        }
-        Some("exileSource") => {
-            value_kind(&cost["object"]) == Some("self")
-                && matches!(
-                    cost["zone"].as_str(),
-                    Some("hand" | "battlefield" | "graveyard")
-                )
+        // A chosen permanent, or the source itself (`return this PERMANENT
+        // to its owner's hand`), paid after the activation is announced.
+        Some("returnPermanentToOwnersHand") => {
+            target_reference_supported(&cost["permanent"])
+                || value_kind(&cost["permanent"]) == Some("self")
         }
         _ => chosen_object_costs::chosen_object_cost_supported(cost) == Some(true),
     }

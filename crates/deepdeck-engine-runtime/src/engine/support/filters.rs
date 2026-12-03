@@ -11,12 +11,12 @@ pub(in crate::engine) fn card_filter_supported(filter: &Value) -> bool {
             | "colorContains"
             | "colorDoesNotContain",
         ) => filter["value"].is_string(),
-        Some("manaCostEquals") => filter["value"]
-            .as_str()
-            .is_some_and(|value| parse_mana_requirement(value).is_some()),
         Some("chosenCreatureType" | "chosenCardType" | "chosenColor" | "chosenCardName") => {
             filter["decisionId"].is_string()
         }
+        Some("manaCostEquals") => filter["value"]
+            .as_str()
+            .is_some_and(|value| parse_mana_requirement(value).is_some()),
         Some(
             "isToken"
             | "isCommander"
@@ -27,17 +27,6 @@ pub(in crate::engine) fn card_filter_supported(filter: &Value) -> bool {
             | "historic"
             | "hasActivatedAbility",
         ) => true,
-        Some("totalPowerAndToughnessAtMost") => {
-            integer_value(&filter["value"]).is_some_and(|value| value >= 0)
-        }
-        Some("manaValueParity") => {
-            value_kind(&filter["parity"]) == Some("decisionResult")
-                && filter["parity"]["decisionId"].is_string()
-        }
-        Some("hasKeyword") => filter["value"].is_string(),
-        Some("dealtDamageToPlayerThisTurn") => {
-            event_history::dealt_damage_to_player_supported(filter)
-        }
         Some("compare") => {
             matches!(
                 value_kind(&filter["left"]),
@@ -50,6 +39,17 @@ pub(in crate::engine) fn card_filter_supported(filter: &Value) -> bool {
                     filter["operator"].as_str(),
                     Some(">=" | ">" | "<=" | "<" | "==")
                 )
+        }
+        Some("dealtDamageToPlayerThisTurn") => {
+            event_history::dealt_damage_to_player_supported(filter)
+        }
+        Some("hasKeyword") => filter["value"].is_string(),
+        Some("manaValueParity") => {
+            value_kind(&filter["parity"]) == Some("decisionResult")
+                && filter["parity"]["decisionId"].is_string()
+        }
+        Some("totalPowerAndToughnessAtMost") => {
+            integer_value(&filter["value"]).is_some_and(|value| value >= 0)
         }
         Some(
             "isTapped"
@@ -74,10 +74,10 @@ pub(in crate::engine) fn card_filter_supported(filter: &Value) -> bool {
             | "wasBlockedThisTurn",
         ) => true,
         Some(kind) if combat_history::is_combat_history_kind(kind) => true,
+        Some("not") => card_filter_supported(&filter["operand"]),
         Some("or" | "and") => filter["operands"]
             .as_array()
             .is_some_and(|values| !values.is_empty() && values.iter().all(card_filter_supported)),
-        Some("not") => card_filter_supported(&filter["operand"]),
         None => filter.is_null(),
         _ => false,
     }
@@ -85,10 +85,6 @@ pub(in crate::engine) fn card_filter_supported(filter: &Value) -> bool {
 
 pub(in crate::engine) fn permanent_filter_supported(filter: &Value) -> bool {
     match value_kind(filter) {
-        Some("hasDesignation") => matches!(
-            filter["designation"].as_str(),
-            Some("monstrous" | "renowned" | "suspected" | "kicked" | "faceDown" | "prepared")
-        ),
         Some("hasCounter") => {
             filter.get("counter").is_none_or(Value::is_string)
                 && filter
@@ -98,10 +94,14 @@ pub(in crate::engine) fn permanent_filter_supported(filter: &Value) -> bool {
                     .get("maximum")
                     .is_none_or(|maximum| integer_value(maximum).is_some_and(|value| value >= 0))
         }
+        Some("hasDesignation") => matches!(
+            filter["designation"].as_str(),
+            Some("monstrous" | "renowned" | "suspected" | "kicked" | "faceDown" | "prepared")
+        ),
+        Some("not") => permanent_filter_supported(&filter["operand"]),
         Some("or" | "and") => filter["operands"].as_array().is_some_and(|values| {
             !values.is_empty() && values.iter().all(permanent_filter_supported)
         }),
-        Some("not") => permanent_filter_supported(&filter["operand"]),
         _ => card_filter_supported(filter),
     }
 }
@@ -109,8 +109,6 @@ pub(in crate::engine) fn permanent_filter_supported(filter: &Value) -> bool {
 pub(in crate::engine) fn stack_filter_supported(filter: &Value) -> bool {
     match value_kind(filter) {
         Some("cardTypeContains") => filter["value"].is_string(),
-        Some("subtypeContains") => card_filter_supported(filter),
-        Some("isLegendary") => true,
         Some("colorContains") => filter["value"].is_string(),
         Some("compare") => {
             matches!(
@@ -123,10 +121,12 @@ pub(in crate::engine) fn stack_filter_supported(filter: &Value) -> bool {
                     Some(">=" | ">" | "<=" | "<" | "==")
                 )
         }
+        Some("isLegendary") => true,
+        Some("not") => stack_filter_supported(&filter["operand"]),
         Some("or" | "and") => filter["operands"].as_array().is_some_and(|operands| {
             !operands.is_empty() && operands.iter().all(stack_filter_supported)
         }),
-        Some("not") => stack_filter_supported(&filter["operand"]),
+        Some("subtypeContains") => card_filter_supported(filter),
         None => filter.is_null(),
         _ => false,
     }
@@ -134,11 +134,7 @@ pub(in crate::engine) fn stack_filter_supported(filter: &Value) -> bool {
 
 pub(in crate::engine) fn stack_item_filter_supported(filter: &Value) -> bool {
     match value_kind(filter) {
-        Some("isSpell" | "isActivatedAbility" | "isTriggeredAbility" | "isColorless") => true,
         Some("cardTypeContains") => filter["value"].is_string(),
-        Some("or" | "and") => filter["operands"].as_array().is_some_and(|operands| {
-            !operands.is_empty() && operands.iter().all(stack_item_filter_supported)
-        }),
         Some("compare") => {
             value_kind(&filter["left"]) == Some("targetCountOf")
                 && value_kind(&filter["left"]["object"]) == Some("candidate")
@@ -148,6 +144,10 @@ pub(in crate::engine) fn stack_item_filter_supported(filter: &Value) -> bool {
                 )
                 && integer_value(&filter["right"]).is_some()
         }
+        Some("isSpell" | "isActivatedAbility" | "isTriggeredAbility" | "isColorless") => true,
+        Some("or" | "and") => filter["operands"].as_array().is_some_and(|operands| {
+            !operands.is_empty() && operands.iter().all(stack_item_filter_supported)
+        }),
         None => filter.is_null(),
         _ => false,
     }

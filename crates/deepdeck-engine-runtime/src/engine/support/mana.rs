@@ -5,9 +5,6 @@ pub(in crate::engine) fn mana_value_supported(value: &Value) -> bool {
         return !mana_options_from_value(&Value::String(mana.to_string())).is_empty();
     }
     match value_kind(value) {
-        Some("chooseOne") => value["options"]
-            .as_array()
-            .is_some_and(|options| !options.is_empty() && options.iter().all(mana_value_supported)),
         Some("chooseColor" | "chooseColors") => {
             value["amount"]
                 .as_i64()
@@ -20,6 +17,25 @@ pub(in crate::engine) fn mana_value_supported(value: &Value) -> bool {
         Some("chooseCommanderColor") => value["amount"]
             .as_i64()
             .is_none_or(|amount| (1..=10).contains(&amount)),
+        Some("chooseOne") => value["options"]
+            .as_array()
+            .is_some_and(|options| !options.is_empty() && options.iter().all(mana_value_supported)),
+        Some("eachColorAmongPermanents") => {
+            player_reference_supported(&value["player"])
+                && value.get("where").is_none_or(card_filter_supported)
+        }
+        Some("fixedMana") => {
+            matches!(
+                value["symbol"].as_str(),
+                Some("W" | "U" | "B" | "R" | "G" | "C")
+            ) && numeric_expression_supported(&value["amount"])
+        }
+        Some("linkedExiledCardColors") => {
+            integer_value(&value["amount"]).is_some_and(|amount| (1..=10).contains(&amount))
+        }
+        Some("manaColorsLandsOpponentsControlCouldProduce") => {
+            integer_value(&value["amount"]).is_some_and(|amount| (1..=10).contains(&amount))
+        }
         Some("manaTypesLandsYouControlCouldProduce" | "manaTypesProducedByEvent") => {
             integer_value(&value["amount"]).is_some_and(|amount| (1..=10).contains(&amount))
         }
@@ -27,25 +43,9 @@ pub(in crate::engine) fn mana_value_supported(value: &Value) -> bool {
             value["decisionId"].is_string()
                 && integer_value(&value["amount"]).is_some_and(|amount| (1..=10).contains(&amount))
         }
-        Some("manaColorsLandsOpponentsControlCouldProduce") => {
-            integer_value(&value["amount"]).is_some_and(|amount| (1..=10).contains(&amount))
-        }
-        Some("linkedExiledCardColors") => {
-            integer_value(&value["amount"]).is_some_and(|amount| (1..=10).contains(&amount))
-        }
-        Some("eachColorAmongPermanents") => {
-            player_reference_supported(&value["player"])
-                && value.get("where").is_none_or(card_filter_supported)
-        }
         Some("storedColor") => {
             value["decisionId"].is_string()
                 && integer_value(&value["amount"]).is_some_and(|amount| (1..=10).contains(&amount))
-        }
-        Some("fixedMana") => {
-            matches!(
-                value["symbol"].as_str(),
-                Some("W" | "U" | "B" | "R" | "G" | "C")
-            ) && numeric_expression_supported(&value["amount"])
         }
         _ => false,
     }

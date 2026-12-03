@@ -2,46 +2,14 @@ use super::super::*;
 
 pub(in crate::engine) fn object_expression_supported(expression: &Value) -> bool {
     match value_kind(expression) {
-        Some("self" | "abilitySource") => true,
-        Some("opponentsOf") => player_reference_supported(&expression["player"]),
         Some("attachedObject") => value_kind(&expression["attachment"]) == Some("self"),
-        Some("chosenTargets" | "chosenObjects") => expression["id"].is_string(),
-        Some("eachPermanent") => {
-            !(expression.get("player").is_some() && expression.get("players").is_some())
-                && expression
-                    .get("players")
-                    .is_none_or(player_query::population_supported)
-                && expression
-                    .get("player")
-                    .is_none_or(player_query::population_supported)
-                // The battlefield domain evaluates permanent state (counters).
-                && expression.get("where").is_none_or(permanent_filter_supported)
-                && expression
-                    .get("excludeSource")
-                    .is_none_or(Value::is_boolean)
-                && expression
-                    .get("excludeSourceController")
-                    .is_none_or(Value::is_boolean)
-                && expression
-                    .get("exclude")
-                    .is_none_or(object_expression_supported)
+        Some("boundObjects") => expression["binding"].is_string(),
+        Some("cardsDrawnThisTurn") => {
+            player_reference_supported(&expression["player"])
+                && value_kind(&expression["zone"]) == Some("hand")
+                && player_reference_supported(&expression["zone"]["player"])
         }
         Some("cardsExiledWithSource" | "triggeringCard") => true,
-        Some("referencedObject") => referenced_object::referenced_object_supported(expression),
-        Some("libraryTopCards") => card_selection::library_top_cards_supported(expression),
-        Some("graveyardEndCards") => graveyard_position::graveyard_end_cards_supported(expression),
-        Some("boundObjects") => expression["binding"].is_string(),
-        Some("decisionResult") => expression["decisionId"].is_string(),
-        Some("setDifference") => {
-            object_expression_supported(&expression["left"])
-                && object_expression_supported(&expression["right"])
-        }
-        Some("filterObjects") => {
-            object_expression_supported(&expression["objects"])
-                && prepared_card_atoms::card_filter_with_prepared_atoms_supported(
-                    &expression["where"],
-                )
-        }
         Some("cardsInZone") => {
             matches!(
                 value_kind(&expression["zone"]),
@@ -66,10 +34,42 @@ pub(in crate::engine) fn object_expression_supported(expression: &Value) -> bool
                         .is_ok()
                 })
         }
-        Some("cardsDrawnThisTurn") => {
-            player_reference_supported(&expression["player"])
-                && value_kind(&expression["zone"]) == Some("hand")
-                && player_reference_supported(&expression["zone"]["player"])
+        Some("chosenTargets" | "chosenObjects") => expression["id"].is_string(),
+        Some("decisionResult") => expression["decisionId"].is_string(),
+        Some("eachPermanent") => {
+            !(expression.get("player").is_some() && expression.get("players").is_some())
+                && expression
+                    .get("players")
+                    .is_none_or(player_query::population_supported)
+                && expression
+                    .get("player")
+                    .is_none_or(player_query::population_supported)
+                // The battlefield domain evaluates permanent state (counters).
+                && expression.get("where").is_none_or(permanent_filter_supported)
+                && expression
+                    .get("excludeSource")
+                    .is_none_or(Value::is_boolean)
+                && expression
+                    .get("excludeSourceController")
+                    .is_none_or(Value::is_boolean)
+                && expression
+                    .get("exclude")
+                    .is_none_or(object_expression_supported)
+        }
+        Some("filterObjects") => {
+            object_expression_supported(&expression["objects"])
+                && prepared_card_atoms::card_filter_with_prepared_atoms_supported(
+                    &expression["where"],
+                )
+        }
+        Some("graveyardEndCards") => graveyard_position::graveyard_end_cards_supported(expression),
+        Some("libraryTopCards") => card_selection::library_top_cards_supported(expression),
+        Some("opponentsOf") => player_reference_supported(&expression["player"]),
+        Some("referencedObject") => referenced_object::referenced_object_supported(expression),
+        Some("self" | "abilitySource") => true,
+        Some("setDifference") => {
+            object_expression_supported(&expression["left"])
+                && object_expression_supported(&expression["right"])
         }
         Some("union") => expression["sets"]
             .as_array()
@@ -146,7 +146,20 @@ pub(in crate::engine) fn target_candidates_supported(candidates: &Value) -> bool
         &source_bound_operands::with_placeholder_bindings(candidates),
     );
     match value_kind(candidates) {
-        Some("players" | "anyTarget") => true,
+        Some("cards") => {
+            (value_kind(&candidates["zone"]) == Some("anyGraveyard")
+                || matches!(
+                    value_kind(&candidates["zone"]),
+                    Some("graveyard" | "exile" | "hand")
+                ) && player_reference_supported(&candidates["zone"]["player"]))
+                && card_filter_supported(&candidates["where"])
+                && candidates
+                    .get("owner")
+                    .is_none_or(player_reference_supported)
+                && candidates
+                    .get("excludeSource")
+                    .is_none_or(Value::is_boolean)
+        }
         Some("permanents") => {
             object_relation_eval::target_filter_supported_with_relations(&candidates["where"])
                 && candidates.get("controller").is_none_or(|controller| {
@@ -174,20 +187,7 @@ pub(in crate::engine) fn target_candidates_supported(candidates: &Value) -> bool
                     .get("uniqueNameAmongController")
                     .is_none_or(Value::is_boolean)
         }
-        Some("cards") => {
-            (value_kind(&candidates["zone"]) == Some("anyGraveyard")
-                || matches!(
-                    value_kind(&candidates["zone"]),
-                    Some("graveyard" | "exile" | "hand")
-                ) && player_reference_supported(&candidates["zone"]["player"]))
-                && card_filter_supported(&candidates["where"])
-                && candidates
-                    .get("owner")
-                    .is_none_or(player_reference_supported)
-                && candidates
-                    .get("excludeSource")
-                    .is_none_or(Value::is_boolean)
-        }
+        Some("players" | "anyTarget") => true,
         Some("spells") => {
             candidates
                 .get("where")
@@ -207,7 +207,6 @@ pub(in crate::engine) fn target_candidates_supported(candidates: &Value) -> bool
                     .get("targetingControlledPermanentWhere")
                     .is_none_or(card_filter_supported)
         }
-        Some("stackObjects") => stack_filter_supported(&candidates["where"]),
         Some("stackItems") => {
             object_predicate::stack_item_candidate_filter_supported(&candidates["where"])
                 && candidates.get("singleTarget").is_none_or(Value::is_boolean)
@@ -216,6 +215,7 @@ pub(in crate::engine) fn target_candidates_supported(candidates: &Value) -> bool
                         || player_complement_reference_supported(controller)
                 })
         }
+        Some("stackObjects") => stack_filter_supported(&candidates["where"]),
         Some("union") => candidates["sets"]
             .as_array()
             .is_some_and(|sets| !sets.is_empty() && sets.iter().all(target_candidates_supported)),
@@ -247,9 +247,8 @@ pub(in crate::engine) fn target_reference_supported(reference: &Value) -> bool {
 
 pub(in crate::engine) fn player_reference_supported(reference: &Value) -> bool {
     match value_kind(reference) {
-        Some("controllerOfObject") => {
-            object_context::object_context_reference_supported(&reference["object"])
-        }
+        Some("abilityController") => true,
+        Some("chosenTarget" | "chosenObject" | "boundValue") => reference["id"].is_string(),
         Some("controllerOf" | "ownerOf") => {
             matches!(
                 value_kind(&reference["object"]),
@@ -258,22 +257,23 @@ pub(in crate::engine) fn player_reference_supported(reference: &Value) -> bool {
                 // The observed entering object: live, else last known.
                 || entry_observation::observed_object_reference_supported(&reference["object"])
         }
-        Some("abilityController") => true,
-        Some("eachPlayer") => true,
-        Some("triggeringPlayer") => true,
         Some("controllerOfAttachedPermanent") => {
             value_kind(&reference["attachment"]) == Some("self")
+        }
+        Some("controllerOfObject") => {
+            object_context::object_context_reference_supported(&reference["object"])
+        }
+        Some("eachPlayer") => true,
+        Some("filterPlayers") => {
+            effect_domains::player_designations::filtered_players_supported(reference)
         }
         Some("opponentsOf") => player_reference_supported(&reference["player"]),
         // CR 102.3: every player but the named one, teammates included.
         Some("playersExcept") => player_complement_reference_supported(reference),
-        Some("chosenTarget" | "chosenObject" | "boundValue") => reference["id"].is_string(),
-        Some("filterPlayers") => {
-            effect_domains::player_designations::filtered_players_supported(reference)
-        }
         Some("seatNeighbor") => {
             effect_domains::player_designations::seat_neighbor_supported(reference)
         }
+        Some("triggeringPlayer") => true,
         _ => false,
     }
 }
@@ -300,8 +300,8 @@ pub(in crate::engine) fn player_complement_reference_supported(reference: &Value
 
 pub(in crate::engine) fn player_set_reference_supported(reference: &Value) -> bool {
     match value_kind(reference) {
-        Some("randomPlayer") => true,
         Some("randomOpponentOf") => player_reference_supported(&reference["player"]),
+        Some("randomPlayer") => true,
         _ => player_reference_supported(reference),
     }
 }
@@ -317,28 +317,28 @@ pub(in crate::engine) fn permission_card_reference_supported(reference: &Value) 
 
 pub(in crate::engine) fn target_selection_constraint_supported(constraint: &Value) -> bool {
     match value_kind(constraint) {
+        Some("distinctPermanentControllers") => true,
         Some("sameZoneOwner") => matches!(
             constraint["zone"].as_str(),
             Some("library" | "hand" | "graveyard" | "exile" | "sideboard" | "commandZone")
         ),
+        Some("targetControllerMatchesTargetPlayer") => constraint["targetId"].is_string(),
         Some("zoneOwnerMatchesTargetController") => {
             matches!(
                 constraint["zone"].as_str(),
                 Some("library" | "hand" | "graveyard" | "exile" | "sideboard" | "commandZone")
             ) && constraint["targetId"].is_string()
         }
-        Some("targetControllerMatchesTargetPlayer") => constraint["targetId"].is_string(),
-        Some("distinctPermanentControllers") => true,
         kind if object_set_constraints::object_set_constraint_supported(kind) => true,
-        Some("distinctCardNames") => true,
-        Some("shareCardType") => true,
         Some("allOf") => object_predicate_eval::all_of_supported(
             constraint,
             target_selection_constraint_supported,
         ),
+        Some("distinctCardNames") => true,
         Some("distinctValues" | "totalAtMost" | "sharedValue") => {
             object_predicate_eval::set_constraint_supported(constraint)
         }
+        Some("shareCardType") => true,
         _ => false,
     }
 }

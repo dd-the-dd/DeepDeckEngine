@@ -37,7 +37,6 @@ pub(in crate::engine) fn filter_reads_object_history(filter: &Value) -> bool {
 
 pub(in crate::engine) fn static_object_selector_supported(objects: &Value) -> bool {
     match value_kind(objects) {
-        Some("self") => true,
         Some("attachedPermanent") => value_kind(&objects["attachment"]) == Some("self"),
         Some("permanents") => {
             permanent_filter_supported(&objects["where"])
@@ -55,6 +54,7 @@ pub(in crate::engine) fn static_object_selector_supported(objects: &Value) -> bo
                             && player_reference_supported(&controller["player"]))
                 })
         }
+        Some("self") => true,
         Some("spells") => {
             card_filter_supported(&objects["where"])
                 && objects
@@ -100,47 +100,103 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         return life_gain_replacement::life_gain_replacement_modifier_supported(modifier);
     }
     match value_kind(modifier) {
-        Some("commanderEligible") => true,
-        Some("prohibitPlayerAction") => {
-            life::prohibited_player_set_supported(&modifier["players"])
-                && life::prohibited_player_action_supported(&modifier["action"])
+        Some("attackEachCombatIfAble" | "cantAttackOwner") => {
+            value_kind(&modifier["object"]) == Some("self")
+                && modifier.get("condition").is_none_or(condition_supported)
         }
-        Some("preventPlayersDrawCards") => true,
-        Some("multiplyUnownedControlledTriggeredAbility") => {
-            player_reference_supported(&modifier["player"])
-                && integer_value(&modifier["additionalTriggers"]).is_some_and(|count| count > 0)
+        Some("attackTax") => {
+            attack_tax::protected_player_reference_supported(&modifier["protectedPlayer"])
+                && numeric_expression_supported(&modifier["amount"])
+                && modifier
+                    .get("protectPlaneswalkers")
+                    .is_none_or(Value::is_boolean)
         }
-        Some("multiplyAttachedPlayerLifeLoss") => {
-            integer_value(&modifier["factor"]).is_some_and(|factor| factor > 1)
+        Some("cantAttackSourceController") => {
+            static_object_selector_supported(&modifier["objects"])
+                && matches!(
+                    modifier["defenders"].as_str(),
+                    Some("player" | "playerAndPlaneswalkers")
+                )
         }
         Some("cantBeBlockedByMonocolored") => {
             player_reference_supported(&modifier["player"])
                 && card_filter_supported(&modifier["where"])
         }
 
-        Some("preventCreatureDamageToSelf") => value_kind(&modifier["object"]) == Some("self"),
-        Some("multiplyLifeGain") => {
-            player_reference_supported(&modifier["player"])
-                && integer_value(&modifier["factor"]).is_some_and(|factor| factor > 1)
+        Some("cantBeSacrificed") => {
+            value_kind(&modifier["object"]) == Some("self")
+                || static_object_selector_supported(&modifier["objects"])
         }
         Some("cantLoseGame") => player_reference_supported(&modifier["player"]),
-        Some("preventMinusOneCounters") => {
+        Some("commanderEligible") => true,
+        Some("controlledPermanentsEnterUntapped") => {
             player_reference_supported(&modifier["player"])
                 && card_filter_supported(&modifier["where"])
         }
-        Some("grantProtectionChosenCardType") => {
-            static_object_selector_supported(&modifier["objects"])
-                && player_reference_supported(&modifier["player"])
-                && modifier["decisionId"].is_string()
-        }
-        Some("removeLegendaryFromTokenCopy") => true,
-        Some("retainChosenBasicLandType") => modifier["decisionId"].is_string(),
         Some("convertUnspentMana") => {
             player_reference_supported(&modifier["player"])
                 && modifier["to"]
                     .as_str()
                     .is_some_and(|symbol| matches!(symbol, "W" | "U" | "B" | "R" | "G" | "C"))
         }
+        Some("defendingPlayerCombatRestriction") => {
+            defending_player_restriction::modifier_supported(modifier)
+        }
+        Some("doubleDamageFromChosenType") => {
+            player_reference_supported(&modifier["player"]) && modifier["decisionId"].is_string()
+        }
+        Some("grantCascadeToSpells") => {
+            player_reference_supported(&modifier["player"])
+                && integer_value(&modifier["minimumManaValue"]).is_some_and(|minimum| minimum >= 0)
+                && stack_filter_supported(&modifier["where"])
+        }
+        Some("grantProtectionChosenCardType") => {
+            static_object_selector_supported(&modifier["objects"])
+                && player_reference_supported(&modifier["player"])
+                && modifier["decisionId"].is_string()
+        }
+        Some("increaseControlledNoncombatDamage" | "ignoreZeroLoyaltyStateAction") => {
+            player_reference_supported(&modifier["player"])
+                && (value_kind(modifier) == Some("ignoreZeroLoyaltyStateAction")
+                    || integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0))
+        }
+        Some("increaseDamageBySourceCounter") => {
+            player_reference_supported(&modifier["player"])
+                && value_kind(&modifier["counterSource"]) == Some("self")
+                && modifier["counter"].is_string()
+        }
+        Some("maximumHandSize") => {
+            player_reference_supported(&modifier["player"])
+                && integer_value(&modifier["amount"]).is_some_and(|amount| amount >= 0)
+        }
+        Some("multiplyAttachedPlayerLifeLoss") => {
+            integer_value(&modifier["factor"]).is_some_and(|factor| factor > 1)
+        }
+        Some("multiplyLifeGain") => {
+            player_reference_supported(&modifier["player"])
+                && integer_value(&modifier["factor"]).is_some_and(|factor| factor > 1)
+        }
+        Some("multiplyUnownedControlledTriggeredAbility") => {
+            player_reference_supported(&modifier["player"])
+                && integer_value(&modifier["additionalTriggers"]).is_some_and(|count| count > 0)
+        }
+        Some("noMaximumHandSize") => player_reference_supported(&modifier["player"]),
+        Some("playCardsFromTopLibrary") => {
+            player_reference_supported(&modifier["player"])
+                && card_filter_supported(&modifier["where"])
+        }
+        Some("preventCreatureDamageToSelf") => value_kind(&modifier["object"]) == Some("self"),
+        Some("preventMinusOneCounters") => {
+            player_reference_supported(&modifier["player"])
+                && card_filter_supported(&modifier["where"])
+        }
+        Some("preventPlayersDrawCards") => true,
+        Some("prohibitPlayerAction") => {
+            life::prohibited_player_set_supported(&modifier["players"])
+                && life::prohibited_player_action_supported(&modifier["action"])
+        }
+        Some("removeLegendaryFromTokenCopy") => true,
+        Some("retainChosenBasicLandType") => modifier["decisionId"].is_string(),
         Some("retainUnspentMana") => {
             player_reference_supported(&modifier["player"])
                 && modifier["symbols"].as_array().is_some_and(|symbols| {
@@ -152,67 +208,11 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                         })
                 })
         }
-        Some("noMaximumHandSize") => player_reference_supported(&modifier["player"]),
-        Some("maximumHandSize") => {
-            player_reference_supported(&modifier["player"])
-                && integer_value(&modifier["amount"]).is_some_and(|amount| amount >= 0)
-        }
         Some("revealHands") => player_reference_supported(&modifier["players"]),
-        Some("grantCascadeToSpells") => {
-            player_reference_supported(&modifier["player"])
-                && integer_value(&modifier["minimumManaValue"]).is_some_and(|minimum| minimum >= 0)
-                && stack_filter_supported(&modifier["where"])
-        }
-        Some("playCardsFromTopLibrary") => {
-            player_reference_supported(&modifier["player"])
-                && card_filter_supported(&modifier["where"])
-        }
-        Some("controlledPermanentsEnterUntapped") => {
-            player_reference_supported(&modifier["player"])
-                && card_filter_supported(&modifier["where"])
-        }
         Some("suppressTriggerCreation") => {
             value_kind(&modifier["causedBy"]) == Some("enterBattlefield")
                 && value_kind(&modifier["causedBy"]["object"]) == Some("eventObject")
                 && card_filter_supported(&modifier["causedBy"]["object"]["where"])
-        }
-        Some("attackEachCombatIfAble" | "cantAttackOwner") => {
-            value_kind(&modifier["object"]) == Some("self")
-                && modifier.get("condition").is_none_or(condition_supported)
-        }
-        Some("cantBeSacrificed") => {
-            value_kind(&modifier["object"]) == Some("self")
-                || static_object_selector_supported(&modifier["objects"])
-        }
-        Some("defendingPlayerCombatRestriction") => {
-            defending_player_restriction::modifier_supported(modifier)
-        }
-        Some("cantAttackSourceController") => {
-            static_object_selector_supported(&modifier["objects"])
-                && matches!(
-                    modifier["defenders"].as_str(),
-                    Some("player" | "playerAndPlaneswalkers")
-                )
-        }
-        Some("attackTax") => {
-            attack_tax::protected_player_reference_supported(&modifier["protectedPlayer"])
-                && numeric_expression_supported(&modifier["amount"])
-                && modifier
-                    .get("protectPlaneswalkers")
-                    .is_none_or(Value::is_boolean)
-        }
-        Some("increaseDamageBySourceCounter") => {
-            player_reference_supported(&modifier["player"])
-                && value_kind(&modifier["counterSource"]) == Some("self")
-                && modifier["counter"].is_string()
-        }
-        Some("doubleDamageFromChosenType") => {
-            player_reference_supported(&modifier["player"]) && modifier["decisionId"].is_string()
-        }
-        Some("increaseControlledNoncombatDamage" | "ignoreZeroLoyaltyStateAction") => {
-            player_reference_supported(&modifier["player"])
-                && (value_kind(modifier) == Some("ignoreZeroLoyaltyStateAction")
-                    || integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0))
         }
         Some(
             "skipDrawStep"
@@ -225,15 +225,13 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                 && (value_kind(modifier) != Some("redirectPlayerDamageToAttachedPermanent")
                     || value_kind(&modifier["attachment"]) == Some("self"))
         }
-        Some("ignoreLegendRuleForSubtype") => {
-            player_reference_supported(&modifier["player"]) && modifier["subtype"].is_string()
+        Some("attackAlone") => static_object_selector_supported(&modifier["object"]),
+        Some("controlAttachedPermanent") => value_kind(&modifier["attachment"]) == Some("self"),
+        Some("copyAttachedFromStoredCreature") => {
+            value_kind(&modifier["attachment"]) == Some("self")
+                && modifier["decisionId"].is_string()
         }
-        Some("preventOpponentDamageAmount") => {
-            player_reference_supported(&modifier["player"])
-                && integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
-        }
-        Some("preventOpponentForcedSacrifice") => player_reference_supported(&modifier["player"]),
-
+        Some("dungeonEntryRestriction") => modifier["procedure"].is_string(),
         Some("exileOpponentCreatureInsteadOfDying") => {
             player_reference_supported(&modifier["player"])
                 && modifier.get("where").is_none_or(card_filter_supported)
@@ -241,23 +239,22 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                     .get("onReplaced")
                     .is_none_or(triggered_rule_supported)
         }
+        Some("gemstoneCavernsOpeningHand" | "lookAtTopLibrary" | "castChosenCreatureFromTop") => {
+            player_reference_supported(&modifier["player"])
+        }
+        Some("goadAttachedPermanent") => value_kind(&modifier["attachment"]) == Some("self"),
+        Some("goadedOpponentsCantBlock") => player_reference_supported(&modifier["player"]),
         Some("grantFirstTapCounterTrigger") => player_reference_supported(&modifier["player"]),
 
-        Some("goadedOpponentsCantBlock") => player_reference_supported(&modifier["player"]),
-        Some("reduceEquipmentTargetingActivation") => {
-            static_object_selector_supported(&modifier["object"])
-                && integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
-                && modifier
-                    .get("abilityKind")
-                    .is_none_or(|kind| kind.as_str() == Some("equip"))
+        Some("grantWardToCounteredPermanents") => {
+            player_reference_supported(&modifier["player"])
+                && value_kind(&modifier["cost"]) == Some("payMana")
+                && modifier["cost"]["manaCost"]
+                    .as_str()
+                    .is_some_and(|cost| parse_mana_requirement(cost).is_some())
         }
-        Some("reduceAuraTargetingCasting") => {
-            static_object_selector_supported(&modifier["object"])
-                && integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
-        }
-        Some("copyAttachedFromStoredCreature") => {
-            value_kind(&modifier["attachment"]) == Some("self")
-                && modifier["decisionId"].is_string()
+        Some("ignoreLegendRuleForSubtype") => {
+            player_reference_supported(&modifier["player"]) && modifier["subtype"].is_string()
         }
         Some("increaseOpponentPlaneswalkerLoyaltyActivationCost") => {
             integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
@@ -266,23 +263,26 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
             player_reference_supported(&modifier["player"])
                 && integer_value(&modifier["maximum"]).is_some_and(|maximum| maximum > 0)
         }
-        Some("attackAlone") => static_object_selector_supported(&modifier["object"]),
         Some("minimumBlockers") => {
             static_object_selector_supported(&modifier["objects"])
                 && integer_value(&modifier["count"]).is_some_and(|count| count > 1)
         }
-        Some("goadAttachedPermanent") => value_kind(&modifier["attachment"]) == Some("self"),
-        Some("controlAttachedPermanent") => value_kind(&modifier["attachment"]) == Some("self"),
-        Some("dungeonEntryRestriction") => modifier["procedure"].is_string(),
-        Some("grantWardToCounteredPermanents") => {
+        Some("preventOpponentDamageAmount") => {
             player_reference_supported(&modifier["player"])
-                && value_kind(&modifier["cost"]) == Some("payMana")
-                && modifier["cost"]["manaCost"]
-                    .as_str()
-                    .is_some_and(|cost| parse_mana_requirement(cost).is_some())
+                && integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
         }
-        Some("gemstoneCavernsOpeningHand" | "lookAtTopLibrary" | "castChosenCreatureFromTop") => {
-            player_reference_supported(&modifier["player"])
+        Some("preventOpponentForcedSacrifice") => player_reference_supported(&modifier["player"]),
+
+        Some("reduceAuraTargetingCasting") => {
+            static_object_selector_supported(&modifier["object"])
+                && integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
+        }
+        Some("reduceEquipmentTargetingActivation") => {
+            static_object_selector_supported(&modifier["object"])
+                && integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
+                && modifier
+                    .get("abilityKind")
+                    .is_none_or(|kind| kind.as_str() == Some("equip"))
         }
         Some(
             "doesNotUntap"
@@ -294,18 +294,190 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
             static_object_selector_supported(&modifier["objects"])
                 && modifier.get("condition").is_none_or(condition_supported)
         }
+        Some("addAllBasicLandTypes") => static_object_selector_supported(&modifier["objects"]),
+        Some("addCardType") => {
+            static_object_selector_supported(&modifier["objects"])
+                && modifier["cardType"].is_string()
+                && modifier.get("condition").is_none_or(condition_supported)
+        }
+        Some("addChosenSubtype") => {
+            value_kind(&modifier["object"]) == Some("self")
+                && value_kind(&modifier["choice"]) == Some("chosenCreatureType")
+                && modifier["choice"]["decisionId"].is_string()
+        }
+        Some("addEnteringCounters") => {
+            static_object_selector_supported(&modifier["objects"])
+                && modifier["counter"].is_string()
+                && numeric_expression_supported(&modifier["count"])
+        }
+        Some("addSubtype") => {
+            static_object_selector_supported(&modifier["objects"])
+                && modifier["subtype"].is_string()
+                && modifier.get("condition").is_none_or(condition_supported)
+        }
+        Some("addSupertype") => {
+            static_object_selector_supported(&modifier["objects"])
+                && modifier["supertype"].is_string()
+        }
+        Some("additionalActivation" | "reduceActivationCost") => {
+            static_object_selector_supported(&modifier["objects"])
+                && modifier["abilityClass"].is_string()
+                && integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
+        }
+        Some("additionalActivationCost") => {
+            player_reference_supported(&modifier["players"])
+                && value_kind(&modifier["abilities"]) == Some("activatedAbilities")
+                && static_card_filter_supported(&modifier["abilities"]["sourceWhere"])
+                && value_kind(&modifier["abilities"]["where"]) == Some("not")
+                && value_kind(&modifier["abilities"]["where"]["operand"]) == Some("isManaAbility")
+                && cost_supported(&modifier["cost"])
+        }
+        Some("additionalCastingCost") => {
+            casting_cost::spell_target_modifier_supported(modifier)
+                && player_reference_supported(&modifier["players"])
+                && static_card_filter_supported(&modifier["where"])
+                && cost_supported(&modifier["cost"])
+                && modifier.get("condition").is_none_or(condition_supported)
+        }
+        Some("additionalLandPlay") => {
+            player_static_modifiers::static_player_population_supported(&modifier["player"])
+                && integer_value(&modifier["count"]).is_some_and(|count| count > 0)
+        }
+        Some("allStackObjectsCantBeCountered") => true,
         Some("allowAttackWithDefender") => {
             static_object_selector_supported(&modifier["objects"])
                 && modifier.get("condition").is_none_or(condition_supported)
+        }
+        Some("assignCombatDamageUsingAbsolutePower") => {
+            static_object_selector_supported(&modifier["objects"])
         }
         Some("assignCombatDamageUsingToughness") => {
             static_object_selector_supported(&modifier["objects"])
                 && modifier["onlyIfToughnessGreater"].is_boolean()
         }
-        Some("assignCombatDamageUsingAbsolutePower") => {
-            static_object_selector_supported(&modifier["objects"])
+        Some("attachedCombatDamageExileDamagedCreature") => {
+            value_kind(&modifier["attachment"]) == Some("self")
         }
+        Some("attachedDamageDraw") => value_kind(&modifier["attachment"]) == Some("self"),
+        Some("blockCapacity") => combat_requirements::block_capacity_modifier_supported(modifier),
+        Some("blockRestriction") => {
+            static_object_selector_supported(&source_bound_operands::with_placeholder_bindings(
+                &modifier["attackers"],
+            )) && static_object_selector_supported(
+                &source_bound_operands::with_placeholder_bindings(&modifier["blockers"]),
+            )
+        }
+        Some("cantBeBlocked") => {
+            value_kind(&modifier["object"]) == Some("self")
+                && modifier.get("condition").is_none_or(condition_supported)
+        }
+        Some("cantBeCountered") => {
+            value_kind(&modifier["objects"]) == Some("spells")
+                && player_reference_supported(&modifier["objects"]["controller"])
+                && modifier["objects"]
+                    .get("where")
+                    .is_none_or(card_filter_supported)
+        }
+        Some("cantBeTargeted" | "cantBecomeUntapped") => {
+            static_object_prohibitions::static_object_prohibition_supported(modifier)
+                .unwrap_or(false)
+        }
+        Some("castLimitPerTurn") => {
+            player_static_modifiers::static_player_population_supported(&modifier["players"])
+                && card_filter_supported(&modifier["where"])
+                && integer_value(&modifier["maximum"]).is_some_and(|maximum| maximum > 0)
+        }
+        Some("castOnlyDuringOwnTurn") => value_kind(&modifier["players"]) == Some("eachPlayer"),
+        Some("castingPermission") => {
+            player_reference_supported(&modifier["players"])
+                && matches!(
+                    modifier["sourceZone"].as_str(),
+                    Some("hand" | "graveyard" | "exile")
+                )
+                && static_card_filter_supported(&modifier["where"])
+                && modifier["withoutPayingManaCost"].is_boolean()
+                && modifier["asThoughFlash"].is_boolean()
+                && modifier
+                    .get("duringControllerTurnOnly")
+                    .is_none_or(Value::is_boolean)
+                && modifier.get("linkedToSource").is_none_or(Value::is_boolean)
+                && modifier.get("onceEachTurn").is_none_or(Value::is_boolean)
+                && modifier
+                    .get("additionalCost")
+                    .is_none_or(resolution_optional_card_cost_supported)
+        }
+
         Some("combatNonmanaActionsProhibited") => true,
+        Some("grantAbility") => {
+            value_kind(&modifier["objects"]) == Some("permanents")
+                && value_kind(&modifier["objects"]["where"]) == Some("and")
+                && modifier["objects"]["where"]["operands"]
+                    .as_array()
+                    .is_some_and(|operands| {
+                        operands.len() == 2
+                            && value_kind(&operands[0]) == Some("cardTypeContains")
+                            && operands[0]["value"].as_str() == Some("Land")
+                            && value_kind(&operands[1]) == Some("nameEquals")
+                            && stored_decision_reference_supported(&operands[1]["value"])
+                    })
+                && mana_rule_supported(&modifier["ability"])
+        }
+        Some("grantActivatedAbilitiesFromLinkedExile") => {
+            static_object_selector_supported(&modifier["objects"])
+                && value_kind(&modifier["cards"]) == Some("cards")
+                && value_kind(&modifier["cards"]["zone"]) == Some("exile")
+                && card_filter_supported(&modifier["cards"]["where"])
+                && value_kind(&modifier["cards"]["linkedSource"]) == Some("self")
+        }
+        Some("grantActivatedAbilitiesFromZone") => {
+            static_object_selector_supported(&modifier["objects"])
+                && value_kind(&modifier["cards"]) == Some("cards")
+                && matches!(
+                    value_kind(&modifier["cards"]["zone"]),
+                    Some("graveyard" | "exile")
+                )
+                && player_reference_supported(&modifier["cards"]["zone"]["player"])
+                && card_filter_supported(&modifier["cards"]["where"])
+        }
+        Some("grantActivatedAbility") => {
+            static_object_selector_supported(&modifier["objects"])
+                && (activated_rule_supported(&modifier["ability"])
+                    || mana_rule_supported(&modifier["ability"]))
+        }
+        Some("grantConspire") => {
+            value_kind(&modifier["spells"]) == Some("spells")
+                && player_reference_supported(&modifier["spells"]["controller"])
+                && stack_filter_supported(&modifier["spells"]["where"])
+        }
+        Some("grantConvoke" | "grantImprovise") => {
+            value_kind(&modifier["spells"]) == Some("spells")
+                && player_reference_supported(&modifier["spells"]["controller"])
+                && stack_filter_supported(&modifier["spells"]["where"])
+        }
+        Some("grantFlashCasting") => {
+            player_reference_supported(&modifier["player"])
+                && card_filter_supported(&modifier["where"])
+                && modifier["firstEachTurn"].is_boolean()
+                && modifier.get("condition").is_none_or(condition_supported)
+        }
+        Some("grantFlashbackInGraveyard") => {
+            player_reference_supported(&modifier["player"])
+                && card_filter_supported(&modifier["where"])
+                && (value_kind(&modifier["cost"]) == Some("manaCostOfCard")
+                    || cost_supported(&modifier["cost"]))
+                && modifier
+                    .get("duringControllerTurnOnly")
+                    .is_none_or(Value::is_boolean)
+        }
+        Some("grantKeyword") => {
+            static_keyword_selector_supported(&modifier["objects"])
+                && (keyword_kind_supported(&json!({ "kind": modifier["keyword"] }))
+                    || modifier["keyword"].as_str() == Some("myriad"))
+                && modifier.get("condition").is_none_or(condition_supported)
+        }
+        Some("grantKeywordAbility" | "grantStaticAbility") => {
+            effective_rules::granted_rule_modifier_supported(modifier).unwrap_or(false)
+        }
         Some("grantKeywordToSpells") => {
             player_reference_supported(&modifier["player"])
                 && static_card_filter_supported(&modifier["where"])
@@ -313,55 +485,66 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                     .as_str()
                     .is_some_and(|keyword| keyword_kind_supported(&json!({ "kind": keyword })))
         }
+        Some("grantManaAbility") => {
+            static_object_selector_supported(&modifier["objects"])
+                && mana_value_supported(&modifier["mana"])
+                && modifier.get("spendRestriction").is_none_or(|restriction| {
+                    value_kind(restriction) == Some("castSpell")
+                        && card_filter_supported(&restriction["where"])
+                })
+                && modifier.get("condition").is_none_or(condition_supported)
+        }
+        Some("grantProtection") => {
+            static_object_selector_supported(&modifier["objects"])
+                && modifier["from"]
+                    .as_array()
+                    .is_some_and(|values| !values.is_empty() && values.iter().all(Value::is_string))
+        }
+        Some("grantReplicate") => {
+            value_kind(&modifier["spells"]) == Some("spells")
+                && player_reference_supported(&modifier["spells"]["controller"])
+                && stack_filter_supported(&modifier["spells"]["where"])
+                && value_kind(&modifier["cost"]) == Some("payMana")
+                && modifier["cost"]["manaCost"]
+                    .as_str()
+                    .is_some_and(|cost| parse_mana_requirement(cost).is_some())
+        }
         Some("grantRiot") => static_object_selector_supported(&modifier["objects"]),
-        Some("blockCapacity") => combat_requirements::block_capacity_modifier_supported(modifier),
-        Some("allStackObjectsCantBeCountered") => true,
-        Some("grantKeyword") => {
-            static_keyword_selector_supported(&modifier["objects"])
-                && (keyword_kind_supported(&json!({ "kind": modifier["keyword"] }))
-                    || modifier["keyword"].as_str() == Some("myriad"))
-                && modifier.get("condition").is_none_or(condition_supported)
-        }
-        Some("setBasePowerToughness") => {
+        Some("grantTriggeredAbility") => {
             static_object_selector_supported(&modifier["objects"])
-                && numeric_expression_supported(&modifier["power"])
-                && numeric_expression_supported(&modifier["toughness"])
-                && modifier.get("condition").is_none_or(condition_supported)
+                && triggered_rule_supported(&modifier["ability"])
         }
-        Some("setPower") => {
+        Some("grantWard") => {
             static_object_selector_supported(&modifier["objects"])
-                && numeric_expression_supported(&modifier["power"])
-                && modifier.get("condition").is_none_or(condition_supported)
+                && ward_ability_supported(&json!({
+                    "kind": "ward",
+                    "cost": modifier["cost"].clone(),
+                }))
         }
-        // Only a characteristic-defining ability sets toughness alone.
-        Some("setToughness") => {
-            modifier["layer"].as_str() == Some("7a")
-                && value_kind(&modifier["objects"]) == Some("self")
-                && numeric_expression_supported(&modifier["toughness"])
-        }
-        Some("setStoredColor") => {
+        Some("ignoreHexproof" | "suppressWard") => {
             static_object_selector_supported(&modifier["objects"])
-                && modifier["decisionId"].is_string()
         }
-        Some("setColor") => {
-            static_object_selector_supported(&modifier["objects"])
-                && modifier["colors"]
-                    .as_array()
-                    .is_some_and(|colors| colors.iter().all(Value::is_string))
+        Some("increaseDrawReplacementCount") => {
+            player_reference_supported(&modifier["player"])
+                && integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
         }
-        Some("setSubtypes") => {
-            static_object_selector_supported(&modifier["objects"])
-                && modifier["subtypes"]
-                    .as_array()
-                    .is_some_and(|subtypes| subtypes.iter().all(Value::is_string))
+        Some("increaseEachDrawCount") => {
+            player_reference_supported(&modifier["player"])
+                && integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
+                && modifier
+                    .get("exceptFirstInDrawStep")
+                    .is_none_or(Value::is_boolean)
         }
-        Some("setName") => {
-            static_object_selector_supported(&modifier["objects"]) && modifier["name"].is_string()
+        Some("lookAtFaceDownAnyTime") => {
+            hidden_visibility::face_down_look_modifier_supported(modifier)
         }
-        Some("attachedDamageDraw") => value_kind(&modifier["attachment"]) == Some("self"),
-        Some("attachedCombatDamageExileDamagedCreature") => {
-            value_kind(&modifier["attachment"]) == Some("self")
+        Some("minimumCastingMana") => {
+            player_reference_supported(&modifier["players"])
+                && static_card_filter_supported(&modifier["where"])
+                && integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
+                && modifier["whileSourceUntapped"].is_boolean()
         }
+        Some("modifyActivationCost") => casting_cost::modify_activation_cost_supported(modifier),
         Some("modifyPowerToughness") => {
             static_object_selector_supported(&modifier["objects"])
                 && numeric_expression_supported(&modifier["power"])
@@ -372,25 +555,45 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
             static_object_selector_supported(&modifier["objects"])
                 && integer_value(&modifier["maximum"]).is_some_and(|maximum| maximum > 0)
         }
-        Some("grantProtection") => {
-            static_object_selector_supported(&modifier["objects"])
-                && modifier["from"]
-                    .as_array()
-                    .is_some_and(|values| !values.is_empty() && values.iter().all(Value::is_string))
+        Some("multiplyManaProduction") => {
+            player_reference_supported(&modifier["player"])
+                && integer_value(&modifier["factor"]).is_some_and(|factor| factor > 1)
         }
-        Some("cantBeBlocked") => {
-            value_kind(&modifier["object"]) == Some("self")
-                && modifier.get("condition").is_none_or(condition_supported)
+        Some("multiplyMill") => {
+            value_kind(&modifier["players"]) == Some("opponentsOf")
+                && player_reference_supported(&modifier["players"]["player"])
+                && integer_value(&modifier["factor"]).is_some_and(|factor| factor > 1)
         }
+        Some("multiplyTriggeredAbility") => {
+            static_object_selector_supported(&modifier["sources"])
+                && integer_value(&modifier["additionalTriggers"]).is_some_and(|count| count > 0)
+                && modifier
+                    .get("eventWhere")
+                    .is_none_or(|event| match value_kind(event) {
+                        Some("lifeGained") => player_reference_supported(&event["player"]),
+                        Some("permanentEntered") => card_filter_supported(&event["where"]),
+                        _ => false,
+                    })
+        }
+        Some("nonbasicLandsBecomeMountains") => condition_supported(&modifier["condition"]),
+        Some("nonbasicLandsEnterTapped") => true,
         Some("optionalUntap" | "blockByLowerPowerRestriction") => {
             value_kind(&modifier["object"]) == Some("self")
         }
-        Some("cantBeCountered") => {
-            value_kind(&modifier["objects"]) == Some("spells")
-                && player_reference_supported(&modifier["objects"]["controller"])
-                && modifier["objects"]
-                    .get("where")
-                    .is_none_or(card_filter_supported)
+        Some("permanentsEnterTapped") => static_object_selector_supported(&modifier["objects"]),
+        Some("playLandsFromGraveyard") => player_reference_supported(&modifier["player"]),
+        Some("preventDamage") => {
+            static_object_selector_supported(&modifier["objects"])
+                && modifier.get("combatOnly").is_none_or(Value::is_boolean)
+        }
+
+        Some("prohibitActivation") => {
+            value_kind(&modifier["abilities"]) == Some("activatedAbilities")
+                && static_card_filter_supported(&modifier["abilities"]["sourceWhere"])
+                && (modifier["abilities"]["where"].is_null()
+                    || value_kind(&modifier["abilities"]["where"]) == Some("not")
+                        && value_kind(&modifier["abilities"]["where"]["operand"])
+                            == Some("isManaAbility"))
         }
         Some("prohibitCast") => {
             value_kind(&modifier["players"]) == Some("opponentsOf")
@@ -426,53 +629,6 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
             card_filter_supported(&modifier["where"])
                 && modifier["destination"].as_str() == Some("exile")
         }
-        Some("ignoreHexproof" | "suppressWard") => {
-            static_object_selector_supported(&modifier["objects"])
-        }
-        Some("preventDamage") => {
-            static_object_selector_supported(&modifier["objects"])
-                && modifier.get("combatOnly").is_none_or(Value::is_boolean)
-        }
-
-        Some("multiplyMill") => {
-            value_kind(&modifier["players"]) == Some("opponentsOf")
-                && player_reference_supported(&modifier["players"]["player"])
-                && integer_value(&modifier["factor"]).is_some_and(|factor| factor > 1)
-        }
-        Some("blockRestriction") => {
-            static_object_selector_supported(&source_bound_operands::with_placeholder_bindings(
-                &modifier["attackers"],
-            )) && static_object_selector_supported(
-                &source_bound_operands::with_placeholder_bindings(&modifier["blockers"]),
-            )
-        }
-        Some("multiplyTriggeredAbility") => {
-            static_object_selector_supported(&modifier["sources"])
-                && integer_value(&modifier["additionalTriggers"]).is_some_and(|count| count > 0)
-                && modifier
-                    .get("eventWhere")
-                    .is_none_or(|event| match value_kind(event) {
-                        Some("permanentEntered") => card_filter_supported(&event["where"]),
-                        Some("lifeGained") => player_reference_supported(&event["player"]),
-                        _ => false,
-                    })
-        }
-        Some("additionalLandPlay") => {
-            player_static_modifiers::static_player_population_supported(&modifier["player"])
-                && integer_value(&modifier["count"]).is_some_and(|count| count > 0)
-        }
-        Some("increaseDrawReplacementCount") => {
-            player_reference_supported(&modifier["player"])
-                && integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
-        }
-        Some("increaseEachDrawCount") => {
-            player_reference_supported(&modifier["player"])
-                && integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
-                && modifier
-                    .get("exceptFirstInDrawStep")
-                    .is_none_or(Value::is_boolean)
-        }
-        Some("playLandsFromGraveyard") => player_reference_supported(&modifier["player"]),
         Some("reduceCastingCost") => {
             player_query::population_supported(&modifier["player"])
                 && card_filter_supported(&modifier["where"])
@@ -503,181 +659,29 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                 && modifier.get("excludeSource").is_none_or(Value::is_boolean)
                 && modifier.get("condition").is_none_or(condition_supported)
         }
-        Some("additionalCastingCost") => {
-            casting_cost::spell_target_modifier_supported(modifier)
-                && player_reference_supported(&modifier["players"])
-                && static_card_filter_supported(&modifier["where"])
-                && cost_supported(&modifier["cost"])
-                && modifier.get("condition").is_none_or(condition_supported)
-        }
-        Some("additionalActivationCost") => {
-            player_reference_supported(&modifier["players"])
-                && value_kind(&modifier["abilities"]) == Some("activatedAbilities")
-                && static_card_filter_supported(&modifier["abilities"]["sourceWhere"])
-                && value_kind(&modifier["abilities"]["where"]) == Some("not")
-                && value_kind(&modifier["abilities"]["where"]["operand"]) == Some("isManaAbility")
-                && cost_supported(&modifier["cost"])
-        }
-        Some("modifyActivationCost") => casting_cost::modify_activation_cost_supported(modifier),
-        Some("additionalActivation" | "reduceActivationCost") => {
-            static_object_selector_supported(&modifier["objects"])
-                && modifier["abilityClass"].is_string()
-                && integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
-        }
-        Some("minimumCastingMana") => {
-            player_reference_supported(&modifier["players"])
-                && static_card_filter_supported(&modifier["where"])
-                && integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
-                && modifier["whileSourceUntapped"].is_boolean()
-        }
-        Some("castingPermission") => {
-            player_reference_supported(&modifier["players"])
-                && matches!(
-                    modifier["sourceZone"].as_str(),
-                    Some("hand" | "graveyard" | "exile")
-                )
-                && static_card_filter_supported(&modifier["where"])
-                && modifier["withoutPayingManaCost"].is_boolean()
-                && modifier["asThoughFlash"].is_boolean()
-                && modifier
-                    .get("duringControllerTurnOnly")
-                    .is_none_or(Value::is_boolean)
-                && modifier.get("linkedToSource").is_none_or(Value::is_boolean)
-                && modifier.get("onceEachTurn").is_none_or(Value::is_boolean)
-                && modifier
-                    .get("additionalCost")
-                    .is_none_or(resolution_optional_card_cost_supported)
-        }
-
-        Some("castOnlyDuringOwnTurn") => value_kind(&modifier["players"]) == Some("eachPlayer"),
-        Some("castLimitPerTurn") => {
-            player_static_modifiers::static_player_population_supported(&modifier["players"])
-                && card_filter_supported(&modifier["where"])
-                && integer_value(&modifier["maximum"]).is_some_and(|maximum| maximum > 0)
-        }
-        Some("addChosenSubtype") => {
-            value_kind(&modifier["object"]) == Some("self")
-                && value_kind(&modifier["choice"]) == Some("chosenCreatureType")
-                && modifier["choice"]["decisionId"].is_string()
-        }
         Some("removeCardTypeWhile") => {
             value_kind(&modifier["object"]) == Some("self")
                 && modifier["cardType"].is_string()
                 && condition_supported(&modifier["condition"])
         }
-        Some("grantConspire") => {
-            value_kind(&modifier["spells"]) == Some("spells")
-                && player_reference_supported(&modifier["spells"]["controller"])
-                && stack_filter_supported(&modifier["spells"]["where"])
+        Some("replaceGraveyardDestination") => {
+            replacement_pipeline::graveyard_destination_modifier_supported(modifier)
         }
-        Some("grantConvoke" | "grantImprovise") => {
-            value_kind(&modifier["spells"]) == Some("spells")
-                && player_reference_supported(&modifier["spells"]["controller"])
-                && stack_filter_supported(&modifier["spells"]["where"])
-        }
-        Some("grantReplicate") => {
-            value_kind(&modifier["spells"]) == Some("spells")
-                && player_reference_supported(&modifier["spells"]["controller"])
-                && stack_filter_supported(&modifier["spells"]["where"])
-                && value_kind(&modifier["cost"]) == Some("payMana")
-                && modifier["cost"]["manaCost"]
-                    .as_str()
-                    .is_some_and(|cost| parse_mana_requirement(cost).is_some())
-        }
-        Some("grantActivatedAbilitiesFromZone") => {
+        Some("setAllColors") => static_object_selector_supported(&modifier["objects"]),
+        Some("setBasePowerToughness") => {
             static_object_selector_supported(&modifier["objects"])
-                && value_kind(&modifier["cards"]) == Some("cards")
-                && matches!(
-                    value_kind(&modifier["cards"]["zone"]),
-                    Some("graveyard" | "exile")
-                )
-                && player_reference_supported(&modifier["cards"]["zone"]["player"])
-                && card_filter_supported(&modifier["cards"]["where"])
+                && numeric_expression_supported(&modifier["power"])
+                && numeric_expression_supported(&modifier["toughness"])
+                && modifier.get("condition").is_none_or(condition_supported)
         }
-        Some("grantActivatedAbility") => {
+        Some("setCardTypes" | "modifySubtypeSet") => {
+            GameEngine::static_type_modifier_supported(modifier)
+        }
+        Some("setColor") => {
             static_object_selector_supported(&modifier["objects"])
-                && (activated_rule_supported(&modifier["ability"])
-                    || mana_rule_supported(&modifier["ability"]))
-        }
-        Some("grantFlashbackInGraveyard") => {
-            player_reference_supported(&modifier["player"])
-                && card_filter_supported(&modifier["where"])
-                && (value_kind(&modifier["cost"]) == Some("manaCostOfCard")
-                    || cost_supported(&modifier["cost"]))
-                && modifier
-                    .get("duringControllerTurnOnly")
-                    .is_none_or(Value::is_boolean)
-        }
-        Some("grantWard") => {
-            static_object_selector_supported(&modifier["objects"])
-                && ward_ability_supported(&json!({
-                    "kind": "ward",
-                    "cost": modifier["cost"].clone(),
-                }))
-        }
-        Some("prohibitActivation") => {
-            value_kind(&modifier["abilities"]) == Some("activatedAbilities")
-                && static_card_filter_supported(&modifier["abilities"]["sourceWhere"])
-                && (modifier["abilities"]["where"].is_null()
-                    || value_kind(&modifier["abilities"]["where"]) == Some("not")
-                        && value_kind(&modifier["abilities"]["where"]["operand"])
-                            == Some("isManaAbility"))
-        }
-        Some("spendManaAsAnyColorForActivatedAbilities") => {
-            static_object_selector_supported(&modifier["objects"])
-        }
-        Some("grantActivatedAbilitiesFromLinkedExile") => {
-            static_object_selector_supported(&modifier["objects"])
-                && value_kind(&modifier["cards"]) == Some("cards")
-                && value_kind(&modifier["cards"]["zone"]) == Some("exile")
-                && card_filter_supported(&modifier["cards"]["where"])
-                && value_kind(&modifier["cards"]["linkedSource"]) == Some("self")
-        }
-        Some("grantAbility") => {
-            value_kind(&modifier["objects"]) == Some("permanents")
-                && value_kind(&modifier["objects"]["where"]) == Some("and")
-                && modifier["objects"]["where"]["operands"]
+                && modifier["colors"]
                     .as_array()
-                    .is_some_and(|operands| {
-                        operands.len() == 2
-                            && value_kind(&operands[0]) == Some("cardTypeContains")
-                            && operands[0]["value"].as_str() == Some("Land")
-                            && value_kind(&operands[1]) == Some("nameEquals")
-                            && stored_decision_reference_supported(&operands[1]["value"])
-                    })
-                && mana_rule_supported(&modifier["ability"])
-        }
-        Some("grantTriggeredAbility") => {
-            static_object_selector_supported(&modifier["objects"])
-                && triggered_rule_supported(&modifier["ability"])
-        }
-        Some("grantKeywordAbility" | "grantStaticAbility") => {
-            effective_rules::granted_rule_modifier_supported(modifier).unwrap_or(false)
-        }
-        Some("grantManaAbility") => {
-            static_object_selector_supported(&modifier["objects"])
-                && mana_value_supported(&modifier["mana"])
-                && modifier.get("spendRestriction").is_none_or(|restriction| {
-                    value_kind(restriction) == Some("castSpell")
-                        && card_filter_supported(&restriction["where"])
-                })
-                && modifier.get("condition").is_none_or(condition_supported)
-        }
-        Some("grantFlashCasting") => {
-            player_reference_supported(&modifier["player"])
-                && card_filter_supported(&modifier["where"])
-                && modifier["firstEachTurn"].is_boolean()
-                && modifier.get("condition").is_none_or(condition_supported)
-        }
-        Some("addCardType") => {
-            static_object_selector_supported(&modifier["objects"])
-                && modifier["cardType"].is_string()
-                && modifier.get("condition").is_none_or(condition_supported)
-        }
-        Some("addSubtype") => {
-            static_object_selector_supported(&modifier["objects"])
-                && modifier["subtype"].is_string()
-                && modifier.get("condition").is_none_or(condition_supported)
+                    .is_some_and(|colors| colors.iter().all(Value::is_string))
         }
         Some("setLandSubtype") => {
             static_object_selector_supported(&modifier["objects"])
@@ -686,38 +690,34 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                     Some("Plains" | "Island" | "Swamp" | "Mountain" | "Forest")
                 )
         }
-        Some("addSupertype") => {
+        Some("setName") => {
+            static_object_selector_supported(&modifier["objects"]) && modifier["name"].is_string()
+        }
+        Some("setPower") => {
             static_object_selector_supported(&modifier["objects"])
-                && modifier["supertype"].is_string()
+                && numeric_expression_supported(&modifier["power"])
+                && modifier.get("condition").is_none_or(condition_supported)
         }
-        Some("addAllBasicLandTypes") => static_object_selector_supported(&modifier["objects"]),
-        Some("setAllColors") => static_object_selector_supported(&modifier["objects"]),
-        Some("multiplyManaProduction") => {
-            player_reference_supported(&modifier["player"])
-                && integer_value(&modifier["factor"]).is_some_and(|factor| factor > 1)
+        Some("setStoredColor") => {
+            static_object_selector_supported(&modifier["objects"])
+                && modifier["decisionId"].is_string()
         }
-        Some("replaceGraveyardDestination") => {
-            replacement_pipeline::graveyard_destination_modifier_supported(modifier)
+        Some("setSubtypes") => {
+            static_object_selector_supported(&modifier["objects"])
+                && modifier["subtypes"]
+                    .as_array()
+                    .is_some_and(|subtypes| subtypes.iter().all(Value::is_string))
+        }
+        // Only a characteristic-defining ability sets toughness alone.
+        Some("setToughness") => {
+            modifier["layer"].as_str() == Some("7a")
+                && value_kind(&modifier["objects"]) == Some("self")
+                && numeric_expression_supported(&modifier["toughness"])
+        }
+        Some("spendManaAsAnyColorForActivatedAbilities") => {
+            static_object_selector_supported(&modifier["objects"])
         }
         Some("untapDuringOtherPlayersUntap") => value_kind(&modifier["object"]) == Some("self"),
-        Some("nonbasicLandsEnterTapped") => true,
-        Some("permanentsEnterTapped") => static_object_selector_supported(&modifier["objects"]),
-        Some("addEnteringCounters") => {
-            static_object_selector_supported(&modifier["objects"])
-                && modifier["counter"].is_string()
-                && numeric_expression_supported(&modifier["count"])
-        }
-        Some("nonbasicLandsBecomeMountains") => condition_supported(&modifier["condition"]),
-        Some("setCardTypes" | "modifySubtypeSet") => {
-            GameEngine::static_type_modifier_supported(modifier)
-        }
-        Some("cantBeTargeted" | "cantBecomeUntapped") => {
-            static_object_prohibitions::static_object_prohibition_supported(modifier)
-                .unwrap_or(false)
-        }
-        Some("lookAtFaceDownAnyTime") => {
-            hidden_visibility::face_down_look_modifier_supported(modifier)
-        }
         _ => static_player_permissions::static_player_permission_modifier_supported(modifier),
     }
 }
