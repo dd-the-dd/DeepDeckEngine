@@ -3,6 +3,7 @@
 //! ```text
 //! CounterEvent := Batch Counters "are" "put" "on" Recipient
 //!               | Actor ("put" | "puts") Batch Counters "on" Recipient
+//!               | Actor ("put" | "puts") ("a" | "an") COUNTER_NAME "counter" "on" Recipient
 //!               | ("a" | "an") COUNTER_NAME "counter" "is" "put" "on" Recipient
 //!               | "the" ORDINAL COUNTER_NAME "counter" "is" "put" "on" Recipient
 //! Batch        := "one" "or" "more"
@@ -110,6 +111,21 @@ fn recognize_singular_counter(
     Ok((counter, occurrence))
 }
 
+/// `a|an COUNTER counter` after the placing actor's verb: one named counter
+/// of the active singular event.
+fn recognize_singular_active_counter(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<CounterName> {
+    cursor.enter("event.counters.singular");
+    let article = cursor.peek().unwrap_or_default().to_string();
+    cursor.consume(&article)?;
+    cursor.enter("event.counters.kind");
+    let counter = recognize_counter_name(cursor)?;
+    cursor.enter("event.counters.noun");
+    cursor.consume("counter")?;
+    Ok(counter)
+}
+
 /// `a|an|the` before a counter noun phrase whose noun is the singular
 /// `counter`: the singular passive event (a lexical probe).
 fn singular_counter_starts(cursor: &OracleTokenCursor<'_>) -> bool {
@@ -177,22 +193,35 @@ pub(in crate::oracle::canonical) fn recognize_counter_placement_event(
         });
     }
     let placed_by = try_recognize_event_actor_scope(cursor)?;
-    let counter = if let Some(actor) = placed_by {
+    let (counter, occurrence) = if let Some(actor) = placed_by {
         cursor.enter("event.counters.action");
         cursor.consume(if actor == EventActorScope::Controller {
             "put"
         } else {
             "puts"
         })?;
-        let counter = recognize_counter_batch(cursor)?;
+        // `you put a +1/+1 counter on`: the active form of the singular
+        // event, one occurrence per counter put (CR 122.6), as `a +1/+1
+        // counter is put on`.
+        let placed = if peek_is(cursor, 0, "a") || peek_is(cursor, 0, "an") {
+            (
+                Some(recognize_singular_active_counter(cursor)?),
+                CounterPlacementOccurrence::EachCounter,
+            )
+        } else {
+            (
+                recognize_counter_batch(cursor)?,
+                CounterPlacementOccurrence::Placement,
+            )
+        };
         cursor.enter("event.counters.preposition");
         cursor.consume("on")?;
-        counter
+        placed
     } else {
         let counter = recognize_counter_batch(cursor)?;
         cursor.enter("event.counters.passive");
         cursor.consume_phrase(&["are", "put", "on"])?;
-        counter
+        (counter, CounterPlacementOccurrence::Placement)
     };
     let recipient = recognize_recipient(cursor, name_links, name_failure)?;
     cursor.enter("event.counters.complete");
@@ -200,7 +229,7 @@ pub(in crate::oracle::canonical) fn recognize_counter_placement_event(
         placed_by,
         counter,
         recipient,
-        occurrence: CounterPlacementOccurrence::Placement,
+        occurrence,
     })
 }
 
