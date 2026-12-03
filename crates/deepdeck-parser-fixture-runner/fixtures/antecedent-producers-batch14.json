@@ -507,7 +507,83 @@
       "expect": {
         "outcome": "success",
         "cardStatus": "canonical",
-        "abilityCount": 1
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/kind",
+                "equals": "chooseTargets"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/kind",
+                "equals": "players"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachObject"
+              },
+              {
+                "pointer": "/effects/0/objects/player/kind",
+                "equals": "chosenTarget"
+              },
+              {
+                "pointer": "/effects/0/objects/player/id",
+                "equals": "possessorTargetPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "face-yourself-exact-declared-possessor-collection-copy-with-exceptions",
+      "request": {
+        "cardName": "Face Yourself",
+        "typeLine": "Sorcery",
+        "manaCost": "{5}{R}{R}",
+        "oracleText": "For each creature target player controls, create a token that's a copy of that creature, except it has haste and \"At the beginning of the end step, if you don't control a planeswalker, sacrifice this creature.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/kind",
+                "equals": "chooseTargets"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/kind",
+                "equals": "players"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachObject"
+              },
+              {
+                "pointer": "/effects/0/objects/player/kind",
+                "equals": "chosenTarget"
+              },
+              {
+                "pointer": "/effects/0/objects/player/id",
+                "equals": "possessorTargetPlayer"
+              },
+              {
+                "pointer": "/effects/0/effects/0/token/except/0/keyword",
+                "equals": "haste"
+              }
+            ]
+          }
+        ]
       }
     },
     {

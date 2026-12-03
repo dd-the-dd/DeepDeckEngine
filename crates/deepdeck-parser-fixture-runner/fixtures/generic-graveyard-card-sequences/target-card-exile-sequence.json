@@ -491,7 +491,7 @@
       }
     },
     {
-      "id": "targetless-annotation-nonmana-cap",
+      "id": "targetless-restating-instant-reminder-on-a-mana-ability",
       "request": {
         "cardName": "Generic Negative Source",
         "typeLine": "Creature â€” Elf Shaman",
@@ -503,7 +503,45 @@
       "expect": {
         "outcome": "success",
         "cardStatus": "canonical",
-        "abilityCount": 1
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "manaAbility"
+              },
+              {
+                "pointer": "/activationCondition",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "targetless-annotation-sorcery-restriction",
+      "request": {
+        "cardName": "Generic Negative Source",
+        "typeLine": "Creature â€” Elf Shaman",
+        "manaCost": "{B/G}",
+        "oracleText": "{T}: Add one mana of any color. (Activate only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "activation.restriction.terminator"
+          }
+        ]
       }
     }
   ]

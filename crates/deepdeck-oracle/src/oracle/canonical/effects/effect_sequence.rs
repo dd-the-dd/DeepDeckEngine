@@ -3533,6 +3533,15 @@ fn lower_local_effect_sequence_with_collections(
         &mut decisions,
         &mut effects,
     )?;
+    // A collection frame lowers its iterated query only now (`For each
+    // creature target player controls, ...`): the possessor it names is a
+    // player target of the program like any other (CR 115.1, 601.2c).
+    declare_query_possessor_targets(
+        cursor,
+        &mut effects,
+        &mut decisions,
+        &mut declared_player_targets,
+    )?;
     // Before the conditional instructions are wrapped, while every action
     // start is a top-level position: a binding precedes the sentences and
     // conditions that read it.
