@@ -99,9 +99,9 @@ pub(super) fn cast_spell_filter_supported(filter: &Value) -> bool {
         // (`bind_source_relative_filter`), so the support check reads it as
         // the integer it becomes.
         Some("compare") if source_bound_operands::contains_source_operand(filter) => {
-            card_filter_supported(&source_bound_operands::with_placeholder_bindings(
-                &json!({ "where": filter }),
-            )["where"])
+            card_filter_supported(
+                &source_bound_operands::with_placeholder_bindings(&json!({ "where": filter }))["where"],
+            )
         }
         _ => card_filter_supported(filter),
     }

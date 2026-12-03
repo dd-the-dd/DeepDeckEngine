@@ -122,20 +122,20 @@ fn activation_delegated_slot_supported(rule: &Value, decision: &Value) -> bool {
             _ => false,
         }
     }
-    matches!(value_kind(&decision["chooser"]), Some("random" | "anOpponent"))
-        && decision["id"].is_string()
+    matches!(
+        value_kind(&decision["chooser"]),
+        Some("random" | "anOpponent")
+    ) && decision["id"].is_string()
         && decision["minimum"].as_i64() == Some(1)
         && decision["maximum"].as_i64() == Some(1)
         && decision.get("condition").is_none()
         && decision.get("selectionConstraint").is_none()
         && !reads_declaration(&decision["candidates"])
-        && rule["declaration"]
-            .as_object()
-            .is_some_and(|declaration| {
-                declaration
-                    .keys()
-                    .all(|key| matches!(key.as_str(), "kind" | "decisions"))
-            })
+        && rule["declaration"].as_object().is_some_and(|declaration| {
+            declaration
+                .keys()
+                .all(|key| matches!(key.as_str(), "kind" | "decisions"))
+        })
 }
 
 /// Whether every choice attribute a rule declares is applied by the
@@ -544,7 +544,9 @@ impl GameEngine {
             .cloned()
             .ok_or_else(|| EngineError::new("the delegated target was not picked"))?;
         if !candidates.contains(&picked) {
-            return Err(EngineError::new("the delegated target is not a legal target"));
+            return Err(EngineError::new(
+                "the delegated target is not a legal target",
+            ));
         }
         Ok(picked)
     }

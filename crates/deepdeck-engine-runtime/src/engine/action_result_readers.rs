@@ -43,7 +43,9 @@ fn is_pending_kind(value: &Value) -> bool {
 /// A deferred `where X` definition: a `bind` whose whole value is a pending
 /// action-result reader.
 fn is_pending_bind(effect: &Value) -> bool {
-    value_kind(effect) == Some("bind") && effect["id"].is_string() && is_pending_kind(&effect["value"])
+    value_kind(effect) == Some("bind")
+        && effect["id"].is_string()
+        && is_pending_kind(&effect["value"])
 }
 
 fn contains_pending_bind(value: &Value, depth: usize) -> bool {
@@ -166,8 +168,7 @@ fn bind_reader(reader: &Value, producer: &mut Value, position: usize) -> Option<
                     return None;
                 }
                 stable_revealed_set(producer)?
-            } else if value_kind(producer).is_some_and(|kind| removal_kinds(verb).contains(&kind))
-            {
+            } else if value_kind(producer).is_some_and(|kind| removal_kinds(verb).contains(&kind)) {
                 let binding = producer_binding(producer, "bind", position)?;
                 if last_known {
                     // CR 608.2h: each departed permanent is tested as it

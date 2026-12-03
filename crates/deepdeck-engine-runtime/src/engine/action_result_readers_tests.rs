@@ -91,7 +91,9 @@ fn a_definition_written_before_its_producer_is_evaluated_before_its_consumer() {
     ];
     let bound = bind_instruction_list(&effects);
     assert_eq!(value_kind(&bound[0]), Some("destroyPermanent"));
-    let binding = bound[0]["bind"].as_str().expect("the destruction records its objects");
+    let binding = bound[0]["bind"]
+        .as_str()
+        .expect("the destruction records its objects");
     assert_eq!(
         bound[1]["value"],
         json!({ "kind": "countBoundObjectsLastKnown", "binding": binding, "where": filter })
@@ -130,7 +132,10 @@ fn excess_damage_reads_the_damage_action_that_records_it() {
     ];
     let bound = bind_instruction_list(&effects);
     let binding = bound[0]["bindExcessAs"].as_str().expect("excess recorded");
-    assert_eq!(bound[1]["value"], json!({ "kind": "boundValue", "id": binding }));
+    assert_eq!(
+        bound[1]["value"],
+        json!({ "kind": "boundValue", "id": binding })
+    );
 }
 
 #[test]
