@@ -430,6 +430,20 @@ pub(in crate::oracle::canonical) fn recognize_condition_atom(
     context: &ConditionContext<'_>,
 ) -> MachineResult<ConditionAtom> {
     cursor.enter(context.atom_kind_state());
+    // The source's name links are those of the ability: a parent that
+    // supplied none (an activation restriction, a cost condition) reads the
+    // links the ability's parent installed on the cursor, so `Activate only
+    // if NAME is attacking` names the source like `this creature` does. A
+    // parent's own links always win; nothing is installed for another card.
+    let installed_names;
+    let mut with_installed_names = *context;
+    let context = if context.name_links.is_empty() && !cursor.source_names().is_empty() {
+        installed_names = cursor.source_names().to_vec();
+        with_installed_names.name_links = &installed_names;
+        &with_installed_names
+    } else {
+        context
+    };
     let atom = read_condition_atom(cursor, context)?;
     cursor.enter("condition.allow-list");
     cursor.require(context.scope.allows_atom(&atom), context.scope.refusal())?;
@@ -687,10 +701,16 @@ fn read_condition_atom(
         let phrase = recognize_object_verb_phrase(cursor, false)?;
         return finish_object_verb_phrase(cursor, context, object, phrase);
     }
+    // An elided predicate (`If it doesn't, scry 1.`): the object predicate
+    // of the preceding sentence's condition, restated for the same object.
+    if let Some((width, negated)) = elliptical_object_predicate_at(cursor) {
+        return recognize_elliptical_object_atom(cursor, context, width, negated);
+    }
     // CastFact / CastChoice of the ability's own source named by `it`: `it
-    // was kicked`, `it escaped` (CR 702.33d, 702.138c). Only a spell or the
-    // permanent it became has such a record.
-    if word_is(cursor, 0, "it") && source_cast_record_width(cursor, 1).is_some() {
+    // was kicked`, `it escaped`, `it's bargained`, `it wasn't kicked` (CR
+    // 702.33d, 702.138c, 702.166b). Only a spell or the permanent it became
+    // has such a record.
+    if pronoun_cast_record_starts(cursor) {
         return recognize_pronoun_cast_record(cursor, context);
     }
     // ObjectSatisfies with a referenced object as subject.
@@ -698,6 +718,7 @@ fn read_condition_atom(
         || word_is(cursor, 0, "it")
         || word_is(cursor, 0, "its")
         || word_is(cursor, 0, "that")
+        || gendered_pronoun_width(cursor).is_some()
     {
         return recognize_referenced_object_atom(cursor, context);
     }
@@ -1307,20 +1328,86 @@ fn source_cast_record_width(cursor: &OracleTokenCursor<'_>, offset: usize) -> Op
     escape_record_width(cursor, offset).map(|(width, _)| width)
 }
 
-/// `it was kicked`, `it escaped`: the cast record of the object `it`
-/// names. The pronoun's proven antecedent is read as for every object
-/// predicate. A record of kicker or escape belongs only to a spell or the
-/// permanent it became (CR 702.33d, 702.138c), so a pronoun with no proven
-/// antecedent at all names the ability's own source; several candidates
-/// stay ambiguous and fail.
+/// The width of a cast-record status after a pronoun at `offset`: `[not]
+/// RECORD` after a contracted copula (`it's bargained`), else `is|was|
+/// isn't|wasn't [not] RECORD` (`it wasn't kicked`), where RECORD is a
+/// registered cast-record designation (CR 702.33d kicked, 702.166b
+/// bargained, 702.143d foretold) that closes the clause. A record adjective
+/// before a noun belongs to the object query. Lexical lookahead only.
+fn cast_record_status_width(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+    copula_read: bool,
+) -> Option<usize> {
+    let mut width = 0;
+    if !copula_read {
+        let copula = cursor
+            .peek_ahead(offset)?
+            .replace('\u{2019}', "'")
+            .to_ascii_lowercase();
+        if !matches!(copula.as_str(), "is" | "was" | "isn't" | "wasn't") {
+            return None;
+        }
+        width = 1;
+    }
+    if word_is(cursor, offset + width, "not") {
+        width += 1;
+    }
+    let record = cursor
+        .peek_ahead(offset + width)
+        .and_then(PermanentDesignation::from_adjective)?;
+    if !record.is_cast_record() {
+        return None;
+    }
+    width += 1;
+    cursor
+        .peek_ahead(offset + width)
+        .is_none_or(|raw| {
+            matches!(
+                raw.to_ascii_lowercase().as_str(),
+                "," | "." | ";" | "and" | "or"
+            )
+        })
+        .then_some(width)
+}
+
+/// Lexical lookahead: a pronoun subject before a cast-record predicate:
+/// `it was kicked`, `it escaped`, `it wasn't kicked`, `it's bargained`, `it
+/// isn't foretold`.
+fn pronoun_cast_record_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    if contraction_is(cursor, 0, "it", "s") {
+        return cast_record_status_width(cursor, 1, true).is_some();
+    }
+    word_is(cursor, 0, "it")
+        && (source_cast_record_width(cursor, 1).is_some()
+            || cast_record_status_width(cursor, 1, false).is_some())
+}
+
+/// `it was kicked`, `it escaped`, `it's bargained`: the cast record of the
+/// object `it` names. The pronoun's proven antecedent is read as for every
+/// object predicate. A record of kicker, bargain, foretell or escape
+/// belongs only to a spell or the permanent it became (CR 702.33d,
+/// 702.138c, 702.166b, 702.143d), so a pronoun with no proven antecedent at
+/// all names the ability's own source (`This spell costs {1} less to cast
+/// if it's bargained`); several candidates stay ambiguous and fail.
 fn recognize_pronoun_cast_record(
     cursor: &mut OracleTokenCursor<'_>,
     context: &ConditionContext<'_>,
 ) -> MachineResult<ConditionAtom> {
     cursor.enter("condition.cast-record.subject");
-    cursor.consume("it")?;
+    let copula_read = contraction_is(cursor, 0, "it", "s");
+    if copula_read {
+        consume_current(cursor)?;
+    } else {
+        cursor.consume("it")?;
+    }
     let object = resolve_cast_record_pronoun(cursor, context)?;
     cursor.enter("condition.cast-record.predicate");
+    if copula_read {
+        // `it's RECORD`: the shared status predicate after the copula.
+        let phrase = recognize_object_verb_phrase(cursor, true)?;
+        return finish_object_verb_phrase(cursor, context, object, phrase);
+    }
     if let Some((width, negated)) = escape_record_width(cursor, 0) {
         for _ in 0..width {
             consume_current(cursor)?;
@@ -1384,6 +1471,21 @@ fn previous_token_is_genitive(cursor: &OracleTokenCursor<'_>) -> bool {
                 let raw = token.raw.replace('\u{2019}', "'").to_ascii_lowercase();
                 raw.ends_with("'s") || token.token_type == "possessiveTypeWord"
             })
+}
+
+/// A gendered pronoun of an object (a named character, CR 201.5): `Some(true)`
+/// for a contracted copula (`he's`, `she's`), `Some(false)` for a
+/// possessive before a numeric property (`her power`, `his toughness`),
+/// which no player has. Its antecedent is resolved exactly like `it`/`its`;
+/// any other gendered form (`her hand`) is not an object subject.
+fn gendered_pronoun_width(cursor: &OracleTokenCursor<'_>) -> Option<bool> {
+    if contraction_is(cursor, 0, "he", "s") || contraction_is(cursor, 0, "she", "s") {
+        return Some(true);
+    }
+    let property = word_is(cursor, 1, "power")
+        || word_is(cursor, 1, "toughness")
+        || (word_is(cursor, 1, "mana") && word_is(cursor, 2, "value"));
+    ((word_is(cursor, 0, "his") || word_is(cursor, 0, "her")) && property).then_some(false)
 }
 
 /// `power`, `toughness` or `mana value` at the cursor.
@@ -1593,7 +1695,11 @@ fn recognize_cast_spell_reference(
             {
                 reference
             }
-            _ => resolve_object_anaphor(cursor, context)?,
+            // The mana spent to cast an object is a cast record (CR
+            // 601.2h): with no proven antecedent, `it` names the source,
+            // as for every cast-record pronoun (`When you cast this spell,
+            // if {C} was spent to cast it`).
+            _ => resolve_cast_record_pronoun(cursor, context)?,
         };
         cursor.enter("condition.cast.mana-spent.source-pronoun");
         cursor.require(
@@ -1725,8 +1831,9 @@ fn recognize_referenced_object_atom(
     context: &ConditionContext<'_>,
 ) -> MachineResult<ConditionAtom> {
     cursor.enter("condition.sentence.object.subject");
-    if word_is(cursor, 0, "its") {
-        cursor.consume("its")?;
+    let gendered = gendered_pronoun_width(cursor);
+    if word_is(cursor, 0, "its") || gendered == Some(false) {
+        consume_current(cursor)?;
         let anaphor = resolve_typed_object_anaphor(cursor, context)?;
         if word_is(cursor, 0, "controller") {
             return recognize_object_controller_state_atom(cursor, context, anaphor.object);
@@ -1745,7 +1852,7 @@ fn recognize_referenced_object_atom(
         return finish_referenced_object(cursor, context, object, predicate)
             .map(ConditionAtom::ObjectSatisfies);
     }
-    if contraction_is(cursor, 0, "it", "s") {
+    if contraction_is(cursor, 0, "it", "s") || gendered == Some(true) {
         consume_current(cursor)?;
         let anaphor = resolve_typed_object_anaphor(cursor, context)?;
         let phrase = recognize_object_verb_phrase(cursor, true)?;
@@ -1792,6 +1899,117 @@ fn recognize_referenced_object_atom(
     let phrase = recognize_object_verb_phrase(cursor, false)?;
     refuse_live_past_possession(cursor, context, object, past_possession)?;
     finish_object_verb_phrase(cursor, context, object, phrase)
+}
+
+/// `it` and an auxiliary that closes the condition (`it doesn't`, `it
+/// does`, `it isn't`, `it didn't`, `it does not`): the width of the
+/// auxiliary and whether it negates. The elided predicate (VP ellipsis) is
+/// the preceding sentence's. Lexical lookahead only.
+fn elliptical_object_predicate_at(cursor: &OracleTokenCursor<'_>) -> Option<(usize, bool)> {
+    if !word_is(cursor, 0, "it") {
+        return None;
+    }
+    let auxiliary = cursor
+        .peek_ahead(1)?
+        .replace('\u{2019}', "'")
+        .to_ascii_lowercase();
+    let (width, negated) = match auxiliary.as_str() {
+        "does" | "did" | "is" | "was" if word_is(cursor, 2, "not") => (2, true),
+        "does" | "did" | "is" | "was" => (1, false),
+        "doesn't" | "didn't" | "isn't" | "wasn't" => (1, true),
+        _ => return None,
+    };
+    (cursor.peek_ahead(1 + width) == Some(",")).then_some((width, negated))
+}
+
+/// `If it doesn't, ...`, `If it does, ...` (VP ellipsis): the auxiliary
+/// restates the object predicate of the preceding sentence's condition
+/// (`Then draw a card if it has seven or more phyresis counters on it. If it
+/// doesn't, scry 1.`), negated by a negative auxiliary (CR 608.2c). The
+/// elided predicate is read again from that condition's own tokens with the
+/// one atom grammar; it must be a single object atom about the very object
+/// the pronoun names here. Anything else leaves the ellipsis without a
+/// proven antecedent, a committed diagnostic.
+fn recognize_elliptical_object_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &ConditionContext<'_>,
+    width: usize,
+    negated: bool,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.sentence.object.ellipsis");
+    let subject = cursor.position();
+    cursor.consume("it")?;
+    let anaphor = resolve_typed_object_anaphor(cursor, context)?;
+    // The card and the permanent it became are one antecedent typed by the
+    // restated predicate (`ObjectAnaphor::typed_by`).
+    let names =
+        |object: ConditionObjectReference| object == anaphor.object || anaphor.card == Some(object);
+    for _ in 0..width {
+        consume_current(cursor)?;
+    }
+    cursor.enter("condition.sentence.object.ellipsis-antecedent");
+    match previous_sentence_condition_atom(cursor, subject, context) {
+        Some(ConditionAtom::ObjectSatisfies(node)) if names(node.object) => {
+            Ok(ConditionAtom::ObjectSatisfies(ReferencedObjectConditionNode {
+                object: node.object,
+                predicate: if negated {
+                    ObjectPredicate::Not(Box::new(node.predicate))
+                } else {
+                    node.predicate
+                },
+            }))
+        }
+        Some(ConditionAtom::ObjectZone(node)) if names(node.object) => {
+            Ok(ConditionAtom::ObjectZone(ObjectZoneConditionNode {
+                object: node.object,
+                zones: node.zones,
+                negated: node.negated != negated,
+            }))
+        }
+        _ => Err(cursor.fail(
+            "a preceding sentence whose condition is one predicate of the object the pronoun names, which the elided predicate restates",
+        )),
+    }
+}
+
+/// The one atom of the condition of the sentence before the `if` that
+/// precedes `subject` (from that sentence's last `if` to its comma or its
+/// end), read again with the same atom grammar, binding environment and
+/// name links. `None` when that sentence states no condition or its
+/// condition is not exactly one atom.
+fn previous_sentence_condition_atom(
+    cursor: &OracleTokenCursor<'_>,
+    subject: usize,
+    context: &ConditionContext<'_>,
+) -> Option<ConditionAtom> {
+    let tokens = cursor.token_slice(0, usize::MAX);
+    let period = subject.checked_sub(2)?;
+    if !tokens.get(subject - 1)?.raw.eq_ignore_ascii_case("if") || tokens.get(period)?.raw != "." {
+        return None;
+    }
+    let start = tokens[..period]
+        .iter()
+        .rposition(|token| token.raw == ".")
+        .map_or(0, |index| index + 1);
+    let introducer = start
+        + tokens[start..period]
+            .iter()
+            .rposition(|token| token.raw.eq_ignore_ascii_case("if"))?;
+    let end = tokens[introducer + 1..period]
+        .iter()
+        .position(|token| token.raw == ",")
+        .map_or(period, |offset| introducer + 1 + offset);
+    let mut trial = OracleTokenCursor::new("condition-ellipsis", tokens);
+    trial.advance_to(introducer + 1).ok()?;
+    trial.replace_binding_environment(
+        cursor
+            .binding_environment()
+            .map(|environment| std::sync::Arc::new(environment.clone())),
+    );
+    trial.replace_source_names(Some(cursor.source_names().to_vec().into()));
+    trial
+        .bounded(end, |trial| recognize_condition_atom(trial, context))
+        .ok()
 }
 
 /// Lexical lookahead: a past possession verb (`had`, `didn't have`, `did
