@@ -86,6 +86,13 @@ pub(in crate::oracle::canonical) fn bound_permanent_reference_value(
                 "id": iteration_member_binding(result.effect_index - ITERATION_MEMBER_OFFSET),
             }))
         }
+        // Every permanent the preceding move of several cards put onto the
+        // battlefield: the move's own binding holds them all (`moveCards.bind`).
+        PermanentEffectReference::ActionResult(result)
+            if result.effect_index == MOVED_ONTO_BATTLEFIELD_SET =>
+        {
+            Some(json!({"kind":"boundObjects","binding":MOVED_ONTO_BATTLEFIELD_BINDING}))
+        }
         // The one object an earlier action of the program selected or moved;
         // the program lowering binds that action's result under this id
         // (`resolve_action_result_objects`).

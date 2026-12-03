@@ -98,6 +98,24 @@ impl IterationFrameNode {
 /// lowered directly to the loop's binding (`iteration_member_binding`).
 pub(in crate::oracle::canonical) const ITERATION_MEMBER_OFFSET: usize = 1 << 22;
 
+/// The index space of the plural result of a battlefield move: `Return all
+/// artifact cards from your graveyard to the battlefield. They gain haste`.
+/// Every permanent the move put onto the battlefield is a new object (CR
+/// 400.7) the move itself finds; the card lowering binds them all under the
+/// program's one moved-onto-battlefield binding. Disjoint from every action
+/// index, from the outcome producer space and from loop variables.
+pub(in crate::oracle::canonical) const MOVED_ONTO_BATTLEFIELD_SET: usize = 1 << 21;
+
+/// The plural reference to every permanent the preceding move put onto the
+/// battlefield.
+pub(in crate::oracle::canonical) fn moved_onto_battlefield_set_reference()
+-> PermanentEffectReference {
+    PermanentEffectReference::ActionResult(ActionResultReference {
+        effect_index: MOVED_ONTO_BATTLEFIELD_SET,
+        permanent: true,
+    })
+}
+
 /// The singular reference the body of a collection iteration reads for its
 /// member: a battlefield permanent while the pass is performed.
 pub(in crate::oracle::canonical) fn collection_member_reference(

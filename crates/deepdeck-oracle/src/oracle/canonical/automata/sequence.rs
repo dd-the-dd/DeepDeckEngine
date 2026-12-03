@@ -4862,7 +4862,19 @@ fn tokens_created_per_member(memory: &SequenceMemory) -> bool {
 }
 
 fn iterated_object_set(memory: &SequenceMemory) -> Option<super::ObjectSetAntecedent> {
-    let mut set = super::permanent_subject::prior_object_set(&memory.effects)?;
+    let Some(mut set) = super::permanent_subject::prior_object_set(&memory.effects) else {
+        // A singular choice made once per member of the player frame that
+        // just closed with it: every member's chosen object.
+        return memory
+            .iterations
+            .last()
+            .filter(|frame| {
+                frame.end_effect == memory.effects.len()
+                    && frame.first_effect < frame.end_effect
+                    && matches!(frame.domain, super::IterationDomain::Players(_))
+            })
+            .and_then(|_| super::permanent_subject::per_member_choice_set(&memory.effects));
+    };
     // The tokens a frame's body created were created once per member: the
     // set stays plural after a later action on it (`Those tokens gain
     // haste. Exile them ...`).

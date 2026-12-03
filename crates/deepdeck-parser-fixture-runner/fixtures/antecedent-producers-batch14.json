@@ -546,6 +546,144 @@
           }
         ]
       }
+    },
+    {
+      "id": "wake-the-past-exact-moved-set-pronoun",
+      "request": {
+        "cardName": "Wake the Past",
+        "typeLine": "Sorcery",
+        "manaCost": "{5}{R}{W}",
+        "oracleText": "Return all artifact cards from your graveyard to the battlefield. They gain haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "smile-at-death-exact-moved-target-set",
+      "request": {
+        "cardName": "Smile at Death",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "At the beginning of your upkeep, return up to two target creature cards with power 2 or less from your graveyard to the battlefield. Put a +1/+1 counter on each of those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "gisa-glorious-resurrector-exact-moved-set-pronoun",
+      "request": {
+        "cardName": "Gisa, Glorious Resurrector",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{2}{B}{B}",
+        "oracleText": "If a creature an opponent controls would die, exile it instead.\nAt the beginning of your upkeep, put all creature cards exiled with Gisa onto the battlefield under your control. They gain decayed. (A creature with decayed can't block. When it attacks, sacrifice it at end of combat.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "sibling-moved-collection-counter-on-each-of-them",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{B}",
+        "oracleText": "Return all creature cards from your graveyard to the battlefield. Put a +1/+1 counter on each of them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-plural-pronoun-after-single-card-move",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}",
+        "oracleText": "Return target creature card from your graveyard to the battlefield. They gain haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "highcliff-felidar-exact-per-member-choice-set",
+      "request": {
+        "cardName": "Highcliff Felidar",
+        "typeLine": "Creature — Cat Beast",
+        "manaCost": "{5}{W}{W}",
+        "oracleText": "Vigilance\nWhen this creature enters, for each opponent, choose a creature with the greatest power among creatures that player controls. Destroy those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "sibling-per-member-choice-set-exile",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{W}",
+        "oracleText": "For each opponent, choose a creature that player controls. Exile those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-plural-anaphor-after-one-choice",
+      "request": {
+        "cardName": "Antecedent Producer Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Choose a creature an opponent controls. Destroy those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }
