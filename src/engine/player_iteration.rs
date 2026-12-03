@@ -217,13 +217,13 @@ impl GameEngine {
         Ok(players)
     }
 
-    pub(super) fn execute_player_iteration<P: DecisionProvider>(
+    pub(super) fn execute_player_iteration(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         if value_kind(effect) != Some("forEachPlayer") || effect.get("bind").is_none() {
             return Ok(false);
@@ -283,7 +283,7 @@ impl GameEngine {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn execute_player_iteration_children<P: DecisionProvider>(
+    fn execute_player_iteration_children(
         &mut self,
         effect: &Value,
         binding_id: &str,
@@ -291,7 +291,7 @@ impl GameEngine {
         stack_object: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
         decisions: &BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         collected: &mut Vec<String>,
         seen: &mut BTreeSet<String>,
         mut performed_members: Option<&mut Vec<String>>,
@@ -364,7 +364,7 @@ impl GameEngine {
     /// its group was performed; the choice is the ordinary optional
     /// effects' decision.
     #[allow(clippy::too_many_arguments)]
-    fn run_recorded_member<P: DecisionProvider>(
+    fn run_recorded_member(
         &mut self,
         body: &Value,
         binding_id: &str,
@@ -372,7 +372,7 @@ impl GameEngine {
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         let (actions, own) = recorded_body_actions(body, binding_id).ok_or_else(|| {
             EngineError::new("a recording player loop performs only its member's actions")

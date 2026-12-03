@@ -277,13 +277,13 @@ fn reads_any(value: &Value, names: &BTreeSet<String>) -> bool {
 impl GameEngine {
     /// Runs the measured instruction of `optionalAction` / `performAction`
     /// and returns whether it was actually performed (CR 608.2c, 603.12).
-    pub(super) fn run_measured_instruction<P: DecisionProvider>(
+    pub(super) fn run_measured_instruction(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         if let Some(actions) = effect.get("actions") {
             let measure = self.prepare_group_measure(actions, stack_object, bindings, decisions);
@@ -337,13 +337,13 @@ impl GameEngine {
 
     /// Runs a mandatory instruction; its measured performance selects the
     /// outcome program (`onPerformed`, else `onDeclined`, CR 603.12, 609.3).
-    pub(super) fn execute_performed_action<P: DecisionProvider>(
+    pub(super) fn execute_performed_action(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let performed =
             self.run_measured_instruction(effect, stack_object, bindings, decisions, provider)?;

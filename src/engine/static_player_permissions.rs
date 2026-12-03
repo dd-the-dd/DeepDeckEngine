@@ -291,9 +291,9 @@ impl GameEngine {
     /// CR 510.1c-d: a blocked attacker with this permission may assign all
     /// its combat damage to the player or permanent it attacks. The choice
     /// is its controller's, made as combat damage is assigned.
-    pub(super) fn choose_unblocked_combat_damage<P: DecisionProvider>(
+    pub(super) fn choose_unblocked_combat_damage(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         attacker: &CardInstance,
         power: i32,
     ) -> Result<Option<BTreeMap<String, i32>>, EngineError> {

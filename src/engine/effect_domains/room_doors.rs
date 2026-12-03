@@ -31,14 +31,14 @@ pub(super) fn supports_effect(effect: &Value) -> Option<bool> {
 }
 
 impl GameEngine {
-    pub(super) fn execute_room_doors_domain<P: DecisionProvider>(
+    pub(super) fn execute_room_doors_domain(
         &mut self,
         effect: &Value,
         _next_effect: Option<&Value>,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         if value_kind(effect) != Some("changeRoomDoor") {
             return Err(EngineError::new(format!(

@@ -37,6 +37,9 @@ jobs:
       - name: Verify test migration ledger
         shell: pwsh
         run: ./scripts/check-test-migration-ledger.ps1
+      - name: Verify engine structure
+        shell: pwsh
+        run: ./scripts/check-engine-structure.ps1
       - name: Run unit tests
         shell: pwsh
         run: |

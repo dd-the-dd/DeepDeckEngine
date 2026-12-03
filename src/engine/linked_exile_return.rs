@@ -66,10 +66,10 @@ impl GameEngine {
 
     /// Ordered payment programs and actions referencing active linked sources
     /// need an outer snapshot. Unrelated nonordered casts do not clone it.
-    pub(super) fn apply_priority_action<P: DecisionProvider>(
+    pub(super) fn apply_priority_action(
         &mut self,
         action: &LegalAction,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         self.validate_static_casting_base_permission(action)?;
         self.validate_action_target_cost_programs(action)?;
@@ -277,9 +277,9 @@ impl GameEngine {
         }
     }
 
-    pub(super) fn drain_linked_exile_returns<P: DecisionProvider>(
+    pub(super) fn drain_linked_exile_returns(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         self.check_quantity_failure()?;
         if !self.has_pending_linked_exile_returns() {
@@ -290,9 +290,9 @@ impl GameEngine {
         })
     }
 
-    fn drain_linked_exile_returns_inner<P: DecisionProvider>(
+    fn drain_linked_exile_returns_inner(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         while self.has_pending_linked_exile_returns() {
             let mut entries = Vec::new();

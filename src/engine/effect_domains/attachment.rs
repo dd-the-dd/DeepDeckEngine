@@ -17,14 +17,14 @@ pub(super) fn supports_effect(effect: &Value) -> Option<bool> {
 }
 
 impl GameEngine {
-    pub(super) fn execute_attachment_domain<P: DecisionProvider>(
+    pub(super) fn execute_attachment_domain(
         &mut self,
         effect: &Value,
         _next_effect: Option<&Value>,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        _provider: &mut P,
+        _provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         if value_kind(effect) != Some("unattachPermanent") {
             return Err(EngineError::new(format!(

@@ -69,6 +69,9 @@ These rules apply to every agent working in this repository.
 - Keep parser, parser/runtime contracts, and engine runtime as separate compilation boundaries.
 - Prefer small domain modules with narrow interfaces. Do not add new responsibilities to `src/engine/mod.rs` when a domain module is appropriate.
 - Reuse `src/engine/mana.rs` for mana-cost parsing and transformations.
+- Engine internals take `&mut dyn DecisionProvider`. Only the public `run*` and
+  canonical-execution facade stays generic, as shims over `<name>_dyn`;
+  `scripts/check-engine-structure.ps1` rejects any other provider generic.
 - Keep total-cost determination separate from payment substitutions: selected
   base/alternative plus increases, then reductions, then total-cost floors.
   Delve, convoke and improvise apply after that total is determined; do not put

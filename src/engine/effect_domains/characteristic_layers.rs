@@ -333,14 +333,14 @@ impl GameEngine {
         Ok(self.characteristic_object_ids(object, stack_object, bindings, decisions))
     }
 
-    pub(super) fn execute_characteristic_layers_domain<P: DecisionProvider>(
+    pub(super) fn execute_characteristic_layers_domain(
         &mut self,
         effect: &Value,
         _next_effect: Option<&Value>,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        _provider: &mut P,
+        _provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         self.execute_characteristic_layers_domain_known(effect, stack_object, bindings, decisions)
             .map(|()| true)

@@ -37,13 +37,13 @@ pub(super) fn offered_action_supported(effect: &Value) -> Option<bool> {
 
 impl GameEngine {
     /// Runs an offer. `Ok(false)` when the effect is no offer.
-    pub(super) fn execute_offered_action<P: DecisionProvider>(
+    pub(super) fn execute_offered_action(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         if value_kind(effect) != Some("offerAction") {
             return Ok(false);
@@ -98,11 +98,11 @@ impl GameEngine {
     }
 
     /// The offered player's decision to perform the instruction.
-    fn offered_player_accepts<P: DecisionProvider>(
+    fn offered_player_accepts(
         &mut self,
         player_id: &str,
         stack_object: &StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         let decision_id = format!(
             "offerAction:{}:{}:{}",

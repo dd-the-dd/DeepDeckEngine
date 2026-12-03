@@ -881,9 +881,7 @@ fn loop_shortcut_missing_reused_choice_falls_back_without_panicking() {
     };
 
     assert_eq!(
-        LoopShortcutDecisionProvider::<WardDecisionProvider>::reusable_option_index(
-            &request, &reused,
-        ),
+        LoopShortcutDecisionProvider::reusable_option_index(&request, &reused,),
         None
     );
 }

@@ -371,12 +371,12 @@ impl GameEngine {
         })
     }
 
-    pub(super) fn choose_and_commit_resolution_nonmana_payment<P: DecisionProvider>(
+    pub(super) fn choose_and_commit_resolution_nonmana_payment(
         &mut self,
         prepared: PreparedNonManaPayment,
         scope_id: Option<&str>,
         stack_object: &StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<PaymentOutcome, EngineError> {
         let PreparedNonManaPayment {
             player_id,

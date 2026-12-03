@@ -259,9 +259,9 @@ impl GameEngine {
         Ok(())
     }
 
-    pub(super) fn commit_pending_triggered_targets<P: DecisionProvider>(
+    pub(super) fn commit_pending_triggered_targets(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         self.check_quantity_failure()?;
         let mut processed = 0usize;

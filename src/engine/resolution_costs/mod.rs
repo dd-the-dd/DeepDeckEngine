@@ -295,12 +295,12 @@ impl GameEngine {
                 .map(PreparedPayment::Sequence),
         }
     }
-    pub(in crate::engine) fn choose_and_commit_resolution_payment<P: DecisionProvider>(
+    pub(in crate::engine) fn choose_and_commit_resolution_payment(
         &mut self,
         prepared: PreparedPayment,
         scope_id: Option<&str>,
         source: &StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<PaymentOutcome, EngineError> {
         match prepared {
             PreparedPayment::Mana(value) => {
@@ -319,14 +319,14 @@ impl GameEngine {
     /// the payer pays the whole program when able (no decline is offered: a
     /// permission over the instruction already asked) and nothing happens
     /// otherwise (CR 118.3). Returns whether the cost was paid.
-    pub(in crate::engine) fn pay_resolution_cost_if_able<P: DecisionProvider>(
+    pub(in crate::engine) fn pay_resolution_cost_if_able(
         &mut self,
         payer_id: &str,
         program: CostProgram,
         source: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
         decisions: &BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         let mut prepared =
             self.prepare_resolution_cost_payment(payer_id, program, source, bindings, decisions)?;
@@ -342,12 +342,12 @@ impl GameEngine {
     /// CR 118.3: an unpayable part makes the whole list unpayable, so the
     /// payer is offered only to decline. Otherwise the first part carries the
     /// pay-or-decline choice and each later part is a mandatory payment.
-    fn choose_and_commit_resolution_cost_sequence<P: DecisionProvider>(
+    fn choose_and_commit_resolution_cost_sequence(
         &mut self,
         parts: Vec<PreparedPayment>,
         scope_id: Option<&str>,
         source: &StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<PaymentOutcome, EngineError> {
         let payable = parts.iter().all(PreparedPayment::payable);
         let mut parts = parts.into_iter();

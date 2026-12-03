@@ -232,12 +232,12 @@ impl GameEngine {
     /// There is no mutable-engine callback between preparation and commitment;
     /// filters and numeric expressions remain the captured readonly choice.
     /// Revalidate the physical resource and payer immediately before mutation.
-    pub(in crate::engine) fn commit_card_cost_payment<P: DecisionProvider>(
+    pub(in crate::engine) fn commit_card_cost_payment(
         &mut self,
         cost: &Value,
         payment: &LegalAction,
         source: &StackObject,
-        _provider: &mut P,
+        _provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         if !matches!(
             value_kind(cost),

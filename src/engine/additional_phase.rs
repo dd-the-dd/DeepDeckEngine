@@ -115,26 +115,26 @@ impl GameEngine {
 
     /// The phases added after the main phase now ending. Returns whether
     /// the turn ended during them.
-    pub(super) fn run_phases_added_after_main_phase<P: DecisionProvider>(
+    pub(super) fn run_phases_added_after_main_phase(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         self.run_added_phases(AnchorPhase::Main, provider, 0)
     }
 
     /// The phases added after the combat phase now ending. Returns whether
     /// the turn ended during them.
-    pub(super) fn run_phases_added_after_combat_phase<P: DecisionProvider>(
+    pub(super) fn run_phases_added_after_combat_phase(
         &mut self,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         self.run_added_phases(AnchorPhase::Combat, provider, 0)
     }
 
-    fn run_added_phases<P: DecisionProvider>(
+    fn run_added_phases(
         &mut self,
         anchor: AnchorPhase,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         depth: usize,
     ) -> Result<bool, EngineError> {
         let mut added = 0;

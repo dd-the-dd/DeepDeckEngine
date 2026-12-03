@@ -102,12 +102,12 @@ impl GameEngine {
         })
     }
 
-    pub(in crate::engine) fn choose_and_commit_resolution_mana_payment<P: DecisionProvider>(
+    pub(in crate::engine) fn choose_and_commit_resolution_mana_payment(
         &mut self,
         prepared: PreparedManaPayment,
         scope_id: Option<&str>,
         source: &StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<PaymentOutcome, EngineError> {
         let request_id = scope_id.map_or_else(
             || format!("optionalPayment:{}", source.id),

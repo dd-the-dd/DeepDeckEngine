@@ -29,12 +29,12 @@ impl GameEngine {
         Ok(creator)
     }
 
-    pub(super) fn token_creation_quantity<P: DecisionProvider>(
+    pub(super) fn token_creation_quantity(
         &self,
         amount: i32,
         controller: &str,
         definition: &CardDefinition,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<i32, EngineError> {
         let mut template;
         let definition = if definition.is_token {
@@ -58,13 +58,13 @@ impl GameEngine {
         .map(|q| q.amount)
     }
 
-    pub(super) fn create_tokens_with_provider<P: DecisionProvider>(
+    pub(super) fn create_tokens_with_provider(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
         decisions: &BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<Vec<String>, EngineError> {
         self.with_quantity_program_transaction(
             effect,
@@ -75,13 +75,13 @@ impl GameEngine {
         )
     }
 
-    pub(super) fn create_tokens_inner<P: DecisionProvider>(
+    pub(super) fn create_tokens_inner(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
         decisions: &BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<Vec<String>, EngineError> {
         let requested_quantity = self
             .checked_runtime_numeric_expression(
@@ -617,13 +617,13 @@ impl GameEngine {
     /// the same quantity replacement, entry, counters and created-token
     /// binding as a described token. A copy that is an Aura is attached as
     /// it enters (CR 303.4f).
-    pub(super) fn create_token_copies_inner<P: DecisionProvider>(
+    pub(super) fn create_token_copies_inner(
         &mut self,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
         decisions: &BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
         requested_quantity: i32,
     ) -> Result<Vec<String>, EngineError> {
         let token = &effect["token"];
@@ -803,13 +803,13 @@ impl GameEngine {
     /// attack. Outside the combat steps, or under the control of a player
     /// other than the active player, it enters but is not attacking
     /// (CR 506.3, 508.4a).
-    fn put_token_onto_battlefield_attacking<P: DecisionProvider>(
+    fn put_token_onto_battlefield_attacking(
         &mut self,
         token_id: &str,
         effect: &Value,
         stack_object: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         // `that's tapped and attacking that player`: the one defender the
         // effect names, by the shared attacking-entry policy.

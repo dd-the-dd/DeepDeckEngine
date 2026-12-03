@@ -259,14 +259,14 @@ impl GameEngine {
         Ok(())
     }
 
-    pub(super) fn execute_bound_card_selection<P: DecisionProvider>(
+    pub(super) fn execute_bound_card_selection(
         &mut self,
         effect: &Value,
         next_effect: Option<&Value>,
         source: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let id = effect["id"]
             .as_str()

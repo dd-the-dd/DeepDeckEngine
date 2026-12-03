@@ -411,14 +411,14 @@ pub(super) fn effect_domain_supported(effect: &Value) -> Option<bool> {
 }
 
 impl GameEngine {
-    pub(super) fn execute_effect_domain<P: DecisionProvider>(
+    pub(super) fn execute_effect_domain(
         &mut self,
         effect: &Value,
         next_effect: Option<&Value>,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         let Some(domain) = domain(effect) else {
             return Ok(false);

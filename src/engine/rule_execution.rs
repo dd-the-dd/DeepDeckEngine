@@ -213,6 +213,14 @@ impl GameEngine {
         request: &CanonicalLandPlay,
         provider: &mut P,
     ) -> Result<(), EngineError> {
+        self.play_canonical_land_dyn(request, provider)
+    }
+
+    pub fn play_canonical_land_dyn(
+        &mut self,
+        request: &CanonicalLandPlay,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
         let action = self
             .canonical_land_play_action(request)?
             .ok_or_else(|| EngineError::new("canonical land play is not currently legal"))?;
@@ -349,6 +357,14 @@ impl GameEngine {
         request: &CanonicalSpellCast,
         provider: &mut P,
     ) -> Result<(), EngineError> {
+        self.cast_canonical_spell_dyn(request, provider)
+    }
+
+    pub fn cast_canonical_spell_dyn(
+        &mut self,
+        request: &CanonicalSpellCast,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
         let action = self
             .canonical_spell_cast_action(request)?
             .ok_or_else(|| EngineError::new("canonical spell cast is not currently legal"))?;
@@ -358,6 +374,13 @@ impl GameEngine {
     pub fn resolve_canonical_top_stack<P: DecisionProvider>(
         &mut self,
         provider: &mut P,
+    ) -> Result<(), EngineError> {
+        self.resolve_canonical_top_stack_dyn(provider)
+    }
+
+    pub fn resolve_canonical_top_stack_dyn(
+        &mut self,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         self.resolve_top_stack(provider)
     }
@@ -456,7 +479,15 @@ impl GameEngine {
         activation: &CanonicalManaAbilityActivation,
         provider: &mut P,
     ) -> Result<(), EngineError> {
-        self.activate_canonical_mana_ability_with_decisions(
+        self.activate_canonical_mana_ability_dyn(activation, provider)
+    }
+
+    pub fn activate_canonical_mana_ability_dyn(
+        &mut self,
+        activation: &CanonicalManaAbilityActivation,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
+        self.activate_canonical_mana_ability_with_decisions_dyn(
             activation,
             &BTreeMap::new(),
             &BTreeMap::new(),
@@ -472,6 +503,21 @@ impl GameEngine {
         object_selections: &BTreeMap<String, CanonicalTargetSelection>,
         declaration_decisions: &BTreeMap<String, Value>,
         provider: &mut P,
+    ) -> Result<(), EngineError> {
+        self.activate_canonical_mana_ability_with_decisions_dyn(
+            activation,
+            object_selections,
+            declaration_decisions,
+            provider,
+        )
+    }
+
+    pub fn activate_canonical_mana_ability_with_decisions_dyn(
+        &mut self,
+        activation: &CanonicalManaAbilityActivation,
+        object_selections: &BTreeMap<String, CanonicalTargetSelection>,
+        declaration_decisions: &BTreeMap<String, Value>,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let action = self
             .canonical_mana_ability_action(activation, object_selections, declaration_decisions)?
@@ -659,6 +705,14 @@ impl GameEngine {
         execution: CanonicalRuleExecution,
         provider: &mut P,
     ) -> Result<(), EngineError> {
+        self.execute_canonical_rule_dyn(execution, provider)
+    }
+
+    pub fn execute_canonical_rule_dyn(
+        &mut self,
+        execution: CanonicalRuleExecution,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
         if !rule_is_executable(&execution.rule) {
             return Err(EngineError::new(
                 "canonical rule execution rejected an unexecutable rule",
@@ -770,6 +824,15 @@ impl GameEngine {
         execution: CanonicalRuleExecution,
         source_instance_id: &str,
         provider: &mut P,
+    ) -> Result<(), EngineError> {
+        self.resolve_canonical_spell_dyn(execution, source_instance_id, provider)
+    }
+
+    pub fn resolve_canonical_spell_dyn(
+        &mut self,
+        execution: CanonicalRuleExecution,
+        source_instance_id: &str,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         if value_kind(&execution.rule) != Some("spellAbility") {
             return Err(EngineError::new(

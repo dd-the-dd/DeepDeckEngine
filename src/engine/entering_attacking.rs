@@ -37,13 +37,13 @@ impl GameEngine {
     /// Puts each permanent into combat attacking, as `policy` admits
     /// (CR 508.4). A named player who is gone leaves no legal defender, so
     /// the permanents stay on the battlefield without attacking.
-    pub(super) fn put_permanents_into_combat_attacking<P: DecisionProvider>(
+    pub(super) fn put_permanents_into_combat_attacking(
         &mut self,
         permanent_ids: &[String],
         policy: &Value,
         stack_object: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let named_player;
         let recorded_defender;
@@ -82,12 +82,12 @@ impl GameEngine {
     /// CR 508.4: only during combat and only under the active player's
     /// control does an entering permanent attack; its controller chooses
     /// the defender among those the effect admits (CR 508.4a, 506.2).
-    pub(super) fn put_permanent_into_combat_attacking<P: DecisionProvider>(
+    pub(super) fn put_permanent_into_combat_attacking(
         &mut self,
         permanent_id: &str,
         admitted: &AdmittedDefenders<'_>,
         stack_object: &StackObject,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let Some((player_index, card_index)) = self.permanent_position(permanent_id) else {
             return Ok(());

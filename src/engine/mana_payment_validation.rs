@@ -4,10 +4,10 @@ use super::mana_discovery_session::ManaDiscoverySession;
 use super::*;
 
 impl GameEngine {
-    pub(super) fn apply_checked_priority_action<P: DecisionProvider>(
+    pub(super) fn apply_checked_priority_action(
         &mut self,
         action: &LegalAction,
-        provider: &mut P,
+        provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         self.validate_generated_mana_payment(action)?;
         self.apply_priority_action(action, provider)
