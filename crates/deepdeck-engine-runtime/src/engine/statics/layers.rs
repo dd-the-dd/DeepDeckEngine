@@ -389,6 +389,9 @@ impl GameEngine {
             && self.static_modifier_applies_to("assignCombatDamageUsingToughness", permanent)
         {
             toughness
+        } else if self.permanent_has_keyword(permanent, "assignsCombatDamageUsingToughness") {
+            // CR 510.1a: an effect makes the toughness the assigned damage.
+            toughness
         } else {
             power
         }

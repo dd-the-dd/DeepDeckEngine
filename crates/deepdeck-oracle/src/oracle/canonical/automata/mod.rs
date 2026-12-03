@@ -691,6 +691,11 @@ pub(in crate::oracle::canonical) struct EffectRecognitionContext {
     /// `... and gains`). Set only by the sequence, after `and`, when the
     /// previous action is a continuous effect on one proven permanent.
     pub verb_chain_subject: Option<PermanentEffectReference>,
+    /// The same shared subject when the previous action's subject is a
+    /// declared target set or a collection the proven singular reference
+    /// cannot name (`connector::verb_chain_operand`). Set only by the
+    /// sequence, after `and`; read through `connector::chained_subject`.
+    pub verb_chain_operand: Option<PermanentOperandNode>,
     /// Set only by parents whose lowering passes through the shared sequence
     /// lowerer, which owns sentence-conditional ranges. Family parents that
     /// destructure actions directly never receive a conditional sentence.
@@ -1388,6 +1393,13 @@ pub(super) enum GrantedKeyword {
     /// `assigns no combat damage` (CR 510.1): the object assigns no combat
     /// damage while the marker lasts.
     AssignsNoCombatDamage,
+    /// `assigns its combat damage as though it weren't blocked` (CR 510.1c):
+    /// the blocked object assigns all its combat damage to the player or
+    /// permanent it attacks while the marker lasts.
+    AssignsCombatDamageAsThoughUnblocked,
+    /// `assigns combat damage equal to its toughness rather than its power`
+    /// (CR 510.1a): the object's toughness is the damage it assigns.
+    AssignsCombatDamageUsingToughness,
     /// `can attack as though it didn't have defender` (CR 702.3b): defender
     /// does not prevent the object from attacking while the marker lasts.
     AttackAsThoughNoDefender,
@@ -1470,6 +1482,8 @@ impl GrantedKeyword {
             Self::MaxOneBlocker => "maxOneBlocker",
             Self::MustBeBlockedIfAble => "mustBeBlockedIfAble",
             Self::AssignsNoCombatDamage => "assignsNoCombatDamage",
+            Self::AssignsCombatDamageAsThoughUnblocked => "assignsCombatDamageAsThoughUnblocked",
+            Self::AssignsCombatDamageUsingToughness => "assignsCombatDamageUsingToughness",
             Self::AttackAsThoughNoDefender => "canAttackAsThoughNoDefender",
             Self::CantBeRegenerated => "cantBeRegenerated",
             Self::CantAttackAlone => "cantAttackAlone",
@@ -2400,6 +2414,9 @@ pub(super) enum PermanentKeywordAction {
     PhaseOut,
     /// `remove OBJECT from combat` (CR 506.4).
     RemoveFromCombat,
+    /// `OBJECT becomes blocked` (CR 509.1h, 506.4): an attacking creature
+    /// becomes a blocked creature although no creature blocks it.
+    BecomeBlocked,
     /// `remove all|up to N|any number of counters from OBJECT`: counters of
     /// any kinds (CR 122.8), chosen by the remover while it resolves.
     RemoveUnnamedCounters(UnnamedCounterRemoval),
@@ -2458,6 +2475,7 @@ impl PermanentKeywordAction {
             | Self::BecomeDesignated(_)
             | Self::PhaseOut
             | Self::RemoveFromCombat
+            | Self::BecomeBlocked
             | Self::RemoveUnnamedCounters(
                 UnnamedCounterRemoval::Every | UnnamedCounterRemoval::AnyNumber,
             )
@@ -2496,6 +2514,7 @@ impl PermanentKeywordAction {
             Self::BecomeDesignated(designation) => designation.flag(),
             Self::PhaseOut => "phase out",
             Self::RemoveFromCombat => "remove from combat",
+            Self::BecomeBlocked => "become blocked",
             Self::RemoveUnnamedCounters(_) => "remove counters",
             Self::PutCountersOf(_) => "put counters of",
             Self::TurnFace(direction) => direction.action_name(),

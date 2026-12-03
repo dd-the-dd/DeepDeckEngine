@@ -183,3 +183,34 @@ fn a_conjunct_with_its_own_verb_or_another_sentence_is_not_gapped() {
     // A conjunct that is not a complete frame of the lemma keeps failing.
     assert!(parse_sequence("Put a +1/+1 counter on target creature and two counters.").is_err());
 }
+
+#[test]
+fn a_shared_collection_subject_survives_only_changes_its_query_does_not_read() {
+    use super::super::{GrantedKeyword, ObjectPredicate};
+    use super::{ChangedCharacteristics, membership_stable};
+    let stats = ChangedCharacteristics {
+        statistics: true,
+        ..ChangedCharacteristics::default()
+    };
+    let abilities = ChangedCharacteristics {
+        abilities: true,
+        ..ChangedCharacteristics::default()
+    };
+    let types = ChangedCharacteristics {
+        statistics: true,
+        abilities: true,
+        characteristics: true,
+    };
+    // `Attacking creatures with flying get -2/-2 and lose flying`: the stat
+    // change cannot alter `with flying` (CR 611.2c).
+    let with_flying = ObjectPredicate::HasKeyword(GrantedKeyword::Flying);
+    assert!(membership_stable(&with_flying, stats));
+    // A keyword change could: the second predicate is not chained.
+    assert!(!membership_stable(&with_flying, abilities));
+    let goblins = ObjectPredicate::Intersection(vec![
+        ObjectPredicate::Subtype("Goblin".to_string()),
+        ObjectPredicate::Not(Box::new(with_flying)),
+    ]);
+    assert!(membership_stable(&goblins, stats));
+    assert!(!membership_stable(&goblins, types));
+}

@@ -144,7 +144,8 @@ pub(super) fn effective_basic_land_mana(definition: &CardDefinition) -> Vec<Vec<
 /// a non-empty list of registered creature subtypes.
 fn subtype_set_mode_supported(effect: &Value) -> bool {
     match effect["mode"].as_str() {
-        Some("all") => effect.get("subtypes").is_none(),
+        // `loses all creature types` (CR 205.3m): the class becomes empty.
+        Some("all" | "none") => effect.get("subtypes").is_none(),
         Some("replace" | "add") => {
             effect["subtypes"].as_array().is_some_and(|subtypes| {
                 !subtypes.is_empty()
@@ -188,6 +189,7 @@ pub(super) fn marker_subtype_membership(
         });
         match rule["mode"].as_str() {
             Some("all") => membership = Some(true),
+            Some("none") => membership = Some(false),
             Some("replace") => membership = Some(listed),
             Some("add") if listed => membership = Some(true),
             _ => {}
@@ -196,15 +198,27 @@ pub(super) fn marker_subtype_membership(
     membership
 }
 
+/// Whether the latest subtype-set marker of the class that sets the whole
+/// class grants every subtype of it: a later `none` or `replace` marker
+/// (CR 613.7, timestamp order) ends an earlier `all`.
 pub(super) fn definition_has_all_subtypes(
     definition: &CardDefinition,
     subtype_class: &str,
 ) -> bool {
-    definition.printed_rules().iter().any(|rule| {
-        value_kind(rule) == Some(MARKER_KIND)
-            && rule["subtypeClass"].as_str() == Some(subtype_class)
-            && rule["mode"].as_str() == Some("all")
-    })
+    definition
+        .printed_rules()
+        .iter()
+        .filter(|rule| {
+            value_kind(rule) == Some(MARKER_KIND)
+                && rule["subtypeClass"].as_str() == Some(subtype_class)
+        })
+        .filter_map(|rule| match rule["mode"].as_str() {
+            Some("all") => Some(true),
+            Some("none" | "replace") => Some(false),
+            _ => None,
+        })
+        .last()
+        .unwrap_or(false)
 }
 
 impl GameEngine {
@@ -278,7 +292,7 @@ impl GameEngine {
         } else {
             None
         };
-        if mode != "all" {
+        if !matches!(mode, "all" | "none") {
             // CR 205.3d: an object cannot gain a subtype unless it has a
             // type that can carry one, read after earlier layer-4 effects of
             // the same resolution: a creature subtype needs a creature (or
@@ -300,14 +314,15 @@ impl GameEngine {
         rules.retain(|rule| {
             !(value_kind(rule) == Some(MARKER_KIND)
                 && rule["subtypeClass"].as_str() == Some(subtype_class)
-                && (mode == "replace" || (mode == "all" && rule["mode"].as_str() == Some("all"))))
+                && (matches!(mode, "replace" | "none")
+                    || (mode == "all" && rule["mode"].as_str() == Some("all"))))
         });
         let mut marker = json!({
             "kind": MARKER_KIND,
             "subtypeClass": subtype_class,
             "mode": mode,
         });
-        if mode != "all" {
+        if !matches!(mode, "all" | "none") {
             marker["subtypes"] = effect["subtypes"].clone();
         }
         if temporary {

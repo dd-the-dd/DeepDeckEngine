@@ -752,6 +752,7 @@ impl GameEngine {
             .blockers
             .iter()
             .any(|blocker| blocker.attacker_id == permanent.instance_id)
+            || self.became_blocked_by_effect(&permanent.instance_id)
         {
             return true;
         }

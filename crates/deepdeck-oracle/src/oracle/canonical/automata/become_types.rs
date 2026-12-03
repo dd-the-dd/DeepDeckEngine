@@ -1,14 +1,18 @@
 //! One characteristic-change frame (CR 205.1a/b, 105.3, 613.1a-f, 613.4b):
 //!
 //! ```text
-//! Change      := Subject Verb Complement ("and" Verb Complement)* Duration? StillSentence?
-//! Verb        := become | lose | have          (agreeing with the subject)
+//! Change      := Subject Verb Complement (Coordinator Verb Complement)* Duration? StillSentence?
+//! Coordinator := "and" | "," | "," "and"      (a comma only before another verb)
+//! Verb        := become | lose | have | gain  (agreeing with the subject; `gain`
+//!                                             opens the change only before
+//!                                             `all creature types`)
 //! Complement  := "a" "copy" "of" Object                       (layer 1, CR 707.2)
 //!              | Article? Supertypes? PT? Supertypes? Colors? TypeNouns With? Retention
 //!                                                               (layers 4, 5, 7b)
 //!              | ColorComplement                                (layer 5)
 //!              | "the" ("creature" | "basic" "land") "type" "of" "your" "choice"
 //!              | "all" "abilities" | KeywordList                (after `lose`, layer 6)
+//!              | "all" "creature" "types"                       (after `gain`/`lose`, layer 4)
 //!              | BaseStats StatValue                            (after `have`, layer 7b)
 //!              | "base" "power" StatComponent                   (after `have`, layer 7b)
 //!              | GrantedList                                    (after `gain`, layer 6)
@@ -87,8 +91,13 @@ pub(in crate::oracle::canonical) enum ChosenSubtypeClass {
 pub(in crate::oracle::canonical) struct BecomeCharacteristicsNode {
     pub keywords: Vec<GrantedKeyword>,
     pub abilities: Vec<QuotedAbilityNode>,
-    /// `with all creature types` (CR 205.3m) is a subtype characteristic.
+    /// `with all creature types` / `gains all creature types` (CR 205.3m)
+    /// is a subtype characteristic.
     pub all_creature_types: bool,
+    /// `loses all creature types` (CR 205.3m, 613.1d): the object's creature
+    /// subtype set becomes empty in layer 4, after its characteristic-defining
+    /// abilities (a changeling loses them too).
+    pub loses_all_creature_types: bool,
     /// `with base power and toughness N/N` / `has base power and toughness N/N`
     /// / `its base power and toughness become X/X`.
     pub base_power_toughness: Option<BasePowerToughnessNode>,
@@ -280,9 +289,37 @@ fn loss_complement_starts(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool
     if word_at(cursor, offset, "all") && word_at(cursor, offset + 1, "abilities") {
         return true;
     }
+    if all_creature_types_at(cursor, offset) {
+        return true;
+    }
     let mut trial = cursor.clone();
     trial.advance_to(trial.position() + offset).is_ok()
         && recognize_effect_owned_keyword_list(&mut trial).is_ok()
+}
+
+/// `all creature types` at `offset` (CR 205.3m): the whole creature subtype
+/// class, gained or lost as one subtype characteristic.
+fn all_creature_types_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    word_at(cursor, offset, "all")
+        && word_at(cursor, offset + 1, "creature")
+        && word_at(cursor, offset + 2, "types")
+}
+
+/// `gain(s) all creature types` at `offset`, in either verb number: the
+/// subtype characteristic a coordinated `gain` states. A keyword grant
+/// reader never reads it; the characteristic-change frame owns it.
+pub(in crate::oracle::canonical) fn creature_types_gain_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> bool {
+    (verb_at(cursor, offset, VerbLemma::Gain, VerbAgreement::Base)
+        || verb_at(
+            cursor,
+            offset,
+            VerbLemma::Gain,
+            VerbAgreement::ThirdPersonSingular,
+        ))
+        && all_creature_types_at(cursor, offset + 1)
 }
 
 fn characteristic_verb_at(
@@ -291,6 +328,13 @@ fn characteristic_verb_at(
     agreement: VerbAgreement,
     number: TypeChangeNumber,
 ) -> Option<CharacteristicVerb> {
+    // `gains all creature types` (CR 205.3m) is a subtype change; any other
+    // `gain` complement is a keyword grant and opens no change here.
+    if verb_at(cursor, offset, VerbLemma::Gain, agreement)
+        && all_creature_types_at(cursor, offset + 1)
+    {
+        return Some(CharacteristicVerb::Gain);
+    }
     if verb_at(cursor, offset, VerbLemma::Become, agreement)
         && become_complement_starts(cursor, offset + 1, number)
     {
@@ -669,9 +713,8 @@ fn run_become_frame<'tokens, Subject: Clone>(
                         BecomeTypesState::Coordination
                     }
                     CharacteristicVerb::Gain => {
-                        return Err(
-                            cursor.fail("a characteristic verb before a coordinated `gain`")
-                        );
+                        recognize_granted_into(cursor, &mut change.characteristics)?;
+                        BecomeTypesState::Coordination
                     }
                 }
             }
@@ -910,23 +953,26 @@ fn run_become_frame<'tokens, Subject: Clone>(
                     // to this change. A coordinated `lose`/`have`/`gain` this
                     // frame cannot read completely is left to the enclosing
                     // sequence; a claimed coordinated `become` commits.
-                    match word_at(cursor, 0, "and")
-                        .then(|| coordinated_verb_at(cursor, agreement, number))
-                        .flatten()
-                    {
-                        Some(CharacteristicVerb::Become) => {
-                            cursor.consume("and")?;
+                    // `has base power and toughness 4/4, gains all creature
+                    // types, and gains flying`: a comma coordinates the
+                    // verbs of a list of three or more.
+                    match coordination_connector_length(cursor).and_then(|length| {
+                        coordinated_verb_at(cursor, length, agreement, number)
+                            .map(|verb| (length, verb))
+                    }) {
+                        Some((length, CharacteristicVerb::Become)) => {
+                            consume_coordination_connector(cursor, length)?;
                             let raw = cursor.peek().expect("a recognized verb").to_string();
                             cursor.consume(&raw)?;
                             article = false;
                             BecomeTypesState::BecomeComplement
                         }
-                        Some(verb) => {
+                        Some((length, verb)) => {
                             let mut extended = cursor
                                 .require_value(node.as_ref(), "a type-change subject")?
                                 .clone();
                             let mut trial = cursor.clone();
-                            trial.consume("and")?;
+                            consume_coordination_connector(&mut trial, length)?;
                             if recognize_coordinated_verb(&mut trial, &mut extended, verb).is_ok() {
                                 *cursor = trial;
                                 node = Some(extended);
@@ -1030,15 +1076,43 @@ fn run_become_frame<'tokens, Subject: Clone>(
     }
 }
 
-/// A coordinated verb this frame owns after `and`, or `gain(s)` followed by
-/// a granted list.
+/// The token length of a verb coordinator at the cursor: `and`, `, and`,
+/// or a bare `,` (the earlier items of a list of three or more verbs). The
+/// verb after it decides whether the frame owns the coordination.
+fn coordination_connector_length(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    if word_at(cursor, 0, "and") {
+        return Some(1);
+    }
+    if cursor.peek() != Some(",") {
+        return None;
+    }
+    Some(if word_at(cursor, 1, "and") { 2 } else { 1 })
+}
+
+fn consume_coordination_connector(
+    cursor: &mut OracleTokenCursor<'_>,
+    length: usize,
+) -> MachineResult<()> {
+    cursor.enter("effect.become-types.coordinator");
+    if cursor.peek() == Some(",") {
+        cursor.consume(",")?;
+    }
+    if length == 2 || word_at(cursor, 0, "and") {
+        cursor.consume("and")?;
+    }
+    Ok(())
+}
+
+/// A coordinated verb this frame owns after a coordinator of `offset`
+/// tokens, or `gain(s)` followed by a granted list.
 fn coordinated_verb_at(
     cursor: &OracleTokenCursor<'_>,
+    offset: usize,
     agreement: VerbAgreement,
     number: TypeChangeNumber,
 ) -> Option<CharacteristicVerb> {
-    characteristic_verb_at(cursor, 1, agreement, number).or_else(|| {
-        verb_at(cursor, 1, VerbLemma::Gain, agreement).then_some(CharacteristicVerb::Gain)
+    characteristic_verb_at(cursor, offset, agreement, number).or_else(|| {
+        verb_at(cursor, offset, VerbLemma::Gain, agreement).then_some(CharacteristicVerb::Gain)
     })
 }
 
@@ -1072,6 +1146,18 @@ fn recognize_loss_into(
     characteristics: &mut BecomeCharacteristicsNode,
 ) -> MachineResult<()> {
     cursor.enter("effect.become-types.loss");
+    if all_creature_types_at(cursor, 0) {
+        // CR 205.3m: the whole creature subtype class; a change cannot both
+        // grant and remove it.
+        cursor.enter("effect.become-types.loss.creature-types");
+        cursor.require(
+            !characteristics.loses_all_creature_types && !characteristics.all_creature_types,
+            "one change of all creature types",
+        )?;
+        cursor.consume_phrase(&["all", "creature", "types"])?;
+        characteristics.loses_all_creature_types = true;
+        return Ok(());
+    }
     if word_at(cursor, 0, "all") {
         cursor.require(
             !characteristics.loses_all_abilities,
@@ -1111,11 +1197,23 @@ fn recognize_have_base_into<Subject>(
     Ok(())
 }
 
-/// `gain(s) KEYWORDS and "ABILITY"`: the shared granted list.
+/// `gain(s) KEYWORDS and "ABILITY"`: the shared granted list, or `gain(s)
+/// all creature types` (CR 205.3m), the subtype characteristic `with all
+/// creature types` states.
 fn recognize_granted_into(
     cursor: &mut OracleTokenCursor<'_>,
     characteristics: &mut BecomeCharacteristicsNode,
 ) -> MachineResult<()> {
+    if all_creature_types_at(cursor, 0) {
+        cursor.enter("effect.become-types.gained-creature-types");
+        cursor.require(
+            !characteristics.all_creature_types && !characteristics.loses_all_creature_types,
+            "one change of all creature types",
+        )?;
+        cursor.consume_phrase(&["all", "creature", "types"])?;
+        characteristics.all_creature_types = true;
+        return Ok(());
+    }
     let list = recognize_effect_owned_granted_ability_list(cursor, GRANTED_OBJECT_TYPE_LINE)?;
     for keyword in list.keywords {
         cursor.require(

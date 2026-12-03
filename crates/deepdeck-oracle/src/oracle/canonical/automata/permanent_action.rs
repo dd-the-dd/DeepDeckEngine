@@ -67,12 +67,13 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
     context: &EffectRecognitionContext,
 ) -> PermanentActionAttempt {
     let bare = context.subject_verb_agreement == SubjectVerbAgreement::BareInfinitive;
-    let chain_agreement = if bare {
-        VerbAgreement::Base
-    } else {
-        VerbAgreement::ThirdPersonSingular
-    };
-    if let Some(reference) = context.verb_chain_subject
+    // The shared subject of a coordinated predicate agrees with its own
+    // number: a declared set or a collection takes the base verb.
+    let chain = super::chained_subject(context).map(|subject| {
+        let (agreement, number) = characteristic_subject_agreement(&subject, false, bare);
+        (subject, agreement, number)
+    });
+    if let Some((subject, chain_agreement, chain_number)) = chain
         && (cursor.peek().is_some_and(|raw| {
             is_verb_form(raw, VerbLemma::Gain, chain_agreement.form())
                 || is_verb_form(raw, VerbLemma::Get, chain_agreement.form())
@@ -82,11 +83,17 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
             || super::become_types::characteristic_change_verb_starts(
             cursor,
             chain_agreement,
-            super::TypeChangeNumber::Singular,
+            chain_number,
         ) || super::become_types::possessed_base_power_toughness_starts(cursor)
             || (!bare && super::combat_clause_starts(cursor)))
     {
-        return recognize_verb_chain_action(cursor, reference, context);
+        return recognize_verb_chain_action(
+            cursor,
+            subject,
+            chain_agreement,
+            chain_number,
+            context,
+        );
     }
     // `Its base power and toughness are 1/1.` / `It's an enchantment.`: a
     // characteristic of the proven antecedent of a new sentence.
@@ -604,18 +611,11 @@ fn subject_context_failure(
 /// The sequence supplies that proven subject; this child never invents one.
 fn recognize_verb_chain_action(
     cursor: &mut OracleTokenCursor<'_>,
-    reference: PermanentEffectReference,
+    subject: PermanentOperandNode,
+    agreement: VerbAgreement,
+    number: super::TypeChangeNumber,
     context: &EffectRecognitionContext,
 ) -> PermanentActionAttempt {
-    let subject = match reference {
-        PermanentEffectReference::Source(source) => PermanentOperandNode::Reference(source),
-        other => PermanentOperandNode::BoundReference(other),
-    };
-    let agreement = if context.subject_verb_agreement == SubjectVerbAgreement::BareInfinitive {
-        VerbAgreement::Base
-    } else {
-        VerbAgreement::ThirdPersonSingular
-    };
     let mut trial = cursor.clone();
     let get_starts = cursor
         .peek()
@@ -647,18 +647,14 @@ fn recognize_verb_chain_action(
             context.preposed_duration.as_ref(),
         )
         .map(|fragment| LocalEffectNode::BecomeTypes(fragment.node))
-    } else if super::become_types::characteristic_change_verb_starts(
-        cursor,
-        agreement,
-        super::TypeChangeNumber::Singular,
-    ) {
+    } else if super::become_types::characteristic_change_verb_starts(cursor, agreement, number) {
         super::become_types::recognize_become_types_subject(
             &mut trial,
             |_| Ok(subject.clone()),
             |cursor| Err(cursor.fail("a copied object read by a subject frame")),
             context.preposed_duration.as_ref(),
             agreement,
-            super::TypeChangeNumber::Singular,
+            number,
         )
         .map(|fragment| LocalEffectNode::BecomeTypes(fragment.node))
     } else {

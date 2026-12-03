@@ -8,10 +8,20 @@
 //!            | "its activated abilities can't be activated" DURATION   -- CR 602.5
 //!            | "your life total can't change" DURATION                  -- CR 119.3
 //! Predicate := (phases|phase) "out"                         -- CR 702.26b
+//!            | (becomes|become) "blocked"                   -- CR 509.1h
 //!            | (assigns|assign) "no" "combat" "damage" DURATION -- CR 510.1
+//!            | (assigns|assign) (its|their) "combat" "damage" [DURATION]
+//!                "as though" (it|they) (wasn't|weren't) "blocked" [DURATION]
+//!                                                         -- CR 510.1c
+//!            | (assigns|assign) "combat" "damage" "equal" "to" (its|their)
+//!                "toughness" "rather" "than" (its|their) "power" DURATION
+//!                                                         -- CR 510.1a
 //!            | "can't" "be" "regenerated" DURATION          -- CR 701.15
 //!            | (attacks|blocks) [RECIPIENT] WINDOW "if able" -- CR 508.1d, 509.1c
 //! ```
+//!
+//! A coordinated predicate (`... gains haste and assigns ...`) shares the
+//! subject the connector proves (`connector::chained_subject`).
 //!
 //! A requirement, an activation prohibition and a life-total lock are
 //! rules an effect sets for a duration (`RuleChangeNode`); each lowers to
@@ -193,6 +203,15 @@ enum ObjectRulePredicate {
     /// `can't be regenerated DURATION` (CR 701.15): no regeneration shield
     /// replaces the object's destruction while the marker lasts.
     CannotBeRegenerated,
+    /// `becomes blocked` (CR 509.1h): the ordinary keyword action. A
+    /// following `by` names a blocker and is not this predicate.
+    BecomeBlocked,
+    /// `assigns its combat damage [DURATION] as though it weren't blocked`
+    /// (CR 510.1c): a temporary marker on each object.
+    AssignsAsThoughUnblocked,
+    /// `assigns combat damage equal to its toughness rather than its power`
+    /// (CR 510.1a): a temporary marker on each object.
+    AssignsUsingToughness,
 }
 
 fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
@@ -223,14 +242,94 @@ fn predicate_at(cursor: &OracleTokenCursor<'_>) -> Option<(ObjectRulePredicate, 
     {
         return Some((ObjectRulePredicate::PhaseOut, forms));
     }
-    if let Some((_, forms)) = lookup_verb(verb, &[VerbLemma::Assign])
-        && word_at(cursor, 1, "no")
-        && word_at(cursor, 2, "combat")
-        && word_at(cursor, 3, "damage")
+    if let Some((_, forms)) = lookup_verb(verb, &[VerbLemma::Become])
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| is_verb_form(raw, VerbLemma::Block, VerbForm::PastParticiple))
+        && !word_at(cursor, 2, "by")
     {
-        return Some((ObjectRulePredicate::AssignsNoCombatDamage, forms));
+        return Some((ObjectRulePredicate::BecomeBlocked, forms));
+    }
+    if let Some((_, forms)) = lookup_verb(verb, &[VerbLemma::Assign]) {
+        if word_at(cursor, 1, "no") && word_at(cursor, 2, "combat") && word_at(cursor, 3, "damage")
+        {
+            return Some((ObjectRulePredicate::AssignsNoCombatDamage, forms));
+        }
+        if possessive_at(cursor, 1).is_some()
+            && word_at(cursor, 2, "combat")
+            && word_at(cursor, 3, "damage")
+        {
+            return Some((ObjectRulePredicate::AssignsAsThoughUnblocked, forms));
+        }
+        if word_at(cursor, 1, "combat")
+            && word_at(cursor, 2, "damage")
+            && word_at(cursor, 3, "equal")
+            && word_at(cursor, 4, "to")
+        {
+            return Some((ObjectRulePredicate::AssignsUsingToughness, forms));
+        }
     }
     None
+}
+
+/// The number a possessive determiner `its|their` agrees with at `offset`:
+/// `Some(true)` for the plural `their`.
+fn possessive_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<bool> {
+    if word_at(cursor, offset, "its") {
+        Some(false)
+    } else if word_at(cursor, offset, "their") {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+/// Consumes the possessive determiner that agrees with the subject's number
+/// (`each creature ... its`, `creatures ... their`).
+fn consume_agreeing_possessive(
+    cursor: &mut OracleTokenCursor<'_>,
+    plural: bool,
+) -> MachineResult<()> {
+    let expected = if plural { "their" } else { "its" };
+    cursor.require(
+        possessive_at(cursor, 0) == Some(plural),
+        if plural {
+            "`their` agreeing with the plural subject"
+        } else {
+            "`its` agreeing with the singular subject"
+        },
+    )?;
+    cursor.consume(expected)
+}
+
+/// `wasn't|weren't`, with either apostrophe.
+fn is_negated_past_be(raw: &str) -> bool {
+    let normalized = raw.replace('\u{2019}', "'");
+    normalized.eq_ignore_ascii_case("weren't") || normalized.eq_ignore_ascii_case("wasn't")
+}
+
+/// An ordinary temporary duration, read where the clause states it or
+/// supplied by a preposed `until end of turn`; never twice and never absent.
+fn required_rule_duration(
+    cursor: &mut OracleTokenCursor<'_>,
+    stated: Option<EffectDurationNode>,
+    context: &EffectRecognitionContext,
+    expected: &'static str,
+) -> MachineResult<EffectDurationNode> {
+    let duration = match stated {
+        Some(duration) => {
+            cursor.require(
+                context.preposed_duration.is_none() && !super::effect_duration_starts(cursor),
+                "one duration for the combat-damage rule",
+            )?;
+            duration
+        }
+        None => {
+            recognize_trailing_or_supplied_duration(cursor, context.preposed_duration.as_ref())?
+        }
+    };
+    cursor.require(duration != EffectDurationNode::Indefinite, expected)?;
+    Ok(duration)
 }
 
 /// `SUBJECT phases out` / `SUBJECT assigns no combat damage this turn`. The
@@ -260,13 +359,10 @@ pub(in crate::oracle::canonical) fn try_recognize_object_rule_clause(
     }
     // `X gains haste until end of turn and attacks this combat if able`:
     // the coordinated verb shares the previous action's proven subject.
-    if let Some(reference) = context.verb_chain_subject
+    let chained = super::chained_subject(context);
+    if let Some(subject) = chained.clone()
         && super::combat_requirement_starts(cursor)
     {
-        let subject = match reference {
-            PermanentEffectReference::Source(source) => PermanentOperandNode::Reference(source),
-            other => PermanentOperandNode::BoundReference(other),
-        };
         let agreement = requirement_agreement(&subject, false, context);
         return claimed(cursor, |cursor| {
             super::recognize_combat_requirement(
@@ -278,6 +374,16 @@ pub(in crate::oracle::canonical) fn try_recognize_object_rule_clause(
                 context,
             )
             .map(|node| LocalEffectNode::RuleChange(RuleChangeNode::CombatRequirement(node)))
+        });
+    }
+    // `... gets +2/+0 and assigns combat damage equal to its toughness ...`:
+    // a rule predicate coordinated with the previous action's subject.
+    if let Some(subject) = chained
+        && let Some((predicate, forms)) = predicate_at(cursor)
+        && predicate != ObjectRulePredicate::CannotBeRegenerated
+    {
+        return claimed(cursor, |cursor| {
+            recognize_object_rule_predicate(cursor, predicate, &forms, subject, false, context)
         });
     }
     let distributive = word_at(cursor, 0, "each");
@@ -351,8 +457,11 @@ fn recognize_object_rule_predicate(
 ) -> MachineResult<LocalEffectNode> {
     cursor.enter("object-rule.agreement");
     // A plural subject takes the base form; a singular or distributive
-    // (`each creature ...`) subject the third person singular.
-    let expected = if permanent_operand_is_plural(&subject) && !distributive {
+    // (`each creature ...`) subject the third person singular; the object of
+    // a causative `have` the bare infinitive whatever its number.
+    let plural = permanent_operand_is_plural(&subject) && !distributive;
+    let bare = context.subject_verb_agreement == SubjectVerbAgreement::BareInfinitive;
+    let expected = if plural || bare {
         VerbForm::Base
     } else {
         VerbForm::ThirdPersonSingular
@@ -363,6 +472,10 @@ fn recognize_object_rule_predicate(
             VerbForm::Base => "the plural verb form a plural subject requires",
             _ => "the singular verb form a singular subject requires",
         },
+    )?;
+    cursor.require(
+        !(bare && predicate == ObjectRulePredicate::BecomeBlocked),
+        "a subject that becomes blocked itself, not the object of `have`",
     )?;
     cursor.advance_to(cursor.position() + 1)?;
     match predicate {
@@ -398,6 +511,76 @@ fn recognize_object_rule_predicate(
                     action: PermanentKeywordAction::PhaseOut,
                     targets: subject,
                     quantity: None,
+                },
+            ))
+        }
+        ObjectRulePredicate::BecomeBlocked => {
+            cursor.enter("object-rule.become-blocked");
+            cursor.consume("blocked")?;
+            Ok(LocalEffectNode::PermanentKeywordAction(
+                PermanentKeywordActionNode {
+                    action: PermanentKeywordAction::BecomeBlocked,
+                    targets: subject,
+                    quantity: None,
+                },
+            ))
+        }
+        ObjectRulePredicate::AssignsAsThoughUnblocked => {
+            cursor.enter("object-rule.as-though-unblocked");
+            consume_agreeing_possessive(cursor, plural)?;
+            cursor.consume_phrase(&["combat", "damage"])?;
+            cursor.enter("object-rule.as-though-unblocked.window");
+            let stated = if super::effect_duration_starts(cursor) {
+                Some(super::recognize_effect_duration(cursor)?)
+            } else {
+                None
+            };
+            cursor.enter("object-rule.as-though-unblocked.as-though");
+            cursor.consume_phrase(&["as", "though"])?;
+            cursor.consume(if plural { "they" } else { "it" })?;
+            let negated = cursor
+                .peek()
+                .filter(|raw| is_negated_past_be(raw))
+                .map(str::to_owned)
+                .ok_or_else(|| cursor.fail("`weren't blocked`"))?;
+            cursor.consume(&negated)?;
+            cursor.consume("blocked")?;
+            cursor.enter("object-rule.as-though-unblocked.duration");
+            let duration = required_rule_duration(
+                cursor,
+                stated,
+                context,
+                "a duration for the combat-damage rule (`this turn`)",
+            )?;
+            Ok(LocalEffectNode::TemporaryKeywordGrant(
+                TemporaryKeywordGrantNode {
+                    objects: subject,
+                    keywords: vec![GrantedKeyword::AssignsCombatDamageAsThoughUnblocked],
+                    abilities: Vec::new(),
+                    duration,
+                },
+            ))
+        }
+        ObjectRulePredicate::AssignsUsingToughness => {
+            cursor.enter("object-rule.toughness-damage");
+            cursor.consume_phrase(&["combat", "damage", "equal", "to"])?;
+            consume_agreeing_possessive(cursor, plural)?;
+            cursor.consume_phrase(&["toughness", "rather", "than"])?;
+            consume_agreeing_possessive(cursor, plural)?;
+            cursor.consume("power")?;
+            cursor.enter("object-rule.toughness-damage.duration");
+            let duration = required_rule_duration(
+                cursor,
+                None,
+                context,
+                "a duration for the combat-damage rule (`this turn`)",
+            )?;
+            Ok(LocalEffectNode::TemporaryKeywordGrant(
+                TemporaryKeywordGrantNode {
+                    objects: subject,
+                    keywords: vec![GrantedKeyword::AssignsCombatDamageUsingToughness],
+                    abilities: Vec::new(),
+                    duration,
                 },
             ))
         }
