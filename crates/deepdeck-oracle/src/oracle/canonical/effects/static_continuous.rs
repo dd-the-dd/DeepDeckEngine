@@ -2103,40 +2103,7 @@ fn read_passive_prohibition(
     cursor.enter("static.continuous.passive-prohibition");
     if targeting_prohibition_starts(cursor) {
         let node = recognize_targeting_prohibition(cursor)?;
-        cursor.enter("static.continuous.targeting-prohibition.lowering");
-        let mut sources = Vec::new();
-        for branch in &node.branches {
-            let mut source = json!({
-                "stackObject": match branch.kind {
-                    TargetingSourceKind::Spell => "spell",
-                    TargetingSourceKind::Ability => "ability",
-                },
-            });
-            if let Some(predicate) = &branch.source {
-                let filter = lower_card_object_predicate(predicate);
-                cursor.require(
-                    !filter.is_null(),
-                    "source characteristics the shared card filter represents",
-                )?;
-                source["where"] = filter;
-            }
-            if let Some(scope) = branch.controller {
-                source["controller"] = match scope {
-                    ObjectControllerScope::AbilityController => controller(),
-                    ObjectControllerScope::OpponentOfAbilityController => {
-                        json!({ "kind": "opponentsOf", "player": controller() })
-                    }
-                    ObjectControllerScope::NotAbilityController
-                    | ObjectControllerScope::EventPlayer
-                    | ObjectControllerScope::Player(_) => {
-                        return Err(cursor.fail(
-                            "a targeting controller relative to the ability controller (`you control`, `your opponents control`)",
-                        ));
-                    }
-                };
-            }
-            sources.push(source);
-        }
+        let sources = lower_targeting_prohibition_sources(cursor, &node)?;
         return Ok(json!({
             "kind": "cantBeTargeted",
             "objects": objects.clone(),
@@ -2150,6 +2117,52 @@ fn read_passive_prohibition(
     }
     cursor.consume_phrase(&["become", "untapped"])?;
     Ok(json!({ "kind": "cantBecomeUntapped", "objects": objects.clone() }))
+}
+
+/// The `sources` branches of a lowered targeting prohibition (CR 115.4): one
+/// per kind of targeting stack object, with the source's characteristics
+/// (the shared card filter) and its controller relative to the prohibition's
+/// controller. Every static parent that forbids targeting lowers through
+/// this one reader.
+pub(in crate::oracle::canonical) fn lower_targeting_prohibition_sources(
+    cursor: &mut OracleTokenCursor<'_>,
+    node: &TargetingProhibitionNode,
+) -> MachineResult<Vec<Value>> {
+    cursor.enter("static.continuous.targeting-prohibition.lowering");
+    let mut sources = Vec::new();
+    for branch in &node.branches {
+        let mut source = json!({
+            "stackObject": match branch.kind {
+                TargetingSourceKind::Spell => "spell",
+                TargetingSourceKind::Ability => "ability",
+            },
+        });
+        if let Some(predicate) = &branch.source {
+            let filter = lower_card_object_predicate(predicate);
+            cursor.require(
+                !filter.is_null(),
+                "source characteristics the shared card filter represents",
+            )?;
+            source["where"] = filter;
+        }
+        if let Some(scope) = branch.controller {
+            source["controller"] = match scope {
+                ObjectControllerScope::AbilityController => controller(),
+                ObjectControllerScope::OpponentOfAbilityController => {
+                    json!({ "kind": "opponentsOf", "player": controller() })
+                }
+                ObjectControllerScope::NotAbilityController
+                | ObjectControllerScope::EventPlayer
+                | ObjectControllerScope::Player(_) => {
+                    return Err(cursor.fail(
+                        "a targeting controller relative to the ability controller (`you control`, `your opponents control`)",
+                    ));
+                }
+            };
+        }
+        sources.push(source);
+    }
+    Ok(sources)
 }
 
 fn read_prohibition_word(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {

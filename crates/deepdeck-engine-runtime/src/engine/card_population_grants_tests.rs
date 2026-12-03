@@ -120,7 +120,7 @@ fn setup_breach() -> GameEngine {
 fn card_population_statics_are_supported_battlefield_statics() {
     assert!(battlefield_static_rule_supported(&breach_rule()));
     assert!(battlefield_static_rule_supported(&population_static(
-        json!({"kind":"cardsCantBeTargeted",
+        json!({"kind":"cardsCantBeTargeted","sources":[{"stackObject":"spell"},{"stackObject":"ability"}],
             "cards":{"kind":"cardsInZone","zone":{"kind":"graveyard","players":{"kind":"eachPlayer"}}}})
     )));
     // A rule that the engine does not read from a card is refused.
@@ -131,9 +131,28 @@ fn card_population_statics_are_supported_battlefield_statics() {
             "ability":{"kind":"keywordAbility","source":{"kind":"self"},
                 "ability":{"kind":"unknownKeyword"}}})
     )));
+    // Opponent-only sources depend on the targeting player alone.
+    assert!(battlefield_static_rule_supported(&population_static(
+        json!({"kind":"cardsCantBeTargeted","sources":[
+                {"stackObject":"spell","controller":{"kind":"opponentsOf","player":{"kind":"controllerOf","object":{"kind":"self"}}}},
+                {"stackObject":"ability","controller":{"kind":"opponentsOf","player":{"kind":"controllerOf","object":{"kind":"self"}}}}],
+            "cards":{"kind":"cardsInZone","zone":{"kind":"graveyard","players":{"kind":"eachPlayer"}}}})
+    )));
+    // Spells only, or a source characteristic, needs the targeting spell or
+    // ability, which a card target's choice does not know: refused.
+    for sources in [
+        json!([{"stackObject":"spell"}]),
+        json!([{"stackObject":"spell","where":{"color":"white"}},{"stackObject":"ability"}]),
+        json!([]),
+    ] {
+        assert!(!battlefield_static_rule_supported(&population_static(
+            json!({"kind":"cardsCantBeTargeted","sources":sources,
+                "cards":{"kind":"cardsInZone","zone":{"kind":"graveyard","players":{"kind":"eachPlayer"}}}})
+        )));
+    }
     // A population on the battlefield is no card population.
     assert!(!battlefield_static_rule_supported(&population_static(
-        json!({"kind":"cardsCantBeTargeted",
+        json!({"kind":"cardsCantBeTargeted","sources":[{"stackObject":"spell"},{"stackObject":"ability"}],
             "cards":{"kind":"cardsInZone","zone":{"kind":"battlefield","players":{"kind":"eachPlayer"}}}})
     )));
 }
@@ -221,7 +240,7 @@ fn graveyard_population_that_cant_be_targeted_leaves_target_candidates() {
         {
             let mut seal = test_definition("ground-seal", "Enchantment", "{1}{G}");
             seal.rules
-                .push(population_static(json!({"kind":"cardsCantBeTargeted",
+                .push(population_static(json!({"kind":"cardsCantBeTargeted","sources":[{"stackObject":"spell"},{"stackObject":"ability"}],
                 "cards":{"kind":"cardsInZone","zone":{"kind":"graveyard",
                     "players":{"kind":"eachPlayer"}}}})));
             seal
@@ -231,7 +250,7 @@ fn graveyard_population_that_cant_be_targeted_leaves_target_candidates() {
     engine
         .admit_explicit_test_fixture_objects()
         .expect("fixture objects are admitted");
-    assert!(engine.card_targeting_prohibited("buried"));
+    assert!(engine.card_targeting_prohibited("buried", "player-0"));
     assert!(
         engine
             .target_candidates("player-0", &candidates)
@@ -242,6 +261,52 @@ fn graveyard_population_that_cant_be_targeted_leaves_target_candidates() {
         engine
             .selection_candidates_with_decisions("player-0", &candidates, &BTreeMap::new(), false)
             .is_some_and(|targets| targets.contains(&buried))
+    );
+}
+
+#[test]
+fn opponent_scoped_population_prohibition_spares_its_controllers_targets() {
+    let mut engine = test_engine();
+    engine.state.players[0].graveyard.push(test_instance(
+        "own-card",
+        test_definition("own-card", "Creature", "{2}"),
+        "player-0",
+    ));
+    let opponents =
+        json!({"kind":"opponentsOf","player":{"kind":"controllerOf","object":{"kind":"self"}}});
+    engine.state.players[0].battlefield.push(test_instance(
+        "warden",
+        {
+            let mut warden = test_definition("warden", "Enchantment", "{1}{B}");
+            warden
+                .rules
+                .push(population_static(json!({"kind":"cardsCantBeTargeted",
+                "sources":[{"stackObject":"spell","controller":opponents.clone()},
+                    {"stackObject":"ability","controller":opponents}],
+                "cards":{"kind":"cardsInZone","zone":{"kind":"graveyard",
+                    "player":{"kind":"controllerOf","object":{"kind":"self"}}}}})));
+            warden
+        },
+        "player-0",
+    ));
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let candidates = json!({"kind":"cards","zone":{"kind":"anyGraveyard"}});
+    let own = TargetRef::Card {
+        instance_id: "own-card".into(),
+    };
+    assert!(!engine.card_targeting_prohibited("own-card", "player-0"));
+    assert!(engine.card_targeting_prohibited("own-card", "player-1"));
+    assert!(
+        engine
+            .target_candidates("player-0", &candidates)
+            .is_some_and(|targets| targets.contains(&own))
+    );
+    assert!(
+        engine
+            .target_candidates("player-1", &candidates)
+            .is_some_and(|targets| !targets.contains(&own))
     );
 }
 

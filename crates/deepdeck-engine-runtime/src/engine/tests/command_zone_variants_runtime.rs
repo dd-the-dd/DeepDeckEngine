@@ -185,6 +185,64 @@ fn planeswalking_publishes_away_from_before_to() {
 }
 
 #[test]
+fn a_planeswalker_roll_puts_the_planeswalking_ability_on_the_stack() {
+    let away = compile(
+        "Probe Away Plane",
+        "Plane \u{2014} Probe",
+        "planar",
+        "When you planeswalk away from here, draw a card.",
+    );
+    let to = compile(
+        "Probe To Plane",
+        "Plane \u{2014} Probe",
+        "planar",
+        "When you planeswalk to this plane, draw a card.",
+    );
+    let mut engine = engine_with(Vec::new());
+    engine.state.command_zone_variants.face_up_planar_cards =
+        vec![card_instance("player-0", &away, 100)];
+    engine.state.command_zone_variants.planar_decks = vec![VariantDeck {
+        owner_id: "player-0".to_string(),
+        cards: vec![card_instance("player-0", &to, 101)],
+    }];
+    // Only the planar controller's roll triggers it (CR 311.7: `you`).
+    engine.apply_planar_die_face("player-1", PlanarDieFace::Planeswalk);
+    assert!(engine.state.stack.is_empty());
+    engine.apply_planar_die_face("player-0", PlanarDieFace::Planeswalk);
+    // CR 901.9c, 603.3: the ability waits on the stack under the roller's
+    // control; the old plane stays face up while players may respond.
+    assert_eq!(stack_sources(&engine), vec!["Probe Away Plane".to_string()]);
+    assert_eq!(engine.state.stack[0].controller, "player-0");
+    assert_eq!(
+        engine.state.command_zone_variants.face_up_planar_cards[0]
+            .definition
+            .name,
+        "Probe Away Plane"
+    );
+    assert!(
+        !engine
+            .state
+            .events
+            .iter()
+            .any(|event| event.kind.starts_with("planeswalked"))
+    );
+    // It planeswalks only when it resolves.
+    engine
+        .resolve_top_stack(&mut EmeritusDecisionProvider)
+        .expect("the planeswalking ability resolves");
+    assert_eq!(
+        engine.state.command_zone_variants.face_up_planar_cards[0]
+            .definition
+            .name,
+        "Probe To Plane"
+    );
+    assert_eq!(
+        stack_sources(&engine),
+        vec!["Probe Away Plane".to_string(), "Probe To Plane".to_string()]
+    );
+}
+
+#[test]
 fn a_non_ongoing_scheme_leaves_and_an_ongoing_scheme_stays_until_abandoned() {
     let scheme = compile(
         "Probe Scheme",

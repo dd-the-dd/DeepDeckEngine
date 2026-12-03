@@ -14,7 +14,7 @@
 //! with the same selector contract.
 use super::*;
 
-fn targeting_source_supported(source: &Value) -> bool {
+pub(super) fn targeting_source_supported(source: &Value) -> bool {
     matches!(source["stackObject"].as_str(), Some("spell" | "ability"))
         && source.get("where").is_none_or(card_filter_supported)
         && source.get("controller").is_none_or(|controller| {
