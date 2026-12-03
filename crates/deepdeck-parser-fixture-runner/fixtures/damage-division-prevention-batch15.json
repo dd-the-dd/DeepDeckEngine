@@ -35,7 +35,10 @@
               },
               {
                 "pointer": "/declaration/decisions/1/quantity",
-                "equals": 2
+                "equals": {
+                  "kind": "integer",
+                  "value": 2
+                }
               }
             ]
           }
@@ -72,14 +75,22 @@
               {
                 "pointer": "/declaration/decisions/1/minimumPerTarget",
                 "equals": 1
-              },
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
               {
-                "pointer": "/effects/1/kind",
+                "pointer": "/effects/0/kind",
                 "equals": "drawCards"
               }
             ]
           }
-        ]
+        ],
+        "abilityCount": 2
       }
     },
     {
@@ -115,7 +126,10 @@
               },
               {
                 "pointer": "/declaration/decisions/1/quantity",
-                "equals": 3
+                "equals": {
+                  "kind": "integer",
+                  "value": 3
+                }
               }
             ]
           }
@@ -302,7 +316,10 @@
               },
               {
                 "pointer": "/declaration/decisions/1/quantity",
-                "equals": 4
+                "equals": {
+                  "kind": "integer",
+                  "value": 4
+                }
               }
             ]
           }

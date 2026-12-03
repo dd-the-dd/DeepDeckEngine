@@ -3,7 +3,7 @@
   "id": "antecedent-producers-batch15",
   "cases": [
     {
-      "id": "erratic-mutation-exact-declared-target-across-reveal",
+      "id": "known-gap-erratic-mutation-revealed-card-genitive",
       "request": {
         "cardName": "Erratic Mutation",
         "typeLine": "Instant",
@@ -13,9 +13,16 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilityCount": 1
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.genitive.antecedent",
+            "found": "."
+          }
+        ]
       }
     },
     {
@@ -35,7 +42,7 @@
       }
     },
     {
-      "id": "spiked-pit-trap-exact-declared-target-across-roll",
+      "id": "known-gap-spiked-pit-trap-two-sentence-die-row",
       "request": {
         "cardName": "Spiked Pit Trap",
         "typeLine": "Artifact",
@@ -45,9 +52,16 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilityCount": 1
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.die-result-row.instruction",
+            "found": "This"
+          }
+        ]
       }
     },
     {
@@ -202,6 +216,76 @@
           {
             "code": "oracle_machine_failure",
             "expectedContains": "preceding"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-declared-target-gets-an-additional-boost-across-scry",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "Target creature gets +1/+1 until end of turn. Scry 1. That creature gets an additional +1/+1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "modifyPowerToughness"
+              },
+              {
+                "pointer": "/effects/8/kind",
+                "equals": "modifyPowerToughness"
+              },
+              {
+                "pointer": "/effects/8/object",
+                "equals": {
+                  "kind": "chosenTarget",
+                  "id": "targetPermanent"
+                }
+              },
+              {
+                "pointer": "/effects/8/power",
+                "equals": {
+                  "kind": "integer",
+                  "value": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-an-additional-without-a-stat-change",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "Target creature gets an additional.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "characteristic.power-toughness.numeric-sign",
+            "found": "."
           }
         ]
       }

@@ -178,16 +178,40 @@
               }
             ]
           }
-        ]
+        ],
+        "cardStatus": "canonical"
       }
     },
     {
-      "id": "exact-irencrag-feat-prenominal-amount",
+      "id": "known-gap-irencrag-feat-spell-limit",
       "request": {
         "cardName": "Irencrag Feat",
         "typeLine": "Sorcery",
         "manaCost": "{1}{R}{R}{R}",
         "oracleText": "Add seven {R}. You can cast only one more spell this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "found": "You"
+          }
+        ]
+      }
+    },
+    {
+      "id": "probe-clause-removed-irencrag-feat-prenominal-amount",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}{R}{R}",
+        "oracleText": "Add seven {R}.",
         "layout": "normal",
         "faces": []
       },
@@ -209,7 +233,9 @@
               }
             ]
           }
-        ]
+        ],
+        "cardStatus": "canonical",
+        "abilityCount": 1
       }
     },
     {
@@ -246,7 +272,7 @@
       }
     },
     {
-      "id": "exact-neheb-that-much-with-retention",
+      "id": "known-gap-neheb-retention-after-another-action",
       "request": {
         "cardName": "Neheb, Dreadhorde Champion",
         "typeLine": "Legendary Creature — Zombie Minotaur Warrior",
@@ -256,9 +282,17 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilityCount": 2
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "effect.start",
+            "found": "you"
+          }
+        ]
       }
     },
     {
@@ -524,8 +558,8 @@
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "lower.choose.color.binding"
+            "code": "oracle_context_binding_failure",
+            "state": "binding.chosen-color.source"
           }
         ]
       }

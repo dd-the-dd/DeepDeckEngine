@@ -322,24 +322,44 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "effect.damage.destination",
-            "found": "divided"
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "dealDividedDamage"
+              },
+              {
+                "pointer": "/declaration/decisions/0/maximum",
+                "equals": 3
+              },
+              {
+                "pointer": "/declaration/decisions/0/minimum",
+                "equals": 1
+              },
+              {
+                "pointer": "/declaration/decisions/1/kind",
+                "equals": "divideQuantityAmongTargets"
+              },
+              {
+                "pointer": "/declaration/decisions/1/quantity",
+                "equals": {
+                  "kind": "integer",
+                  "value": 3
+                }
+              },
+              {
+                "pointer": "/declaration/decisions/1/minimumPerTarget",
+                "equals": 1
+              }
+            ]
           }
         ]
       }

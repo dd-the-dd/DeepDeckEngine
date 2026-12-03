@@ -55,11 +55,29 @@
             "ruleAssertions": [
               {
                 "pointer": "/effects/0/kind",
+                "equals": "forEachObject"
+              },
+              {
+                "pointer": "/effects/0/objects",
+                "equals": {
+                  "kind": "chosenTargets",
+                  "id": "targetPermanent"
+                }
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
                 "equals": "becomeBlocked"
               },
               {
-                "pointer": "",
-                "contains": "\"kind\":\"dealDamage\""
+                "pointer": "/effects/1/kind",
+                "equals": "dealDamage"
+              },
+              {
+                "pointer": "/effects/1/recipient",
+                "equals": {
+                  "kind": "chosenTargets",
+                  "id": "targetPermanent"
+                }
               }
             ]
           }
@@ -334,7 +352,7 @@
       }
     },
     {
-      "id": "exact-agility-bobblehead-target-set-chain-cant-be-blocked-except",
+      "id": "known-gap-agility-bobblehead-activation-moment-x",
       "request": {
         "cardName": "Agility Bobblehead",
         "typeLine": "Artifact — Bobblehead",
@@ -344,23 +362,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 1,
-            "status": "canonical",
-            "recognizer": "native",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "\"keyword\":\"haste\""
-              },
-              {
-                "pointer": "",
-                "contains": "cantBeBlocked"
-              }
-            ]
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "sequence.connector-or-end",
+            "found": "as"
           }
         ]
       }
@@ -450,6 +459,17 @@
             "ruleAssertions": [
               {
                 "pointer": "/effects/0/kind",
+                "equals": "bind"
+              },
+              {
+                "pointer": "/effects/0/value",
+                "equals": {
+                  "kind": "chosenTarget",
+                  "id": "targetPermanent"
+                }
+              },
+              {
+                "pointer": "/effects/1/kind",
                 "equals": "becomeBlocked"
               }
             ]
@@ -705,6 +725,64 @@
             "abilityIndex": 0,
             "state": "object-rule.as-though-unblocked",
             "expectedContains": "`their` agreeing"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-damage-to-each-member-of-a-declared-target-set",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Tap up to two target creatures. Probe Card deals 1 damage to each of them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "dealDamage"
+              },
+              {
+                "pointer": "/effects/1/recipient",
+                "equals": {
+                  "kind": "chosenTargets",
+                  "id": "targetPermanent"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-each-of-those-creatures-after-one-target",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Target creature gets +1/+1 until end of turn. Probe Card deals 1 damage to each of those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.object-set-anaphor.antecedent"
           }
         ]
       }

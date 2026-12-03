@@ -58,8 +58,12 @@ pub(in crate::oracle::canonical) fn recognize_optional_amount_reminder(
         return Ok(());
     }
     cursor.enter("reminder.amount.kind");
+    // An amount with no reminder of its own leaves the parenthesis to the
+    // enclosing program: it may restate an earlier keyword of the ability
+    // (`Adapt 4. This ability costs {1} less ... . (If this creature ...)`),
+    // whose owner reads or refuses it.
     let NumericExpression::Devotion(colors) = amount else {
-        return Err(cursor.fail("a reminder restating the defined amount (devotion)"));
+        return Ok(());
     };
     // Only the one-color reminder is read; a multicolor devotion reminder
     // (CR 700.5a) fails here rather than being approximated.

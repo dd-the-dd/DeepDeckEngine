@@ -26,6 +26,7 @@ fn source_exile_and_anaphoric_transformed_return_are_separate_moves() {
             attached_to: None,
             entering_counters: None,
             attacking: None,
+            origin_presupposed: false,
         }
     );
 
@@ -46,6 +47,7 @@ fn source_exile_and_anaphoric_transformed_return_are_separate_moves() {
             attached_to: None,
             entering_counters: None,
             attacking: None,
+            origin_presupposed: false,
         }
     );
 }
@@ -97,6 +99,7 @@ fn a_source_card_returns_from_its_graveyard_to_the_battlefield_optionally_tapped
                 attached_to: None,
                 entering_counters: None,
                 attacking: None,
+                origin_presupposed: false,
             },
             "{text}"
         );

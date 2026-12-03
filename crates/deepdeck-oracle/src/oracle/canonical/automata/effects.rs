@@ -486,6 +486,26 @@ pub(in crate::oracle::canonical) fn recognize_damage_recipient_group(
         return super::recognize_bound_object_reference(cursor, &environment)
             .map(DamageRecipientNode::BoundObject);
     }
+    // `to each of those creatures`, `to them`: the object set the preceding
+    // action declared or produced (CR 608.2c); each member is dealt the full
+    // amount. The shared object-set reader validates number and nominal.
+    if super::object_set_reference_starts(cursor)
+        && cursor.peek().is_some_and(|raw| {
+            ["each", "they", "them", "those"]
+                .iter()
+                .any(|head| raw.eq_ignore_ascii_case(head))
+        })
+    {
+        let environment = super::installed_binding_environment(cursor);
+        let operand = super::recognize_object_set_reference(cursor, &environment)?;
+        cursor.enter("effect.damage.object-set.recipient");
+        return match operand {
+            super::PermanentOperandNode::BoundReference(reference) => {
+                Ok(DamageRecipientNode::BoundObject(reference))
+            }
+            _ => Err(cursor.fail("an object set bound by an earlier action of this program")),
+        };
+    }
     // `each other opponent`: the opponents but the one the event names.
     if super::other_opponents_starts(cursor) {
         return Ok(DamageRecipientNode::PlayerSet(

@@ -349,7 +349,8 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "reference.source-or-anaphor.start"
+            "state": "clause.verb.unsupported",
+            "found": "can't"
           }
         ]
       }

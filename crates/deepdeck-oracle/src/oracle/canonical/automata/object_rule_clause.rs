@@ -530,7 +530,16 @@ fn recognize_object_rule_predicate(
             consume_agreeing_possessive(cursor, plural)?;
             cursor.consume_phrase(&["combat", "damage"])?;
             cursor.enter("object-rule.as-though-unblocked.window");
-            let stated = if super::effect_duration_starts(cursor) {
+            // `assign their combat damage this turn as though ...`: the
+            // window may stand between the object and `as though`, either a
+            // written `until`/`for as long as` duration or `this turn`.
+            let this_turn = cursor
+                .peek()
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("this"))
+                && cursor
+                    .peek_ahead(1)
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("turn"));
+            let stated = if this_turn || super::effect_duration_starts(cursor) {
                 Some(super::recognize_effect_duration(cursor)?)
             } else {
                 None

@@ -564,7 +564,7 @@ impl GameEngine {
         self.restore_departure_linked_copies(&left.instance_id);
         let sources = captured;
         let departure_power = captured_power.unwrap_or_else(|| self.current_power(left));
-        let decisions = BTreeMap::from([
+        let mut decisions = BTreeMap::from([
             (
                 "triggeringPermanentId".to_string(),
                 Value::String(left.instance_id.clone()),
@@ -617,6 +617,11 @@ impl GameEngine {
                 Value::String(destination.to_string()),
             ),
         ]);
+        // CR 400.7: the departed object is no longer the incarnation the
+        // event saw. Capture that now, as putting the trigger on the stack
+        // would, so the intervening `if` (CR 603.4) reads its last-known
+        // record instead of looking for it on the battlefield.
+        self.capture_event_object(&mut decisions);
         if let Err(error) = self.enqueue_delayed_zone_change_triggers(left, destination, &decisions)
         {
             self.defer_quantity_failure(error);

@@ -98,7 +98,6 @@ fn other_records_and_subjects_are_not_claimed() {
         "it was kicked",
         "that spell was kicked twice",
         "its surge cost was paid",
-        "time that spell was kicked",
     ] {
         let tokens = recognize_entities(text);
         let cursor = OracleTokenCursor::new("cast-payment-near-miss", &tokens);
@@ -108,4 +107,8 @@ fn other_records_and_subjects_are_not_claimed() {
         );
     }
     assert!(count("time it was kicked with its {R} kicker").is_err());
+    // `that spell` is the cast event's spell (its kick record, CR 702.33d):
+    // without a cast event binding it, the claimed count fails explicitly.
+    let failure = count("time that spell was kicked").expect_err("no cast event");
+    assert_eq!(failure.state, "numeric.cast-payment.event-spell");
 }

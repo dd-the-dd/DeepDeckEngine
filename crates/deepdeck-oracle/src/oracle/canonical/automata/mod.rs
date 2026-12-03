@@ -1924,6 +1924,10 @@ pub(in crate::oracle::canonical) struct MoveSourceEffectNode {
     /// `to the battlefield tapped and attacking` (CR 508.4): the source
     /// enters attacking without being declared as an attacker.
     pub attacking: Option<EnteringAttackNode>,
+    /// `return this card to your hand` with no written origin: the card is
+    /// presupposed to be in `from`. Unlike a written origin it proves no
+    /// zone of function; another proof (a trigger condition, a cost) must.
+    pub origin_presupposed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

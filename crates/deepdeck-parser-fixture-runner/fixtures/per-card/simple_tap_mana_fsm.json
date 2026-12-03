@@ -179,19 +179,19 @@
             "index": 0,
             "status": "unsupported",
             "recognizer": "native",
-            "abilityType": "activatedAbility",
+            "abilityType": "manaAbility",
             "noUnknownTokens": true
           }
         ],
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "lower.choose.color.binding"
+            "code": "oracle_context_binding_failure",
+            "state": "binding.chosen-color.source"
           },
           {
-            "code": "oracle_machine_failure",
-            "state": "lower.choose.color.binding"
+            "code": "oracle_context_binding_failure",
+            "state": "binding.chosen-color.source"
           }
         ],
         "resultAssertions": [

@@ -3,68 +3,73 @@
   "id": "token-copy-of-exiled-card-batch15",
   "seed": 150102,
   "rule": {
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    },
     "declaration": {
-      "kind": "castingDeclaration",
       "decisions": [
         {
-          "kind": "chooseTargets",
-          "id": "exiledCard",
-          "minimum": 1,
-          "maximum": 1,
           "candidates": {
             "kind": "cards",
-            "zone": {
-              "kind": "graveyard",
-              "player": {
-                "kind": "abilityController"
-              }
-            },
             "where": {
               "kind": "cardTypeContains",
               "value": "Creature"
+            },
+            "zone": {
+              "kind": "graveyard",
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "kind": "self"
+                }
+              }
             }
-          }
+          },
+          "id": "targetCard",
+          "kind": "chooseTargets",
+          "maximum": 1,
+          "minimum": 1
         }
-      ]
+      ],
+      "kind": "castingDeclaration"
     },
     "effects": [
       {
-        "kind": "moveCards",
-        "cards": {
-          "kind": "chosenTargets",
-          "id": "exiledCard"
+        "action": {
+          "bind": "outcomeProducerResult:0",
+          "cards": {
+            "id": "targetCard",
+            "kind": "chosenTargets"
+          },
+          "kind": "exileTargetCards"
         },
-        "to": {
-          "kind": "exile",
-          "player": {
-            "kind": "controllerOf",
-            "object": {
-              "kind": "self"
+        "kind": "performAction",
+        "onPerformed": [
+          {
+            "controller": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            },
+            "kind": "createTokens",
+            "quantity": {
+              "kind": "integer",
+              "value": 1
+            },
+            "token": {
+              "except": [],
+              "kind": "copyOf",
+              "object": {
+                "binding": "outcomeProducerResult:0",
+                "kind": "singleBoundObject"
+              }
             }
           }
-        },
-        "bind": "exiled"
-      },
-      {
-        "kind": "createTokens",
-        "quantity": {
-          "kind": "integer",
-          "value": 1
-        },
-        "token": {
-          "kind": "copyOf",
-          "object": {
-            "kind": "singleBoundObject",
-            "binding": "exiled"
-          },
-          "except": []
-        }
+        ]
       }
-    ]
+    ],
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    }
   },
   "initialState": {
     "activePlayerId": "player-0",

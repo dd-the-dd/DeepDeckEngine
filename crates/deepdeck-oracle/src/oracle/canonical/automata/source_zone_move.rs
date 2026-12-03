@@ -86,6 +86,7 @@ pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
                 attached_to: None,
                 entering_counters,
                 attacking: None,
+                origin_presupposed: false,
             })
         }
         Some("return") => {
@@ -188,6 +189,7 @@ pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
                     attached_to,
                     entering_counters,
                     attacking,
+                    origin_presupposed: false,
                 });
             }
             // `return this card to your hand` (no written origin): a card,
@@ -215,6 +217,7 @@ pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
                     attached_to: None,
                     entering_counters: None,
                     attacking: None,
+                    origin_presupposed: card_to_hand,
                 });
             }
             if origin.is_none()
@@ -251,6 +254,7 @@ pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
                     attached_to: None,
                     entering_counters: None,
                     attacking: None,
+                    origin_presupposed: false,
                 });
             }
             cursor.consume_phrase(&["the", "battlefield"])?;
@@ -284,6 +288,7 @@ pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
                 attached_to: None,
                 entering_counters: None,
                 attacking: None,
+                origin_presupposed: false,
             })
         }
         // `put this card from your hand|graveyard|exile onto the battlefield
@@ -360,6 +365,7 @@ pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
                 attached_to: None,
                 entering_counters: modifiers.entering_counters,
                 attacking: modifiers.attacking,
+                origin_presupposed: false,
             })
         }
         _ => Err(cursor.fail("`exile`, `return` or `put` source-zone action")),

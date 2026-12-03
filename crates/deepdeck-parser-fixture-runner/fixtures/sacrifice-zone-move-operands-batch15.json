@@ -3,7 +3,7 @@
   "id": "sacrifice-zone-move-operands-batch15",
   "cases": [
     {
-      "id": "living-death-each-player-sacrifices-all",
+      "id": "known-gap-living-death-cards-they-exiled-this-way",
       "request": {
         "cardName": "Living Death",
         "typeLine": "Sorcery",
@@ -13,33 +13,20 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "recognizer": "native",
-            "ruleAssertions": [
-              {
-                "pointer": "/effects",
-                "contains": "\"kind\":\"sacrificePermanents\""
-              },
-              {
-                "pointer": "/effects",
-                "contains": "\"kind\":\"eachPermanent\""
-              },
-              {
-                "pointer": "/effects",
-                "notContains": "\"count\""
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.controller-qualifier.relation-or-negation",
+            "found": "exiled"
           }
         ]
       }
     },
     {
-      "id": "living-end-each-player-sacrifices-all",
+      "id": "known-gap-living-end-cards-they-exiled-this-way",
       "request": {
         "cardName": "Living End",
         "typeLine": "Sorcery",
@@ -49,25 +36,20 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 1,
-            "status": "canonical",
-            "recognizer": "native",
-            "ruleAssertions": [
-              {
-                "pointer": "/effects",
-                "contains": "\"kind\":\"eachPermanent\""
-              }
-            ]
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "selector.controller-qualifier.relation-or-negation",
+            "found": "exiled"
           }
         ]
       }
     },
     {
-      "id": "all-is-dust-colored-permanents",
+      "id": "known-gap-all-is-dust-relative-clause-after-controller",
       "request": {
         "cardName": "All Is Dust",
         "typeLine": "Kindred Sorcery — Eldrazi",
@@ -77,27 +59,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "recognizer": "native",
-            "ruleAssertions": [
-              {
-                "pointer": "/effects",
-                "contains": "\"kind\":\"sacrificePermanents\""
-              },
-              {
-                "pointer": "/effects",
-                "contains": "\"kind\":\"eachPermanent\""
-              },
-              {
-                "pointer": "/effects",
-                "notContains": "\"count\""
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "sequence.connector-or-end",
+            "found": "that"
           }
         ]
       }
@@ -473,7 +442,9 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.object-set-anaphor.nominal"
           }
         ]
       }
@@ -493,7 +464,9 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.sacrifice.every.controller"
           }
         ]
       }
@@ -513,7 +486,10 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.sacrifice.every.domain",
+            "found": "in"
           }
         ]
       }

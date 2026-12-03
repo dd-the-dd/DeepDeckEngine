@@ -90,6 +90,22 @@ fn recognize_coordinated_new_targets(
     }
     cursor.enter("effect.copy-stack-object.coordinated-new-targets");
     cursor.consume("and")?;
+    // `copy it and you may choose new targets for the copy`: a written
+    // subject of the coordinated permission names the copy instruction's
+    // own player, the `you` of the clause that copies (CR 707.10c).
+    if copy_new_targets_amendment_starts(cursor) {
+        cursor.enter("effect.copy-stack-object.coordinated-new-targets.subject");
+        let (width, written) = cursor.require_value(
+            new_targets_subject(cursor, 0),
+            "the player who copied (`you`)",
+        )?;
+        cursor.require(
+            written == CopyingPlayer::Controller,
+            "a coordinated new-targets permission whose subject is the copying clause's `you`",
+        )?;
+        cursor.advance_to(cursor.position() + width)?;
+        return recognize_new_targets_permission(cursor, node, Some(CopyingPlayer::Controller));
+    }
     recognize_new_targets_permission(cursor, node, None)
 }
 

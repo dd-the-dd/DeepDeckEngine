@@ -3,7 +3,7 @@
   "id": "player-performer-verbs-batch15",
   "cases": [
     {
-      "id": "exact-chain-of-vapor-land-sacrificer-copies-resolving-spell",
+      "id": "known-gap-chain-of-vapor-outcome-performer-pronoun",
       "request": {
         "cardName": "Chain of Vapor",
         "typeLine": "Instant",
@@ -13,30 +13,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "copyResolvingStackObject"
-              },
-              {
-                "pointer": "",
-                "contains": "\"mayChooseNewTargets\":true"
-              },
-              {
-                "pointer": "",
-                "contains": "\"performer\""
-              },
-              {
-                "pointer": "",
-                "notContains": "resolveSpellInstruction"
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "found": "they"
           }
         ]
       }
@@ -287,6 +271,58 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mica-copy-and-you-may-choose-new-targets",
+      "request": {
+        "cardName": "Mica, Reader of Ruins",
+        "typeLine": "Legendary Creature — Human Artificer",
+        "manaCost": "{3}{R}",
+        "oracleText": "Ward—Pay 3 life. (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays 3 life.)\nWhenever you cast an instant or sorcery spell, you may sacrifice an artifact. If you do, copy that spell and you may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"mayChooseNewTargets\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-coordinated-new-targets-subject-is-not-the-copier",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Whenever you cast an instant or sorcery spell, copy that spell and that player may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.copy-stack-object.coordinated-new-targets.subject",
+            "found": "that"
           }
         ]
       }

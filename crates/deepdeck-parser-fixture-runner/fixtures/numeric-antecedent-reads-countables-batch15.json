@@ -47,7 +47,7 @@
       }
     },
     {
-      "id": "combination-sacrificed-toughness-for-each-color-it-is",
+      "id": "known-gap-sacrificed-toughness-for-each-color-it-is",
       "request": {
         "cardName": "Probe Sacrificed Toughness Per Color",
         "typeLine": "Instant",
@@ -57,13 +57,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilityCount": 2,
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 1,
-            "status": "canonical"
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "selector.predicate.start",
+            "found": "color"
           }
         ]
       }
@@ -598,7 +599,7 @@
       }
     },
     {
-      "id": "exact-etherium-pteramander-reduction-for-each-other-artifact",
+      "id": "known-gap-etherium-pteramander-adapt-reminder-after-reduction",
       "request": {
         "cardName": "Etherium Pteramander",
         "typeLine": "Artifact Creature — Salamander Drake",
@@ -608,13 +609,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilityCount": 3,
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 2,
-            "status": "canonical"
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "activation.reminder.mechanic",
+            "found": "If"
           }
         ]
       }

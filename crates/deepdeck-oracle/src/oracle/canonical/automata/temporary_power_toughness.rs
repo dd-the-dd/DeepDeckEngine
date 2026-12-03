@@ -105,6 +105,18 @@ pub(in crate::oracle::canonical) fn recognize_temporary_power_toughness_subject<
             }
             TemporaryPowerToughnessState::Delta => {
                 cursor.enter("effect.temporary-power-toughness.delta");
+                // `gets an additional +2/+2`: one more independent stat
+                // change of the same size (CR 613.4c); `additional` restates
+                // that an earlier change already applies, it adds nothing.
+                if cursor
+                    .peek()
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("an"))
+                    && cursor
+                        .peek_ahead(1)
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case("additional"))
+                {
+                    cursor.consume_phrase(&["an", "additional"])?;
+                }
                 delta = Some(recognize_signed_numeric_power_toughness_delta(cursor)?);
                 TemporaryPowerToughnessState::OptionalKeywordGrant
             }
