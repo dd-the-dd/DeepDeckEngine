@@ -990,7 +990,7 @@ pub(in crate::oracle::canonical) fn recognize_distribute_counters_effect(
 /// positive literals naming a range of target counts (`one, two, or three
 /// target creatures`). Returns the first literal; the target list reads the
 /// last one. `None` (nothing consumed) when no enumeration starts here.
-fn recognize_cardinal_enumeration(
+pub(in crate::oracle::canonical) fn recognize_cardinal_enumeration(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<Option<u32>> {
     let literal_at = |cursor: &OracleTokenCursor<'_>| {

@@ -14,11 +14,19 @@
 //! evaluated when the damage would be dealt, so a change of control or of
 //! attachment changes the scope. A prevention never applies to damage that
 //! can't be prevented; the caller checks that before asking.
+//!
+//! A `redirectScopedDamage` modifier (CR 614.9) states the same `recipients`
+//! and a new recipient `to`: the source (`self`) or the permanent it is
+//! attached to. Damage to a recipient in scope is dealt to that permanent
+//! instead, unless it is already the recipient or has left the battlefield.
 use super::*;
 
 /// Validation of the modifier this module owns. `None` leaves any other
 /// modifier to the battlefield modifier validator.
 pub(super) fn modifier_supported(modifier: &Value) -> Option<bool> {
+    if value_kind(modifier) == Some("redirectScopedDamage") {
+        return Some(redirection_supported(modifier));
+    }
     if value_kind(modifier) != Some("preventScopedDamage") {
         return None;
     }
@@ -26,16 +34,7 @@ pub(super) fn modifier_supported(modifier: &Value) -> Option<bool> {
         modifier["damage"].as_str(),
         Some("any" | "combat" | "noncombat")
     );
-    let recipients = match modifier.get("recipients") {
-        None => true,
-        Some(recipients) => match (recipients.get("objects"), recipients.get("player")) {
-            (Some(objects), None) => static_object_selector_supported(objects),
-            (None, Some(player)) => {
-                super::player_static_modifiers::static_player_population_supported(player)
-            }
-            _ => false,
-        },
-    };
+    let recipients = modifier.get("recipients").is_none_or(recipients_supported);
     let sources = modifier
         .get("sources")
         .is_none_or(static_object_selector_supported);
@@ -43,6 +42,28 @@ pub(super) fn modifier_supported(modifier: &Value) -> Option<bool> {
     // without a recipient or a source.
     let scoped = modifier.get("recipients").is_some() || modifier.get("sources").is_some();
     Some(damage && recipients && sources && scoped)
+}
+
+fn recipients_supported(recipients: &Value) -> bool {
+    match (recipients.get("objects"), recipients.get("player")) {
+        (Some(objects), None) => static_object_selector_supported(objects),
+        (None, Some(player)) => {
+            super::player_static_modifiers::static_player_population_supported(player)
+        }
+        _ => false,
+    }
+}
+
+/// `redirectScopedDamage` (CR 614.9): a stated recipient scope, and the
+/// new recipient is the modifier's source or the permanent it is attached
+/// to.
+fn redirection_supported(modifier: &Value) -> bool {
+    modifier.get("recipients").is_some_and(recipients_supported)
+        && match value_kind(&modifier["to"]) {
+            Some("self") => true,
+            Some("attachedPermanent") => value_kind(&modifier["to"]["attachment"]) == Some("self"),
+            _ => false,
+        }
 }
 
 fn damage_kind_matches(modifier: &Value, combat: bool) -> bool {
@@ -117,6 +138,33 @@ impl GameEngine {
             }
             TargetRef::StackObject { .. } => (None, None),
         })
+    }
+}
+
+impl GameEngine {
+    /// The permanent an active `redirectScopedDamage` deals this damage to
+    /// instead (CR 614.9): the first filter whose recipient scope contains
+    /// the damage recipient and whose new recipient is a permanent on the
+    /// battlefield other than that recipient.
+    pub(super) fn scoped_static_redirection(&self, target: &TargetRef) -> Option<String> {
+        self.battlefield_static_modifiers()
+            .iter()
+            .filter(|(_, modifier)| value_kind(modifier) == Some("redirectScopedDamage"))
+            .find_map(|(owner, modifier)| {
+                if !self.scoped_prevention_recipient_matches(owner, modifier, target) {
+                    return None;
+                }
+                let to = match value_kind(&modifier["to"]) {
+                    Some("self") => owner.instance_id.clone(),
+                    Some("attachedPermanent") => owner.attached_to.clone()?,
+                    _ => return None,
+                };
+                self.permanent_position(&to)?;
+                let redirected = TargetRef::Permanent {
+                    instance_id: to.clone(),
+                };
+                (redirected != *target).then_some(to)
+            })
     }
 }
 

@@ -30,21 +30,26 @@ pub(in super::super) fn damage_effect_supported(effect: &Value) -> Option<bool> 
                             || super::super::object_relation_eval::related_collection_supported(
                                 &effect["recipient"],
                             ))))
-                && effect.get("source").is_none_or(|source| {
-                    matches!(value_kind(source), Some("self" | "abilitySource"))
-                        || target_reference_supported(source)
-                        // The entering object as it was observed (CR 400.7).
-                        || super::super::entry_observation::observed_object_reference_supported(
-                            source,
-                        )
-                })
+                && effect.get("source").is_none_or(damage_source_supported)
                 && effect.get("bindExcessAs").is_none_or(Value::is_string)
                 && effect.get("bindRecipientAs").is_none_or(Value::is_string)
         }
+        // CR 601.2d: shares announced with the targets, or an amount
+        // divided evenly among them, rounded down.
         Some("dealDividedDamage") => {
             effect["targetsDecisionId"].is_string()
-                && effect["divisionDecisionId"].is_string()
-                && effect.get("source").is_none_or(target_reference_supported)
+                && match effect.get("divisionDecisionId") {
+                    Some(division) => {
+                        division.is_string()
+                            && effect.get("amount").is_none()
+                            && effect.get("division").is_none()
+                    }
+                    None => {
+                        effect["division"].as_str() == Some("evenlyRoundedDown")
+                            && numeric_expression_supported(&effect["amount"])
+                    }
+                }
+                && effect.get("source").is_none_or(damage_source_supported)
         }
 
         Some("chosenPermanentsDealPowerDamage") => {
@@ -54,4 +59,13 @@ pub(in super::super) fn damage_effect_supported(effect: &Value) -> Option<bool> 
         _ => return None,
     };
     Some(supported)
+}
+
+/// The typed object dealing an effect's damage (CR 120.1): the ability
+/// source, a declared or bound object, or the entering object as it was
+/// observed (CR 400.7).
+fn damage_source_supported(source: &Value) -> bool {
+    matches!(value_kind(source), Some("self" | "abilitySource"))
+        || target_reference_supported(source)
+        || super::super::entry_observation::observed_object_reference_supported(source)
 }

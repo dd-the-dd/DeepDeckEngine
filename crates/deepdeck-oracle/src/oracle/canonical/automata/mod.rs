@@ -1700,6 +1700,9 @@ pub(super) enum DamageRecipientNode {
     /// `to the player or planeswalker it's attacking` (CR 506.3): what the
     /// named attacking creature attacks, read from the combat at resolution.
     AttackedRecipient(PermanentEffectReference),
+    /// `divided as you choose among TARGETS` (CR 601.2d): one declared slot
+    /// whose targets share the amount (`damage_clause.rs`).
+    Divided(DividedDamageNode),
 }
 
 impl DamageRecipientNode {

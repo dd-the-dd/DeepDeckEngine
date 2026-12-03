@@ -17,6 +17,14 @@ fn accepts_each_direct_damage_shape_owned_by_the_family() {
             "targetsDecisionId": "targets",
             "divisionDecisionId": "division",
         }),
+        // `divided evenly, rounded down` (Fireball): no announced division.
+        json!({
+            "kind": "dealDividedDamage",
+            "targetsDecisionId": "targets",
+            "amount": { "kind": "decisionResult", "decisionId": "xValue" },
+            "division": "evenlyRoundedDown",
+            "source": { "kind": "self" },
+        }),
         json!({
             "kind": "chosenPermanentsDealPowerDamage",
             "sources": { "kind": "chosenObjects", "id": "sources" },
@@ -40,6 +48,19 @@ fn rejects_recognized_damage_kinds_with_invalid_shapes() {
         json!({
             "kind": "dealDividedDamage",
             "targetsDecisionId": "targets",
+        }),
+        // An announced division states no amount of its own.
+        json!({
+            "kind": "dealDividedDamage",
+            "targetsDecisionId": "targets",
+            "divisionDecisionId": "division",
+            "amount": 3,
+        }),
+        json!({
+            "kind": "dealDividedDamage",
+            "targetsDecisionId": "targets",
+            "amount": 3,
+            "division": "evenlyRoundedUp",
         }),
     ];
 

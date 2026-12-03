@@ -10,6 +10,12 @@ pub(super) use source_reference::{
     is_event_object_damage_source,
 };
 
+#[path = "damage_shield_scope.rs"]
+mod shield_scope;
+pub(super) use shield_scope::{
+    divided_shield_effect_supported, scoped_shield_effect, scoped_shield_effect_supported,
+};
+
 pub(super) struct DeferredDamageEvent {
     pub kind: &'static str,
     pub player_id: Option<String>,
@@ -104,6 +110,24 @@ impl GameEngine {
             }
         } else {
             target
+        };
+        // A scoped static redirection (`static_damage_prevention.rs`).
+        let target = match self.scoped_static_redirection(&target) {
+            Some(instance_id) => {
+                let (player_id, from) = match &target {
+                    TargetRef::Player { player_id } => (Some(player_id.clone()), Value::Null),
+                    TargetRef::Permanent { instance_id } => (None, json!(instance_id)),
+                    _ => (None, Value::Null),
+                };
+                events.record_event(
+                    "damageRedirected",
+                    player_id,
+                    Some(instance_id.clone()),
+                    json!({ "amount": amount, "source": source, "from": from }),
+                );
+                TargetRef::Permanent { instance_id }
+            }
+            None => target,
         };
         (target, events.records)
     }
@@ -769,6 +793,9 @@ impl GameEngine {
             && shield["spent"].as_bool() != Some(true)
             && match (&shield["recipient"], target) {
                 (Value::Null, _) => true,
+                (recipient, target) if recipient["scope"].is_object() => {
+                    self.shield_scope_admits_recipient(&recipient["scope"], target)
+                }
                 (recipient, TargetRef::Player { player_id }) => {
                     recipient["playerId"].as_str() == Some(player_id.as_str())
                 }
@@ -780,6 +807,9 @@ impl GameEngine {
             && shield["sourcePermanentId"]
                 .as_str()
                 .is_none_or(|expected| expected == source)
+            && shield
+                .get("sourceScope")
+                .is_none_or(|scope| self.shield_scope_admits_source(scope, source))
     }
     pub(super) fn publish_prepared_damage_events(
         &mut self,

@@ -137,6 +137,7 @@ pub(in crate::oracle::canonical) fn lower_targetless_damage_recipient(
         DamageRecipientNode::Player(LocalPlayerReference::Controller) => Ok(controller()),
         DamageRecipientNode::PlayerSet(players) => Ok(lower_player_set_reference(*players)),
         DamageRecipientNode::Targets(_)
+        | DamageRecipientNode::Divided(_)
         | DamageRecipientNode::Player(
             LocalPlayerReference::ControllerOf(_) | LocalPlayerReference::ControllerOfQualified(_),
         ) => Err(TargetlessLoweringError::RequiresTarget),
