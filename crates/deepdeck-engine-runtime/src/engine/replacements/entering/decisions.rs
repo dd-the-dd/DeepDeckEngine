@@ -887,4 +887,51 @@ impl GameEngine {
         decisions.insert(decision_id.to_string(), Value::Bool(paid));
         Ok(())
     }
+
+    /// `[you may] COST instead` (CR 614.1c, 614.12, 118.3): the entering
+    /// object's controller pays the shared resolution cost and the rule's
+    /// operations read whether it was paid. A mandatory cost is paid when it
+    /// can be; an optional one also offers to decline. The entering object
+    /// is the payment's source; it is on no battlefield, so no permanent
+    /// cost can name it.
+    pub(super) fn pay_entry_cost_decision(
+        &mut self,
+        card: &mut CardInstance,
+        provider: &mut dyn DecisionProvider,
+        decision: &Value,
+        decision_id: &str,
+        decisions: &mut BTreeMap<String, Value>,
+    ) -> Result<(), EngineError> {
+        let program = crate::engine::resolution_costs::CostProgram::decode(&decision["cost"])?;
+        let source = StackObject {
+            id: format!("entryReplacement:{}:{decision_id}", card.instance_id),
+            controller: card.controller.clone(),
+            card: card.clone(),
+            cant_be_countered: false,
+            exile_on_leave_stack: false,
+            ability_kind: Some("replacementEffect".to_string()),
+            ability_rule: None,
+            decisions: BTreeMap::new(),
+            targets: BTreeMap::new(),
+        };
+        let bindings: BTreeMap<String, RuntimeBinding> = BTreeMap::new();
+        let payer = card.controller.clone();
+        let paid = if decision["optional"].as_bool() == Some(true) {
+            let prepared = self
+                .prepare_resolution_cost_payment(&payer, program, &source, &bindings, decisions)?;
+            self.choose_and_commit_resolution_payment(
+                prepared,
+                Some(decision_id),
+                &source,
+                provider,
+            )?
+            .paid()
+        } else {
+            self.pay_resolution_cost_if_able(
+                &payer, program, &source, &bindings, decisions, provider,
+            )?
+        };
+        decisions.insert(decision_id.to_string(), Value::Bool(paid));
+        Ok(())
+    }
 }

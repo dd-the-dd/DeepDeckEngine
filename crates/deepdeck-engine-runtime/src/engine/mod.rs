@@ -74,6 +74,7 @@ mod declaration_result;
 mod defending_player_restriction;
 mod described_object_anchor;
 mod destruction_batch;
+mod draw_replacement;
 mod effect_domains;
 mod effective_rules;
 mod end_of_combat;

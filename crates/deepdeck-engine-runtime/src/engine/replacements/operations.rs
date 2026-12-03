@@ -156,6 +156,11 @@ impl GameEngine {
                         card.flags.insert("enterGraveyardInstead".to_string(), true);
                     }
                 }
+                // CR 614.1c, 614.12: the entering object goes to its
+                // owner's graveyard instead; the entry path moves it.
+                Some("replaceEntryDestination") => {
+                    card.flags.insert("enterGraveyardInstead".to_string(), true);
+                }
                 Some("putEnteringCountersForChosenType") => {
                     let decision_id = operation["decisionId"]
                         .as_str()

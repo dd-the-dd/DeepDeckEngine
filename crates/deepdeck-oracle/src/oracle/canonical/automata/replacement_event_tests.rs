@@ -4,7 +4,7 @@ use crate::oracle::syntax::recognize_entities;
 fn read(text: &str) -> ChildOutcome<EventReplacementNode> {
     let tokens = recognize_entities(text);
     let mut cursor = OracleTokenCursor::new("event-replacement-test", &tokens);
-    try_recognize_event_replacement(&mut cursor)
+    try_recognize_event_replacement(&mut cursor, &[], None)
 }
 
 #[test]
@@ -32,7 +32,7 @@ fn a_replaced_draw_reads_its_exception_and_program() {
         assert_eq!(
             node.event,
             ReplacedEventNode::Draw {
-                player: LocalPlayerReference::Controller,
+                player: ReplacedEventPlayer::Controller,
                 except_first_in_draw_step,
             },
             "{text}"
@@ -72,9 +72,119 @@ fn an_unsupported_draw_program_or_condition_fails_after_the_event() {
 fn other_replaced_events_and_subjects_are_left_to_their_readers() {
     for text in [
         "If a creature an opponent controls would die, exile it instead.",
-        "If an opponent would draw two or more cards, instead you and that player each draw a card.",
         "If you would gain life, you gain that much life plus 1 instead.",
+        "If this creature would die, exile it instead.",
     ] {
         assert!(matches!(read(text), ChildOutcome::NoMatch(_)), "{text}");
+    }
+}
+
+#[test]
+fn a_draw_count_event_other_than_one_card_fails_after_the_event() {
+    // `two or more cards` is a draw-count event this frame does not read:
+    // the committed draw event keeps its own diagnostic.
+    match read(
+        "If an opponent would draw two or more cards, instead you and that player each draw a card.",
+    ) {
+        ChildOutcome::Committed(failure) => {
+            assert_eq!(failure.state, "replacement.event.draw.object");
+        }
+        _ => panic!("expected a committed draw-event failure"),
+    }
+}
+
+#[test]
+fn a_skipped_draw_reads_each_player_and_its_restated_subject() {
+    for (text, player, except_first_in_draw_step, body) in [
+        (
+            "If an opponent would draw a card except the first one they draw in each of their draw steps, instead that player skips that draw and you draw a card.",
+            ReplacedEventPlayer::Opponent,
+            true,
+            true,
+        ),
+        (
+            "If a player would draw a card, that player skips that draw instead.",
+            ReplacedEventPlayer::Any,
+            false,
+            false,
+        ),
+        (
+            "If an opponent would draw a card except the first one they draw in each of their draw steps, instead you create a Treasure token.",
+            ReplacedEventPlayer::Opponent,
+            true,
+            true,
+        ),
+        (
+            "If you would draw a card, instead you skip that draw.",
+            ReplacedEventPlayer::Controller,
+            false,
+            false,
+        ),
+    ] {
+        let ChildOutcome::Matched(node) = read(text) else {
+            panic!("{text}");
+        };
+        assert_eq!(
+            node.event,
+            ReplacedEventNode::Draw {
+                player,
+                except_first_in_draw_step,
+            },
+            "{text}"
+        );
+        assert_eq!(node.program, ReplacementProgramNode::SkipDraw, "{text}");
+        assert_eq!(node.body.is_some(), body, "{text}");
+    }
+}
+
+#[test]
+fn a_source_entry_reads_its_cost_and_both_outcomes() {
+    for (text, optional) in [
+        (
+            "If this land would enter, sacrifice a Swamp instead. If you do, put this land onto the battlefield. If you don't, put it into its owner's graveyard.",
+            false,
+        ),
+        (
+            "If this artifact would enter, you may discard a land card instead. If you do, put this artifact onto the battlefield. If you don't, put it into its owner's graveyard.",
+            true,
+        ),
+        (
+            "If this land would enter the battlefield, sacrifice an untapped Island instead. If you do, put this land onto the battlefield. If you don't, put it into its owner's graveyard.",
+            false,
+        ),
+    ] {
+        let ChildOutcome::Matched(node) = read(text) else {
+            panic!("{text}");
+        };
+        assert_eq!(node.event, ReplacedEventNode::SourceEntry, "{text}");
+        assert!(
+            matches!(node.program, ReplacementProgramNode::EntryCost { optional: read_optional, .. } if read_optional == optional),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_source_entry_without_its_cost_frame_fails_at_its_own_state() {
+    for (text, state) in [
+        (
+            // Several sacrificed permanents have no resolution cost program.
+            "If this land would enter, sacrifice two untapped lands instead. If you do, put this land onto the battlefield. If you don't, put it into its owner's graveyard.",
+            "cost.resolution.sacrifice.quantity",
+        ),
+        (
+            // A preposed `instead` program is not a cost alternative.
+            "If this land would enter, instead sacrifice each other land you control, then put this land onto the battlefield.",
+            "replacement.program.entry-cost",
+        ),
+        (
+            "If this land would enter, sacrifice a Swamp instead. If you do, put this land onto the battlefield.",
+            "replacement.program.entry-cost.declined",
+        ),
+    ] {
+        match read(text) {
+            ChildOutcome::Committed(failure) => assert_eq!(failure.state, state, "{text}"),
+            _ => panic!("expected a committed failure: {text}"),
+        }
     }
 }
