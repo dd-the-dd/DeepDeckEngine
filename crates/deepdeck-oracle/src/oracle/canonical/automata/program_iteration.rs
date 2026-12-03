@@ -189,8 +189,7 @@ fn sentence_names_member(cursor: &OracleTokenCursor<'_>, predicate: &ObjectPredi
 /// object-related player reader binds the member once the frame installs it
 /// (`install_collection_member`).
 fn member_player_performer_at(cursor: &OracleTokenCursor<'_>) -> bool {
-    word_at(cursor, 0, "its")
-        && (word_at(cursor, 1, "controller") || word_at(cursor, 1, "owner"))
+    word_at(cursor, 0, "its") && (word_at(cursor, 1, "controller") || word_at(cursor, 1, "owner"))
 }
 
 /// The frame of a preposed `For each OBJECTS,` whose sentence names its
