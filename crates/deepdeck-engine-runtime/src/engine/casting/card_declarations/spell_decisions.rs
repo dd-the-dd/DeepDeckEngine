@@ -1,0 +1,498 @@
+//! Declarations a spell ability's own decisions expand into.
+
+use super::super::super::*;
+use declaration_result::DeclarationReadFailure as Failure;
+
+impl GameEngine {
+    /// Expands each declaration by every number a `chooseNumber` decision allows.
+    fn choose_number_declarations<E, B>(
+        &self,
+        card: &CardDefinition,
+        controller_id: &str,
+        decision: &Value,
+        id: &String,
+        assignments: Vec<CastingDeclaration>,
+        resolve_budget: &mut B,
+    ) -> Result<Vec<CastingDeclaration>, Failure<E>>
+    where
+        B: FnMut(&str, Option<&CardDefinition>) -> Result<usize, E>,
+    {
+        let minimum = integer_value(&decision["minimum"])
+            .or_else(|| self.numeric_expression(&decision["minimum"], controller_id))
+            .ok_or(Failure::GrammarRejected)?;
+        let explicit_maximum = decision.get("maximum").and_then(|maximum| {
+            integer_value(maximum).or_else(|| self.numeric_expression(maximum, controller_id))
+        });
+        let maximum = match explicit_maximum {
+            Some(maximum) => maximum,
+            None if id == "xValue" || id == casting_cost::ADDITIONAL_COST_REPETITIONS_DECISION => {
+                resolve_budget(controller_id, Some(card)).map_err(Failure::Dependency)? as i32
+            }
+            None => (MAX_DECLARATION_OPTIONS - 1) as i32,
+        };
+        let mut next = Vec::new();
+        for assignment in &assignments {
+            for value in minimum..=maximum {
+                let mut expanded = assignment.clone();
+                expanded.decisions.insert(id.clone(), Value::from(value));
+                next.push(expanded);
+                if next.len() >= MAX_DECLARATION_OPTIONS {
+                    break;
+                }
+            }
+            if next.len() >= MAX_DECLARATION_OPTIONS {
+                break;
+            }
+        }
+        Ok(next)
+    }
+
+    /// Expands each declaration by every mode selection a `chooseModes` decision allows.
+    fn choose_modes_declarations<E>(
+        &self,
+        card: &CardDefinition,
+        controller_id: &str,
+        decision: &Value,
+        id: &String,
+        assignments: Vec<CastingDeclaration>,
+    ) -> Result<Vec<CastingDeclaration>, Failure<E>> {
+        let mut next = Vec::new();
+        for assignment in &assignments {
+            let minimum = usize::try_from(
+                self.numeric_expression_with_source_and_decisions(
+                    &decision["minimum"],
+                    controller_id,
+                    None,
+                    &assignment.decisions,
+                )
+                .ok_or(Failure::GrammarRejected)?,
+            )
+            .ok()
+            .ok_or(Failure::GrammarRejected)?;
+            let maximum = usize::try_from(
+                self.numeric_expression_with_source_and_decisions(
+                    &decision["maximum"],
+                    controller_id,
+                    None,
+                    &assignment.decisions,
+                )
+                .ok_or(Failure::GrammarRejected)?,
+            )
+            .ok()
+            .ok_or(Failure::GrammarRejected)?;
+            if maximum < minimum {
+                return Err(Failure::GrammarRejected);
+            }
+            let selections = mode_selections(
+                decision["options"]
+                    .as_array()
+                    .ok_or(Failure::GrammarRejected)?,
+                minimum,
+                maximum,
+                decision["allowRepeated"].as_bool().unwrap_or(false),
+            );
+            for selection in &selections {
+                let mut expanded = assignment.clone();
+                expanded.decisions.insert(id.clone(), selection.clone());
+                next.push(expanded);
+                if next.len() >= MAX_DECLARATION_OPTIONS {
+                    break;
+                }
+            }
+            next.extend(keyword_programs::entwined_mode_declarations(
+                card,
+                decision,
+                &id,
+                assignment,
+                &selections,
+            ));
+            if next.len() >= MAX_DECLARATION_OPTIONS {
+                break;
+            }
+        }
+        Ok(next)
+    }
+
+    /// Expands each declaration by every option of a `chooseOption` decision.
+    fn choose_option_declarations<E>(
+        &self,
+        decision: &Value,
+        id: &String,
+        assignments: Vec<CastingDeclaration>,
+    ) -> Result<Vec<CastingDeclaration>, Failure<E>> {
+        let mut next = Vec::new();
+        for assignment in &assignments {
+            for option in decision["options"]
+                .as_array()
+                .ok_or(Failure::GrammarRejected)?
+            {
+                let mut expanded = assignment.clone();
+                expanded.decisions.insert(id.clone(), option.clone());
+                next.push(expanded);
+                if next.len() >= MAX_DECLARATION_OPTIONS {
+                    break;
+                }
+            }
+            if next.len() >= MAX_DECLARATION_OPTIONS {
+                break;
+            }
+        }
+        Ok(next)
+    }
+
+    /// Expands each declaration by every legal target or object choice.
+    fn choose_targets_declarations<E>(
+        &self,
+        controller_id: &str,
+        decision: &Value,
+        id: &String,
+        assignments: Vec<CastingDeclaration>,
+    ) -> Result<Vec<CastingDeclaration>, Failure<E>> {
+        let is_target_choice = value_kind(decision) == Some("chooseTargets");
+        let mut next = Vec::new();
+        for assignment in assignments {
+            let candidates = self
+                .selection_candidates_with_decisions(
+                    controller_id,
+                    &decision["candidates"],
+                    &assignment.decisions,
+                    is_target_choice,
+                )
+                .ok_or(Failure::GrammarRejected)?;
+            let (minimum_value, maximum_value) = if is_target_choice {
+                (
+                    self.numeric_expression_with_source_and_decisions(
+                        &decision["minimum"],
+                        controller_id,
+                        None,
+                        &assignment.decisions,
+                    )
+                    .ok_or(Failure::GrammarRejected)?,
+                    self.numeric_expression_with_source_and_decisions(
+                        &decision["maximum"],
+                        controller_id,
+                        None,
+                        &assignment.decisions,
+                    )
+                    .ok_or(Failure::GrammarRejected)?,
+                )
+            } else {
+                let quantity = chosen_object_costs::declared_chosen_quantity(
+                    &decision["quantity"],
+                    &assignment.decisions,
+                )
+                .ok_or(Failure::GrammarRejected)?;
+                (quantity, quantity)
+            };
+            let minimum = usize::try_from(minimum_value)
+                .ok()
+                .ok_or(Failure::GrammarRejected)?;
+            let maximum = usize::try_from(maximum_value)
+                .ok()
+                .ok_or(Failure::GrammarRejected)?
+                .min(MAX_DECLARATION_OPTIONS);
+            let is_active = decision.get("condition").is_none_or(|condition| {
+                self.condition_value(condition, controller_id, &assignment.decisions)
+            });
+            if !is_active {
+                next.push(assignment);
+                continue;
+            }
+            if maximum < minimum {
+                continue;
+            }
+            for count in minimum..=maximum.min(candidates.len()) {
+                for selection in Self::target_selections(
+                    &candidates,
+                    count,
+                    MAX_DECLARATION_OPTIONS.saturating_sub(next.len()),
+                )
+                .into_iter()
+                .filter(|selection| {
+                    decision
+                        .get("selectionConstraint")
+                        .is_none_or(|constraint| {
+                            self.target_selection_satisfies_constraint(
+                                selection,
+                                constraint,
+                                &assignment,
+                            )
+                        })
+                }) {
+                    let mut expanded = assignment.clone();
+                    expanded.decisions.insert(
+                        id.clone(),
+                        Value::Array(
+                            selection
+                                .iter()
+                                .map(|target| serde_json::to_value(target).unwrap_or(Value::Null))
+                                .collect(),
+                        ),
+                    );
+                    for (target_index, target) in selection.into_iter().enumerate() {
+                        let target_id = if count == 1 {
+                            id.clone()
+                        } else {
+                            format!("{id}:{target_index}")
+                        };
+                        expanded.targets.insert(target_id.clone(), target);
+                        if is_target_choice {
+                            expanded.target_order.push(target_id);
+                        }
+                    }
+                    next.push(expanded);
+                    if next.len() >= MAX_DECLARATION_OPTIONS {
+                        break;
+                    }
+                }
+                if next.len() >= MAX_DECLARATION_OPTIONS {
+                    break;
+                }
+            }
+            if next.len() >= MAX_DECLARATION_OPTIONS {
+                break;
+            }
+        }
+        Ok(next)
+    }
+
+    /// Expands each declaration by every division of a quantity among its chosen targets.
+    fn divide_quantity_declarations<E>(
+        &self,
+        controller_id: &str,
+        decision: &Value,
+        id: &String,
+        assignments: Vec<CastingDeclaration>,
+    ) -> Result<Vec<CastingDeclaration>, Failure<E>> {
+        let target_decision_id = decision["targetsDecisionId"]
+            .as_str()
+            .ok_or(Failure::GrammarRejected)?;
+        let minimum =
+            integer_value(&decision["minimumPerTarget"]).ok_or(Failure::GrammarRejected)?;
+        let mut next = Vec::new();
+        for assignment in assignments {
+            let target_count = assignment
+                .decisions
+                .get(target_decision_id)
+                .ok_or(Failure::GrammarRejected)?
+                .as_array()
+                .ok_or(Failure::GrammarRejected)?
+                .len();
+            let quantity = self
+                .numeric_expression_with_source_and_decisions(
+                    &decision["quantity"],
+                    controller_id,
+                    None,
+                    &assignment.decisions,
+                )
+                .ok_or(Failure::GrammarRejected)?;
+            for division in positive_integer_compositions(
+                quantity,
+                target_count,
+                minimum,
+                MAX_DECLARATION_OPTIONS.saturating_sub(next.len()),
+            ) {
+                let mut expanded = assignment.clone();
+                expanded.decisions.insert(
+                    id.clone(),
+                    Value::Array(division.into_iter().map(Value::from).collect()),
+                );
+                next.push(expanded);
+            }
+            if next.len() >= MAX_DECLARATION_OPTIONS {
+                break;
+            }
+        }
+        Ok(next)
+    }
+
+    /// Expands declarations by the decisions of each spell ability, in order.
+    pub(super) fn expand_spell_ability_declarations<E, B>(
+        &self,
+        card: &CardDefinition,
+        controller_id: &str,
+        mut assignments: Vec<CastingDeclaration>,
+        resolve_budget: &mut B,
+    ) -> Result<Vec<CastingDeclaration>, Failure<E>>
+    where
+        B: FnMut(&str, Option<&CardDefinition>) -> Result<usize, E>,
+    {
+        for rule in card
+            .printed_rules()
+            .iter()
+            .filter(|rule| value_kind(rule) == Some("spellAbility"))
+        {
+            if !declaration_shape_supported(rule) {
+                return Err(Failure::GrammarRejected);
+            }
+            for decision in rule["declaration"]["decisions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                let id = decision["id"]
+                    .as_str()
+                    .ok_or(Failure::GrammarRejected)?
+                    .to_string();
+                match value_kind(decision) {
+                    Some("chooseNumber") => {
+                        assignments = self.choose_number_declarations(
+                            card,
+                            controller_id,
+                            decision,
+                            &id,
+                            assignments,
+                            resolve_budget,
+                        )?;
+                    }
+                    Some("chooseModes") => {
+                        assignments = self.choose_modes_declarations(
+                            card,
+                            controller_id,
+                            decision,
+                            &id,
+                            assignments,
+                        )?;
+                    }
+                    Some("chooseOption") => {
+                        assignments =
+                            self.choose_option_declarations(decision, &id, assignments)?;
+                    }
+                    Some("chooseTargets" | "chooseObjects") => {
+                        assignments = self.choose_targets_declarations(
+                            controller_id,
+                            decision,
+                            &id,
+                            assignments,
+                        )?;
+                    }
+                    Some("divideQuantityAmongTargets") => {
+                        assignments = self.divide_quantity_declarations(
+                            controller_id,
+                            decision,
+                            &id,
+                            assignments,
+                        )?;
+                    }
+                    _ => return Err(Failure::GrammarRejected),
+                }
+            }
+        }
+        Ok(assignments)
+    }
+}
+
+fn mode_selections(
+    options: &[Value],
+    minimum: usize,
+    maximum: usize,
+    allow_repeated: bool,
+) -> Vec<Value> {
+    fn choose(
+        options: &[Value],
+        start: usize,
+        remaining: usize,
+        allow_repeated: bool,
+        selected: &mut Vec<Value>,
+        selections: &mut Vec<Value>,
+    ) {
+        if remaining == 0 {
+            selections.push(Value::Array(selected.clone()));
+            return;
+        }
+        for index in start..options.len() {
+            selected.push(options[index].clone());
+            choose(
+                options,
+                if allow_repeated { index } else { index + 1 },
+                remaining - 1,
+                allow_repeated,
+                selected,
+                selections,
+            );
+            selected.pop();
+            if selections.len() >= MAX_DECLARATION_OPTIONS {
+                return;
+            }
+        }
+    }
+
+    let mut selections = Vec::new();
+    let maximum = if allow_repeated {
+        maximum
+    } else {
+        maximum.min(options.len())
+    };
+    for count in minimum..=maximum {
+        choose(
+            options,
+            0,
+            count,
+            allow_repeated,
+            &mut Vec::new(),
+            &mut selections,
+        );
+        if selections.len() >= MAX_DECLARATION_OPTIONS {
+            break;
+        }
+    }
+    selections
+}
+
+fn positive_integer_compositions(
+    total: i32,
+    parts: usize,
+    minimum: i32,
+    maximum: usize,
+) -> Vec<Vec<i32>> {
+    fn build(
+        remaining: i32,
+        parts_left: usize,
+        minimum: i32,
+        current: &mut Vec<i32>,
+        results: &mut Vec<Vec<i32>>,
+        maximum: usize,
+    ) {
+        if results.len() >= maximum {
+            return;
+        }
+        if parts_left == 1 {
+            if remaining >= minimum {
+                current.push(remaining);
+                results.push(current.clone());
+                current.pop();
+            }
+            return;
+        }
+        let reserved = minimum.saturating_mul(parts_left.saturating_sub(1) as i32);
+        for value in minimum..=remaining.saturating_sub(reserved) {
+            current.push(value);
+            build(
+                remaining - value,
+                parts_left - 1,
+                minimum,
+                current,
+                results,
+                maximum,
+            );
+            current.pop();
+            if results.len() >= maximum {
+                return;
+            }
+        }
+    }
+
+    if parts == 0 || minimum < 1 || total < minimum.saturating_mul(parts as i32) {
+        return Vec::new();
+    }
+    let mut results = Vec::new();
+    build(
+        total,
+        parts,
+        minimum,
+        &mut Vec::new(),
+        &mut results,
+        maximum,
+    );
+    results
+}
