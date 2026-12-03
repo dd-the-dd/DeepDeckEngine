@@ -377,7 +377,8 @@ fn performer_copier(performer: &super::PerformerNode) -> CopyingPlayer {
         super::PerformerNode::Player(_)
         | super::PerformerNode::SeatNeighbor(_)
         | super::PerformerNode::Chosen { .. }
-        | super::PerformerNode::LinkedExileOwner => CopyingPlayer::OnePerformer,
+        | super::PerformerNode::LinkedExileOwner
+        | super::PerformerNode::DamageSourceController => CopyingPlayer::OnePerformer,
     }
 }
 

@@ -841,6 +841,30 @@ pub(in crate::oracle::canonical) fn event_frame(
         targeting_stack: event_records_targeting_stack(event),
         // The objects a batch event records (`those creatures`, CR 603.2c).
         event_objects: super::event_object_set(event),
+        damage_source: event_records_damage_source(event),
+    }
+}
+
+/// An object damage event (`Whenever a source deals damage to this
+/// creature`, `a source an opponent controls deals damage to you`): each
+/// record is one source's damage (CR 120.1, 603.2) and keeps that source's
+/// controller as it dealt the damage. A condition keeps its event's record.
+fn event_records_damage_source(event: &GenericTriggerEventNode) -> bool {
+    match event {
+        GenericTriggerEventNode::Object(ObjectEventNode {
+            verb: ObjectEventVerb::DealDamage,
+            subject,
+            damage: Some(complement),
+            ..
+        }) => {
+            subject.multiplicity == EventMultiplicity::PerObject
+                && complement
+                    .amount
+                    .as_ref()
+                    .is_none_or(|bound| !bound.recipient_total)
+        }
+        GenericTriggerEventNode::Conditioned { event, .. } => event_records_damage_source(event),
+        _ => false,
     }
 }
 

@@ -71,6 +71,11 @@ pub(in crate::oracle::canonical) enum PerformerNode {
     /// exactly one exiling ability of the face, as for every other reader of
     /// `the exiled card`.
     LinkedExileOwner,
+    /// `that source's controller` in a damage event (CR 120.1, 603.2): the
+    /// player who controlled the source of the triggering damage when it
+    /// dealt that damage, which the event's record keeps (its last known
+    /// information once the source left its zone, CR 608.2h).
+    DamageSourceController,
 }
 
 /// A direction of the seating order (CR 101.4: turn order passes to the
@@ -396,6 +401,11 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
             context.defending_player,
         )));
     }
+    // `that source's controller VERBs` (CR 120.1): the controller of the
+    // source of the triggering damage the event records.
+    if damage_source_controller_at(cursor) {
+        return Some(recognize_damage_source_controller(cursor));
+    }
     // `that spell or ability's controller VERBs` (CR 115.1, 110.2): the
     // controller of the stack object the targeting event records.
     if targeting_controller_at(cursor) {
@@ -481,6 +491,52 @@ fn recognize_targeting_controller(
     )?;
     Ok((
         PerformerNode::Player(PlayerEffectSubject::EventPlayer),
+        VerbAgreement::ThirdPersonSingular,
+    ))
+}
+
+/// `that source's controller|owner` at the cursor (three tokens): the
+/// genitive of the damage source a damage event names. Lexical lookahead
+/// only; the frame proves the source.
+pub(in crate::oracle::canonical) fn damage_source_controller_at(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("that"))
+        && cursor
+            .peek_ahead(1)
+            .and_then(genitive_base)
+            .is_some_and(|base| base == "source")
+        && cursor
+            .peek_ahead(2)
+            .is_some_and(|raw| written_player_relation(raw).is_some())
+}
+
+/// `that source's controller` (CR 120.1, 603.2): the player who controlled
+/// the source of the triggering damage as it dealt that damage. Only a
+/// damage event whose record is one source's damage binds it
+/// (`FrameBindings::damage_source`); anywhere else the source has no
+/// antecedent and the subject fails here. A source's owner is not recorded
+/// by the event (a spell source may have left every zone), so `owner` fails
+/// explicitly instead of being read as the controller.
+fn recognize_damage_source_controller(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<(PerformerNode, VerbAgreement)> {
+    cursor.enter("clause.performer.damage-source-controller");
+    let environment = super::installed_binding_environment(cursor);
+    let relation = cursor.peek_ahead(2).and_then(written_player_relation);
+    cursor.advance_to(cursor.position() + 3)?;
+    cursor.require(
+        environment.frame.damage_source,
+        "a damage event that records its source (`whenever a source deals damage to ...`)",
+    )?;
+    cursor.require(
+        relation == Some(ObjectPlayerRelation::Controller),
+        "the controller of the damage source, which the damage event records",
+    )?;
+    Ok((
+        PerformerNode::DamageSourceController,
         VerbAgreement::ThirdPersonSingular,
     ))
 }
@@ -1065,6 +1121,9 @@ pub(in crate::oracle::canonical) fn performer_description(
         PerformerNode::SeatNeighbor(_) => "a seat neighbor (`the player to your left`)",
         PerformerNode::LinkedExileOwner => {
             "the owner of a linked exiled card (`the exiled card's owner`)"
+        }
+        PerformerNode::DamageSourceController => {
+            "the controller of the damage source (`that source's controller`)"
         }
     }
 }

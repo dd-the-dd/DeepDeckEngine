@@ -1,0 +1,454 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "clause-subject-cells-performers-batch17",
+  "cases": [
+    {
+      "id": "exact-crag-saurian-damage-source-controller-gains-control",
+      "request": {
+        "cardName": "Crag Saurian",
+        "typeLine": "Creature — Lizard",
+        "manaCost": "{R}{R}{R}",
+        "oracleText": "Whenever a source deals damage to this creature, that source's controller gains control of this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "damageSourceController"
+              },
+              {
+                "pointer": "",
+                "contains": "gainControl"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-belltower-sphinx-damage-source-controller-mills",
+      "request": {
+        "cardName": "Belltower Sphinx",
+        "typeLine": "Creature — Sphinx",
+        "manaCost": "{4}{U}",
+        "oracleText": "Flying\nWhenever a source deals damage to this creature, that source's controller mills that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "damageSourceController"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-phyrexian-obliterator-damage-source-controller-sacrifices",
+      "request": {
+        "cardName": "Phyrexian Obliterator",
+        "typeLine": "Creature — Phyrexian Horror",
+        "manaCost": "{B}{B}{B}{B}",
+        "oracleText": "Trample\nWhenever a source deals damage to this creature, that source's controller sacrifices that many permanents of their choice.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "damageSourceController"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-reaper-of-sheoldred-damage-source-controller-poison",
+      "request": {
+        "cardName": "Reaper of Sheoldred",
+        "typeLine": "Creature — Phyrexian Horror",
+        "manaCost": "{4}{B}",
+        "oracleText": "Infect (This creature deals damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)\nWhenever a source deals damage to this creature, that source's controller gets a poison counter.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "damageSourceController"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-archfiend-of-spite-damage-source-controller-unless",
+      "request": {
+        "cardName": "Archfiend of Spite",
+        "typeLine": "Creature — Demon",
+        "manaCost": "{5}{B}{B}",
+        "oracleText": "Flying\nWhenever a source an opponent controls deals damage to this creature, that source's controller loses that much life unless they sacrifice that many permanents of their choice.\nMadness {3}{B}{B} (If you discard this card, discard it into exile. When you do, cast it for its madness cost or put it into your graveyard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "damageSourceController"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-player-damage-source-controller-loses-life",
+      "request": {
+        "cardName": "Probe Source Tax",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever a source an opponent controls deals damage to you, that source's controller loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "damageSourceController"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-combat-damage-source-controller-discards",
+      "request": {
+        "cardName": "Probe Combat Reprisal",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{3}{B}",
+        "oracleText": "Whenever a source deals combat damage to this creature, that source's controller discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "damageSourceController"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-damage-source-controller-outside-damage-event",
+      "request": {
+        "cardName": "Probe Sourceless Tax",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever this creature attacks, that source's controller loses 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "clause.performer.damage-source-controller"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-damage-source-owner-is-not-recorded",
+      "request": {
+        "cardName": "Probe Source Owner",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever a source deals damage to this creature, that source's owner loses 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "clause.performer.damage-source-controller"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-fade-away-member-controller-sacrifices-unless",
+      "request": {
+        "cardName": "Fade Away",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "For each creature, its controller sacrifices a permanent of their choice unless they pay {1}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              },
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-killing-wave-member-controller-sacrifices-it-unless",
+      "request": {
+        "cardName": "Killing Wave",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{B}",
+        "oracleText": "For each creature, its controller sacrifices it unless they pay X life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              },
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-aetherspouts-member-owner-puts-it-into-library",
+      "request": {
+        "cardName": "Aetherspouts",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "For each attacking creature, its owner puts it on their choice of the top or bottom of their library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              },
+              {
+                "pointer": "",
+                "contains": "ownerOf"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-member-controller-mills",
+      "request": {
+        "cardName": "Probe Artifact Mill",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "For each artifact, its controller mills two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              },
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              },
+              {
+                "pointer": "",
+                "contains": "mill"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-member-owner-draws",
+      "request": {
+        "cardName": "Probe Token Draw",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "For each creature token, its owner draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              },
+              {
+                "pointer": "",
+                "contains": "ownerOf"
+              },
+              {
+                "pointer": "",
+                "contains": "drawCards"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

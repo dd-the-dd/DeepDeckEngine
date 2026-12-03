@@ -159,6 +159,12 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// trigger parent sets it, from the typed event; the runtime records
     /// the matched objects under `EVENT_OBJECT_SET_DECISION`.
     pub event_objects: Option<ObjectSetAntecedent>,
+    /// The event is one source dealing damage (`Whenever a source deals
+    /// damage to this creature`, CR 120.1, 603.2): its record keeps that
+    /// source's controller when it dealt the damage, the player `that
+    /// source's controller` names (`performer.rs`). Only the trigger parent
+    /// sets it.
+    pub damage_source: bool,
 }
 
 /// The index space of a producer result read across an outcome connector:
