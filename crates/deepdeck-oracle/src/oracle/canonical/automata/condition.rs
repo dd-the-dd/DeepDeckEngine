@@ -362,6 +362,9 @@ pub(in crate::oracle::canonical) enum HistoryEvent {
     LifeLost,
     /// CR 120.3: damage dealt to the player (the event's player).
     DamageDealtToPlayer,
+    /// CR 120.3: damage dealt to a permanent (the event's object; the
+    /// record has no player).
+    DamageDealtToPermanent,
     /// CR 508.1a: a creature was declared as an attacker.
     AttackerDeclared,
     /// CR 700.4.
@@ -436,6 +439,9 @@ pub(in crate::oracle::canonical) struct HistoryQualifiers {
     /// Whether recorded damage was combat damage (`dealt noncombat damage`,
     /// CR 510.2 combat damage).
     pub combat_damage: Option<bool>,
+    /// The event object is the ability's own source (`damage was dealt to
+    /// it this turn`, `a counter was put on CARDNAME this turn`).
+    pub object_is_source: bool,
 }
 
 /// The player relation of the event's player (the actor, the recipient of
@@ -456,6 +462,9 @@ pub(in crate::oracle::canonical) enum HistoryMeasure {
     Amount,
     /// The cards of one arrival record that satisfy the object predicate.
     Cards,
+    /// The number of objects one record states (the counters a placement
+    /// put, CR 122.1).
+    Count,
     /// The power an attacker had as it was declared (`attacked with
     /// creatures with total power 6 or greater`, CR 508.1).
     Power,

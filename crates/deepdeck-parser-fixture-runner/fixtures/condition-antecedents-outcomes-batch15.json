@@ -1,0 +1,667 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch15/condition-antecedents-outcomes",
+  "cases": [
+    {
+      "id": "exact-rushing-tide-zubera-damage-dealt-to-source",
+      "request": {
+        "cardName": "Rushing-Tide Zubera",
+        "typeLine": "Creature — Zubera Spirit",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "When this creature dies, if 4 or more damage was dealt to it this turn, draw three cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/condition/operator",
+                "equals": ">="
+              },
+              {
+                "pointer": "/condition/left/kind",
+                "equals": "countEventsThisTurn"
+              },
+              {
+                "pointer": "/condition/left/event",
+                "equals": "damageDealt"
+              },
+              {
+                "pointer": "/condition/left/object",
+                "equals": {
+                  "kind": "self"
+                }
+              },
+              {
+                "pointer": "/condition/left/measure",
+                "equals": "amount"
+              },
+              {
+                "pointer": "/condition/right/value",
+                "equals": 4
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-burning-eye-zubera-damage-dealt-to-source",
+      "request": {
+        "cardName": "Burning-Eye Zubera",
+        "typeLine": "Creature — Zubera Spirit",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "When this creature dies, if 4 or more damage was dealt to it this turn, this creature deals 3 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/left/event",
+                "equals": "damageDealt"
+              },
+              {
+                "pointer": "/condition/left/object",
+                "equals": {
+                  "kind": "self"
+                }
+              },
+              {
+                "pointer": "/condition/right/value",
+                "equals": 4
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-combat-damage-dealt-to-named-source-this-turn",
+      "request": {
+        "cardName": "Bruised Sentinel",
+        "typeLine": "Creature — Soldier",
+        "manaCost": "{2}{W}",
+        "oracleText": "At the beginning of your end step, if combat damage was dealt to Bruised Sentinel this turn, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/left/event",
+                "equals": "damageDealt"
+              },
+              {
+                "pointer": "/condition/left/object",
+                "equals": {
+                  "kind": "self"
+                }
+              },
+              {
+                "pointer": "/condition/left/detail",
+                "equals": {
+                  "combat": true
+                }
+              },
+              {
+                "pointer": "/condition/right/value",
+                "equals": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-damage-dealt-to-a-live-target-is-no-source-history",
+      "request": {
+        "cardName": "Bruise Reader",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Destroy target creature. If 4 or more damage was dealt to it this turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.history.passive.recipient.source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-wakka-counter-put-on-named-source",
+      "request": {
+        "cardName": "Wakka, Devoted Guardian",
+        "typeLine": "Legendary Creature — Human Warrior",
+        "manaCost": "{2}{G}{W}",
+        "oracleText": "Reach, trample\nWhenever Wakka deals combat damage to a player, destroy up to one target artifact that player controls and put a +1/+1 counter on Wakka.\nBlitzball Captain — At the beginning of your end step, if a counter was put on Wakka this turn, put a +1/+1 counter on each other creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/left/event",
+                "equals": "countersPlaced"
+              },
+              {
+                "pointer": "/condition/left/object",
+                "equals": {
+                  "kind": "self"
+                }
+              },
+              {
+                "pointer": "/condition/left/measure",
+                "equals": "count"
+              },
+              {
+                "pointer": "/condition/right/value",
+                "equals": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-fairgrounds-trumpeter-counter-on-controlled-permanent",
+      "request": {
+        "cardName": "Fairgrounds Trumpeter",
+        "typeLine": "Creature — Elephant",
+        "manaCost": "{2}{G}",
+        "oracleText": "At the beginning of each end step, if a +1/+1 counter was put on a permanent under your control this turn, put a +1/+1 counter on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/left/event",
+                "equals": "countersPlaced"
+              },
+              {
+                "pointer": "/condition/left/detail",
+                "equals": {
+                  "counter": "+1/+1"
+                }
+              },
+              {
+                "pointer": "/condition/left/player",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              {
+                "pointer": "/condition/right/value",
+                "equals": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-two-or-more-counters-on-a-creature-you-control",
+      "request": {
+        "cardName": "Counter Tally",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{G}",
+        "oracleText": "At the beginning of your end step, if two or more counters were put on a creature you control this turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/left/event",
+                "equals": "countersPlaced"
+              },
+              {
+                "pointer": "/condition/left/measure",
+                "equals": "count"
+              },
+              {
+                "pointer": "/condition/left/player",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              {
+                "pointer": "/condition/right/value",
+                "equals": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-miles-obrien-permanent-returned-to-your-hand",
+      "request": {
+        "cardName": "Miles O'Brien, Transporter Ops",
+        "typeLine": "Legendary Creature — Human Artificer",
+        "manaCost": "{2}{W}",
+        "oracleText": "When Miles O'Brien enters, return up to one other target creature or artifact you control to its owner's hand.\nAt the beginning of each end step, if a permanent was returned to your hand from the battlefield this turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/left/event",
+                "equals": "permanentLeftBattlefield"
+              },
+              {
+                "pointer": "/condition/left/relation",
+                "equals": "owner"
+              },
+              {
+                "pointer": "/condition/left/detail",
+                "equals": {
+                  "destination": "hand"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-angelic-sleuth-departed-event-object-had-counters",
+      "request": {
+        "cardName": "Angelic Sleuth",
+        "typeLine": "Creature — Angel Advisor",
+        "manaCost": "{2}{W}",
+        "oracleText": "Flying\nWhenever another permanent you control leaves the battlefield, if it had counters on it, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/kind",
+                "equals": "objectMatchesFilter"
+              },
+              {
+                "pointer": "/condition/object",
+                "equals": {
+                  "kind": "triggeringPermanent"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-nikara-departed-event-object-had-one-or-more-counters",
+      "request": {
+        "cardName": "Counter Scavenger",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever another creature you control leaves the battlefield, if it had one or more counters on it, you draw a card and you lose 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/kind",
+                "equals": "objectMatchesFilter"
+              },
+              {
+                "pointer": "/condition/object",
+                "equals": {
+                  "kind": "triggeringPermanent"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-had-over-a-live-target-has-no-last-known-information",
+      "request": {
+        "cardName": "Hindsight Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Put a +1/+1 counter on target creature. If it had flying, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.last-known-information"
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-code-combination-possessed-keyword-and-counter",
+      "request": {
+        "cardName": "Feathered Ledger",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Put a +1/+1 counter on target creature. If it has flying and a +1/+1 counter on it, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-nikara-partner-with",
+      "request": {
+        "cardName": "Nikara, Lair Scavenger",
+        "typeLine": "Legendary Creature — Human Cleric",
+        "manaCost": "{2}{B}",
+        "oracleText": "Partner with Yannik, Scavenging Sentinel (When this creature enters, target player may put Yannik into their hand from their library, then shuffle.)\nMenace\nWhenever another creature you control leaves the battlefield, if it had one or more counters on it, you draw a card and you lose 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "keyword.partner-with.trigger"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-the-ozolith-remove-counters-kind",
+      "request": {
+        "cardName": "The Ozolith",
+        "typeLine": "Legendary Artifact",
+        "manaCost": "{1}",
+        "oracleText": "Whenever a creature you control leaves the battlefield, if it had counters on it, put those counters on The Ozolith.\nAt the beginning of combat on your turn, if The Ozolith has counters on it, you may move all counters from The Ozolith onto target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.remove-counters.kind"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-desertion-countered-this-way-instead",
+      "request": {
+        "cardName": "Desertion",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "Counter target spell. If an artifact or creature spell is countered this way, put that card onto the battlefield under your control instead of into its owner's graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.atom-kind"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-deflecting-palm-prevented-this-way",
+      "request": {
+        "cardName": "Deflecting Palm",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "The next time a source of your choice would deal damage to you this turn, prevent that damage. If damage is prevented this way, Deflecting Palm deals that much damage to that source's controller.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.atom-kind"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-recommission-enters-this-way-with",
+      "request": {
+        "cardName": "Recommission",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Return target artifact or creature card with mana value 3 or less from your graveyard to the battlefield. If a creature enters this way, it enters with an additional +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.atom-kind"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-unlucky-cabbage-merchant-restated-search",
+      "request": {
+        "cardName": "Unlucky Cabbage Merchant",
+        "typeLine": "Creature — Human Citizen",
+        "manaCost": "{1}{G}",
+        "oracleText": "When this creature enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nWhenever you sacrifice a Food, you may search your library for a basic land card and put it onto the battlefield tapped. If you search your library this way, put this creature on the bottom of its owner's library, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.atom-kind"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-galvanoth-looked-at-card-antecedent",
+      "request": {
+        "cardName": "Galvanoth",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "At the beginning of your upkeep, you may look at the top card of your library. You may cast it without paying its mana cost if it's an instant or sorcery spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-bogardan-phoenix-departed-source-antecedent",
+      "request": {
+        "cardName": "Bogardan Phoenix",
+        "typeLine": "Creature — Phoenix",
+        "manaCost": "{2}{R}{R}{R}",
+        "oracleText": "Flying\nWhen this creature dies, exile it if it had a death counter on it. Otherwise, return it to the battlefield under your control and put a death counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-fastbond-played-land-ordinal",
+      "request": {
+        "cardName": "Fastbond",
+        "typeLine": "Enchantment",
+        "manaCost": "{G}",
+        "oracleText": "You may play any number of lands on each of your turns.\nWhenever you play a land, if it wasn't the first land you played this turn, this enchantment deals 1 damage to you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "ability-frame.permission.action"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-depala-per-object-static-condition",
+      "request": {
+        "cardName": "Depala, Pilot Exemplar",
+        "typeLine": "Legendary Creature — Dwarf Pilot",
+        "manaCost": "{1}{R}{W}",
+        "oracleText": "Other Dwarves you control get +1/+1.\nEach Vehicle you control gets +1/+1 as long as it's a creature.\nWhenever Depala becomes tapped, you may pay {X}. If you do, reveal the top X cards of your library, put all Dwarf and Vehicle cards from among them into your hand, then put the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-the-tale-of-tamiyo-shared-type-of-milled-cards",
+      "request": {
+        "cardName": "The Tale of Tamiyo",
+        "typeLine": "Legendary Enchantment — Saga",
+        "manaCost": "{2}{U}",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II, III — Mill two cards. If two cards that share a card type were milled this way, draw a card and repeat this process.\nIV — Exile any number of target instant, sorcery, and/or Tamiyo planeswalker cards from your graveyard. Copy them. You may cast any number of the copies.",
+        "layout": "saga",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.threshold.direction"
+          }
+        ]
+      }
+    }
+  ]
+}
