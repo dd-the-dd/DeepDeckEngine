@@ -158,13 +158,13 @@ fn mismatched_reminders_and_unmodeled_tokens_fail_explicitly() {
         ),
         ""
     );
-    // Mutavault's animation ability is not representable yet, so it is not
-    // a catalog token and its creation stays an explicit failure.
+    // A name with no catalog token definition (here an ordinary card name)
+    // is not a catalog token, so its creation stays an explicit failure.
     assert_eq!(
-        failure_state("Sorcery", "Create a tapped Mutavault token."),
+        failure_state("Sorcery", "Create a tapped Ragavan token."),
         "token.named.catalog-identity"
     );
-    assert!(named_token_printing("mutavault").unwrap().is_none());
+    assert!(named_token_printing("ragavan").unwrap().is_none());
 }
 
 #[test]

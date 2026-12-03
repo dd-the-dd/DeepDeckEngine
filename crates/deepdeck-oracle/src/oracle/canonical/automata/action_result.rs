@@ -973,6 +973,20 @@ pub(in crate::oracle::canonical) fn resolve_action_result_antecedent(
         .enumerate()
         .rev()
         .find(|(_, effect)| action_result_verb_produced_by(reference.verb, effect))?;
+    // `put into your graveyard this way` restates only a mill of the
+    // controller's own library (CR 400.3): another player's milled cards
+    // went to that player's graveyard and are never counted here.
+    if reference.verb == ActionResultVerb::PutIntoYourGraveyard
+        && !matches!(
+            effect,
+            LocalEffectNode::PlayerAction(PlayerActionNode {
+                player: super::PlayerEffectSubject::Controller,
+                action: SingularPlayerAction::Mill(_),
+            })
+        )
+    {
+        return None;
+    }
     let filter = match effect {
         // Destroyed permanents leave the battlefield (tokens cease to exist),
         // so their noun is never re-read in the new zone.

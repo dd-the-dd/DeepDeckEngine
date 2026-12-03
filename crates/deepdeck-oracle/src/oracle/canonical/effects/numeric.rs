@@ -796,7 +796,8 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
             Some(json!({
                 "kind": "countCountersOnPermanents",
                 "player": controller(),
-                "where": lower_card_object_predicate(&query.predicate),
+                // The holders are permanents (`permanents you control`).
+                "where": lower_permanent_object_predicate(&query.predicate),
                 "counter": counter.as_str(),
             }))
         }

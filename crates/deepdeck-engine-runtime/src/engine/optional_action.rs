@@ -167,6 +167,9 @@ enum GroupRole {
     Neutral,
     /// An action whose performance is measured.
     Measured,
+    /// A value chosen from a nonempty domain (a card type, a color, a
+    /// creature type): performed whenever the instruction is accepted.
+    ValueChoice,
 }
 
 fn group_role(member: &Value) -> Option<GroupRole> {
@@ -174,6 +177,13 @@ fn group_role(member: &Value) -> Option<GroupRole> {
         Some("chooseCards" | "choosePermanents") if member["id"].is_string() => {
             Some(GroupRole::Selection)
         }
+        Some(
+            "chooseOption" | "chooseCreatureType" | "chooseColor" | "chooseCardName"
+            | "chooseBasicLandType"
+            // The amount of a later payment (`pay any amount of life`, CR
+            // 107.1c): chosen from its bounded range, the payment measured.
+            | "chooseNumber",
+        ) if member["id"].is_string() => Some(GroupRole::ValueChoice),
         Some("bind") if member["id"].is_string() => Some(GroupRole::Neutral),
         // The order of the cards a later member moves into a library (CR
         // 401.4): always performed; the move reading it is measured.
@@ -217,7 +227,9 @@ pub(super) fn measured_group_supported(actions: &Value) -> bool {
         }
         match group_role(member) {
             // A selection is performed when it chose the requested objects.
-            Some(GroupRole::Measured | GroupRole::Selection) => measured = true,
+            Some(GroupRole::Measured | GroupRole::Selection | GroupRole::ValueChoice) => {
+                measured = true
+            }
             Some(GroupRole::Neutral) => {}
             None => return false,
         }
@@ -228,6 +240,8 @@ pub(super) fn measured_group_supported(actions: &Value) -> bool {
 /// One member's measurement, prepared before the group runs.
 enum MemberMeasure {
     Neutral,
+    /// A value choice: always made once the instruction is accepted.
+    ValueChoice,
     /// The choice `id` must have chosen the requested number of objects.
     Selection(Value),
     /// A member whose operands were resolvable before the group ran.
@@ -370,6 +384,7 @@ impl GameEngine {
         for member in actions.as_array().into_iter().flatten() {
             let measure = match group_role(member) {
                 Some(GroupRole::Selection) => MemberMeasure::Selection(member.clone()),
+                Some(GroupRole::ValueChoice) => MemberMeasure::ValueChoice,
                 Some(GroupRole::Neutral) | None => MemberMeasure::Neutral,
                 // A member reading an earlier member's result, or one whose
                 // performance only the group measures (a reveal, a chosen
@@ -426,6 +441,10 @@ impl GameEngine {
         for member in &measure.members {
             let performed = match member {
                 MemberMeasure::Neutral => true,
+                MemberMeasure::ValueChoice => {
+                    measured = true;
+                    true
+                }
                 MemberMeasure::Selection(choice) => {
                     measured = true;
                     let chosen = choice["id"]

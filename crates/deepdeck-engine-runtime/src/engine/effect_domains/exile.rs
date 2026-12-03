@@ -229,6 +229,15 @@ impl GameEngine {
                             .map(|permanent| permanent.instance_id.clone())
                             .collect()
                     }
+                    // The permanents a resolution choice of this program
+                    // selected (`exile any number of ... until`): those
+                    // still on the battlefield (CR 608.2c).
+                    Some("decisionResult") => self
+                        .resolve_object_ids(&effect["permanent"], bindings, decisions)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|id| self.permanent_position(id).is_some())
+                        .collect(),
                     _ => self
                         .resolve_target(&effect["permanent"], stack_object, bindings)
                         .and_then(|target| match target {

@@ -58,18 +58,12 @@ fn engine() -> GameEngine {
     engine
 }
 
+/// Admits every object a test placed directly in a zone (each zone change
+/// reads the moved object's admitted incarnation).
 fn admit(engine: &mut GameEngine) {
-    for index in 0..engine.state.players.len() {
-        let mut cards = std::mem::take(&mut engine.state.players[index].battlefield);
-        for card in &mut cards {
-            if GameEngine::tracked_zone_identity(card).is_none() {
-                engine
-                    .assign_new_object_incarnation(card)
-                    .expect("admit test object");
-            }
-        }
-        engine.state.players[index].battlefield = cards;
-    }
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
 }
 
 /// Every canonical, executable rule the parser emits for `text`.

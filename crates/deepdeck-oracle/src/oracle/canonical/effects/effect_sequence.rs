@@ -3545,6 +3545,13 @@ fn lower_local_effect_sequence_with_collections(
         &mut conditional_scopes.conditions,
         &mut effects,
     )?;
+    // `where X is the number of cards revealed this way`: a definition of X
+    // restating an earlier action's objects is bound like any other count
+    // read by its action (CR 608.2c).
+    install_action_result_object_counts(&action_starts, &mut effects).map_err(|expected| {
+        cursor.enter("lower.where-x.action-result");
+        EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
+    })?;
     conditional_scopes.wrap(
         cursor,
         sequence,
@@ -3692,6 +3699,38 @@ impl ConditionalScopes {
         })
     }
 
+    /// The program position a condition's restated result is read at.
+    /// After earlier conditions that themselves restate the result of the
+    /// optional instruction before them (`If a creature card is exiled this
+    /// way, ... If a noncreature card is exiled this way, ...`), it is the
+    /// position before the first of them: each is absorbed into that same
+    /// instruction (`absorb_optional_result_conditions`).
+    fn restated_result_reader(&self, sequence: &EffectSequenceNode, reader: usize) -> usize {
+        fn pending(value: &Value) -> bool {
+            match value {
+                Value::Object(map) => {
+                    map.get("kind").and_then(Value::as_str) == Some(ACTION_RESULT_OBJECTS)
+                        || map.values().any(pending)
+                }
+                Value::Array(items) => items.iter().any(pending),
+                _ => false,
+            }
+        }
+        let mut reader = reader;
+        while let Some(index) = sequence.conditionals.iter().position(|conditional| {
+            conditional.end() == reader
+                && conditional.then_first < reader
+                && conditional.replaced_first().is_none()
+                && conditional.otherwise_end().is_none()
+        }) {
+            if !self.conditions[index].as_ref().is_some_and(pending) {
+                break;
+            }
+            reader = sequence.conditionals[index].then_first;
+        }
+        reader
+    }
+
     fn at_boundary(
         &mut self,
         cursor: &mut OracleTokenCursor<'_>,
@@ -3821,10 +3860,11 @@ impl ConditionalScopes {
                         }
                     };
                 // `if a land card was milled this way` reads the action before it.
+                let reader = self.restated_result_reader(sequence, effect_index);
                 bind_action_result_objects(
                     previous.action_starts,
                     previous.effects.as_mut_slice(),
-                    effect_index,
+                    reader,
                     &mut condition,
                 )
                 .map_err(|expected| {

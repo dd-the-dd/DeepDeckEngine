@@ -104,7 +104,12 @@ pub(in crate::oracle::canonical) fn lower_object_choice(
         )
         .map_err(TargetlessLoweringError::expectation)?
     };
-    let mut domain = json!({"kind": "eachPermanent", "where": predicate});
+    // The domain of `the rest` is the candidates' population; a set
+    // constraint checks only the chosen set (CR 608.2c).
+    let mut domain = json!({"kind": "eachPermanent"});
+    if let Some(filter) = super::object_predicate::without_set_constraints(&predicate) {
+        domain["where"] = filter;
+    }
     if let Some(player) = query_controller {
         candidates["controller"] = player.clone();
         domain["player"] = player;

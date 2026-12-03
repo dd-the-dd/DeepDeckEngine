@@ -150,7 +150,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "traceContainsState": "duration.while-condition.subject"
+            "state": "lower.effect-sequence.actions"
           }
         ]
       }

@@ -277,9 +277,16 @@ pub(in crate::oracle::canonical) fn recognize_token_count_anaphor(
     }
     let singular = matches!(quantity, NumericExpression::Atom(NumericAtom::Integer(1)));
     body.quantity = quantity;
-    // `instead create two of those tokens that are tapped and attacking`:
-    // the entry state written here replaces the earlier one (CR 508.4).
-    if let Some(state) = recognize_token_entry_clause(cursor, singular)? {
+    // `create three of them tapped [instead]`: the bare postnominal entry
+    // state of the restated tokens (CR 111.2).
+    if word_at(cursor, 0, "tapped") && !word_at(cursor, 1, "and") {
+        cursor.enter("token.count-anaphor.tapped");
+        cursor.consume("tapped")?;
+        body.tapped = true;
+    } else if let Some(state) = recognize_token_entry_clause(cursor, singular)? {
+        // `instead create two of those tokens that are tapped and
+        // attacking`: the entry state written here replaces the earlier
+        // one (CR 508.4).
         cursor.enter("token.count-anaphor.entry-clause");
         body.tapped = state.tapped;
         body.attacking = state.attacking;

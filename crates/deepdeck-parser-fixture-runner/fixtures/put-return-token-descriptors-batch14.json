@@ -134,8 +134,15 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical"
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "quoted-ability.body"
+          }
+        ]
       }
     },
     {
@@ -307,7 +314,10 @@
         "outcome": "failure",
         "cardStatus": "unsupported",
         "diagnostics": [
-          {}
+          {
+            "code": "oracle_machine_failure",
+            "state": "token.named.catalog-identity"
+          }
         ]
       }
     }

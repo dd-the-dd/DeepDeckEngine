@@ -965,7 +965,7 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "/effects/0/performer",
+                "pointer": "/effects/1/performer",
                 "equals": {
                   "kind": "ownerOf",
                   "object": {

@@ -253,6 +253,16 @@ fn become_complement_starts(
     {
         return true;
     }
+    // `becomes that type` / `becomes the chosen type`: the program's earlier
+    // type choice, read by the complement state below.
+    if !article
+        && ((word_at(&trial, 0, "that") && word_at(&trial, 1, "type"))
+            || (word_at(&trial, 0, "the")
+                && word_at(&trial, 1, "chosen")
+                && word_at(&trial, 2, "type")))
+    {
+        return true;
+    }
     type_change_noun_at(
         &trial,
         0,

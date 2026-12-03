@@ -1188,6 +1188,7 @@ impl GameEngine {
                 controller: Some(card.owner.clone()),
                 zone: ReplacedGraveyardZone::Exile,
                 reflexive: None,
+                link_source: None,
             },
         });
         self.prepare_graveyard_destination_among(

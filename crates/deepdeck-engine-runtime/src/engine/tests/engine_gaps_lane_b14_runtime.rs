@@ -175,6 +175,71 @@ fn scent_of_ivy_counts_the_cards_its_reveal_names() {
     assert_eq!(engine.current_toughness(&bear), 2);
 }
 
+/// `They gain decayed.` after a return: an indefinite grant to the
+/// permanents the bound move put onto the battlefield (CR 611.2c, 702.147a).
+/// Only the moved card gains the keyword's rules; another creature and the
+/// card left in the graveyard do not.
+#[test]
+fn returned_cards_gain_a_keyword_indefinitely_through_their_binding() {
+    let rules = certified_rules(
+        "Bound Grant Probe",
+        "Sorcery",
+        "{2}{B}",
+        "Return up to two target creature cards from your graveyard to the battlefield. They gain decayed.",
+    );
+    let spell = rule_of_kind(&rules, "spellAbility");
+    let mut engine = test_engine(2);
+    for id in ["grave-returned", "grave-kept"] {
+        engine.state.players[0].graveyard.push(test_instance(
+            id,
+            test_definition(id, "Creature \u{2014} Zombie"),
+            "player-0",
+        ));
+    }
+    engine.state.players[0].battlefield.push(test_instance(
+        "bystander",
+        test_definition("bystander", "Creature \u{2014} Bear"),
+        "player-0",
+    ));
+    let mut stack = spell_stack_object(
+        test_instance("probe", test_definition("probe", "Sorcery"), "player-0"),
+        spell,
+    );
+    for id in declared_target_ids(spell) {
+        stack.targets.insert(
+            format!("{id}:0"),
+            TargetRef::Card {
+                instance_id: "grave-returned".to_string(),
+            },
+        );
+    }
+    execute_effects_at_resolution_start(
+        &mut engine,
+        &spell["effects"],
+        &stack,
+        &mut BTreeMap::new(),
+        &mut BTreeMap::new(),
+        &mut EmeritusDecisionProvider,
+    )
+    .expect("the program resolves");
+    let decayed = |card: &CardInstance| {
+        card.definition
+            .rules
+            .iter()
+            .filter(|rule| rule["keywordProvenance"]["keyword"] == "decayed")
+            .count()
+    };
+    let returned = battlefield_permanent(&engine, "grave-returned");
+    assert_eq!(decayed(&returned), 2, "{:#?}", returned.definition.rules);
+    assert_eq!(decayed(&battlefield_permanent(&engine, "bystander")), 0);
+    assert!(
+        engine.state.players[0]
+            .graveyard
+            .iter()
+            .any(|card| card.instance_id == "grave-kept" && decayed(card) == 0)
+    );
+}
+
 #[test]
 fn overwhelming_victory_pumps_by_the_excess_damage_dealt_this_way() {
     let rules = certified_rules(

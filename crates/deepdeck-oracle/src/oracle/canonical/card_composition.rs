@@ -42,6 +42,9 @@ fn exile_link(map: &serde_json::Map<String, Value>) -> ExileLink {
         Some("exilePermanent") => ExileLink::Linkable,
         Some("exileTargetCards") => ExileLink::Linkable,
         Some("moveCards" | "moveCard") if to_exile => ExileLink::Linkable,
+        // A static replacement that exiles instead (`exile it instead`)
+        // exiles with its source (CR 607.2a, 614.1a).
+        Some("replaceGraveyardDestination") if to_exile => ExileLink::Linkable,
         // The exile zone named by any other primitive.
         Some("exile") => ExileLink::Unlinkable,
         _ => ExileLink::None,

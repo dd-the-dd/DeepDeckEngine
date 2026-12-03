@@ -494,7 +494,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "messageContains": "exactly one target permanent whose owner or controller performs the clause"
+            "messageContains": "one target permanent (`target` or `up to one target`) whose owner or controller performs the clause"
           }
         ]
       }

@@ -120,7 +120,9 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.program.outcome.producer-result"
           }
         ],
         "abilityCount": 1
@@ -288,7 +290,9 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "sequence.for-each.action-result.antecedent"
           }
         ],
         "abilityCount": 1
@@ -309,7 +313,9 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "sequence.for-each.action-result.antecedent"
           }
         ],
         "abilityCount": 1
@@ -330,7 +336,9 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "object-set.complete"
           }
         ],
         "abilityCount": 1
@@ -475,7 +483,9 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.action-result.pending-reader"
           }
         ],
         "abilityCount": 1
@@ -668,7 +678,9 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.targetless-effect"
           }
         ],
         "abilityCount": 1
@@ -689,7 +701,9 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "sequence.ability-loss-destroy.shape"
           }
         ],
         "abilityCount": 1
@@ -710,7 +724,9 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "action-result.member.reader"
           }
         ],
         "abilityCount": 1

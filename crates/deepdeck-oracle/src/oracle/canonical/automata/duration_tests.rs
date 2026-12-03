@@ -100,7 +100,8 @@ fn affected_object_counter_windows_are_effect_durations() {
             "blaze",
         ),
     ] {
-        let tokens = recognize_entities(text);
+        let mut tokens = recognize_entities(text);
+        crate::oracle::syntax::resolve_counter_name_spans(&mut tokens);
         let mut cursor = OracleTokenCursor::new("duration-test", &tokens);
         assert_eq!(
             recognize_effect_duration(&mut cursor),
@@ -125,7 +126,8 @@ fn other_watched_objects_and_upkeep_windows_fail_with_their_own_state() {
     let failure = recognize_effect_duration(&mut cursor).expect_err("another object's state");
     assert_eq!(failure.state, "duration.while-condition.subject");
 
-    let tokens = recognize_entities("for as long as it has a flood counter on this land");
+    let mut tokens = recognize_entities("for as long as it has a flood counter on this land");
+    crate::oracle::syntax::resolve_counter_name_spans(&mut tokens);
     let mut cursor = OracleTokenCursor::new("duration-test", &tokens);
     let failure = recognize_effect_duration(&mut cursor).expect_err("a counter on another object");
     assert_eq!(failure.state, "duration.while-affected-object.location");

@@ -231,6 +231,10 @@ fn a_counter_window_is_unsupported_where_only_the_source_is_watched() {
 fn the_linked_exiled_cards_owner_performs_the_action() {
     let (mut engine, stack) = setup("Creature");
     let (player, index) = engine.permanent_position("target").unwrap();
+    // The exile is a zone change of an admitted object.
+    let mut target = engine.state.players[player].battlefield[index].clone();
+    engine.assign_new_object_incarnation(&mut target).unwrap();
+    engine.state.players[player].battlefield[index] = target;
     let last_known_definition = engine.state.players[player].battlefield[index]
         .definition
         .clone();

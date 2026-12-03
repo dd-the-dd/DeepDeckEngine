@@ -804,7 +804,10 @@ pub(in crate::oracle::canonical) fn event_frame(
 /// object and its controller, whether or not the selector writes one.
 fn event_records_targeting_stack(event: &GenericTriggerEventNode) -> bool {
     match event {
-        GenericTriggerEventNode::BecameTarget(_) => true,
+        GenericTriggerEventNode::BecameTarget(_)
+        | GenericTriggerEventNode::Local(LocalTriggerEventNode::AttachedObjectTargeted {
+            ..
+        }) => true,
         GenericTriggerEventNode::SourceEvent(node) => {
             node.verbs == [super::SourceEventVerb::BecameTarget]
         }

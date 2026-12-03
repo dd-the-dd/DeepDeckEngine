@@ -1092,6 +1092,31 @@
           }
         ]
       }
+    },
+    {
+      "id": "sibling-static-counters-among-bare-permanents-holder",
+      "request": {
+        "cardName": "Counter Census Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Creatures you control get +1/+1 for each time counter among permanents you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"countCountersOnPermanents\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"counter\":\"time\""
+          }
+        ]
+      }
     }
   ]
 }

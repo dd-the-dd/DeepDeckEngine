@@ -464,15 +464,9 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 3,
-            "code": "oracle_machine_failure",
-            "state": "permanent.subject.nominal-anaphor.antecedent"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4
       }
     },
     {

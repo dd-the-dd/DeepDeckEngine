@@ -620,6 +620,31 @@ fn recognize_role_reminder(
     };
     cursor.require(rules_end > rules_start, "the restated rules of the Role")?;
     let embedded = source_text(cursor.token_slice(rules_start, rules_end));
+    // A reminder restates the Role's paragraphs as one run of sentences
+    // (`Enchanted creature gets +1/+1. When this token is put into a
+    // graveyard, ...`): each written sentence outside quotes is also read
+    // as its own paragraph, as the catalog printing breaks them.
+    let embedded_paragraphs = {
+        let mut paragraphs = Vec::new();
+        let mut start = rules_start;
+        let mut quoted = false;
+        for position in rules_start..rules_end {
+            let raw = &cursor.token_slice(position, position + 1)[0].raw;
+            if raw == "\"" {
+                quoted = !quoted;
+            } else if raw == "." && !quoted {
+                paragraphs.push(source_text(cursor.token_slice(start, position + 1)));
+                start = position + 1;
+            }
+        }
+        if start < rules_end {
+            paragraphs.push(source_text(cursor.token_slice(start, rules_end)));
+        }
+        paragraphs.join(
+            "
+",
+        )
+    };
     cursor.advance_to(rules_end)?;
     if trailing {
         cursor.enter("reminder.role.uniqueness");
@@ -654,9 +679,12 @@ fn recognize_role_reminder(
                     .collect::<Vec<_>>()
             },
         );
-    let embedded_rules = compile_token_rules_with_shared_grammar(token_name, type_line, &embedded);
+    let matches_catalog = |text: &str| {
+        let rules = compile_token_rules_with_shared_grammar(token_name, type_line, text);
+        rules.is_some() && rules == catalog_rules
+    };
     cursor.require(
-        embedded_rules.is_some() && embedded_rules == catalog_rules,
+        matches_catalog(&embedded) || matches_catalog(&embedded_paragraphs),
         "the catalog Role rules other than its Enchant keyword",
     )
 }

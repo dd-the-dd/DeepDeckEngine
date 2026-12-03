@@ -798,9 +798,12 @@ impl ObjectPredicate {
             Self::Designation(PermanentDesignation::Kicked) => {
                 matches!(domain, ObjectKind::Permanent | ObjectKind::Spell)
             }
-            Self::Designation(_) | Self::OwnedByAbilityController { .. } | Self::HasCounter(_) => {
-                domain == ObjectKind::Permanent
+            // CR 108.3: a spell has an owner too, the owner of its card
+            // (`spells you cast but don't own`).
+            Self::OwnedByAbilityController { .. } => {
+                matches!(domain, ObjectKind::Permanent | ObjectKind::Spell)
             }
+            Self::Designation(_) | Self::HasCounter(_) => domain == ObjectKind::Permanent,
             Self::Relation(relation) => relation.supports_domain(domain),
             Self::Qualifier(qualifier) => qualifier.supports_domain(domain),
             Self::PermanentCard => domain != ObjectKind::Permanent,

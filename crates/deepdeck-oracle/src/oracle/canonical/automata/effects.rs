@@ -835,6 +835,15 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
                             super::LibraryPosition::Top
                         } else if cursor.consume_phrase(&["on", "top", "of"]).is_ok() {
                             super::LibraryPosition::Top
+                        } else if cursor
+                            .consume_phrase(&[
+                                "on", "your", "choice", "of", "the", "top", "or", "bottom", "of",
+                            ])
+                            .is_ok()
+                        {
+                            // The instruction's controller chooses the
+                            // position while it resolves (CR 608.2d).
+                            super::LibraryPosition::ControllerChoiceTopOrBottom
                         } else {
                             cursor.consume_phrase(&["on", "the", "bottom", "of"])?;
                             super::LibraryPosition::Bottom

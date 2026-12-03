@@ -731,14 +731,26 @@ fn read_player_predicates(
         cursor.consume(".")?;
         break;
     }
-    if (keywords || condition.is_some()) && cursor.peek() == Some("(") {
-        // CR 207.2: the reminder of a granted player keyword or of the
-        // condition's term.
+    if (keywords || condition.is_some() || reads_mana_value_parity(&modifiers))
+        && cursor.peek() == Some("(")
+    {
+        // CR 207.2: the reminder of a granted player keyword, of the
+        // condition's term, or of a parity (`(Zero is even.)`, CR 202.3).
         read_closing_reminder(cursor)?;
     }
     cursor.enter("static.continuous.complete");
     cursor.finish()?;
     Ok((modifiers, condition))
+}
+
+/// Whether a modifier reads the parity of a mana value, whose printed
+/// reminder (`(Zero is even.)`) restates CR 202.3 without rules meaning.
+fn reads_mana_value_parity(modifiers: &[Value]) -> bool {
+    modifiers.iter().any(|modifier| {
+        modifier
+            .to_string()
+            .contains("\"kind\":\"manaValueParity\"")
+    })
 }
 
 /// One trailing, balanced parenthetical that closes the ability (CR 207.2).
@@ -1297,7 +1309,12 @@ fn read_object_predicates(
     let conditioned = sentences
         .iter()
         .any(|sentence| sentence.condition.is_some());
-    if (!granted.is_empty() || changes_types || goaded || conditioned) && cursor.peek() == Some("(")
+    if (!granted.is_empty()
+        || changes_types
+        || goaded
+        || conditioned
+        || reads_mana_value_parity(&modifiers))
+        && cursor.peek() == Some("(")
     {
         // CR 207.2: reminder text of a granted keyword or of a type change
         // (`They're still affected by summoning sickness.`) has no rules meaning.

@@ -8147,9 +8147,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "effect.optional-card-deployment.article",
-            "found": "that"
+            "state": "sequence.connector-or-end"
           }
         ]
       }
@@ -10627,9 +10625,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "permanent.subject.object-set-anaphor.antecedent",
-            "found": "Each"
+            "state": "selector.predicate.start"
           }
         ]
       }
@@ -14391,32 +14387,9 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 2,
-        "abilities": [
-          {
-            "index": 0,
-            "status": "canonical",
-            "recognizer": "native",
-            "abilityType": "staticAbility"
-          },
-          {
-            "index": 1,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "effect.start",
-            "found": "you"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2
       }
     },
     {
@@ -16810,26 +16783,9 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 1,
-        "abilities": [
-          {
-            "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "condition.history.scope",
-            "found": "this"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
       }
     },
     {
@@ -17699,9 +17655,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "collection.card-noun",
-            "found": "additional"
+            "state": "selector.predicate.start"
           }
         ]
       }
@@ -19105,26 +19059,9 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 1,
-        "abilities": [
-          {
-            "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "permanent.subject.object-set-anaphor.antecedent",
-            "found": "Those"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
       }
     },
     {

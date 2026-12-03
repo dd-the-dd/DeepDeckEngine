@@ -452,6 +452,28 @@ fn is_set_constraint_atom(atom: &Value) -> bool {
     )
 }
 
+/// The candidate filter without its top-level set constraints: the domain
+/// a choice is made from (`the rest` of `any number of creatures you control
+/// with different names` is every creature you control not chosen; the set
+/// constraint checks the chosen set only, CR 608.2c). `None` when only set
+/// constraints were stated.
+pub(in crate::oracle::canonical) fn without_set_constraints(filter: &Value) -> Option<Value> {
+    let mut members = Vec::new();
+    conjunction_members(filter, &mut members);
+    if !members.iter().any(is_set_constraint_atom) {
+        return Some(filter.clone());
+    }
+    let rest: Vec<Value> = members
+        .into_iter()
+        .filter(|member| !is_set_constraint_atom(member))
+        .collect();
+    match rest.len() {
+        0 => None,
+        1 => rest.into_iter().next(),
+        _ => Some(json!({ "kind": "and", "operands": rest })),
+    }
+}
+
 /// Moves the set constraints a declared target slot's candidate filter
 /// states (`any number of target creature cards with total mana value 8 or
 /// less`, `up to three target cards with different names`) to the slot's

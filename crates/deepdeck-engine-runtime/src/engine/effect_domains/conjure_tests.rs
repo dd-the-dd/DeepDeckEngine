@@ -215,13 +215,17 @@ fn run(
         assert!(effect_supported(effect), "{effect}");
     }
     let mut decisions = BTreeMap::new();
-    engine.execute_effects(
-        effects,
-        stack,
-        &mut BTreeMap::new(),
-        &mut decisions,
-        provider,
-    )?;
+    // Resolution snapshots target legality once, before any effect runs.
+    let context = engine.target_numeric_context(stack);
+    engine.with_target_numeric_context(context, |engine| {
+        engine.execute_effects(
+            effects,
+            stack,
+            &mut BTreeMap::new(),
+            &mut decisions,
+            provider,
+        )
+    })?;
     Ok(decisions)
 }
 
@@ -282,12 +286,16 @@ fn a_duplicate_keeps_copiable_values_but_no_counters_status_or_token_ness() {
         .admit_explicit_test_fixture_objects()
         .expect("fixture objects are admitted");
     let mut stack = source_stack(&engine);
-    stack.targets.insert(
-        "targetDuplicatedPermanent1".to_string(),
-        TargetRef::Permanent {
-            instance_id: "counted-model".to_string(),
-        },
-    );
+    let target = TargetRef::Permanent {
+        instance_id: "counted-model".to_string(),
+    };
+    // Targeting captures the chosen permanent's incarnation.
+    engine
+        .capture_target_incarnation(&mut stack.decisions, "targetDuplicatedPermanent1", &target)
+        .expect("capture the chosen permanent");
+    stack
+        .targets
+        .insert("targetDuplicatedPermanent1".to_string(), target);
     let effects = conjure_into_hand(
         json!({
             "kind": "duplicate",

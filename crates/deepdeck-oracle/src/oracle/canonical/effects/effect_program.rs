@@ -531,6 +531,9 @@ enum GroupMemberRole {
     Neutral,
     /// An action whose performance the runtime measures.
     Measured,
+    /// A value chosen from a nonempty domain (`you may choose a card type.
+    /// If you do, ...`): performed whenever the optional instruction is.
+    ValueChoice,
 }
 
 fn group_member_role(member: &Value) -> Option<GroupMemberRole> {
@@ -538,6 +541,13 @@ fn group_member_role(member: &Value) -> Option<GroupMemberRole> {
         Some("chooseCards" | "choosePermanents") if member["id"].is_string() => {
             Some(GroupMemberRole::Selection)
         }
+        Some(
+            "chooseOption" | "chooseCreatureType" | "chooseColor" | "chooseCardName"
+            | "chooseBasicLandType"
+            // The amount of a later payment (`pay any amount of life`, CR
+            // 107.1c): chosen from its bounded range, the payment measured.
+            | "chooseNumber",
+        ) if member["id"].is_string() => Some(GroupMemberRole::ValueChoice),
         Some("bind") if member["id"].is_string() => Some(GroupMemberRole::Neutral),
         // The order of cards a later member moves into a library (CR 401.4):
         // always performed, its decision is read by the measured move.
@@ -575,7 +585,14 @@ fn measured_instruction_of(effects: &[Value]) -> Option<MeasuredInstruction> {
     // do, ...` is performed when the requested cards were chosen.
     roles
         .iter()
-        .any(|role| matches!(role, GroupMemberRole::Measured | GroupMemberRole::Selection))
+        .any(|role| {
+            matches!(
+                role,
+                GroupMemberRole::Measured
+                    | GroupMemberRole::Selection
+                    | GroupMemberRole::ValueChoice
+            )
+        })
         .then(|| MeasuredInstruction::Group(effects.to_vec()))
 }
 
@@ -1145,10 +1162,20 @@ fn lower_optional_action(
     player: Value,
     action: Vec<Value>,
     outcome: PerformanceOutcome,
-    body: LoweredEffectSequence,
-    otherwise: Option<LoweredEffectSequence>,
+    mut body: LoweredEffectSequence,
+    mut otherwise: Option<LoweredEffectSequence>,
 ) -> MachineResult<LoweredEffectSequence> {
     cursor.enter("lower.program.optional-action.action");
+    // `you may choose a card type. If you do, ...`: the outcome reads the
+    // type the optional instruction chose, rebound to that type's class.
+    if let Some(Some(reader)) = super::resolution_type_choice::nested_type_choice(&action) {
+        cursor.enter("lower.choose.type.consumer");
+        for outcome in std::iter::once(&mut body).chain(otherwise.as_mut()) {
+            super::resolution_type_choice::bind_chosen_type_readers(&mut outcome.effects, reader)
+                .map_err(|expected| cursor.fail(expected))?;
+        }
+        cursor.enter("lower.program.optional-action.action");
+    }
     // A permission whose one instruction is the player's own fixed payment
     // (`that player may pay {2}. If the player doesn't, ...`) is the shared
     // optional resolution cost program: one concept, one primitive, whether
@@ -1329,9 +1356,11 @@ fn local_result_names(effect: &Value) -> std::collections::BTreeSet<String> {
     fn walk(value: &Value, names: &mut std::collections::BTreeSet<String>) {
         match value {
             Value::Object(map) => {
+                // A reader names a result (`boundValue`: the amount an
+                // instruction recorded), it does not produce one.
                 let reference = matches!(
                     map.get("kind").and_then(Value::as_str),
-                    Some("chosenTarget" | "chosenTargets")
+                    Some("chosenTarget" | "chosenTargets" | "boundValue")
                 );
                 for (key, child) in map {
                     if let ("bind" | "id", Value::String(name)) = (key.as_str(), child)

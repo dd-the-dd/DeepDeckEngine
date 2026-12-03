@@ -35,6 +35,8 @@ pub(super) enum FrozenGraveyardDestination {
         replacement_controller_id: Option<String>,
         zone: ReplacedGraveyardZone,
         reflexive: Option<(CardInstance, Value)>,
+        /// The source a replacement exile is linked to (CR 607.2a).
+        link_source: Option<CardInstance>,
     },
 }
 #[derive(Clone)]
@@ -246,6 +248,7 @@ impl GameEngine {
                 );
                 let destination = if proposal.program.zone == ReplacedGraveyardZone::Exile
                     && proposal.program.reflexive.is_none()
+                    && proposal.program.link_source.is_none()
                 {
                     FrozenGraveyardDestination::Exile {
                         replacement_source_id: proposal.source_id,
@@ -257,6 +260,7 @@ impl GameEngine {
                         replacement_controller_id: proposal.program.controller,
                         zone: proposal.program.zone,
                         reflexive: proposal.program.reflexive,
+                        link_source: proposal.program.link_source,
                     }
                 };
                 (destination, consume_specific)
@@ -421,6 +425,7 @@ impl GameEngine {
                 zone,
                 // Published with the replacement event of the departure.
                 reflexive: _,
+                link_source,
             } => {
                 let owner_id = self.state.players[owner_index].id.clone();
                 self.commit_card_zone_transition(
@@ -430,6 +435,11 @@ impl GameEngine {
                     ObjectTransitionReason::Move,
                 )?;
                 self.place_replaced_graveyard_card(owner_index, card, zone);
+                if let Some(source) = link_source
+                    && zone == ReplacedGraveyardZone::Exile
+                {
+                    self.register_linked_exiled_card(&source, instance_id)?;
+                }
                 self.record_event(
                     "graveyardDestinationReplaced",
                     Some(owner_id),

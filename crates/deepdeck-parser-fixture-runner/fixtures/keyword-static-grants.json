@@ -331,8 +331,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "static.continuous.predicate",
-            "found": "\""
+            "state": "quoted-ability.body"
           }
         ]
       }

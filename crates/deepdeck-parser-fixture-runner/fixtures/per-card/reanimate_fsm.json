@@ -12,43 +12,9 @@
         "layout": "normal"
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 1,
-        "abilities": [
-          {
-            "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "spellAbility",
-            "noUnknownTokens": true
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "graveyard-card-entry-life",
-            "state": "effect.graveyard-card-entry.destination-relation",
-            "expected": "`onto` or `to`",
-            "found": "into",
-            "tokenIndex": 7
-          },
-          {
-            "code": "oracle_machine_failure",
-            "automaton": "graveyard-card-entry-life",
-            "state": "effect.graveyard-card-entry.destination-relation",
-            "expected": "`onto` or `to`",
-            "found": "into",
-            "tokenIndex": 7
-          }
-        ],
-        "resultAssertions": [
-          {
-            "pointer": "/abilities/0/rule",
-            "absent": true
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
       }
     },
     {

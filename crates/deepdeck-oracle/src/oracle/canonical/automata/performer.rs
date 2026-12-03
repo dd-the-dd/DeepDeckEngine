@@ -765,9 +765,17 @@ pub(in crate::oracle::canonical) fn object_relation_declaration_starts(
         && cursor
             .peek_ahead(2)
             .is_some_and(|raw| raw.eq_ignore_ascii_case("of"))
-        && cursor
+        && (cursor
             .peek_ahead(3)
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("target")))
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("target"))
+            || ["up", "to", "one", "target"]
+                .iter()
+                .enumerate()
+                .all(|(index, word)| {
+                    cursor
+                        .peek_ahead(3 + index)
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+                })))
         || genitive_relation_head_offset(cursor).is_some()
 }
 

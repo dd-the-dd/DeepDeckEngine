@@ -217,7 +217,19 @@ pub(in crate::oracle::canonical) fn recognize_numeric_primary_expression(
             NumericExpressionState::ObjectReference => {
                 // Without a parent-supplied target, `that NOUN's PROPERTY`
                 // is the genitive the binding environment resolves.
-                if antecedent.is_none() && super::bound_object_property_starts(cursor) {
+                // A card target a card zone change of the program moved is
+                // no permanent slot of the parent: the binding environment
+                // reads it as the moved card (`Return target creature card
+                // ... You gain life equal to that card's toughness`).
+                let moved_card_antecedent = antecedent.is_some_and(|binding| {
+                    super::installed_binding_environment(cursor)
+                        .card_target
+                        .as_ref()
+                        .is_some_and(|target| target.binding == binding)
+                });
+                if (antecedent.is_none() || moved_card_antecedent)
+                    && super::bound_object_property_starts(cursor)
+                {
                     let environment = super::installed_binding_environment(cursor);
                     expression = Some(super::recognize_bound_object_property(
                         cursor,

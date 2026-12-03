@@ -326,6 +326,14 @@ pub(in crate::oracle::canonical) fn recognize_library_look_reminder(
                     "effect.surveil.reminder.destination",
                 ));
                 match (action, expected_count) {
+                    // Older printings: `. You may put that card on the
+                    // bottom.`; current ones: `, then you may put that card
+                    // on the bottom.` (CR 701.22a, the same single choice).
+                    (LibraryLookAction::Scry, 1) if cursor.peek() == Some(",") => cursor
+                        .consume_phrase(&[
+                            ",", "then", "you", "may", "put", "that", "card", "on", "the",
+                            "bottom", ".",
+                        ])?,
                     (LibraryLookAction::Scry, 1) => cursor.consume_phrase(&[
                         ".", "you", "may", "put", "that", "card", "on", "the", "bottom", ".",
                     ])?,

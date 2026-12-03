@@ -199,9 +199,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "collection.card-noun",
-            "found": "random"
+            "state": "selector.predicate.start"
           }
         ]
       }
@@ -484,9 +482,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "numeric.genitive.antecedent",
-            "found": "to"
+            "state": "condition.excess-damage.reader"
           }
         ]
       }

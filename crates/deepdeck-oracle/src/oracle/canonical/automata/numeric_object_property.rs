@@ -548,7 +548,7 @@ pub(in crate::oracle::canonical) fn recognize_source_counter_count(
 ///         | "on" ("it" | "him" | "her")      the source, as the binding
 ///                                            environment's antecedent
 ///         | "you" "have"                     the controller's counters (CR 122.1)
-///         | "on" Collection                  each permanent of a battlefield
+///         | ("on" | "among") Collection      each permanent of a battlefield
 ///                                            collection (`lands you control`)
 /// ```
 ///
@@ -570,6 +570,20 @@ pub(in crate::oracle::canonical) fn recognize_source_counter_operand(
             player: super::LocalPlayerReference::Controller,
             fact: super::PlayerNumericFact::Counters(counter),
         });
+    }
+    // `lore counters among Sagas you control` (CR 122.1): the counters of
+    // one kind on each permanent of a battlefield collection, the same
+    // holder as `on lands you control`.
+    if word_at(cursor, 0, "among") {
+        cursor.enter("numeric.source-counter.among");
+        cursor.consume("among")?;
+        let holder = super::recognize_counter_query_holder_collection(cursor)?;
+        return Ok(NumericExpression::Quantity(Box::new(
+            super::NumericQuantity::Counters {
+                counter: Some(counter),
+                holder,
+            },
+        )));
     }
     cursor.consume("on")?;
     if word_at(cursor, 0, "this") {

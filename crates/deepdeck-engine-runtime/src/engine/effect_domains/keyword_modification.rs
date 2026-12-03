@@ -256,7 +256,22 @@ fn supports_known_effect(effect: &Value) -> bool {
                     || keyword_rule_supported(&effect["ability"])
                     || value_kind(&effect["ability"]) == Some("staticAbility")
                         && rule_supported(&effect["ability"]));
+            // CR 611.2c: an indefinite grant to the permanents a bound
+            // operand names when the effect begins (`They gain decayed`).
+            let permanent_bound_supported = matches!(
+                value_kind(&effect["object"]),
+                Some("boundObjects" | "singleBoundObject" | "boundObject")
+            ) && effect["object"]["binding"].is_string()
+                && super::battlefield_object_operand_supported(&effect["object"])
+                && value_kind(&effect["duration"]) == Some("permanent")
+                && (triggered_rule_supported(&effect["ability"])
+                    || activated_rule_supported(&effect["ability"])
+                    || mana_rule_supported(&effect["ability"])
+                    || keyword_rule_supported(&effect["ability"])
+                    || value_kind(&effect["ability"]) == Some("staticAbility")
+                        && rule_supported(&effect["ability"]));
             permanent_trigger_supported
+                || permanent_bound_supported
                 || watched_single_supported
                 || flashback_supported
                 || temporary_trigger_supported
@@ -577,6 +592,37 @@ impl GameEngine {
                         };
                         let mut ability = effect["ability"].clone();
                         ability["temporaryUntilTurn"] = Value::from(self.state.turn_number);
+                        self.state.players[player_index].battlefield[card_index]
+                            .definition
+                            .printed_rules_mut()
+                            .push(ability.clone());
+                        self.record_event(
+                            "abilityGranted",
+                            Some(stack_object.controller.clone()),
+                            Some(instance_id),
+                            json!({ "ability": ability, "duration": effect["duration"] }),
+                        );
+                    }
+                } else if value_kind(&effect["duration"]) == Some("permanent")
+                    && matches!(
+                        value_kind(&effect["object"]),
+                        Some("boundObjects" | "singleBoundObject" | "boundObject")
+                    )
+                {
+                    // The permanents the bound operand names now (CR 611.2c).
+                    let instance_ids = self.battlefield_operand_ids(
+                        &effect["object"],
+                        stack_object,
+                        bindings,
+                        decisions,
+                    )?;
+                    for instance_id in instance_ids {
+                        let Some((player_index, card_index)) =
+                            self.permanent_position(&instance_id)
+                        else {
+                            continue;
+                        };
+                        let ability = effect["ability"].clone();
                         self.state.players[player_index].battlefield[card_index]
                             .definition
                             .printed_rules_mut()

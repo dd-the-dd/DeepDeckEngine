@@ -489,8 +489,14 @@ fn chosen_type_domains_bind_their_readers_by_class() {
         rule["effects"][0]["excludedOptions"],
         serde_json::json!(["Wall"])
     );
-    let change = &rule["effects"][1];
+    // The affected set is locked when the spell resolves (CR 611.2c), so it
+    // is bound before the subtype change reads it.
+    let affected = &rule["effects"][1];
+    assert_eq!(affected["kind"], "bind");
+    let change = &rule["effects"][2];
     assert_eq!(change["kind"], "modifySubtypeSet");
+    assert_eq!(change["object"]["kind"], "boundObjects");
+    assert_eq!(change["object"]["binding"], affected["id"]);
     assert_eq!(change["subtypeClass"], "creature");
     assert_eq!(change["subtypes"]["decisionId"], "resolutionCreatureType");
 

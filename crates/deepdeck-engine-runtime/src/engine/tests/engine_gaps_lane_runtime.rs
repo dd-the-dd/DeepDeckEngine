@@ -406,14 +406,16 @@ fn created_life_gain_and_source_damage_triggers_bind_their_occurrence() {
         "player-1"
     );
 
-    // A created event that reads a resolution decision is refused: the
-    // decision is not captured by the created rule.
+    // A created event that reads a characteristic chosen earlier in the
+    // creating resolution is materialized into its concrete predicate before
+    // the rule is installed (CR 608.2d, `materialize_resolution_choices`),
+    // so the created rule keeps the value, not the decision.
     let mut clone_saga = dovin.clone();
     clone_saga["event"]["source"]["where"] = json!({
         "kind": "chosenCardName",
         "decisionId": "resolutionCardName",
     });
-    assert!(!effect_supported(&clone_saga));
+    assert!(effect_supported(&clone_saga));
 }
 
 #[test]

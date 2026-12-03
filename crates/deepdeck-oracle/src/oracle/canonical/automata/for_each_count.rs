@@ -1599,6 +1599,12 @@ pub(in crate::oracle::canonical) fn apply_for_each_multiplier(
         // `investigate for each ...`: that many separate investigations.
         LocalEffectNode::Investigate(node) => &mut node.times,
         LocalEffectNode::DrawCards(node) => &mut node.count,
+        // `discard a card for each ...`: one counted discard; a whole hand
+        // or an `up to` bound is not one scalable count.
+        LocalEffectNode::DiscardCards(node) => match &mut node.quantity {
+            super::DiscardQuantity::Count(quantity) => quantity,
+            _ => return false,
+        },
         LocalEffectNode::GainLife(node) => &mut node.amount,
         LocalEffectNode::LoseLife(node) => &mut node.amount,
         LocalEffectNode::PutCounters(node) => &mut node.count,
