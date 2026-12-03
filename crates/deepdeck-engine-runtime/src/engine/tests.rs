@@ -341,6 +341,9 @@ mod condition_antecedents_outcomes_runtime;
 #[path = "tests/event_slot_tails_runtime.rs"]
 mod event_slot_tails_runtime;
 
+#[path = "tests/event_object_slot_tails_b16_runtime.rs"]
+mod event_object_slot_tails_b16_runtime;
+
 #[path = "tests/cast_event_model_runtime.rs"]
 mod cast_event_model_runtime;
 

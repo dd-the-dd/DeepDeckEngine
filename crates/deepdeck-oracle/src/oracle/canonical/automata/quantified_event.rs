@@ -3,6 +3,7 @@
 //! ```text
 //! ObjectEvent := Subject Verb [Complement]
 //! Subject     := ("a" | "an") Query            -- singular, once per object
+//!              | "your" "commander"             -- CR 903.3, once per commander
 //!              | "another" Query               -- singular, source excluded
 //!              | NUMBER "or" "more" ["other"] Collection  -- plural, once per event
 //! Verb        := leave(s) ("your graveyard" | "the battlefield") | attack(s)
@@ -11,8 +12,11 @@
 //!              | KEYWORD-ACTION                -- `explores`, `connives`
 //!              | DealClause (active: the event complement; passive:
 //!                `is|are dealt [combat|noncombat] damage`, `clause.rs`)
-//!              | enter(s) | die(s)
-//!              | ("is" | "are") "put into a graveyard from the battlefield"
+//!              | enter(s) ["the battlefield"] ["under" CONTROLLER "control"]
+//!              | die(s)
+//!              | ("is" | "are") "put" "into" Destination [Origin]
+//! Destination := GRAVEYARD-OWNER "graveyard" | "exile"
+//! Origin      := "from" ("the battlefield" | "anywhere" | "your" ZONE)
 //! ObjectEvent [alone] ModifierTail   -- `event_modifiers.rs`
 //! ```
 //!
@@ -66,6 +70,10 @@ pub(in crate::oracle::canonical) enum ObjectEventVerb {
     /// graveyard from any zone (CR 400.3: a card goes to its owner's).
     /// The origin zone when written (`from your library`), else any zone.
     PutIntoGraveyard(GraveyardOwner, Option<&'static str>),
+    /// `put into exile [from the battlefield|anywhere]` (CR 406.1): an
+    /// object arriving in exile. The origin when written as the
+    /// battlefield, else any zone.
+    PutIntoExile(Option<&'static str>),
     /// Passive of `deal damage`: the subject is the damaged object (CR 120.3).
     BeDealtDamage(DamageKind),
     /// `is|are turned face up` (CR 708.8).
@@ -107,6 +115,31 @@ pub(in crate::oracle::canonical) struct ObjectEventNode {
     pub modifiers: EventModifierTail,
 }
 
+impl ObjectEventNode {
+    /// Whether an object put into a zone is read as a permanent leaving the
+    /// battlefield (CR 603.10a look-back): its origin is the battlefield or
+    /// unwritten (`from anywhere`), its subject is a permanent, and it
+    /// carries a relation only a permanent has: a controller (`a creature an
+    /// opponent controls`), a head that is no card (`a permanent`, CR
+    /// 110.1), or the exclusion of the observing permanent from a written
+    /// battlefield departure (`another creature`). A card subject without
+    /// them is the arrival read where the card arrives, from any zone. The
+    /// lowering and the frame bindings read this one decision.
+    pub(in crate::oracle::canonical) fn arrival_departs_battlefield(&self) -> bool {
+        let origin = match self.verb {
+            ObjectEventVerb::PutIntoGraveyard(_, origin)
+            | ObjectEventVerb::PutIntoExile(origin) => origin,
+            _ => return false,
+        };
+        let predicate = &self.subject.query.predicate;
+        matches!(origin, None | Some("battlefield"))
+            && predicate.supports_domain(super::ObjectKind::Permanent)
+            && (self.subject.query.controller.is_some()
+                || !predicate.supports_domain(super::ObjectKind::Card)
+                || (origin == Some("battlefield") && self.subject.exclude_source))
+    }
+}
+
 /// `N or more` at the cursor, as a lexical probe that commits nothing.
 pub(in crate::oracle::canonical) fn quantified_plural_subject_starts(
     cursor: &OracleTokenCursor<'_>,
@@ -123,6 +156,20 @@ pub(in crate::oracle::canonical) fn recognize_quantified_event_subject(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<QuantifiedEventSubjectNode> {
     cursor.enter("event.quantified-subject.quantifier");
+    // `your commander` (CR 903.3): the designation and the ownership
+    // relation of the shared commander head, one occurrence per commander.
+    if super::your_commander_starts(cursor) {
+        let predicate = super::recognize_your_commander(cursor)?;
+        return Ok(QuantifiedEventSubjectNode {
+            multiplicity: EventMultiplicity::PerObject,
+            query: ObjectQueryNode {
+                predicate,
+                controller: None,
+                exclude_source: false,
+            },
+            exclude_source: false,
+        });
+    }
     let head = cursor
         .peek()
         .map(str::to_ascii_lowercase)
@@ -219,7 +266,7 @@ fn tapped_for_mana_starts(cursor: &OracleTokenCursor<'_>, auxiliary: &str) -> bo
 /// attacks`) reads each alternative frame with the same subject.
 pub(in crate::oracle::canonical) fn recognize_object_event_frame(
     cursor: &mut OracleTokenCursor<'_>,
-    subject: QuantifiedEventSubjectNode,
+    mut subject: QuantifiedEventSubjectNode,
 ) -> MachineResult<ObjectEventNode> {
     let singular = subject.multiplicity == EventMultiplicity::PerObject;
     // `deal(s) ...` / `is|are dealt ...`: the shared damage clause in the
@@ -273,65 +320,37 @@ pub(in crate::oracle::canonical) fn recognize_object_event_frame(
         ObjectEventVerb::BecomeUntapped => cursor.consume("untapped")?,
         ObjectEventVerb::PutIntoGraveyardFromBattlefield => {
             cursor.consume_phrase(&["put", "into"])?;
-            cursor.enter("event.object.graveyard-owner");
-            let owner = if peek_word(cursor, 0, "your") {
-                cursor.consume("your")?;
-                GraveyardOwner::Controller
-            } else if peek_word(cursor, 0, "an") && peek_word(cursor, 1, "opponent's") {
-                cursor.consume_phrase(&["an", "opponent's"])?;
-                GraveyardOwner::Opponent
-            } else {
-                cursor.consume("a")?;
-                GraveyardOwner::Any
-            };
-            cursor.consume("graveyard")?;
-            cursor.enter("event.object.graveyard-origin");
-            if owner == GraveyardOwner::Any
-                && peek_word(cursor, 0, "from")
-                && peek_word(cursor, 1, "the")
-            {
-                cursor.consume_phrase(&["from", "the", "battlefield"])?;
-            } else {
-                let mut origin = None;
-                if peek_word(cursor, 0, "from") && peek_word(cursor, 1, "anywhere") {
-                    cursor.consume_phrase(&["from", "anywhere"])?;
-                } else if peek_word(cursor, 0, "from") {
-                    cursor.consume("from")?;
-                    if peek_word(cursor, 0, "your") {
-                        cursor.consume("your")?;
-                        origin = Some(
-                            match cursor.peek().map(str::to_ascii_lowercase).as_deref() {
-                                Some("library") => "library",
-                                Some("hand") => "hand",
-                                _ => return Err(cursor.fail("library or hand")),
-                            },
-                        );
-                        cursor.consume(origin.expect("checked origin"))?;
-                        // A second origin (`or hand`) has no single matcher.
-                        cursor.require(
-                            !peek_word(cursor, 0, "or"),
-                            "one origin zone for a graveyard arrival",
-                        )?;
-                    } else {
-                        cursor.consume_phrase(&["the", "battlefield"])?;
-                        origin = Some("battlefield");
-                    }
-                }
-                verb = ObjectEventVerb::PutIntoGraveyard(owner, origin);
-            }
+            verb = recognize_put_into_destination(cursor)?;
         }
         // Damage verbs are the shared damage clause's (above).
         ObjectEventVerb::DealCombatDamageToPlayer
         | ObjectEventVerb::DealDamage
         | ObjectEventVerb::BeDealtDamage(_) => unreachable!("read by the damage clause"),
+        // `enter [the battlefield] [under CONTROLLER control]` (CR 603.6a):
+        // the controller the permanent enters under is the subject's
+        // controller relation, read once.
+        ObjectEventVerb::Enter => {
+            if peek_word(cursor, 0, "the") && peek_word(cursor, 1, "battlefield") {
+                cursor.consume_phrase(&["the", "battlefield"])?;
+            }
+            if peek_word(cursor, 0, "under") {
+                let scope = super::recognize_entering_controller(cursor)?;
+                cursor.enter("event.object.entering-controller");
+                cursor.require(
+                    subject.query.controller.is_none(),
+                    "one controller relation per event subject",
+                )?;
+                subject.query.controller = Some(scope);
+            }
+        }
         ObjectEventVerb::Attack
         | ObjectEventVerb::Block
-        | ObjectEventVerb::Enter
         | ObjectEventVerb::Die
         | ObjectEventVerb::TurnedFaceUp
         | ObjectEventVerb::TappedForMana
         | ObjectEventVerb::PerformedKeywordAction(_)
-        | ObjectEventVerb::PutIntoGraveyard(..) => {}
+        | ObjectEventVerb::PutIntoGraveyard(..)
+        | ObjectEventVerb::PutIntoExile(_) => {}
     }
     // The attacked player or permanent is the attack's own argument (CR
     // 506.2), read by the shared player and object readers.
@@ -352,6 +371,94 @@ pub(in crate::oracle::canonical) fn recognize_object_event_frame(
         alone,
         attacked,
         modifiers,
+    })
+}
+
+/// `into DESTINATION [from ORIGIN]` after the passive `put` (CR 400.3,
+/// 406.1): the zone the object arrives in, with the owner relation of a
+/// graveyard, then the origin zone. `the battlefield` is the departure of a
+/// permanent; `anywhere` and an unwritten origin are any zone; one owned
+/// zone (`from your library`) is the arrival's written origin. A destination
+/// or an origin no event matcher reads fails on its own state instead of
+/// being dropped.
+fn recognize_put_into_destination(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ObjectEventVerb> {
+    cursor.enter("event.object.destination");
+    if peek_word(cursor, 0, "exile") {
+        cursor.consume("exile")?;
+        cursor.enter("event.object.exile-origin");
+        if !peek_word(cursor, 0, "from") {
+            return Ok(ObjectEventVerb::PutIntoExile(None));
+        }
+        cursor.consume("from")?;
+        if peek_word(cursor, 0, "anywhere") {
+            cursor.consume("anywhere")?;
+            return Ok(ObjectEventVerb::PutIntoExile(None));
+        }
+        // An exile arrival from a library, a hand or a graveyard has no
+        // event publication; only the battlefield departure is read.
+        cursor.consume_phrase(&["the", "battlefield"])?;
+        return Ok(ObjectEventVerb::PutIntoExile(Some("battlefield")));
+    }
+    cursor.enter("event.object.graveyard-owner");
+    let owner = if peek_word(cursor, 0, "your") {
+        cursor.consume("your")?;
+        GraveyardOwner::Controller
+    } else if peek_word(cursor, 0, "an") && possessive_at(cursor, 1, "opponent") {
+        let possessive = cursor.peek_ahead(1).unwrap_or_default().to_string();
+        cursor.consume_phrase(&["an", possessive.as_str()])?;
+        GraveyardOwner::Opponent
+    } else if peek_word(cursor, 0, "a") && possessive_at(cursor, 1, "player") {
+        // `a player's graveyard`: any player's, the owner of the card
+        // (CR 400.3), the relation of `a graveyard`.
+        let possessive = cursor.peek_ahead(1).unwrap_or_default().to_string();
+        cursor.consume_phrase(&["a", possessive.as_str()])?;
+        GraveyardOwner::Any
+    } else {
+        cursor.consume("a")?;
+        GraveyardOwner::Any
+    };
+    cursor.consume("graveyard")?;
+    cursor.enter("event.object.graveyard-origin");
+    if owner == GraveyardOwner::Any && peek_word(cursor, 0, "from") && peek_word(cursor, 1, "the") {
+        cursor.consume_phrase(&["from", "the", "battlefield"])?;
+        return Ok(ObjectEventVerb::PutIntoGraveyardFromBattlefield);
+    }
+    let mut origin = None;
+    if peek_word(cursor, 0, "from") && peek_word(cursor, 1, "anywhere") {
+        cursor.consume_phrase(&["from", "anywhere"])?;
+    } else if peek_word(cursor, 0, "from") {
+        cursor.consume("from")?;
+        if peek_word(cursor, 0, "your") {
+            cursor.consume("your")?;
+            origin = Some(
+                match cursor.peek().map(str::to_ascii_lowercase).as_deref() {
+                    Some("library") => "library",
+                    Some("hand") => "hand",
+                    _ => return Err(cursor.fail("library or hand")),
+                },
+            );
+            cursor.consume(origin.expect("checked origin"))?;
+            // A second origin (`or hand`) has no single matcher.
+            cursor.require(
+                !peek_word(cursor, 0, "or"),
+                "one origin zone for a graveyard arrival",
+            )?;
+        } else {
+            cursor.consume_phrase(&["the", "battlefield"])?;
+            origin = Some("battlefield");
+        }
+    }
+    Ok(ObjectEventVerb::PutIntoGraveyard(owner, origin))
+}
+
+/// `NOUN's` at `offset`, with either apostrophe.
+fn possessive_at(cursor: &OracleTokenCursor<'_>, offset: usize, noun: &str) -> bool {
+    cursor.peek_ahead(offset).is_some_and(|raw| {
+        raw.get(..noun.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(noun))
+            && matches!(raw.get(noun.len()..), Some("'s" | "\u{2019}s"))
     })
 }
 

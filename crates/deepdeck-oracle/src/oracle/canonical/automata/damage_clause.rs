@@ -16,7 +16,7 @@ use super::{
     DamageReplacementContext, NumericExpression, SubjectVerbAgreement, VerbAgreement, VerbLemma,
     Voice, recognize_clause, recognize_damage_dealt_complement, recognize_damage_effect_arguments,
     recognize_damage_kind, recognize_damage_replacement_recipients, recognize_damage_threshold,
-    recognize_dealt_damage_complement, recognize_event_quantity_expression, recognize_numeric_atom,
+    recognize_event_quantity_expression, recognize_numeric_atom,
 };
 
 /// The only lemma of this frame.
@@ -67,6 +67,8 @@ pub(in crate::oracle::canonical) enum DamageClauseArguments {
     Effect(DamageEffectArguments),
     Complement(DamageDealtComplement),
     Kind(DamageKind),
+    /// A passive frame with a bound on the recipient's total.
+    BoundedKind(DamageKind, super::DamageAmountBound),
     ReplacementEvent {
         kind: DamageKind,
         minimum: Option<i64>,
@@ -129,8 +131,13 @@ pub(in crate::oracle::canonical) fn read_damage_arguments(
         DamageArguments::EventComplement => {
             DamageClauseArguments::Complement(recognize_damage_dealt_complement(cursor)?)
         }
+        // `is dealt [N or more] [KIND] damage`: a written bound is its own
+        // argument shape, so a parent that reads only the kind refuses it.
         DamageArguments::PassiveKind => {
-            DamageClauseArguments::Kind(recognize_dealt_damage_complement(cursor)?)
+            match super::recognize_bounded_dealt_damage_complement(cursor)? {
+                (None, kind) => DamageClauseArguments::Kind(kind),
+                (Some(bound), kind) => DamageClauseArguments::BoundedKind(kind, bound),
+            }
         }
         DamageArguments::ReplacementEvent(context) => {
             let (minimum, maximum) = recognize_damage_threshold(cursor)?;

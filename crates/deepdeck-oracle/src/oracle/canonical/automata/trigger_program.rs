@@ -434,6 +434,20 @@ pub(in crate::oracle::canonical) fn event_card_zone(
     {
         return Some(CardZoneName::Graveyard);
     }
+    // `a creature an opponent controls is put into exile`: the card the
+    // departed permanent became in exile (CR 400.7).
+    if let GenericTriggerEventNode::Object(
+        node @ ObjectEventNode {
+            verb: ObjectEventVerb::PutIntoExile(_),
+            subject,
+            ..
+        },
+    ) = event
+    {
+        return (node.arrival_departs_battlefield()
+            && subject.multiplicity == EventMultiplicity::PerObject)
+            .then_some(CardZoneName::Exile);
+    }
     let died = match event {
         GenericTriggerEventNode::SourceTransition(node) => {
             node.event == SourceTriggerEventKind::Died && !node.is_union()
@@ -506,12 +520,15 @@ fn event_object_slot(event: &GenericTriggerEventNode) -> Option<EventObjectSlot>
                 controller: shared_branch_controller(subjects),
             })
         }
-        GenericTriggerEventNode::Object(ObjectEventNode {
-            subject,
-            verb,
-            damage,
-            ..
-        }) if subject.multiplicity == EventMultiplicity::PerObject => {
+        GenericTriggerEventNode::Object(
+            node @ ObjectEventNode {
+                subject,
+                verb,
+                damage,
+                ..
+            },
+        ) if subject.multiplicity == EventMultiplicity::PerObject => {
+            let node_departs = node.arrival_departs_battlefield();
             // The event's subject keeps the controller relation it was
             // written with (`a creature an opponent controls`).
             let subject_slot = |departed: bool| {
@@ -526,6 +543,13 @@ fn event_object_slot(event: &GenericTriggerEventNode) -> Option<EventObjectSlot>
                 ObjectEventVerb::Die
                 | ObjectEventVerb::PutIntoGraveyardFromBattlefield
                 | ObjectEventVerb::LeaveBattlefield => subject_slot(true),
+                // A permanent put into a graveyard or exile, read by the
+                // departure observers (`arrival_departs_battlefield`).
+                ObjectEventVerb::PutIntoGraveyard(..) | ObjectEventVerb::PutIntoExile(_)
+                    if node_departs =>
+                {
+                    subject_slot(true)
+                }
                 // A blocker is the block record's object (CR 509.1a).
                 ObjectEventVerb::Attack
                 | ObjectEventVerb::Block
@@ -546,8 +570,10 @@ fn event_object_slot(event: &GenericTriggerEventNode) -> Option<EventObjectSlot>
                         permanent(recipient.predicate.clone(), false, false)
                     }
                     DamageRecipient::Player(_) => subject_slot(false),
-                    // A batch of damaged permanents names no one object.
-                    DamageRecipient::PermanentBatch(_) => None,
+                    // A batch of damaged permanents names no one object; the
+                    // damaged source is the ability's own object, and the
+                    // record binds no dealing permanent to name instead.
+                    DamageRecipient::PermanentBatch(_) | DamageRecipient::Source(_) => None,
                 },
                 _ => None,
             }
@@ -623,7 +649,9 @@ fn event_object_slot(event: &GenericTriggerEventNode) -> Option<EventObjectSlot>
             DamageRecipient::Permanent(recipient) => {
                 permanent(recipient.predicate.clone(), false, false)
             }
-            DamageRecipient::Player(_) | DamageRecipient::PermanentBatch(_) => None,
+            DamageRecipient::Player(_)
+            | DamageRecipient::PermanentBatch(_)
+            | DamageRecipient::Source(_) => None,
         },
         // `the upkeep of enchanted creature's controller`: the event names the
         // permanent the source enchants with that nominal (CR 303.4).
