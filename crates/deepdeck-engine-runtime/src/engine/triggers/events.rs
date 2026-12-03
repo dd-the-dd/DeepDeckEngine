@@ -276,6 +276,11 @@ impl GameEngine {
                 "triggeringSpellManaSpent".to_string(),
                 Value::from(mana_spent_from_cast_decisions(cast_decisions)),
             ),
+            // CR 702.33d: how many times the spell was kicked.
+            (
+                "triggeringSpellKickCount".to_string(),
+                Value::from(crate::engine::casting_cost::KickRecord::of(cast_decisions).count),
+            ),
             (
                 "triggeringSpellManaSpentBySymbol".to_string(),
                 mana_payment::triggering_spell_mana_spent_record(cast_decisions),

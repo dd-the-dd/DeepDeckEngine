@@ -272,12 +272,59 @@ pub(in crate::oracle::canonical) fn recognize_object_set_query(
     recognize_object_set_query_in_context(cursor, ObjectQueryContext::ORDINARY)
 }
 
+/// The universal quantifier (`all` / `each`) the parent read immediately
+/// before the set, if any: the word a coordinated head may restate.
+fn parent_quantifier(cursor: &OracleTokenCursor<'_>) -> Option<&'static str> {
+    let start = cursor.position();
+    let previous = cursor.token_slice(start.checked_sub(1)?, start).first()?;
+    ["all", "each"]
+        .into_iter()
+        .find(|word| previous.raw.eq_ignore_ascii_case(word))
+}
+
+/// `all artifacts and all enchantments your opponents control`: coordinated
+/// heads that each restate the parent's universal quantifier, the last one
+/// closing the set with a control relation. The trailing relation is shared
+/// by every head (the coordinated-heads scope rule), exactly as in
+/// `artifacts and enchantments your opponents control`. Only a final head
+/// with a controller is read here, and only when no earlier head carries a
+/// branch-local qualifier; separately qualified heads (`all artifacts you
+/// control and all enchantments your opponents control`, or a requantified
+/// head without a relation) stay separate conjuncts of the parent.
+fn recognize_requantified_continuation(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: ObjectQueryContext,
+    quantifier: &str,
+    earlier: &[RecognizedObjectQuery],
+) -> MachineResult<RecognizedObjectQuery> {
+    cursor.enter("object-set.requantified-head");
+    cursor.require(
+        earlier
+            .iter()
+            .all(|branch| !has_branch_local_postnominal_qualifier(branch.predicate())),
+        "earlier coordinated heads without a branch-local qualifier",
+    )?;
+    if cursor.peek().is_some_and(|raw| raw == ",") {
+        cursor.consume(",")?;
+    }
+    cursor.consume("and")?;
+    cursor.consume(quantifier)?;
+    let branch = recognize_object_noun_query(cursor, context)?;
+    cursor.enter("object-set.requantified-head.shared-relation");
+    cursor.require(
+        branch.relations().has_controller(),
+        "a requantified last head whose control relation scopes every head",
+    )?;
+    Ok(branch)
+}
+
 fn recognize_object_set_query_in_context(
     cursor: &mut OracleTokenCursor<'_>,
     context: ObjectQueryContext,
 ) -> MachineResult<ObjectSetQuery> {
     let mut state = ObjectSetState::Branch;
     let mut frame = ObjectSetFrame::default();
+    let quantifier = parent_quantifier(cursor);
 
     loop {
         state = match state {
@@ -304,9 +351,21 @@ fn recognize_object_set_query_in_context(
                 } else if cursor.peek().is_some_and(|raw| {
                     raw == "," || raw.eq_ignore_ascii_case("and") || raw.eq_ignore_ascii_case("or")
                 }) {
-                    match cursor
-                        .attempt(|cursor| recognize_collection_continuation(cursor, context))
-                    {
+                    let requantified = quantifier.and_then(|quantifier| {
+                        cursor
+                            .attempt(|cursor| {
+                                recognize_requantified_continuation(
+                                    cursor,
+                                    context,
+                                    quantifier,
+                                    &frame.branches,
+                                )
+                            })
+                            .ok()
+                    });
+                    match requantified.map(Ok).unwrap_or_else(|| {
+                        cursor.attempt(|cursor| recognize_collection_continuation(cursor, context))
+                    }) {
                         Ok(branch) => {
                             frame.branches.push(branch);
                             ObjectSetState::ConnectorOrComplete

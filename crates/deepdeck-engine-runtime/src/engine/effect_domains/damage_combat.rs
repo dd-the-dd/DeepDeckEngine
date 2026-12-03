@@ -286,33 +286,7 @@ impl GameEngine {
                 );
             }
             Some("dealDividedDamage") => {
-                let targets = effect["targetsDecisionId"]
-                    .as_str()
-                    .and_then(|decision_id| decisions.get(decision_id))
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|target| serde_json::from_value::<TargetRef>(target.clone()).ok())
-                    .collect::<Vec<_>>();
-                let division = effect["divisionDecisionId"]
-                    .as_str()
-                    .and_then(|decision_id| decisions.get(decision_id))
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_i64)
-                    .filter_map(|amount| i32::try_from(amount).ok())
-                    .collect::<Vec<_>>();
-                if targets.len() == division.len() && division.iter().all(|amount| *amount > 0) {
-                    for (target, amount) in targets.into_iter().zip(division) {
-                        self.deal_damage_from_effect(
-                            target,
-                            amount,
-                            &stack_object.card.instance_id,
-                            provider,
-                        )?;
-                    }
-                }
+                self.deal_divided_damage(effect, stack_object, bindings, decisions, provider)?;
             }
 
             Some("fightPermanents") => {
@@ -672,3 +646,125 @@ impl GameEngine {
         bindings.insert(binding.to_string(), RuntimeBinding::Objects(damaged));
     }
 }
+
+/// The share of each declared target of a divided damage (CR 601.2d),
+/// in declaration order: the shares announced with the targets, or the
+/// amount divided evenly by the number of declared targets, rounded down.
+/// The division is fixed on declaration; a target that became illegal is
+/// skipped without redistributing its share (CR 608.2b).
+fn divided_damage_shares(
+    division: DividedDamageShares<'_>,
+    declared_targets: usize,
+) -> Result<Vec<i32>, EngineError> {
+    match division {
+        DividedDamageShares::Announced(shares) => {
+            if shares.len() != declared_targets || shares.iter().any(|share| *share <= 0) {
+                return Err(EngineError::new(
+                    "divided damage needs one positive share per declared target",
+                ));
+            }
+            Ok(shares.to_vec())
+        }
+        DividedDamageShares::EvenlyRoundedDown(amount) => {
+            let count = i32::try_from(declared_targets).unwrap_or(i32::MAX).max(1);
+            Ok(vec![amount.max(0) / count; declared_targets])
+        }
+    }
+}
+
+/// How a divided damage states its shares.
+enum DividedDamageShares<'a> {
+    Announced(&'a [i32]),
+    EvenlyRoundedDown(i32),
+}
+
+impl GameEngine {
+    /// `dealDividedDamage` (CR 601.2d): the typed source deals each declared
+    /// target of `targetsDecisionId` its share; a target removed as illegal
+    /// on resolution is dealt nothing (CR 608.2b).
+    fn deal_divided_damage(
+        &mut self,
+        effect: &Value,
+        stack_object: &StackObject,
+        bindings: &mut BTreeMap<String, RuntimeBinding>,
+        decisions: &mut BTreeMap<String, Value>,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
+        let targets_id = effect["targetsDecisionId"]
+            .as_str()
+            .ok_or_else(|| EngineError::new("divided damage names no target declaration"))?;
+        let declared = decisions
+            .get(targets_id)
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len);
+        let announced;
+        let division = match effect["divisionDecisionId"].as_str() {
+            Some(division_id) => {
+                announced = decisions
+                    .get(division_id)
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .map(|share| {
+                        share
+                            .as_i64()
+                            .and_then(|share| i32::try_from(share).ok())
+                            .ok_or_else(|| {
+                                EngineError::new("a divided damage share is not an integer")
+                            })
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                DividedDamageShares::Announced(&announced)
+            }
+            None => {
+                let amount = self
+                    .runtime_numeric_expression(
+                        &effect["amount"],
+                        stack_object,
+                        bindings,
+                        decisions,
+                    )
+                    .ok_or_else(|| EngineError::new("divided damage amount has no value"))?;
+                DividedDamageShares::EvenlyRoundedDown(amount)
+            }
+        };
+        let shares = divided_damage_shares(division, declared)?;
+        let Some(damage_source) =
+            self.resolve_effect_damage_source(effect.get("source"), stack_object, bindings)?
+        else {
+            return Ok(());
+        };
+        for (index, share) in shares.into_iter().enumerate() {
+            let key = if declared == 1 {
+                targets_id.to_string()
+            } else {
+                format!("{targets_id}:{index}")
+            };
+            if share <= 0 {
+                continue;
+            }
+            let Some(target) = stack_object
+                .targets
+                .get(&key)
+                .filter(|target| self.target_is_legal_for_stack_object(&key, target, stack_object))
+                .cloned()
+            else {
+                continue;
+            };
+            self.deal_damage_amount_with_source_profile(
+                target,
+                share,
+                &damage_source.instance_id,
+                false,
+                QuantityOrigin::Effect,
+                Some(&mut *provider),
+                damage_source.profile.as_ref(),
+            )?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[path = "damage_division_tests.rs"]
+mod damage_division_tests;

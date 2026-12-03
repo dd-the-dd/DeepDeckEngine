@@ -116,6 +116,48 @@ fn passive_frame_with_recipient_then_duration_then_source() {
     assert_eq!(effect["source"]["kind"], "chosenTarget");
 }
 
+/// A collection source is the shared object query, a scope checked when
+/// the damage would be dealt (CR 615.1a), not one object (Obscuring Haze).
+#[test]
+fn a_collection_source_is_a_scoped_query() {
+    let rule = spell(
+        "Prevent all damage that would be dealt to you this turn by attacking creatures without flying.",
+    )
+    .expect("parses");
+    let effect = shield(&rule, 0);
+    assert_eq!(effect["source"]["kind"], "permanents");
+    assert_eq!(
+        effect["source"]["where"]["operands"][1],
+        json!({"kind": "not", "operand": {"kind": "hasKeyword", "value": "flying"}})
+    );
+    // A collection recipient is the same scope (Forfend, Blinding Fog).
+    let rule =
+        spell("Prevent all damage that would be dealt to creatures this turn.").expect("parses");
+    assert_eq!(
+        shield(&rule, 0)["recipient"],
+        json!({"kind": "permanents", "where": {"kind": "cardTypeContains", "value": "Creature"}})
+    );
+}
+
+/// A divided prevention declares its recipients and divides the shield
+/// among them (CR 601.2d, Remedy); each target holds its own share.
+#[test]
+fn a_divided_prevention_declares_a_division() {
+    let rule = spell(
+        "Prevent the next 3 damage that would be dealt this turn to any number of targets, divided as you choose.",
+    )
+    .expect("parses");
+    let effect = shield(&rule, 0);
+    assert_eq!(
+        effect["divisionDecisionId"],
+        rule["declaration"]["decisions"][1]["id"]
+    );
+    assert_eq!(
+        rule["declaration"]["decisions"][1]["kind"],
+        "divideQuantityAmongTargets"
+    );
+}
+
 #[test]
 fn shield_composes_with_the_following_action() {
     let rule = spell(
@@ -139,16 +181,6 @@ fn where_x_binds_the_prevented_amount() {
 #[test]
 fn near_misses_fail_at_a_precise_state() {
     for (text, state) in [
-        // A collection source is a continuous scope, not one object.
-        (
-            "Prevent all damage that would be dealt to you this turn by attacking creatures without flying.",
-            "effect.prevent.party.reference",
-        ),
-        // A collection recipient.
-        (
-            "Prevent all damage that would be dealt to creatures this turn.",
-            "effect.prevent.party.reference",
-        ),
         // The engine shield lasts for one turn only.
         (
             "Prevent all damage that would be dealt to you until your next turn.",
@@ -163,11 +195,6 @@ fn near_misses_fail_at_a_precise_state() {
         (
             "Prevent all damage that would be dealt to target creature this turn by target creature.",
             "effect.prevent.targets",
-        ),
-        // A divided prevention names several recipients.
-        (
-            "Prevent the next 3 damage that would be dealt this turn to any number of targets, divided as you choose.",
-            "selector.predicate.start",
         ),
     ] {
         let failure = spell(text).expect_err(text);

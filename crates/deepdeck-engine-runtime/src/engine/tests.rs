@@ -335,6 +335,9 @@ mod damage_event_model_runtime;
 #[path = "tests/zone_change_event_model_runtime.rs"]
 mod zone_change_event_model_runtime;
 
+#[path = "tests/condition_antecedents_outcomes_runtime.rs"]
+mod condition_antecedents_outcomes_runtime;
+
 #[path = "tests/event_slot_tails_runtime.rs"]
 mod event_slot_tails_runtime;
 
@@ -20662,6 +20665,9 @@ mod extra_turn_runtime;
 #[path = "tests/player_designations_runtime.rs"]
 mod player_designations_runtime;
 
+#[path = "tests/combat_status_rules_runtime.rs"]
+mod combat_status_rules_runtime;
+
 #[path = "tests/verb_lexicon_rows_runtime.rs"]
 mod verb_lexicon_rows_runtime;
 
@@ -20708,6 +20714,8 @@ mod object_relation_runtime;
 mod object_subject_effect_clauses_runtime;
 #[path = "tests/player_quantified_condition_runtime.rs"]
 mod player_quantified_condition_runtime;
+#[path = "tests/protection_quality_runtime.rs"]
+mod protection_quality_runtime;
 #[path = "tests/selector_qualifiers_relations_runtime.rs"]
 mod selector_qualifiers_relations_runtime;
 #[path = "tests/sequence_tails_durations_runtime.rs"]

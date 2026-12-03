@@ -236,7 +236,9 @@ fn a_resolution_sacrifice_picks_a_member_of_a_range() {
         panic!("a selected sacrifice");
     };
     assert_eq!(count, NumericExpression::from(2));
-    assert!(sacrifice("sacrifice another creature.").is_err());
+    // `another` excludes the source from the controller's choice (CR
+    // 109.1): a selected sacrifice, not a failure.
+    assert!(sacrifice("sacrifice another creature.").is_ok());
 }
 
 #[test]

@@ -87,6 +87,9 @@ fn lower_duration(duration: &EffectDurationNode) -> Option<Value> {
         // A counter on the affected object is watched per object; only the
         // type-change primitives record one watch per object so far.
         EffectDurationNode::WhileAffectedObjectHasCounter(_) => return None,
+        // `perpetually`: the change is the card's own and follows it across
+        // zones (`engine/perpetual_modifications.rs`).
+        EffectDurationNode::Perpetual => json!({ "kind": "perpetual" }),
     })
 }
 
@@ -450,15 +453,7 @@ fn lower_local_effect_sequence_with_collections(
                 .collect::<Vec<_>>(),
             LocalEffectNode::DealDamage(damage) => {
                 let mut ids = operand_target_base_ids(&damage.source);
-                ids.extend(match damage.fixed_source() {
-                    Some(_) => default_damage_target_id(damage),
-                    None => match &damage.recipient {
-                        DamageRecipientNode::Targets(targets) => {
-                            Some(lower_single_target(targets).0)
-                        }
-                        _ => None,
-                    },
-                });
+                ids.extend(default_damage_target_id(damage));
                 ids
             }
             LocalEffectNode::Fight(fight) => {
@@ -2425,12 +2420,22 @@ fn lower_local_effect_sequence_with_collections(
                                 .count();
                             let target_id = target_id_for_ordinal(base_id, ordinal, target_count);
                             used_target_base_ids.push(base_id);
-                            decisions.push(target_decision(
-                                &target_id,
-                                candidates,
-                                i64::from(slot.cardinality.minimum),
-                                i64::from(slot.cardinality.maximum),
-                            ));
+                            // The slot's typed count and, for a divided
+                            // recipient, its announced shares (CR 601.2d).
+                            decisions.extend(
+                                lower_prevention_target_declarations(
+                                    prevent,
+                                    party_index == 0,
+                                    slot,
+                                    &target_id,
+                                    candidates,
+                                )
+                                .ok_or_else(|| {
+                                    cursor.fail(
+                                        "a damage prevention target slot with a lowerable count",
+                                    )
+                                })?,
+                            );
                             // The shield's one declared party (the protected
                             // target, else the targeted source) is the
                             // antecedent a later `that creature` names.
@@ -2648,6 +2653,14 @@ fn lower_local_effect_sequence_with_collections(
                     }
                 }
             }
+            // `sacrifice them|those tokens|that creature` (CR 608.2c,
+            // 701.21a): the objects an earlier action bound.
+            LocalEffectNode::Sacrifice(SacrificeEffectNode::Bound(reference)) => {
+                cursor.enter("lower.sacrifice.bound-objects");
+                let objects =
+                    lower_bound_permanent_reference(cursor, *reference, &target_bindings)?;
+                effects.push(lower_bound_sacrifice(objects));
+            }
             LocalEffectNode::UntapTarget(untap) => {
                 cursor.enter("lower.untap-target.permanent-binding");
                 let reference =
@@ -2730,6 +2743,63 @@ fn lower_local_effect_sequence_with_collections(
                     lowered["until"] = json!({ "kind": "sourceLeavesBattlefield" });
                 }
                 effects.push(lowered);
+            }
+            // CR 601.2d: the division is announced with the targets; each
+            // declared target is then dealt its share (`damage.rs`).
+            LocalEffectNode::DealDamage(damage)
+                if matches!(damage.recipient, DamageRecipientNode::Divided(_)) =>
+            {
+                cursor.enter("lower.damage.divided");
+                let source = match damage.fixed_source() {
+                    Some(LocalObjectReference::SourceSelf) => self_ref(),
+                    None => {
+                        let sources = lower_ordinary_permanent_subject(
+                            cursor,
+                            &damage.source,
+                            effect_index,
+                            false,
+                            &permanent_target_base_ids,
+                            &mut used_target_base_ids,
+                            &mut decisions,
+                            &mut target_bindings,
+                        )?;
+                        let [source] = sources.as_slice() else {
+                            return Err(EffectSequenceLoweringFailure::FailedSupport(
+                                cursor.fail("exactly one object dealing the divided damage"),
+                            ));
+                        };
+                        cursor.require_value(
+                            super::permanent_subject::single_object_reference(source.clone()),
+                            "one object dealing the divided damage",
+                        )?
+                    }
+                };
+                let amount = lower_sequence_bound_amount(
+                    cursor,
+                    &damage.amount,
+                    sequence,
+                    &target_bindings,
+                    context,
+                )?;
+                let base_id = default_damage_target_id(damage)
+                    .ok_or_else(|| cursor.fail("a divided damage target slot"))?;
+                let ordinal = used_target_base_ids
+                    .iter()
+                    .filter(|candidate| **candidate == base_id)
+                    .count();
+                let target_count = permanent_target_base_ids
+                    .iter()
+                    .filter(|candidate| **candidate == base_id)
+                    .count();
+                let target_id = target_id_for_ordinal(base_id, ordinal, target_count);
+                used_target_base_ids.push(base_id);
+                let lowered =
+                    super::damage::lower_divided_damage_effect(damage, &target_id, amount, source)
+                        .ok_or_else(|| {
+                            cursor.fail("a divided damage target slot with a lowerable count")
+                        })?;
+                decisions.extend(lowered.decisions);
+                effects.push(lowered.effect);
             }
             LocalEffectNode::DealDamage(damage) if damage.fixed_source().is_none() => {
                 // An object subject deals the damage (CR 120.1): its slots are
@@ -5125,6 +5195,11 @@ fn created_tokens_are_next_antecedent(sequence: &EffectSequenceNode, effect_inde
     // on the one created token.
     if let LocalEffectNode::ReferencedPermanentAction(node) = next {
         return node.object
+            == PermanentEffectReference::Observed(TypedObservedEventObject::CreatedTokens);
+    }
+    // `Sacrifice them|those tokens at the beginning of the next end step`.
+    if let LocalEffectNode::Sacrifice(SacrificeEffectNode::Bound(object)) = next {
+        return *object
             == PermanentEffectReference::Observed(TypedObservedEventObject::CreatedTokens);
     }
     // `Exile them at the beginning of the next end step`: a card action

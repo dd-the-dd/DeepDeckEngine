@@ -20,9 +20,25 @@ pub(in crate::oracle::canonical) fn lower_mana_result_riders(
                 ManaSpendUnion::CastSpell(predicate) if restriction.prohibited => {
                     json!({ "kind": "castSpellProhibited", "where": spells(predicate) })
                 }
-                ManaSpendUnion::CastSpell(predicate) => {
-                    json!({ "kind": "castSpell", "where": spells(predicate) })
-                }
+                ManaSpendUnion::CastSpell(predicate) => match split_cast_origin(predicate) {
+                    // CR 601.2a: `a spell from your graveyard` permits the
+                    // spells cast from that zone; a personal zone records
+                    // that the caster owns it.
+                    Some((rest, Some((origin, false)))) => {
+                        let mut lowered = json!({
+                            "kind": "castSpellFromZone",
+                            "zone": origin.zone.ir_name(),
+                        });
+                        if rest != ObjectPredicate::ObjectKind(ObjectKind::Spell) {
+                            lowered["where"] = spells(&rest);
+                        }
+                        if origin.caster_owned {
+                            lowered["zoneOwner"] = json!("caster");
+                        }
+                        lowered
+                    }
+                    _ => json!({ "kind": "castSpell", "where": spells(predicate) }),
+                },
                 // `or activate abilities of` the same objects.
                 ManaSpendUnion::CastSpellOrAbilityOfSameObjects(predicate) => {
                     json!({ "kind": "castSpellOrActivateAbility", "where": spells(predicate) })

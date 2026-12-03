@@ -325,6 +325,10 @@ pub(in crate::oracle::canonical) enum CardActionNode {
     /// `CARDS gain(s) flashback until end of turn` (CR 702.34a): a keyword
     /// the cards have where they are, fixed on resolution (CR 611.2c).
     GrantKeyword(CardKeywordGrantNode),
+    /// `CARDS perpetually CHANGE ...` (Alchemy): characteristic changes of
+    /// cards in any zone with the card-identity lifetime
+    /// (`digital_card_action.rs`).
+    PerpetualChange(PerpetualCardChangeSetNode),
     /// `shuffle [your library]` (CR 701.20a).
     Shuffle {
         owner: LocalPlayerReference,
@@ -712,6 +716,16 @@ pub(in crate::oracle::canonical) fn recognize_card_action(
         CardKeywordGrantAttempt::FailedCommitted(failure) => return Err(failure),
         CardKeywordGrantAttempt::NotClaimed => {}
     }
+    // `that card perpetually gets +1/+1`, `creature cards in your hand
+    // perpetually gain ...`: committed once a card subject and the lifetime
+    // adverb are read.
+    match try_recognize_perpetual_card_change(cursor, supplied_duration, operand) {
+        PerpetualCardChangeAttempt::Recognized(node) => {
+            return Ok(Some(CardActionNode::PerpetualChange(node)));
+        }
+        PerpetualCardChangeAttempt::FailedCommitted(failure) => return Err(failure),
+        PerpetualCardChangeAttempt::NotClaimed => {}
+    }
     let Some(head) = cursor.peek() else {
         return Ok(None);
     };
@@ -902,6 +916,13 @@ pub(in crate::oracle::canonical) fn try_recognize_card_action_outcome(
     frame: CardActionReadContext<'_>,
 ) -> CollectionOperandAttempt<CardActionNode> {
     let mut trial = cursor.clone();
+    // A committed lifetime-scoped card clause keeps its own diagnostic: no
+    // other reader of the sequence reads a card subject's lifetime adverb.
+    if let PerpetualCardChangeAttempt::FailedCommitted(failure) =
+        try_recognize_perpetual_card_change(&mut trial.clone(), frame.preposed_duration, operand)
+    {
+        return CollectionOperandAttempt::FailedCommitted(failure);
+    }
     let result = if permission_head_starts(&trial) || imperative_cast_starts(&trial) {
         let mut committed = false;
         match recognize_card_permission_frame(&mut trial, frame, None, &mut committed) {
@@ -3196,6 +3217,7 @@ pub(in crate::oracle::canonical) fn effects_read_only_observed_cards(
                 | CardActionNode::ChooseHidden(_)
                 | CardActionNode::ChooseTargetCards(_)
                 | CardActionNode::GrantKeyword(_)
+                | CardActionNode::PerpetualChange(_)
                 | CardActionNode::Shuffle { .. } => false,
             },
             LocalEffectNode::OptionalSequence(body) => {

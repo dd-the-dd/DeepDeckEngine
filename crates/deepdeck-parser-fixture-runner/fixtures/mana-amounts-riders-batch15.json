@@ -1,0 +1,612 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "mana-amounts-riders-batch15",
+  "cases": [
+    {
+      "id": "exact-nykthos-chosen-color-devotion",
+      "request": {
+        "cardName": "Nykthos, Shrine to Nyx",
+        "typeLine": "Legendary Land",
+        "manaCost": "",
+        "oracleText": "{T}: Add {C}.\n{2}, {T}: Choose a color. Add an amount of mana of that color equal to your devotion to that color. (Your devotion to a color is the number of mana symbols of that color in the mana costs of permanents you control.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "addMana"
+              },
+              {
+                "pointer": "/effects/0/mana/kind",
+                "equals": "chooseColor"
+              },
+              {
+                "pointer": "/effects/0/mana/amount/kind",
+                "equals": "devotionToChosenColor"
+              },
+              {
+                "pointer": "/effects/1",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-nyx-lotus-chosen-color-devotion",
+      "request": {
+        "cardName": "Nyx Lotus",
+        "typeLine": "Legendary Artifact",
+        "manaCost": "{4}",
+        "oracleText": "This artifact enters tapped.\n{T}: Choose a color. Add an amount of mana of that color equal to your devotion to that color. (Your devotion to a color is the number of mana symbols of that color in the mana costs of permanents you control.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/mana/kind",
+                "equals": "chooseColor"
+              },
+              {
+                "pointer": "/effects/0/mana/amount/kind",
+                "equals": "devotionToChosenColor"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-karametras-acolyte-symbol-devotion",
+      "request": {
+        "cardName": "Karametra's Acolyte",
+        "typeLine": "Creature — Human Druid",
+        "manaCost": "{3}{G}",
+        "oracleText": "{T}: Add an amount of {G} equal to your devotion to green. (Each {G} in the mana costs of permanents you control counts toward your devotion to green.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/mana/kind",
+                "equals": "fixedMana"
+              },
+              {
+                "pointer": "/effects/0/mana/symbol",
+                "equals": "G"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-priest-of-yawgmoth-sacrificed-mana-value",
+      "request": {
+        "cardName": "Priest of Yawgmoth",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{1}{B}",
+        "oracleText": "{T}, Sacrifice an artifact: Add an amount of {B} equal to the sacrificed artifact's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/mana/kind",
+                "equals": "fixedMana"
+              },
+              {
+                "pointer": "/effects/0/mana/symbol",
+                "equals": "B"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-castle-garenbrig-prenominal-amount-with-policy",
+      "request": {
+        "cardName": "Castle Garenbrig",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "Castle Garenbrig enters tapped unless you control a Forest.\n{T}: Add {G}.\n{2}{G}{G}, {T}: Add six {G}. Spend this mana only to cast creature spells or activate abilities of creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/mana/kind",
+                "equals": "fixedMana"
+              },
+              {
+                "pointer": "/effects/0/mana/symbol",
+                "equals": "G"
+              },
+              {
+                "pointer": "/effects/0/mana/amount/value",
+                "equals": 6
+              },
+              {
+                "pointer": "/effects/0/spendRestriction/kind",
+                "equals": "castSpellOrActivateAbility"
+              }
+            ]
+          }
+        ],
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "known-gap-irencrag-feat-spell-limit",
+      "request": {
+        "cardName": "Irencrag Feat",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}{R}{R}",
+        "oracleText": "Add seven {R}. You can cast only one more spell this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "found": "You"
+          }
+        ]
+      }
+    },
+    {
+      "id": "probe-clause-removed-irencrag-feat-prenominal-amount",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}{R}{R}",
+        "oracleText": "Add seven {R}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/mana/kind",
+                "equals": "fixedMana"
+              },
+              {
+                "pointer": "/effects/0/mana/amount/value",
+                "equals": 7
+              }
+            ]
+          }
+        ],
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "ability-rotating-fireplace-counter-amount",
+      "request": {
+        "cardName": "Rotating Fireplace",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: Add an amount of {C} equal to the number of time counters on this artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/mana/kind",
+                "equals": "fixedMana"
+              },
+              {
+                "pointer": "/effects/0/mana/symbol",
+                "equals": "C"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-neheb-retention-after-another-action",
+      "request": {
+        "cardName": "Neheb, Dreadhorde Champion",
+        "typeLine": "Legendary Creature — Zombie Minotaur Warrior",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "Trample\nWhenever Neheb deals combat damage to a player or planeswalker, you may discard any number of cards. If you do, draw that many cards and add that much {R}. Until end of turn, you don't lose this mana as steps and phases end.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "effect.start",
+            "found": "you"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-open-the-omenpaths-one-and-other-color-groups",
+      "request": {
+        "cardName": "Open the Omenpaths",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Choose one —\n• Add two mana of any one color and two mana of any other color. Spend this mana only to cast creature or enchantment spells.\n• Creatures you control get +1/+0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "ability-lord-of-the-forsaken-graveyard-origin",
+      "request": {
+        "cardName": "Lord of the Forsaken",
+        "typeLine": "Legendary Creature — Demon",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Pay 1 life: Add {C}. Spend this mana only to cast a spell from your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/spendRestriction/kind",
+                "equals": "castSpellFromZone"
+              },
+              {
+                "pointer": "/effects/0/spendRestriction/zone",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/effects/0/spendRestriction/zoneOwner",
+                "equals": "caster"
+              },
+              {
+                "pointer": "/effects/0/spendRestriction/where",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exile-origin-with-spell-filter",
+      "request": {
+        "cardName": "Test Exile Mana",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: Add {C}{C}. Spend this mana only to cast creature spells from exile.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/spendRestriction/kind",
+                "equals": "castSpellFromZone"
+              },
+              {
+                "pointer": "/effects/0/spendRestriction/zone",
+                "equals": "exile"
+              },
+              {
+                "pointer": "/effects/0/spendRestriction/zoneOwner",
+                "absent": true
+              },
+              {
+                "pointer": "/effects/0/spendRestriction/where/value",
+                "equals": "Creature"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-firemind-vessel-different-colors",
+      "request": {
+        "cardName": "Firemind Vessel",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "This artifact enters tapped.\n{T}: Add two mana of different colors.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/mana/kind",
+                "equals": "chooseManaGroups"
+              },
+              {
+                "pointer": "/effects/0/mana/groups/0/distribution",
+                "equals": "pairwiseDifferent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-any-combination-palette",
+      "request": {
+        "cardName": "Test Combination Mana",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{T}: Add three mana in any combination of {R} and/or {G}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/mana/kind",
+                "equals": "chooseManaGroups"
+              },
+              {
+                "pointer": "/effects/0/mana/groups/0/distribution",
+                "equals": "anyCombination"
+              },
+              {
+                "pointer": "/effects/0/mana/groups/0/types",
+                "equals": [
+                  "R",
+                  "G"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-alternative-symbols-with-postposed-x",
+      "request": {
+        "cardName": "Test Alternative Mana",
+        "typeLine": "Creature — Elf Druid",
+        "manaCost": "{1}{G}",
+        "oracleText": "{T}: Add X {G} or X {W}, where X is the number of Elves you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/mana/kind",
+                "equals": "chooseManaGroups"
+              },
+              {
+                "pointer": "/effects/0/mana/groups/0/distribution",
+                "equals": "oneType"
+              },
+              {
+                "pointer": "/effects/0/mana/groups/0/types",
+                "equals": [
+                  "G",
+                  "W"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-code-combination-amount-of-symbol-zombie-count",
+      "request": {
+        "cardName": "Test Zombie Mana",
+        "typeLine": "Creature — Zombie Cleric",
+        "manaCost": "{2}{B}",
+        "oracleText": "{T}: Add an amount of {B} equal to the number of Zombies you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/mana/kind",
+                "equals": "fixedMana"
+              },
+              {
+                "pointer": "/effects/0/mana/symbol",
+                "equals": "B"
+              },
+              {
+                "pointer": "/effects/0/mana/amount/kind",
+                "equals": "countPermanents"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-color-without-chosen-color-producer",
+      "request": {
+        "cardName": "Test Unbound Color Mana",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{T}: Add an amount of mana of that color equal to the number of creatures you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.chosen-color.source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-negated-cast-origin-is-refused",
+      "request": {
+        "cardName": "Test Negated Origin Mana",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: Add {C}. Spend this mana only to cast a spell from anywhere other than your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "mana.policy.cast-origin"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-origin-in-a-use-union-is-refused",
+      "request": {
+        "cardName": "Test Origin Union Mana",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: Add {C}. Spend this mana only to cast a spell from your graveyard or activate abilities.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "mana.policy.cast-origin.union"
+          }
+        ]
+      }
+    }
+  ]
+}

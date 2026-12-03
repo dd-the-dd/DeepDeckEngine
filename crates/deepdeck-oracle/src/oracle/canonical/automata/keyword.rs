@@ -2,6 +2,7 @@ use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     GrantedKeyword, ManaCostNode, ProtectionQuality, parameterless_keyword_from_oracle_word,
     recognize_mana_cost, recognize_parameterless_keyword, recognize_protection_quality,
+    recognize_protection_quality_before_noun,
 };
 use crate::oracle::characteristic_vocabulary::{AcceptedForms, lookup_permanent_card_type};
 
@@ -12,8 +13,8 @@ use crate::oracle::characteristic_vocabulary::{AcceptedForms, lookup_permanent_c
 ///              ["."] [Reminder]
 /// Sep       := "and" | "," | "," "and"
 /// Quality   := the protection quality reader (a color, `each color`, a
-///              plural card type, `everything`)
-/// Reminder  := "(" "This" PERMANENT "can't" "be" "the" "target" "of" COLOR
+///              plural card type, `everything`, a source characteristic)
+/// Reminder  := "(" "This" PERMANENT "can't" "be" "the" "target" "of" Quality
 ///              "spells" "or" "abilities" "your" "opponents" "control" "." ")"
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -141,10 +142,16 @@ fn recognize_hexproof_from_reminder(
     cursor.enter("keyword.hexproof-from.reminder.restriction");
     cursor.consume_phrase(&["can't", "be", "the", "target", "of"])?;
     cursor.enter("keyword.hexproof-from.reminder.quality");
-    let [ProtectionQuality::Color(color)] = qualities else {
-        return Err(cursor.fail("a reminder for one color hexproof quality"));
+    let [printed] = qualities else {
+        return Err(cursor.fail("a reminder for one hexproof quality"));
     };
-    cursor.consume(color.oracle_name())?;
+    // The reminder restates the printed quality before its object noun
+    // (`red spells`, `monocolored spells`), read by the same quality reader.
+    let restated = recognize_protection_quality_before_noun(cursor)?;
+    cursor.require(
+        restated == *printed,
+        "a reminder quality equal to the printed hexproof quality",
+    )?;
     cursor.enter("keyword.hexproof-from.reminder.objects");
     cursor.consume_phrase(&[
         "spells",

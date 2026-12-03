@@ -433,27 +433,6 @@
       }
     },
     {
-      "id": "near-miss-alchemy-perpetual-chosen-card-stays-unsupported",
-      "request": {
-        "cardName": "Leonin Sanctifier",
-        "typeLine": "Creature — Cat Cleric",
-        "manaCost": "{1}{W}",
-        "oracleText": "When Leonin Sanctifier enters the battlefield, choose a creature card in your hand. It perpetually gains lifelink.",
-        "layout": "normal",
-        "faces": []
-      },
-      "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
-          }
-        ]
-      }
-    },
-    {
       "id": "near-miss-one-of-each-coordinated-head-is-not-one-choice",
       "request": {
         "cardName": "Gearhulk Probe",

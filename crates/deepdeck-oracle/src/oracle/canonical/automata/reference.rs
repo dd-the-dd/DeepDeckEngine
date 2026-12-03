@@ -298,6 +298,64 @@ pub(in crate::oracle::canonical) fn recognize_source_reference_with_typed_antece
     recognize_source_reference_with_antecedent(cursor, name_links, name_failure, source.as_ref())
 }
 
+/// The object a damage clause's subject names (CR 120.1, 120.3): the
+/// source by name or `this NOUN`, else, for a pronoun subject, the typed
+/// antecedent of the program position (a declared target, the permanent the
+/// source is attached to, the event's object, an object an earlier action
+/// bound), else the object that dealt the damage of the program's latest
+/// action (`... deals 2 damage to any target. If you're the monarch, it
+/// deals 7 damage instead.`, CR 608.2c). A non-source object is a bound
+/// operand the shared sequence lowering resolves with its own departure
+/// rule; a plural antecedent is no damage source and keeps its diagnostic.
+pub(in crate::oracle::canonical) fn recognize_damage_source_operand(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+    antecedent: Option<super::PermanentEffectReference>,
+) -> MachineResult<super::PermanentOperandNode> {
+    let pronoun = current_source_link(cursor.position(), name_links).is_none()
+        && cursor.peek().is_some_and(is_source_anaphor);
+    let cast_fact_spell = cursor.binding_environment().is_some_and(|environment| {
+        matches!(
+            environment.object_producer,
+            Some(super::ObjectProducer::CastFactSpell(_))
+        )
+    });
+    if pronoun && !cast_fact_spell {
+        // The program's own antecedent, else the previous damage's source.
+        let antecedent = antecedent.or_else(|| {
+            cursor
+                .binding_environment()
+                .filter(|environment| super::resolve_pronoun_antecedent(environment).is_err())
+                .and_then(|environment| environment.damage_source)
+        });
+        if let Some(reference) = antecedent.filter(|reference| {
+            !matches!(reference, super::PermanentEffectReference::Source(_))
+                && !matches!(
+                    reference,
+                    super::PermanentEffectReference::TargetSet(_)
+                        | super::PermanentEffectReference::Observed(
+                            super::TypedObservedEventObject::CreatedTokens
+                        )
+                )
+        }) {
+            cursor.enter("reference.damage-source.antecedent");
+            cursor.advance_to(cursor.position() + 1)?;
+            cursor.enter("reference.source-or-anaphor.complete");
+            return Ok(super::PermanentOperandNode::BoundReference(reference));
+        }
+        return recognize_source_reference_with_typed_antecedent(
+            cursor,
+            name_links,
+            name_failure,
+            antecedent,
+        )
+        .map(super::PermanentOperandNode::Reference);
+    }
+    recognize_source_reference_with_typed_antecedent(cursor, name_links, name_failure, antecedent)
+        .map(super::PermanentOperandNode::Reference)
+}
+
 /// The attachment relation a source face has by its subtype: an Aura
 /// enchants, an Equipment equips (CR 301.5, 303.4). Other faces have none.
 pub(in crate::oracle::canonical) fn source_attachment_role(
@@ -414,9 +472,14 @@ pub(in crate::oracle::canonical) fn recognize_player_reference_with_support(
         return Ok(LocalPlayerReference::Controller);
     }
 
+    // `that creature's controller` is the genitive of an object, read by
+    // the object-related player reader below, never `that player`.
+    let object_genitive =
+        antecedent.is_none() && super::object_related_player_head_length(cursor).is_some();
     if cursor
         .peek()
         .is_some_and(|token| token.eq_ignore_ascii_case("that"))
+        && !object_genitive
         && (support == super::TargetReferenceSupport::Unqualified
             || cursor
                 .peek_ahead(1)

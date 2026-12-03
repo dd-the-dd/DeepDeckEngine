@@ -508,12 +508,19 @@ impl GameEngine {
                     .and_then(Value::as_u64)
                     .and_then(|count| usize::try_from(count).ok())
                     .unwrap_or(0);
+                // CR 601.2a: restricted mana reads the zone of the cast and
+                // whether the caster owns it.
+                let payment_zone = crate::engine::mana_spending_policy::cast_payment_zone(
+                    source_zone,
+                    self.card_zone_owner_id(&card.instance_id, source_zone)
+                        .is_none_or(|owner| owner == player_id),
+                );
                 let Some((payment, convoke_sources)) = session.convoke_payment_for_mana_costs(
                     player_index,
                     &mana_costs,
                     &reserved,
                     Some(&card.definition),
-                    Some(source_zone),
+                    Some(payment_zone),
                     convoke_count,
                 )?
                 else {

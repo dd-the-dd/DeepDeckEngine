@@ -7,7 +7,7 @@ use super::{
     ObjectCardType, ObjectKind, SelectorPredicate, TargetCardinality, TargetSelector,
     ZoneChangeAction, ZoneChangeDestination, ZoneChangeEffectNode, ZoneChangeRegenerationPolicy,
     recognize_equal_to_amount_expression, recognize_numeric_expression, recognize_player_reference,
-    recognize_source_reference_with_typed_antecedent, recognize_target_list,
+    recognize_target_list,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -212,18 +212,13 @@ pub(in crate::oracle::canonical) fn recognize_damage_effect_with_agreement(
     agreement: super::SubjectVerbAgreement,
 ) -> MachineResult<LocalEffectNode> {
     cursor.enter("effect.damage.source");
-    let source = recognize_source_reference_with_typed_antecedent(
+    let source = super::recognize_damage_source_operand(
         cursor,
         name_links,
         name_failure,
         source_antecedent,
     )?;
-    recognize_damage_predicate(
-        cursor,
-        super::PermanentOperandNode::Reference(source),
-        agreement,
-    )
-    .map(LocalEffectNode::DealDamage)
+    recognize_damage_predicate(cursor, source, agreement).map(LocalEffectNode::DealDamage)
 }
 
 /// `deals AMOUNT damage to RECIPIENTS` after an already recognized source:
@@ -490,6 +485,26 @@ pub(in crate::oracle::canonical) fn recognize_damage_recipient_group(
         let environment = super::installed_binding_environment(cursor);
         return super::recognize_bound_object_reference(cursor, &environment)
             .map(DamageRecipientNode::BoundObject);
+    }
+    // `to each of those creatures`, `to them`: the object set the preceding
+    // action declared or produced (CR 608.2c); each member is dealt the full
+    // amount. The shared object-set reader validates number and nominal.
+    if super::object_set_reference_starts(cursor)
+        && cursor.peek().is_some_and(|raw| {
+            ["each", "they", "them", "those"]
+                .iter()
+                .any(|head| raw.eq_ignore_ascii_case(head))
+        })
+    {
+        let environment = super::installed_binding_environment(cursor);
+        let operand = super::recognize_object_set_reference(cursor, &environment)?;
+        cursor.enter("effect.damage.object-set.recipient");
+        return match operand {
+            super::PermanentOperandNode::BoundReference(reference) => {
+                Ok(DamageRecipientNode::BoundObject(reference))
+            }
+            _ => Err(cursor.fail("an object set bound by an earlier action of this program")),
+        };
     }
     // `each other opponent`: the opponents but the one the event names.
     if super::other_opponents_starts(cursor) {

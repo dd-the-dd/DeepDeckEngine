@@ -28,6 +28,76 @@ pub(super) fn use_union_supported(restriction: &Value) -> bool {
 }
 
 // ---------------------------------------------------------------------------
+// A cast use restricted to the zone the spell is cast from (CR 601.2a).
+//
+// ```text
+// { kind: castSpellFromZone, zone: hand | graveyard | library | exile,
+//   where?: FILTER, zoneOwner?: "caster" }
+// ```
+//
+// The payment reads the cast's zone as a token: a personal zone (hand,
+// graveyard, library) the caster doesn't own is reported with a `foreign`
+// prefix, so `from your graveyard` excludes another player's graveyard
+// while a zone-only restriction still admits it.
+
+pub(super) const CAST_SPELL_FROM_ZONE: &str = "castSpellFromZone";
+
+const FOREIGN_ZONE_TOKENS: [(&str, &str); 3] = [
+    ("hand", "foreignHand"),
+    ("graveyard", "foreignGraveyard"),
+    ("library", "foreignLibrary"),
+];
+
+/// The zone token a cast passes to the payment: the zone itself, or its
+/// foreign token when the caster doesn't own that personal zone.
+pub(super) fn cast_payment_zone(zone: &str, caster_owns_zone: bool) -> &str {
+    if caster_owns_zone {
+        return zone;
+    }
+    FOREIGN_ZONE_TOKENS
+        .iter()
+        .find(|(own, _)| *own == zone)
+        .map_or(zone, |(_, foreign)| foreign)
+}
+
+/// The zone and whether it is another player's personal zone.
+fn payment_zone_parts(token: &str) -> (&str, bool) {
+    FOREIGN_ZONE_TOKENS
+        .iter()
+        .find(|(_, foreign)| *foreign == token)
+        .map_or((token, false), |(own, _)| (own, true))
+}
+
+/// Whether the zone restriction is supported: a castable zone, an optional
+/// spell filter, and an optional caster ownership of a personal zone.
+pub(super) fn cast_from_zone_supported(restriction: &Value) -> bool {
+    let zone = restriction["zone"].as_str();
+    value_kind(restriction) == Some(CAST_SPELL_FROM_ZONE)
+        && matches!(zone, Some("graveyard" | "exile" | "hand" | "library"))
+        && restriction.get("where").is_none_or(card_filter_supported)
+        && restriction
+            .get("zoneOwner")
+            .is_none_or(|owner| owner.as_str() == Some("caster") && zone != Some("exile"))
+}
+
+/// Whether mana restricted to casts from a zone pays for a spell cast from
+/// the zone token `spending_source_zone` (`None` for any other payment).
+pub(super) fn cast_from_zone_permits(
+    restriction: &Value,
+    spending_card: Option<&CardDefinition>,
+    spending_source_zone: Option<&str>,
+) -> bool {
+    let Some((zone, foreign)) = spending_source_zone.map(payment_zone_parts) else {
+        return false;
+    };
+    restriction["zone"].as_str() == Some(zone)
+        && !(foreign && restriction["zoneOwner"].as_str() == Some("caster"))
+        && restriction.get("where").is_none_or(|filter| {
+            spending_card.is_some_and(|card| matches_card_filter(card, filter))
+        })
+}
+
+// ---------------------------------------------------------------------------
 // Spending allowances of a cast (CR 609.4b) and the X payment restriction
 // (CR 107.3).
 //

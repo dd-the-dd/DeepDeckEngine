@@ -3,13 +3,13 @@
 //! repeatable additional cost of it was paid (squad, CR 702.157a).
 //!
 //! ```text
-//! Count     := ("time" | "times") Record
+//! Count     := ("time" | "times") (Record | "that" "spell" "was" "kicked")
 //! Record    := Subject "was" "kicked"
 //!            | Genitive KEYWORD "cost" "was" "paid"
 //! Condition := Subject "was" "kicked" ("twice" | NUMBER "times"
 //!                                       | "with" Genitive COST "kicker")
 //!            | Genitive KEYWORD "cost" "was" "paid"
-//! Subject   := "it" | "he" | "she" | "this" NOUN
+//! Subject   := "it" | "he" | "she" | "this" NOUN | linked source name
 //! Genitive  := "its" | "his" | "her" | "this" NOUN's
 //! KEYWORD   := a keyword whose cost is a repeatable additional cost (squad)
 //! ```
@@ -56,8 +56,35 @@ fn subject_width(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize>
     {
         return Some(1);
     }
-    (word_is(cursor, offset, "this") && cursor.peek_ahead(offset + 1).is_some_and(source_noun))
-        .then_some(2)
+    if word_is(cursor, offset, "this") && cursor.peek_ahead(offset + 1).is_some_and(source_noun) {
+        return Some(2);
+    }
+    // The source's own printed name, through a link of the lexical name
+    // resolver (`Spell Contortion was kicked`); never a name string match.
+    let position = cursor.position() + offset;
+    cursor
+        .source_names()
+        .iter()
+        .find(|link| {
+            link.token_start == position
+                && link.token_end > link.token_start
+                && matches!(
+                    link.kind,
+                    crate::oracle::syntax::NameLinkKind::CurrentCard
+                        | crate::oracle::syntax::NameLinkKind::CurrentFace
+                )
+        })
+        .map(|link| link.token_end - link.token_start)
+}
+
+/// The width of `that spell was kicked` at `offset`: the kick record of the
+/// spell a cast event names, not of the source. Only a count reads it.
+fn event_spell_kick_width(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize> {
+    (word_is(cursor, offset, "that")
+        && word_is(cursor, offset + 1, "spell")
+        && word_is(cursor, offset + 2, "was")
+        && word_is(cursor, offset + 3, "kicked"))
+    .then_some(4)
 }
 
 /// The width of a genitive naming the source at `offset`: `its`, `his`,
@@ -124,6 +151,7 @@ pub(in crate::oracle::canonical) fn cast_payment_count_starts(
 ) -> bool {
     (word_is(cursor, 0, "time") || word_is(cursor, 0, "times"))
         && (kick_record_width(cursor, 1).is_some()
+            || event_spell_kick_width(cursor, 1).is_some()
             || additional_cost_record_width(cursor, 1).is_some())
 }
 
@@ -139,6 +167,26 @@ pub(in crate::oracle::canonical) fn recognize_cast_payment_count(
     };
     cursor.consume(noun)?;
     cursor.enter("numeric.cast-payment.record");
+    // `the number of times that spell was kicked` (CR 702.33d): the kick
+    // record of the spell a cast trigger's event names. Only a cast event
+    // binds `that spell`.
+    if let Some(width) = event_spell_kick_width(cursor, 0) {
+        cursor.enter("numeric.cast-payment.event-spell");
+        cursor.require(
+            cursor
+                .binding_environment()
+                .is_some_and(|environment| environment.frame.event_spell),
+            "a cast event whose spell `that spell` names",
+        )?;
+        consume_width(cursor, width)?;
+        cursor.require(
+            !word_is(cursor, 0, "with"),
+            "the whole kick count (one kicker cost is paid at most once)",
+        )?;
+        return Ok(NumericExpression::Quantity(Box::new(
+            NumericQuantity::EventSpellKickCount,
+        )));
+    }
     if let Some(width) = kick_record_width(cursor, 0) {
         consume_width(cursor, width)?;
         // `for each time it was kicked with its {R} kicker` has no meaning:

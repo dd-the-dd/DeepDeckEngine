@@ -114,8 +114,14 @@ impl GameEngine {
         if amount <= 0 {
             return Ok(0);
         }
-        let Some(split) = self.select_damage_redirection(&target, amount, source, combat, applied)
-        else {
+        let Some(split) = self.select_damage_redirection(
+            &target,
+            amount,
+            source,
+            source_profile,
+            combat,
+            applied,
+        ) else {
             return self.deal_unredirected_damage(
                 target,
                 amount,

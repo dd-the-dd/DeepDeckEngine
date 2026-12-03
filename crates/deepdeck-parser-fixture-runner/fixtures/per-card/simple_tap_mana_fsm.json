@@ -179,27 +179,19 @@
             "index": 0,
             "status": "unsupported",
             "recognizer": "native",
-            "abilityType": "activatedAbility",
+            "abilityType": "manaAbility",
             "noUnknownTokens": true
           }
         ],
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "effect.add-any-color-mana.any",
-            "expected": "any",
-            "found": "that",
-            "tokenIndex": 6
+            "code": "oracle_context_binding_failure",
+            "state": "binding.chosen-color.source"
           },
           {
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "effect.add-any-color-mana.any",
-            "expected": "any",
-            "found": "that",
-            "tokenIndex": 6
+            "code": "oracle_context_binding_failure",
+            "state": "binding.chosen-color.source"
           }
         ],
         "resultAssertions": [

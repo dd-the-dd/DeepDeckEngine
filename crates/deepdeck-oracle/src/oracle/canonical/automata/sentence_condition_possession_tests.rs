@@ -69,13 +69,8 @@ fn a_negated_auxiliary_negates_the_possessed_characteristic() {
         object,
         ConditionObjectReference::Permanent(PermanentEffectReference::Target(TARGET))
     );
-    // Sibling forms of the same negation: the auxiliary contracted or not,
-    // in the present and the past (last known information).
-    for text in [
-        "If it doesn't have flying,",
-        "If it didn't have flying,",
-        "If it does not have flying,",
-    ] {
+    // Sibling forms of the same negation: the auxiliary contracted or not.
+    for text in ["If it doesn't have flying,", "If it does not have flying,"] {
         let (_, predicate) = object_atom(text, &target_context());
         assert_eq!(
             predicate,
@@ -83,6 +78,12 @@ fn a_negated_auxiliary_negates_the_possessed_characteristic() {
             "{text}"
         );
     }
+    // The past tense reads last known information (CR 608.2h): a live
+    // target that no earlier instruction moved has none, so it is refused
+    // instead of being read as its present characteristic.
+    let (state, _) = read_with("If it didn't have flying,", &target_context())
+        .expect_err("a live target has no last known information");
+    assert_eq!(state, "condition.sentence.object.last-known-information");
     // The negation composes with every possessed form (counters).
     let (_, counters) = object_atom(
         "If it doesn't have a +1/+1 counter on it,",

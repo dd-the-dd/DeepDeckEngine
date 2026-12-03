@@ -1,0 +1,331 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "player-performer-verbs-batch15",
+  "cases": [
+    {
+      "id": "known-gap-chain-of-vapor-outcome-performer-pronoun",
+      "request": {
+        "cardName": "Chain of Vapor",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Return target nonland permanent to its owner's hand. Then that permanent's controller may sacrifice a land of their choice. If the player does, they may copy this spell and may choose a new target for that copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "found": "they"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-chain-of-acid-object-controller-copies",
+      "request": {
+        "cardName": "Chain of Acid",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{G}",
+        "oracleText": "Destroy target noncreature permanent. Then that permanent's controller may copy this spell and may choose a new target for that copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "copyResolvingStackObject"
+              },
+              {
+                "pointer": "",
+                "contains": "\"mayChooseNewTargets\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"performer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-chain-of-smog-target-player-copies",
+      "request": {
+        "cardName": "Chain of Smog",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target player discards two cards. That player may copy this spell and may choose a new target for that copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "copyResolvingStackObject"
+              },
+              {
+                "pointer": "",
+                "contains": "\"mayChooseNewTargets\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"performer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-bonus-round-event-player-copies-it",
+      "request": {
+        "cardName": "Bonus Round",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}{R}",
+        "oracleText": "Until end of turn, whenever a player casts an instant or sorcery spell, that player copies it and may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-hive-mind-population-copies-and-amends-their-copy",
+      "request": {
+        "cardName": "Hive Mind",
+        "typeLine": "Enchantment",
+        "manaCost": "{5}{U}",
+        "oracleText": "Whenever a player casts an instant or sorcery spell, each other player copies that spell. Each of those players may choose new targets for their copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "copyStackItem"
+              },
+              {
+                "pointer": "",
+                "contains": "\"mayChooseNewTargets\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-event-player-copies-then-the-player-amends",
+      "request": {
+        "cardName": "Steam Sibling",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{U}{R}",
+        "oracleText": "Whenever a player casts an instant or sorcery spell, that player copies it. The player may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "copyStackItem"
+              },
+              {
+                "pointer": "",
+                "contains": "\"mayChooseNewTargets\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-target-opponent-may-copy-this-spell-they-amend",
+      "request": {
+        "cardName": "Copy Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Target opponent loses 2 life. That player may copy this spell. They may choose a new target for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "copyResolvingStackObject"
+              },
+              {
+                "pointer": "",
+                "contains": "\"mayChooseNewTargets\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"performer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-code-target-opponent-reveals-and-mills",
+      "request": {
+        "cardName": "Reveal Mill Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Target opponent reveals the top card of their library and mills a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"performer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-new-targets-subject-is-not-the-copier",
+      "request": {
+        "cardName": "Wrong Copier Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target player discards two cards. That player may copy this spell. You may choose a new target for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "traceContainsState": "effect.copy-stack-object.new-targets.subject"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-chooses-and-sacrifices-without-bound-set",
+      "request": {
+        "cardName": "Gapped Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Target opponent loses 2 life. That player chooses and sacrifices one of those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mica-copy-and-you-may-choose-new-targets",
+      "request": {
+        "cardName": "Mica, Reader of Ruins",
+        "typeLine": "Legendary Creature — Human Artificer",
+        "manaCost": "{3}{R}",
+        "oracleText": "Ward—Pay 3 life. (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays 3 life.)\nWhenever you cast an instant or sorcery spell, you may sacrifice an artifact. If you do, copy that spell and you may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"mayChooseNewTargets\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-coordinated-new-targets-subject-is-not-the-copier",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Whenever you cast an instant or sorcery spell, copy that spell and that player may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.copy-stack-object.coordinated-new-targets.subject",
+            "found": "that"
+          }
+        ]
+      }
+    }
+  ]
+}

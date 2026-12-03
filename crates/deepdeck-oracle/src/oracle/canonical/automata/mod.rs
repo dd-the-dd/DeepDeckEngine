@@ -176,6 +176,7 @@ mod overload;
 mod owner_library_reveal;
 mod parameterized_keyword;
 mod parenthetical;
+mod passive_event_history;
 mod payment_action;
 mod permanent_died;
 mod permanent_died_effect_sequence;
@@ -458,6 +459,7 @@ pub(super) use overload::*;
 pub(super) use owner_library_reveal::*;
 pub(super) use parameterized_keyword::*;
 pub(super) use parenthetical::*;
+pub(super) use passive_event_history::*;
 pub(super) use payment_action::*;
 pub(super) use permanent_died::*;
 pub(super) use permanent_died_effect_sequence::*;
@@ -691,6 +693,11 @@ pub(in crate::oracle::canonical) struct EffectRecognitionContext {
     /// `... and gains`). Set only by the sequence, after `and`, when the
     /// previous action is a continuous effect on one proven permanent.
     pub verb_chain_subject: Option<PermanentEffectReference>,
+    /// The same shared subject when the previous action's subject is a
+    /// declared target set or a collection the proven singular reference
+    /// cannot name (`connector::verb_chain_operand`). Set only by the
+    /// sequence, after `and`; read through `connector::chained_subject`.
+    pub verb_chain_operand: Option<PermanentOperandNode>,
     /// Set only by parents whose lowering passes through the shared sequence
     /// lowerer, which owns sentence-conditional ranges. Family parents that
     /// destructure actions directly never receive a conditional sentence.
@@ -1388,6 +1395,13 @@ pub(super) enum GrantedKeyword {
     /// `assigns no combat damage` (CR 510.1): the object assigns no combat
     /// damage while the marker lasts.
     AssignsNoCombatDamage,
+    /// `assigns its combat damage as though it weren't blocked` (CR 510.1c):
+    /// the blocked object assigns all its combat damage to the player or
+    /// permanent it attacks while the marker lasts.
+    AssignsCombatDamageAsThoughUnblocked,
+    /// `assigns combat damage equal to its toughness rather than its power`
+    /// (CR 510.1a): the object's toughness is the damage it assigns.
+    AssignsCombatDamageUsingToughness,
     /// `can attack as though it didn't have defender` (CR 702.3b): defender
     /// does not prevent the object from attacking while the marker lasts.
     AttackAsThoughNoDefender,
@@ -1470,6 +1484,8 @@ impl GrantedKeyword {
             Self::MaxOneBlocker => "maxOneBlocker",
             Self::MustBeBlockedIfAble => "mustBeBlockedIfAble",
             Self::AssignsNoCombatDamage => "assignsNoCombatDamage",
+            Self::AssignsCombatDamageAsThoughUnblocked => "assignsCombatDamageAsThoughUnblocked",
+            Self::AssignsCombatDamageUsingToughness => "assignsCombatDamageUsingToughness",
             Self::AttackAsThoughNoDefender => "canAttackAsThoughNoDefender",
             Self::CantBeRegenerated => "cantBeRegenerated",
             Self::CantAttackAlone => "cantAttackAlone",
@@ -1557,6 +1573,12 @@ pub(super) enum EffectDurationNode {
     /// effect on an object ends when that object becomes a new object
     /// (CR 400.7). Produced only at the end of a continuous-effect clause.
     Indefinite,
+    /// `perpetually` (Alchemy digital rules): the change belongs to the card
+    /// itself and follows it across every zone change, so no new object
+    /// sheds it. Produced only by the pre-verb lifetime adverb reader
+    /// (`duration::recognize_lifetime_adverb`); a consumer without a
+    /// card-identity lifetime refuses it.
+    Perpetual,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1684,6 +1706,9 @@ pub(super) enum DamageRecipientNode {
     /// `to the player or planeswalker it's attacking` (CR 506.3): what the
     /// named attacking creature attacks, read from the combat at resolution.
     AttackedRecipient(PermanentEffectReference),
+    /// `divided as you choose among TARGETS` (CR 601.2d): one declared slot
+    /// whose targets share the amount (`damage_clause.rs`).
+    Divided(DividedDamageNode),
 }
 
 impl DamageRecipientNode {
@@ -1899,6 +1924,10 @@ pub(in crate::oracle::canonical) struct MoveSourceEffectNode {
     /// `to the battlefield tapped and attacking` (CR 508.4): the source
     /// enters attacking without being declared as an attacker.
     pub attacking: Option<EnteringAttackNode>,
+    /// `return this card to your hand` with no written origin: the card is
+    /// presupposed to be in `from`. Unlike a written origin it proves no
+    /// zone of function; another proof (a trigger condition, a cost) must.
+    pub origin_presupposed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2069,6 +2098,7 @@ pub(super) enum AddManaEffectNode {
     ScopedColor(AddScopedManaEffectNode),
     EachColor(AddEachColorManaNode),
     StoredColor(AddStoredColorManaEffectNode),
+    Constrained(ConstrainedManaNode),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2400,6 +2430,9 @@ pub(super) enum PermanentKeywordAction {
     PhaseOut,
     /// `remove OBJECT from combat` (CR 506.4).
     RemoveFromCombat,
+    /// `OBJECT becomes blocked` (CR 509.1h, 506.4): an attacking creature
+    /// becomes a blocked creature although no creature blocks it.
+    BecomeBlocked,
     /// `remove all|up to N|any number of counters from OBJECT`: counters of
     /// any kinds (CR 122.8), chosen by the remover while it resolves.
     RemoveUnnamedCounters(UnnamedCounterRemoval),
@@ -2458,6 +2491,7 @@ impl PermanentKeywordAction {
             | Self::BecomeDesignated(_)
             | Self::PhaseOut
             | Self::RemoveFromCombat
+            | Self::BecomeBlocked
             | Self::RemoveUnnamedCounters(
                 UnnamedCounterRemoval::Every | UnnamedCounterRemoval::AnyNumber,
             )
@@ -2496,6 +2530,7 @@ impl PermanentKeywordAction {
             Self::BecomeDesignated(designation) => designation.flag(),
             Self::PhaseOut => "phase out",
             Self::RemoveFromCombat => "remove from combat",
+            Self::BecomeBlocked => "become blocked",
             Self::RemoveUnnamedCounters(_) => "remove counters",
             Self::PutCountersOf(_) => "put counters of",
             Self::TurnFace(direction) => direction.action_name(),
@@ -2765,8 +2800,10 @@ mod permanent_subject;
 mod token_window;
 mod unsupported_word;
 pub(in crate::oracle::canonical) use digital_card_action::{
-    CreatedCardSourceNode, DRAFT_OFFERED_CARDS, SpellbookNode, SpellbookSelection,
+    CreatedCardSourceNode, DRAFT_OFFERED_CARDS, PerpetualCardChangeAttempt,
+    PerpetualCardChangeNode, PerpetualCardChangeSetNode, SpellbookNode, SpellbookSelection,
     recognize_digital_card_action, recognize_digital_card_action_reminder,
+    try_recognize_perpetual_card_change,
 };
 pub(in crate::oracle::canonical) use permanent_action::{
     PermanentActionAttempt, ordinary_keyword_subject, permanent_operand_is_plural,
@@ -2774,5 +2811,5 @@ pub(in crate::oracle::canonical) use permanent_action::{
 };
 pub(in crate::oracle::canonical) use permanent_subject::{
     ObservedSourceRelationship, PermanentSubjectScope, SourceAnaphorBinding, action_result_object,
-    recognize_contextual_permanent_operand, selector_guarantees_permanent,
+    outcome_producer_result, recognize_contextual_permanent_operand, selector_guarantees_permanent,
 };

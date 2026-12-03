@@ -1,0 +1,153 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "declared-target-deals-damage-batch15",
+  "seed": 150101,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": [
+        {
+          "id": "targetPermanent1",
+          "kind": "chooseTargets",
+          "minimum": 1,
+          "maximum": 1,
+          "candidates": {
+            "kind": "permanents",
+            "controller": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            },
+            "where": {
+              "kind": "cardTypeContains",
+              "value": "Creature"
+            }
+          }
+        },
+        {
+          "id": "targetPermanent2",
+          "kind": "chooseTargets",
+          "minimum": 1,
+          "maximum": 1,
+          "candidates": {
+            "kind": "permanents",
+            "controller": {
+              "kind": "playersExcept",
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "kind": "self"
+                }
+              }
+            },
+            "where": {
+              "kind": "cardTypeContains",
+              "value": "Creature"
+            }
+          }
+        }
+      ]
+    },
+    "effects": [
+      {
+        "kind": "dealDamage",
+        "source": {
+          "kind": "chosenTarget",
+          "id": "targetPermanent1"
+        },
+        "recipient": {
+          "kind": "chosenTarget",
+          "id": "targetPermanent2"
+        },
+        "amount": {
+          "kind": "integer",
+          "value": 3
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "manaPool": [
+          "R"
+        ],
+        "hand": [
+          {
+            "id": "declared-source-spell",
+            "name": "Declared Source Spell",
+            "typeLine": "Sorcery",
+            "manaCost": "{R}"
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "declared-source",
+            "name": "Declared Source",
+            "typeLine": "Creature — Test",
+            "manaCost": "{2}{R}",
+            "power": "1",
+            "toughness": "1"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Recipient controller",
+        "battlefield": [
+          {
+            "id": "damaged-creature",
+            "name": "Damaged Creature",
+            "typeLine": "Creature — Test",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "3"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "declared-source-spell"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "eventCount",
+      "eventKind": "damageDealt",
+      "equals": 1
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "graveyard",
+      "definitionId": "damaged-creature",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "definitionId": "declared-source",
+      "equals": true
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

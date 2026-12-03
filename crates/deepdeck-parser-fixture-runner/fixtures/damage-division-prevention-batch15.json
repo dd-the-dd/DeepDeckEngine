@@ -1,0 +1,766 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "damage-division-prevention-batch15",
+  "cases": [
+    {
+      "id": "exact-forked-bolt-divided-among-one-or-two",
+      "request": {
+        "cardName": "Forked Bolt",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Forked Bolt deals 2 damage divided as you choose among one or two targets.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "dealDividedDamage"
+              },
+              {
+                "pointer": "/declaration/decisions/1/kind",
+                "equals": "divideQuantityAmongTargets"
+              },
+              {
+                "pointer": "/declaration/decisions/1/minimumPerTarget",
+                "equals": 1
+              },
+              {
+                "pointer": "/declaration/decisions/1/quantity",
+                "equals": {
+                  "kind": "integer",
+                  "value": 2
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-electrolyze-divided-then-draw",
+      "request": {
+        "cardName": "Electrolyze",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}{R}",
+        "oracleText": "Electrolyze deals 2 damage divided as you choose among one or two targets.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "dealDividedDamage"
+              },
+              {
+                "pointer": "/declaration/decisions/1/kind",
+                "equals": "divideQuantityAmongTargets"
+              },
+              {
+                "pointer": "/declaration/decisions/1/minimumPerTarget",
+                "equals": 1
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "drawCards"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "exact-arc-lightning-divided-among-up-to-three",
+      "request": {
+        "cardName": "Arc Lightning",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Arc Lightning deals 3 damage divided as you choose among one, two, or three targets.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "dealDividedDamage"
+              },
+              {
+                "pointer": "/declaration/decisions/1/kind",
+                "equals": "divideQuantityAmongTargets"
+              },
+              {
+                "pointer": "/declaration/decisions/1/minimumPerTarget",
+                "equals": 1
+              },
+              {
+                "pointer": "/declaration/decisions/1/quantity",
+                "equals": {
+                  "kind": "integer",
+                  "value": 3
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-fire-ice-split-face-division",
+      "request": {
+        "cardName": "Fire // Ice",
+        "typeLine": "Instant // Instant",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "split",
+        "faces": [
+          {
+            "id": "ae92942b-919c-4ea9-b693-85fcef765d5a:face-0",
+            "name": "Fire",
+            "typeLine": "Instant",
+            "manaCost": "{1}{R}",
+            "oracleText": "Fire deals 2 damage divided as you choose among one or two targets.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          },
+          {
+            "id": "ae92942b-919c-4ea9-b693-85fcef765d5a:face-1",
+            "name": "Ice",
+            "typeLine": "Instant",
+            "manaCost": "{1}{U}",
+            "oracleText": "Tap target permanent.\nDraw a card.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-inferno-titan-triggered-division",
+      "request": {
+        "cardName": "Inferno Titan",
+        "typeLine": "Creature — Giant",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "{R}: This creature gets +1/+0 until end of turn.\nWhenever this creature enters or attacks, it deals 3 damage divided as you choose among one, two, or three targets.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-rolling-thunder-x-divided-any-number",
+      "request": {
+        "cardName": "Rolling Thunder",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{R}{R}",
+        "oracleText": "Rolling Thunder deals X damage divided as you choose among any number of targets.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "dealDividedDamage"
+              },
+              {
+                "pointer": "/declaration/decisions/1/kind",
+                "equals": "divideQuantityAmongTargets"
+              },
+              {
+                "pointer": "/declaration/decisions/1/minimumPerTarget",
+                "equals": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-magma-opus-divided-then-tap-two",
+      "request": {
+        "cardName": "Magma Opus",
+        "typeLine": "Instant",
+        "manaCost": "{6}{U}{R}",
+        "oracleText": "Magma Opus deals 4 damage divided as you choose among any number of targets. Tap two target permanents. Create a 4/4 blue and red Elemental creature token. Draw two cards.\n{U/R}{U/R}, Discard this card: Create a Treasure token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "dealDividedDamage"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-fireball-divided-evenly-rounded-down",
+      "request": {
+        "cardName": "Fireball",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{R}",
+        "oracleText": "This spell costs {1} more to cast for each target beyond the first.\nFireball deals X damage divided evenly, rounded down, among any number of targets.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "dealDividedDamage"
+              },
+              {
+                "pointer": "/effects/0/division",
+                "equals": "evenlyRoundedDown"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-no-code-divided-among-opponent-creatures",
+      "request": {
+        "cardName": "Barrage Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "Barrage Probe deals 4 damage divided as you choose among any number of target creatures your opponents control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "dealDividedDamage"
+              },
+              {
+                "pointer": "/declaration/decisions/1/kind",
+                "equals": "divideQuantityAmongTargets"
+              },
+              {
+                "pointer": "/declaration/decisions/1/minimumPerTarget",
+                "equals": 1
+              },
+              {
+                "pointer": "/declaration/decisions/1/quantity",
+                "equals": {
+                  "kind": "integer",
+                  "value": 4
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-division-without-policy",
+      "request": {
+        "cardName": "Undivided Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Undivided Probe deals 2 damage divided among one or two targets.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.damage.divided.policy"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-heavy-fog-attacking-source-scope",
+      "request": {
+        "cardName": "Heavy Fog",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Cast this spell only during the declare attackers step and only if you've been attacked this step.\nPrevent all damage that would be dealt to you this turn by attacking creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "preventDamage"
+              },
+              {
+                "pointer": "/effects/0/source/kind",
+                "equals": "permanents"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-hunters-ambush-nongreen-source-scope",
+      "request": {
+        "cardName": "Hunter's Ambush",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Prevent all combat damage that would be dealt by nongreen creatures this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "preventDamage"
+              },
+              {
+                "pointer": "/effects/0/combatOnly",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/0/source/kind",
+                "equals": "permanents"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-forfend-recipient-collection-scope",
+      "request": {
+        "cardName": "Forfend",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Prevent all damage that would be dealt to creatures this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "preventDamage"
+              },
+              {
+                "pointer": "/effects/0/recipient/kind",
+                "equals": "permanents"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-blinding-fog-scope-then-hexproof",
+      "request": {
+        "cardName": "Blinding Fog",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Prevent all damage that would be dealt to creatures this turn. Creatures you control gain hexproof until end of turn. (They can't be the targets of spells or abilities your opponents control.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/recipient/kind",
+                "equals": "permanents"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-remedy-divided-prevention-shields",
+      "request": {
+        "cardName": "Remedy",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Prevent the next 5 damage that would be dealt this turn to any number of targets, divided as you choose.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "preventDamage"
+              },
+              {
+                "pointer": "/effects/0/recipient/kind",
+                "equals": "chosenTargets"
+              },
+              {
+                "pointer": "/declaration/decisions/1/kind",
+                "equals": "divideQuantityAmongTargets"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-harms-way-chosen-source-group-redirect",
+      "request": {
+        "cardName": "Harm's Way",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "The next 2 damage that a source of your choice would deal to you and/or permanents you control this turn is dealt to any target instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "preventDamage"
+              },
+              {
+                "pointer": "/effects/0/recipient/kind",
+                "equals": "anyOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-no-code-combat-fog-for-you-and-your-creatures",
+      "request": {
+        "cardName": "Shelter Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Prevent all combat damage that would be dealt to you and creatures you control this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/combatOnly",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/0/recipient/kind",
+                "equals": "anyOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-next-damage-over-several-targets-without-division",
+      "request": {
+        "cardName": "Shared Shield Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Prevent the next 5 damage that would be dealt this turn to up to two targets.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.prevent.division.validation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-pariah-static-redirection-to-enchanted",
+      "request": {
+        "cardName": "Pariah",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{W}",
+        "oracleText": "Enchant creature\nAll damage that would be dealt to you is dealt to enchanted creature instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "redirectScopedDamage"
+              },
+              {
+                "pointer": "/modifiers/0/to/kind",
+                "equals": "attachedPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-protector-of-the-crown-static-redirection-to-self",
+      "request": {
+        "cardName": "Protector of the Crown",
+        "typeLine": "Creature — Giant Soldier",
+        "manaCost": "{5}{W}",
+        "oracleText": "When this creature enters, you become the monarch.\nAll damage that would be dealt to you is dealt to this creature instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "redirectScopedDamage"
+              },
+              {
+                "pointer": "/modifiers/0/to/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-palisade-giant-two-recipient-redirections",
+      "request": {
+        "cardName": "Palisade Giant",
+        "typeLine": "Creature — Giant Soldier",
+        "manaCost": "{4}{W}{W}",
+        "oracleText": "All damage that would be dealt to you and other permanents you control is dealt to this creature instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/recipients/player/kind",
+                "equals": "controllerOf"
+              },
+              {
+                "pointer": "/modifiers/1/kind",
+                "equals": "redirectScopedDamage"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-pariahs-shield-equipped-redirection",
+      "request": {
+        "cardName": "Pariah's Shield",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{5}",
+        "oracleText": "All damage that would be dealt to you is dealt to equipped creature instead.\nEquip {3}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/to/kind",
+                "equals": "attachedPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-volcanic-offering-opponent-chosen-target",
+      "request": {
+        "cardName": "Volcanic Offering",
+        "typeLine": "Instant",
+        "manaCost": "{4}{R}",
+        "oracleText": "Destroy target nonbasic land you don't control and target nonbasic land of an opponent's choice you don't control.\nVolcanic Offering deals 7 damage to target creature you don't control and 7 damage to target creature of an opponent's choice you don't control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "target-list.slot.chooser"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-searing-blaze-relative-recipient-tail",
+      "request": {
+        "cardName": "Searing Blaze",
+        "typeLine": "Instant",
+        "manaCost": "{R}{R}",
+        "oracleText": "Searing Blaze deals 1 damage to target player or planeswalker and 1 damage to target creature that player or that planeswalker's controller controls.\nLandfall — If you had a land enter the battlefield under your control this turn, Searing Blaze deals 3 damage to that player or planeswalker and 3 damage to that creature instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "player-subject.bound.resolve"
+          }
+        ]
+      }
+    }
+  ]
+}

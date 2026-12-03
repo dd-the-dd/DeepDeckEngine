@@ -54,7 +54,11 @@ pub(super) fn mana_pool_entry_can_pay(
                     .or(ability_source)
                     .is_some_and(|card| matches_card_filter(card, &restriction["where"]))
             || value_kind(restriction) == Some("castSpellFromZone")
-                && spending_source_zone == restriction["zone"].as_str()
+                && super::mana_spending_policy::cast_from_zone_permits(
+                    restriction,
+                    spending_card,
+                    spending_source_zone,
+                )
             || super::mana_spending_policy::is_use_union(restriction)
                 && super::mana_spending_policy::use_union_permits(
                     restriction,

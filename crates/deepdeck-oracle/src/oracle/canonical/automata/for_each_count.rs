@@ -12,6 +12,9 @@
 //!            | "color" "among" ["other"] collection (countDistinctColors)
 //!            | collection "in" zone-holders zone        (countCards)
 //!            | collection "on the battlefield"          (countPermanents, any controller)
+//!            | mana-unit "spent to cast" spell           (manaSpentToCast)
+//!            | random-outcome                           (randomOutcomeValue, countDieResults)
+//!            | "time(s)" source ["has"] "attacked this" ("game"|"turn") (sourceAttackCount)
 //! ```
 use super::super::{MachineResult, OracleTokenCursor};
 use super::*;
@@ -194,6 +197,20 @@ fn recognize_counted_collection(
     // spell's own payment, not a collection.
     if mana_spent_colors_starts(cursor, color_noun) {
         return recognize_mana_spent_colors(cursor, color_noun);
+    }
+    // `mana spent to cast it`, `{U}{U} spent to cast this spell`, `black
+    // mana spent to cast it`: units of the spell's cast record (CR 601.2h).
+    if super::spent_mana_unit_starts(cursor) {
+        return super::recognize_spent_mana_unit_count(cursor);
+    }
+    // `odd result`, `flip you win`, `coin that comes up heads`: outcomes of
+    // the program's latest random action (CR 705, 706).
+    if super::random_outcome_unit_starts(cursor) {
+        return super::recognize_random_outcome_count(cursor);
+    }
+    // `time this creature has attacked this game` (CR 508.1a).
+    if super::source_attack_count_starts(cursor) {
+        return super::recognize_source_attack_count(cursor);
     }
     // `storage counter removed this way`, `cards exiled this way` before any
     // earlier action: the number this activation's cost chose (CR 601.2h).

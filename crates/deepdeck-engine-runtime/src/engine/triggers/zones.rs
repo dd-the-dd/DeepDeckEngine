@@ -564,7 +564,7 @@ impl GameEngine {
         self.restore_departure_linked_copies(&left.instance_id);
         let sources = captured;
         let departure_power = captured_power.unwrap_or_else(|| self.current_power(left));
-        let decisions = BTreeMap::from([
+        let mut decisions = BTreeMap::from([
             (
                 "triggeringPermanentId".to_string(),
                 Value::String(left.instance_id.clone()),
@@ -581,11 +581,47 @@ impl GameEngine {
                 "triggeringPermanentWasAttacking".to_string(),
                 Value::Bool(left.flags.get("attacking").copied().unwrap_or(false)),
             ),
+            // The departed permanent as it last existed on the battlefield,
+            // the same last-known record a death writes (CR 603.10a): an
+            // intervening `if it had counters on it` reads these.
+            (
+                "triggeringPermanentOwner".to_string(),
+                Value::String(left.owner.clone()),
+            ),
+            (
+                "triggeringPermanentToughness".to_string(),
+                Value::from(self.current_toughness(left)),
+            ),
+            (
+                "triggeringPermanentCounterCount".to_string(),
+                Value::from(left.counters.values().copied().sum::<i32>()),
+            ),
+            (
+                "triggeringPermanentCounters".to_string(),
+                serde_json::to_value(&left.counters).unwrap_or(Value::Null),
+            ),
+            (
+                "triggeringPermanentFlags".to_string(),
+                serde_json::to_value(&left.flags).unwrap_or(Value::Null),
+            ),
+            (
+                "triggeringPermanentWasCreature".to_string(),
+                Value::Bool(self.permanent_is_creature(left)),
+            ),
+            (
+                "triggeringPermanentWasToken".to_string(),
+                Value::Bool(left.definition.is_token),
+            ),
             (
                 "leftBattlefieldDestination".to_string(),
                 Value::String(destination.to_string()),
             ),
         ]);
+        // CR 400.7: the departed object is no longer the incarnation the
+        // event saw. Capture that now, as putting the trigger on the stack
+        // would, so the intervening `if` (CR 603.4) reads its last-known
+        // record instead of looking for it on the battlefield.
+        self.capture_event_object(&mut decisions);
         if let Err(error) = self.enqueue_delayed_zone_change_triggers(left, destination, &decisions)
         {
             self.defer_quantity_failure(error);
@@ -607,10 +643,12 @@ impl GameEngine {
                 .filter(|rule| {
                     triggered_rule_supported(rule)
                         && rule.get("condition").is_none_or(|condition| {
+                            // CR 603.4: the intervening `if` sees the
+                            // departure record it is published with.
                             self.condition_value_with_source(
                                 condition,
                                 &source.controller,
-                                &BTreeMap::new(),
+                                &decisions,
                                 Some(&source),
                             )
                         })

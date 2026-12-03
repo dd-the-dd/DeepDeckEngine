@@ -516,9 +516,7 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         }
         Some("grantProtection") => {
             static_object_selector_supported(&modifier["objects"])
-                && modifier["from"]
-                    .as_array()
-                    .is_some_and(|values| !values.is_empty() && values.iter().all(Value::is_string))
+                && protection_qualities_supported(&modifier["from"])
         }
         Some("grantReplicate") => {
             value_kind(&modifier["spells"]) == Some("spells")

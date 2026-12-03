@@ -1213,7 +1213,7 @@
         "cardName": "Generic Casting Keyword Source",
         "typeLine": "Creature — Sphinx",
         "manaCost": "{2}",
-        "oracleText": "Hexproof from monocolored",
+        "oracleText": "Hexproof from permanents",
         "layout": "normal",
         "faces": []
       },

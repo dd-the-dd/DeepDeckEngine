@@ -192,6 +192,184 @@ pub(in crate::oracle::canonical) fn finite_clause_verb(
         })
 }
 
+/// What a continuous change of the previous action can alter in the
+/// objects it affects, and so which object-query atoms may stop (or start)
+/// matching them once it applies.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct ChangedCharacteristics {
+    /// Power and toughness (CR 613.4).
+    statistics: bool,
+    /// Keywords and abilities (CR 613.1f).
+    abilities: bool,
+    /// Types, colors, names and every other characteristic (a type change,
+    /// a copy, CR 613.1a-e).
+    characteristics: bool,
+}
+
+/// Whether membership in `predicate` is unaffected by `changed`: a
+/// coordinated predicate (`... get -2/-2 and lose flying`) then names the
+/// same objects the first action affected when it is evaluated again at the
+/// same resolution (CR 611.2c). Any atom whose truth the change could alter
+/// (or whose dependency is not stated) makes it unstable.
+fn membership_stable(predicate: &super::ObjectPredicate, changed: ChangedCharacteristics) -> bool {
+    use super::ObjectPredicate as Atom;
+    match predicate {
+        Atom::Not(operand) => membership_stable(operand, changed),
+        Atom::Intersection(operands) | Atom::Union(operands) => operands
+            .iter()
+            .all(|operand| membership_stable(operand, changed)),
+        // Identity, zone, status, designation, ownership and counters are
+        // not characteristics a stat, ability or type change modifies.
+        Atom::IsCommander
+        | Atom::IsToken
+        | Atom::ObjectKind(_)
+        | Atom::Status(_)
+        | Atom::Designation(_)
+        | Atom::OwnedByAbilityController { .. }
+        | Atom::HasCounter(_) => true,
+        Atom::HasKeyword(_) => !changed.abilities && !changed.characteristics,
+        Atom::CardType(_)
+        | Atom::Subtype(_)
+        | Atom::Color(_)
+        | Atom::ColorQuantity(_)
+        | Atom::Supertype(_)
+        | Atom::ExactManaCost(_)
+        | Atom::PermanentCard
+        | Atom::ChosenCreatureType
+        | Atom::ChosenColor => !changed.characteristics,
+        // A numeric property (power, toughness, mana value) is stable only
+        // when the action changes no characteristic at all (a damage
+        // clause).
+        Atom::NumericComparison { .. } => {
+            !(changed.statistics || changed.abilities || changed.characteristics)
+        }
+        // A qualifier (superlatives, parameters), a relation (a name) or a
+        // characteristic batch: not proven stable.
+        Atom::Qualifier(_) | Atom::Relation(_) | Atom::CharacteristicBatch(_) => false,
+    }
+}
+
+/// The subject operand of an action whose predicate a coordinated verb
+/// phrase may share, with what that action changes.
+fn chainable_subject(
+    effect: &super::LocalEffectNode,
+) -> Option<(&super::PermanentOperandNode, ChangedCharacteristics)> {
+    use super::LocalEffectNode as Effect;
+    match effect {
+        Effect::ModifyStats(node) => Some((
+            &node.targets,
+            ChangedCharacteristics {
+                statistics: true,
+                abilities: !node.keywords.is_empty() || !node.abilities.is_empty(),
+                characteristics: false,
+            },
+        )),
+        Effect::TemporaryKeywordGrant(node) => Some((
+            &node.objects,
+            ChangedCharacteristics {
+                // A granted quoted ability may itself change power and
+                // toughness (CR 613.4c).
+                statistics: !node.abilities.is_empty(),
+                abilities: true,
+                characteristics: false,
+            },
+        )),
+        Effect::BecomeTypes(node) => Some((
+            &node.objects,
+            ChangedCharacteristics {
+                statistics: true,
+                abilities: true,
+                characteristics: true,
+            },
+        )),
+        // `NAME deals 2 damage to target player and gains indestructible`:
+        // the damage source is the clause's subject; damage changes no
+        // characteristic of it.
+        Effect::DealDamage(node) => Some((&node.source, ChangedCharacteristics::default())),
+        _ => None,
+    }
+}
+
+/// Verb ellipsis of the subject (`SUBJECT VP and VP`): the operand a
+/// predicate after `and` shares with the previous action, when that action
+/// is a continuous change (or a damage clause) of a typed object subject.
+///
+/// - one declared target names the same slot; a plural slot names the whole
+///   declared set (`Up to two target creatures each get +1/+0 until end of
+///   turn and can't be blocked this turn`, CR 115.1, 608.2c);
+/// - a source, anaphor or bound object names the same object;
+/// - a collection (`Attacking creatures with flying get -2/-2 and lose
+///   flying`) is the same query when the previous change cannot alter its
+///   membership (`membership_stable`) and it declares nothing itself; a
+///   query whose controller is a declared target would declare it again.
+///
+/// The singular proven antecedent stays the sequence's `verb_chain_subject`;
+/// this operand covers the subjects that reference cannot name. `None`
+/// makes no claim: the coordinated clause is read on its own.
+pub(in crate::oracle::canonical) fn verb_chain_operand(
+    connector: Option<&EffectConnector>,
+    previous: Option<&super::LocalEffectNode>,
+    previous_index: usize,
+) -> Option<super::PermanentOperandNode> {
+    use super::{PermanentEffectReference as Reference, PermanentOperandNode as Operand};
+    if connector != Some(&EffectConnector::And) {
+        return None;
+    }
+    let (subject, changed) = chainable_subject(previous?)?;
+    match subject {
+        Operand::Targets(targets) => {
+            let [slot] = targets.slots.as_slice() else {
+                return None;
+            };
+            if !super::selector_guarantees_permanent(&slot.selector) {
+                return None;
+            }
+            let binding = super::TargetBinding {
+                effect_index: previous_index,
+                slot_index: 0,
+            };
+            Some(Operand::BoundReference(if slot.cardinality.maximum > 1 {
+                Reference::TargetSet(binding)
+            } else {
+                Reference::Target(binding)
+            }))
+        }
+        Operand::BoundReference(_) | Operand::Reference(_) => Some(subject.clone()),
+        Operand::Collection { objects, .. } => {
+            let declares_player = matches!(
+                objects.controller,
+                Some(super::ObjectControllerScope::Player(
+                    super::RelatedPlayer::DeclaredTarget { .. }
+                ))
+            );
+            (!declares_player && membership_stable(&objects.predicate, changed))
+                .then(|| subject.clone())
+        }
+        Operand::Chosen(_) => None,
+    }
+}
+
+/// The subject a coordinated predicate shares (`... and gains flying`, `...
+/// and can't be blocked this turn`): the sequence's proven singular
+/// antecedent, else the previous action's typed operand.
+pub(in crate::oracle::canonical) fn chained_subject(
+    context: &super::EffectRecognitionContext,
+) -> Option<super::PermanentOperandNode> {
+    use super::{PermanentEffectReference as Reference, PermanentOperandNode as Operand};
+    match context.verb_chain_subject {
+        Some(Reference::Source(source)) => Some(Operand::Reference(source)),
+        Some(reference) => Some(Operand::BoundReference(reference)),
+        None => context.verb_chain_operand.clone(),
+    }
+}
+
+/// Whether the sequence installed a shared subject for this action.
+pub(in crate::oracle::canonical) fn verb_chain_active(
+    context: &super::EffectRecognitionContext,
+) -> bool {
+    context.verb_chain_subject.is_some() || context.verb_chain_operand.is_some()
+}
+
 #[cfg(test)]
 #[path = "connector_tests.rs"]
 mod tests;

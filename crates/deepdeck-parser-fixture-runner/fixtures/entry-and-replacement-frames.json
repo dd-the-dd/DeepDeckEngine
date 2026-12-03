@@ -247,16 +247,9 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 2,
-            "code": "oracle_machine_failure",
-            "state": "effect.add-any-color-mana.mana-noun",
-            "found": "amount"
-          }
-        ],
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
         "abilities": [
           {
             "index": 0,
@@ -270,6 +263,25 @@
               {
                 "pointer": "/replacement/0/decisionId",
                 "equals": "chosenCreatureType"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "addMana"
+              },
+              {
+                "pointer": "/effects/0/mana/kind",
+                "equals": "chooseColor"
+              },
+              {
+                "pointer": "/effects/1",
+                "absent": true
               }
             ]
           }

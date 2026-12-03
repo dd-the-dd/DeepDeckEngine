@@ -118,6 +118,11 @@ pub(in crate::oracle::canonical) fn read_damage_arguments(
     policy: DamageArguments<'_>,
 ) -> MachineResult<DamageClauseArguments> {
     Ok(match policy {
+        // `AMOUNT damage divided ... among TARGETS` (CR 601.2d): the same
+        // amount with a division tail in place of `to RECIPIENTS`.
+        DamageArguments::Effect if divided_damage_starts(cursor) => {
+            DamageClauseArguments::Effect(recognize_divided_damage_arguments(cursor)?)
+        }
         DamageArguments::Effect => {
             DamageClauseArguments::Effect(recognize_damage_effect_arguments(cursor)?)
         }
@@ -163,6 +168,122 @@ pub(in crate::oracle::canonical) fn read_damage_arguments(
             cursor.consume("damage")?;
             DamageClauseArguments::Amount(amount)
         }
+    })
+}
+
+/// How damage dealt among a declared target slot is apportioned (CR
+/// 601.2d): the division is fixed when the targets are declared and is not
+/// changed when a target becomes illegal (CR 608.2b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum DamageDivision {
+    /// `divided as you choose`: the controller announces each target's
+    /// share with the targets, at least 1 damage each.
+    Chosen,
+    /// `divided evenly, rounded down`: each declared target is dealt the
+    /// amount divided by the number of declared targets, rounded down.
+    EvenlyRoundedDown,
+}
+
+/// `divided POLICY among TARGETS`: one declared target slot sharing the
+/// damage amount of its frame.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct DividedDamageNode {
+    pub targets: super::TargetListNode,
+    pub division: DamageDivision,
+}
+
+/// True when the amount of the effect frame is followed by `damage
+/// divided`: a lexical probe that stops at the clause punctuation.
+fn divided_damage_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let mut offset = 0;
+    while let Some(raw) = cursor.peek_ahead(offset) {
+        if matches!(raw, "." | "," | ";" | ":") {
+            return false;
+        }
+        if raw.eq_ignore_ascii_case("damage") {
+            return cursor
+                .peek_ahead(offset + 1)
+                .is_some_and(|next| next.eq_ignore_ascii_case("divided"));
+        }
+        offset += 1;
+    }
+    false
+}
+
+/// The division tail of the effect frame (CR 601.2d):
+///
+/// ```text
+/// Divided  := AMOUNT "damage" "divided" Policy "among" Cardinals? TargetList
+/// Policy   := "as" "you" "choose"
+///           | "evenly" "," "rounded" "down" ","
+/// Cardinals := N ("," N)* "," "or"        -- `one, two, or three targets`
+/// ```
+///
+/// The amount is the shared numeric expression and the slot the shared
+/// target list with its declared count (`any number of`, `up to N`, `X`).
+/// Exactly one damageable slot receives the shares; with a chosen division
+/// each declared target is dealt at least 1, so a literal amount bounds the
+/// required number of targets.
+pub(in crate::oracle::canonical) fn recognize_divided_damage_arguments(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<DamageEffectArguments> {
+    cursor.enter("effect.damage.divided.amount");
+    let amount = super::recognize_numeric_expression(cursor, None)?;
+    cursor.enter("effect.damage.divided.resource");
+    cursor.consume("damage")?;
+    cursor.enter("effect.damage.divided.policy");
+    cursor.consume("divided")?;
+    let division = if peek_is(cursor, "as") {
+        cursor.consume_phrase(&["as", "you", "choose"])?;
+        DamageDivision::Chosen
+    } else if peek_is(cursor, "evenly") {
+        cursor.consume_phrase(&["evenly", ",", "rounded", "down", ","])?;
+        DamageDivision::EvenlyRoundedDown
+    } else {
+        return Err(cursor.fail("`as you choose` or `evenly, rounded down,`"));
+    };
+    cursor.enter("effect.damage.divided.among");
+    cursor.consume("among")?;
+    cursor.enter("effect.damage.divided.cardinals");
+    let enumerated_minimum = super::recognize_cardinal_enumeration(cursor)?;
+    cursor.enter("effect.damage.divided.targets");
+    let mut targets =
+        super::recognize_target_list_with_counts(cursor, super::TargetCountSupport::Expressed)?;
+    cursor.enter("effect.damage.divided.target-slot");
+    let [slot] = targets.slots.as_mut_slice() else {
+        return Err(cursor.fail("one target declaration that receives the divided damage"));
+    };
+    cursor.require(
+        super::damage_target_supported(&slot.selector),
+        "a player, any target, or a damageable permanent selector",
+    )?;
+    // A literal count is the slot's historical literal cardinality; `X`,
+    // `up to X` and `any number of` stay typed for the lowering.
+    if let Some(literal) = slot.count.as_ref().and_then(super::TargetCount::literal) {
+        slot.cardinality = literal;
+        slot.count = None;
+    }
+    if let Some(minimum) = enumerated_minimum {
+        cursor.require(
+            slot.count.is_none()
+                && minimum < slot.cardinality.minimum
+                && slot.cardinality.minimum == slot.cardinality.maximum,
+            "an increasing enumeration of target counts (`one, two, or three`)",
+        )?;
+        slot.cardinality.minimum = minimum;
+    }
+    if division == DamageDivision::Chosen
+        && slot.count.is_none()
+        && let NumericExpression::Atom(super::NumericAtom::Integer(value)) = &amount
+    {
+        cursor.require(
+            i64::from(slot.cardinality.minimum) <= *value,
+            "no more required targets than damage to divide",
+        )?;
+    }
+    Ok(DamageEffectArguments {
+        amount,
+        recipient: super::DamageRecipientNode::Divided(DividedDamageNode { targets, division }),
     })
 }
 

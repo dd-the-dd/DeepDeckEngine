@@ -116,6 +116,7 @@ pub(in crate::oracle::canonical) fn moves_cards_to_or_from_library(
             | CardActionNode::ChooseFromZone(_)
             | CardActionNode::ChooseHidden(_)
             | CardActionNode::GrantKeyword(_)
+            | CardActionNode::PerpetualChange(_)
             | CardActionNode::ChooseTargetCards(_)
             | CardActionNode::Copy { .. }
             | CardActionNode::Permit(_) => false,
@@ -310,24 +311,61 @@ pub(in crate::oracle::canonical) struct ManaProgramFacts {
     immediate_mana_actions: usize,
     first_action_produces_mana: bool,
     moves_library: bool,
+    /// `Choose a color. Add ... of that color ...`: the choice is the color
+    /// decision of the production that reads it (CR 106.1b, 608.2d).
+    leading_color_choice: bool,
+    /// Whether the lowering folded that choice into the production.
+    color_choice_folded: bool,
+}
+
+/// Whether a production reads the color chosen on resolution.
+fn production_reads_resolution_color(effect: &AddManaEffectNode) -> bool {
+    match effect {
+        AddManaEffectNode::Qualified { production, .. } => {
+            production_reads_resolution_color(production)
+        }
+        AddManaEffectNode::Constrained(node) => node.reads_resolution_color(),
+        _ => false,
+    }
 }
 
 impl ManaProgramFacts {
     pub(in crate::oracle::canonical) fn from_effect_sequence(
         sequence: &EffectSequenceNode,
     ) -> Self {
+        let leading_color_choice = matches!(
+            sequence.effects.as_slice(),
+            [
+                LocalEffectNode::Choose(ChooseInstructionNode {
+                    domain: ChoiceDomainNode::Color,
+                    ..
+                }),
+                LocalEffectNode::AddMana(production),
+                ..
+            ] if production_reads_resolution_color(production)
+        );
         Self {
             immediate_mana_actions: sequence
                 .effects
                 .iter()
                 .filter(|effect| produces_mana_while_resolving(effect))
                 .count(),
-            first_action_produces_mana: sequence
-                .effects
-                .first()
-                .is_some_and(produces_mana_while_resolving),
+            first_action_produces_mana: leading_color_choice
+                || sequence
+                    .effects
+                    .first()
+                    .is_some_and(produces_mana_while_resolving),
             moves_library: sequence.effects.iter().any(moves_cards_to_or_from_library),
+            leading_color_choice,
+            color_choice_folded: false,
         }
+    }
+
+    /// Records whether the lowering folded a leading color choice into the
+    /// production (`fold_resolution_color_into_production`).
+    pub(in crate::oracle::canonical) fn with_folded_color_choice(mut self, folded: bool) -> Self {
+        self.color_choice_folded = folded;
+        self
     }
 
     /// The caller has already established an activated, non-loyalty
@@ -362,6 +400,11 @@ pub(in crate::oracle::canonical) fn require_supported_mana_program(
         facts.immediate_mana_actions == 1 && facts.first_action_produces_mana,
         "one immediate mana-production action before its non-mana followups; the current mana backend cannot sequence multiple or later production actions",
     )?;
+    cursor.enter("program.mana.backend-color-choice");
+    cursor.require(
+        !facts.leading_color_choice || facts.color_choice_folded,
+        "a leading color choice whose only reader is the production after it",
+    )?;
     require_supported_mana_cost_context(cursor, costs)
 }
 
@@ -391,6 +434,66 @@ pub(in crate::oracle::canonical) fn require_supported_mana_cost_context(
         }),
         "battlefield mana costs without an unresolved variable payment; hand-zone, graveyard-zone and variable mana activation support require backend context",
     )
+}
+
+/// `Choose a color. Add N mana of that color` (CR 106.1b, 608.2d): a color
+/// choice whose only reader is the production right after it is that
+/// production's own color decision, exactly the ordinary `chooseColor`
+/// production (its amount may still read the chosen color: devotion to
+/// that color). Folds the pair into that one production and returns whether
+/// it did; any other reader of the color keeps both instructions.
+pub(in crate::oracle::canonical) fn fold_resolution_color_into_production(
+    effects: &mut Vec<Value>,
+) -> bool {
+    let Some(index) = effects.iter().position(|effect| {
+        effect["kind"].as_str() == Some("chooseColor")
+            && effect["id"].as_str()
+                == Some(crate::oracle::contextual_binding::RESOLUTION_COLOR_DECISION)
+    }) else {
+        return false;
+    };
+    let Some(production) = effects.get(index + 1) else {
+        return false;
+    };
+    if production["kind"].as_str() != Some("addMana")
+        || production["player"] != effects[index]["player"]
+    {
+        return false;
+    }
+    let Some(folded) = chosen_color_production(&production["mana"]) else {
+        return false;
+    };
+    let mut rest = production.clone();
+    rest["mana"] = Value::Null;
+    let other_reader = super::resolution_choice::references_resolution_color(&rest)
+        || effects.iter().enumerate().any(|(at, effect)| {
+            at != index
+                && at != index + 1
+                && super::resolution_choice::references_resolution_color(effect)
+        });
+    if other_reader {
+        return false;
+    }
+    effects[index + 1]["mana"] = folded;
+    effects.remove(index);
+    true
+}
+
+/// The ordinary color choice equal to one one-type group of the chosen
+/// color: `{ kind: chooseColor, amount }`.
+fn chosen_color_production(mana: &Value) -> Option<Value> {
+    if mana["kind"].as_str() != Some(CHOOSE_MANA_GROUPS) || mana.get("distinctGroupTypes").is_some()
+    {
+        return None;
+    }
+    let [group] = mana["groups"].as_array()?.as_slice() else {
+        return None;
+    };
+    (group["distribution"].as_str() == Some("oneType")
+        && group["types"]["kind"].as_str() == Some("chosenColor")
+        && group["types"]["decisionId"].as_str()
+            == Some(crate::oracle::contextual_binding::RESOLUTION_COLOR_DECISION))
+    .then(|| json!({ "kind": "chooseColor", "amount": group["amount"].clone() }))
 }
 
 #[cfg(test)]

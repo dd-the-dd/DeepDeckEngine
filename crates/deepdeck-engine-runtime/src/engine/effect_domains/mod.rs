@@ -107,6 +107,11 @@ enum Domain {
 }
 
 fn domain(effect: &Value) -> Option<Domain> {
+    // A perpetual change of any primitive kind (Alchemy) is a change of the
+    // card itself in any zone (`perpetual_modifications.rs`).
+    if super::perpetual_modifications::routes_effect(effect) {
+        return Some(Domain::CharacteristicLayers);
+    }
     match value_kind(effect) {
         Some(
             "forEachObject" | "repeatEffects" | "chooseOneEffect" | "optionalEffects"
@@ -321,7 +326,7 @@ fn domain(effect: &Value) -> Option<Domain> {
         Some("becomeMonarch" | "takeInitiative" | "temptWithRing" | "skipTurnPart") => {
             Some(Domain::PlayerDesignations)
         }
-        Some("removeFromCombat") => Some(Domain::CombatRemoval),
+        Some("removeFromCombat" | "becomeBlocked") => Some(Domain::CombatRemoval),
         Some("turnPermanentFaceUp" | "turnPermanentFaceDown") => Some(Domain::FaceStatus),
         Some("unattachPermanent") => Some(Domain::Attachment),
         Some("changeRoomDoor") => Some(Domain::RoomDoors),

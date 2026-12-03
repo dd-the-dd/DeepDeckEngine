@@ -321,7 +321,7 @@
       }
     },
     {
-      "id": "known-gap-graveyard-shovel-exact-exiled-card-condition",
+      "id": "graveyard-shovel-exact-exiled-card-condition",
       "request": {
         "cardName": "Graveyard Shovel",
         "typeLine": "Artifact",
@@ -331,12 +331,38 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "condition.sentence.object.antecedent"
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/2/condition/object",
+                "equals": {
+                  "kind": "decisionResult",
+                  "decisionId": "chosenZoneCards"
+                }
+              },
+              {
+                "pointer": "/effects/2/condition/where",
+                "equals": {
+                  "kind": "cardTypeContains",
+                  "value": "Creature"
+                }
+              }
+            ]
           }
         ]
       }

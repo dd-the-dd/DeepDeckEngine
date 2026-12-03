@@ -16,9 +16,21 @@ use super::{
 /// recorded, because the acting player always chooses.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct PlayerSacrificeActionNode {
+    /// The stated count of a chosen sacrifice; zero (never read) for
+    /// `PlayerSacrificeSelection::Every`.
     pub count: NumericExpression,
     pub object: ObjectQueryNode,
     pub explicit_choice: bool,
+    pub selection: PlayerSacrificeSelection,
+}
+
+/// Whether the acting player chooses `count` permanents of the query, or
+/// sacrifices every one of them with no choice (`sacrifices all creatures
+/// they control`, CR 701.21a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum PlayerSacrificeSelection {
+    Chosen,
+    Every,
 }
 
 pub(in crate::oracle::canonical::automata) fn recognize_player_sacrifice_action(
@@ -38,6 +50,20 @@ pub(in crate::oracle::canonical::automata) fn recognize_player_sacrifice_action_
     })?;
     cursor.enter("player-sacrifice.chooser");
     let explicit_choice = recognize_acting_player_choice_marker(cursor)?;
+    // `sacrifices all QUERY they control`: no choice is made.
+    if let SacrificeEffectNode::Every { object } = action.operand {
+        cursor.enter("player-sacrifice.every");
+        cursor.require(
+            !explicit_choice,
+            "no chooser for a sacrifice of every matching permanent",
+        )?;
+        return Ok(PlayerSacrificeActionNode {
+            count: NumericExpression::from(0),
+            object,
+            explicit_choice,
+            selection: PlayerSacrificeSelection::Every,
+        });
+    }
     let SacrificeEffectNode::Selected {
         mut object,
         count: SelectionCount::Exactly(count),
@@ -62,5 +88,6 @@ pub(in crate::oracle::canonical::automata) fn recognize_player_sacrifice_action_
         count,
         object,
         explicit_choice,
+        selection: PlayerSacrificeSelection::Chosen,
     })
 }

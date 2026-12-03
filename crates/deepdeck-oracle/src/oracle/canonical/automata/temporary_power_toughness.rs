@@ -105,6 +105,18 @@ pub(in crate::oracle::canonical) fn recognize_temporary_power_toughness_subject<
             }
             TemporaryPowerToughnessState::Delta => {
                 cursor.enter("effect.temporary-power-toughness.delta");
+                // `gets an additional +2/+2`: one more independent stat
+                // change of the same size (CR 613.4c); `additional` restates
+                // that an earlier change already applies, it adds nothing.
+                if cursor
+                    .peek()
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("an"))
+                    && cursor
+                        .peek_ahead(1)
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case("additional"))
+                {
+                    cursor.consume_phrase(&["an", "additional"])?;
+                }
                 delta = Some(recognize_signed_numeric_power_toughness_delta(cursor)?);
                 TemporaryPowerToughnessState::OptionalKeywordGrant
             }
@@ -118,6 +130,9 @@ pub(in crate::oracle::canonical) fn recognize_temporary_power_toughness_subject<
                         .peek()
                         .is_some_and(|raw| raw.eq_ignore_ascii_case("and"))
                     && gain_verb_at(cursor, 1)
+                    // `and gain all creature types` is a subtype change of
+                    // the same subject: the verb chain reads it.
+                    && !super::become_types::creature_types_gain_at(cursor, 1)
                 {
                     cursor.consume("and")?;
                     let action = cursor.consume_type("actionWord")?;

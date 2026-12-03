@@ -34,9 +34,9 @@ fn banding_after_first_strike_is_the_reported_item() {
 #[test]
 fn a_later_parameterized_item_or_the_separator_is_reported() {
     // The hexproof-from reader owns its quality and names the one it rejects.
-    let (state, found) = failure("Flying, hexproof from multicolored");
+    let (state, found) = failure("Flying, hexproof from permanents");
     assert_eq!(state, "keyword.protection.quality");
-    assert_eq!(found, "multicolored");
+    assert_eq!(found, "permanents");
     // Every item reads alone and `;` is now a shared list separator
     // (Bayou Dragonfly's printed form), so the whole line compiles.
     let parsed = parse_oracle_card(OracleCardParseRequest {

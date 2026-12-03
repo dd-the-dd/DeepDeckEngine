@@ -821,7 +821,9 @@ pub(in crate::oracle::canonical) fn actor_event_history_starts(
 
 /// `this turn` or `last turn`. A result of this program (`this way`) is an
 /// action result, never a turn history: mixing both scopes fails here.
-fn recognize_history_scope(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<HistoryScope> {
+pub(in crate::oracle::canonical) fn recognize_history_scope(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<HistoryScope> {
     cursor.enter("condition.history.scope");
     if word_is(cursor, 0, "this") && word_is(cursor, 1, "combat") {
         cursor.consume_phrase(&["this", "combat"])?;
@@ -861,7 +863,7 @@ fn history_aggregate(
     }
 }
 
-fn history_node(
+pub(in crate::oracle::canonical) fn history_node(
     pattern: EventHistoryPattern,
     scope: HistoryScope,
     aggregate: HistoryAggregate,
@@ -1600,6 +1602,14 @@ fn object_history_verb_at(cursor: &OracleTokenCursor<'_>) -> Option<(usize, Obje
             {
                 return Some((offset, ObjectHistoryVerb::WasCastWithMode(*mode)));
             }
+            // `was returned to your hand from the battlefield`: the same
+            // departure record as `was put into` a hand (CR 400.7).
+            if is_verb_form(next, VerbLemma::Return, VerbForm::PastParticiple)
+                && word_is(cursor, offset + 2, "to")
+                && (offset + 3..offset + 6).any(|index| word_is(cursor, index, "hand"))
+            {
+                return Some((offset, ObjectHistoryVerb::PutIntoHand));
+            }
             if is_verb_form(next, VerbLemma::Put, VerbForm::PastParticiple)
                 && word_is(cursor, offset + 2, "into")
             {
@@ -1857,7 +1867,11 @@ pub(in crate::oracle::canonical) fn recognize_object_event_history_atom(
             // battlefield died; a card put there from anywhere arrived.
             consume_current(cursor)?;
             consume_current(cursor)?;
-            cursor.consume("into")?;
+            if word_is(cursor, 0, "to") {
+                cursor.consume("to")?;
+            } else {
+                cursor.consume("into")?;
+            }
             let zone = if verb == ObjectHistoryVerb::PutIntoHand {
                 "hand"
             } else {

@@ -353,6 +353,14 @@ fn recognize_activation_trailer(
     } else {
         None
     };
+    // `{6}{B}: Adapt 4. This ability costs {1} less ... . (If this creature
+    // ...)`: a reminder of a mechanic of the body may follow the reduction
+    // sentence; the body's effects still own it (CR 207.2).
+    if reduction.is_some() {
+        while cursor.peek() == Some("(") {
+            super::recognize_owned_ability_reminder(cursor, effects)?;
+        }
+    }
     cursor.enter("activation.effect-sequence.complete");
     cursor.finish()?;
     Ok(ActivationTrailerNode {

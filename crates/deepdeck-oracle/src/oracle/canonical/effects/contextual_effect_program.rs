@@ -98,8 +98,23 @@ fn effects_move_source_from_graveyard(sequence: &EffectSequenceNode) -> bool {
 /// from your hand onto the battlefield`): the ability is activated there.
 fn effects_move_source_from(sequence: &EffectSequenceNode, zone: SourceZone) -> bool {
     sequence.effects.iter().any(|effect| match effect {
-        LocalEffectNode::MoveSource(movement) => movement.from == zone,
+        LocalEffectNode::MoveSource(movement) => {
+            movement.from == zone && !movement.origin_presupposed
+        }
         LocalEffectNode::OptionalSequence(body) => effects_move_source_from(body, zone),
+        _ => false,
+    })
+}
+
+/// An effect moves the ability's source card out of a zone it does not
+/// write (`return this card to your hand`): the zone must be proved by
+/// something else, here the activation costs.
+fn effects_presuppose_source_zone(sequence: &EffectSequenceNode, zone: SourceZone) -> bool {
+    sequence.effects.iter().any(|effect| match effect {
+        LocalEffectNode::MoveSource(movement) => {
+            movement.from == zone && movement.origin_presupposed
+        }
+        LocalEffectNode::OptionalSequence(body) => effects_presuppose_source_zone(body, zone),
         _ => false,
     })
 }
@@ -119,6 +134,14 @@ fn activation_zone_from_costs(
     cursor.require(
         !(needs_hand && needs_battlefield) && !(needs_graveyard && (needs_hand || needs_battlefield)),
         "one coherent source zone: discard-self costs require hand, exile-self costs require graveyard, while tap-self and sacrifice-self costs require battlefield",
+    )?;
+    // `{4}{G}: Return this card to your hand.`: an unwritten origin proves
+    // no activation zone; without a cost or a written origin proving the
+    // graveyard, where the ability is activated is unknown.
+    cursor.enter("program.activation.source-zone-unproved");
+    cursor.require(
+        needs_graveyard || !effects_presuppose_source_zone(effects, SourceZone::Graveyard),
+        "an activation zone proved by a cost or a written origin (`from your graveyard`) for a source moved from an unwritten zone",
     )?;
     Ok(if needs_hand {
         Some("hand")
@@ -858,10 +881,11 @@ fn lower_native_ability_body(
         Ok(steps) => steps,
         Err(attempt) => return attempt,
     };
-    let lowered = match concatenate_program_steps(cursor, steps) {
+    let mut lowered = match concatenate_program_steps(cursor, steps) {
         Ok(lowered) => lowered,
         Err(failure) => return EffectProgramParseAttempt::FailedSupport(failure),
     };
+    let color_choice_folded = fold_resolution_color_into_production(&mut lowered.effects);
     let mut decisions = costs
         .as_ref()
         .map(lower_activation_cost_decisions)
@@ -871,7 +895,8 @@ fn lower_native_ability_body(
         let Some(costs) = costs.as_ref() else {
             unreachable!("activated programs retain their parsed activation costs");
         };
-        let facts = ManaProgramFacts::from_effect_sequence(&effects);
+        let facts = ManaProgramFacts::from_effect_sequence(&effects)
+            .with_folded_color_choice(color_choice_folded);
         let requires_target = decisions
             .iter()
             .any(|decision| decision["kind"].as_str() == Some("chooseTargets"));

@@ -90,7 +90,23 @@ fn recognize_coordinated_new_targets(
     }
     cursor.enter("effect.copy-stack-object.coordinated-new-targets");
     cursor.consume("and")?;
-    recognize_copy_new_targets_amendment(cursor, Some(node))
+    // `copy it and you may choose new targets for the copy`: a written
+    // subject of the coordinated permission names the copy instruction's
+    // own player, the `you` of the clause that copies (CR 707.10c).
+    if copy_new_targets_amendment_starts(cursor) {
+        cursor.enter("effect.copy-stack-object.coordinated-new-targets.subject");
+        let (width, written) = cursor.require_value(
+            new_targets_subject(cursor, 0),
+            "the player who copied (`you`)",
+        )?;
+        cursor.require(
+            written == CopyingPlayer::Controller,
+            "a coordinated new-targets permission whose subject is the copying clause's `you`",
+        )?;
+        cursor.advance_to(cursor.position() + width)?;
+        return recognize_new_targets_permission(cursor, node, Some(CopyingPlayer::Controller));
+    }
+    recognize_new_targets_permission(cursor, node, None)
 }
 
 /// `, except ...` after the copied object and its count.
@@ -334,16 +350,57 @@ pub(in crate::oracle::canonical) fn recognize_copy_stack_object_effect(
     recognize_copy_tail(cursor, target, false, false, controller)
 }
 
-/// The copy instruction a following new-targets sentence amends: the last
-/// action written before it, through the program wrappers that only gate
-/// that action (`you may copy it`, `If you do, copy that spell`, CR 608.2c).
+/// The player who copies: the controller of the copy a new-targets
+/// permission names (CR 707.10, 707.10c). The permission's written subject
+/// must name the same player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum CopyingPlayer {
+    /// The ability's controller (`copy that spell`, `you may copy it`).
+    Controller,
+    /// One other player who performs the copy (`that player copies it`,
+    /// `they may copy this spell`, CR 608.2c).
+    OnePerformer,
+    /// Every member of a player set, each copying once (`each other player
+    /// copies that spell`, CR 101.4).
+    EachPerformer,
+}
+
+/// The copying player a performer names (`performer.rs`): a set of players
+/// copies once per member, any other performer is one player.
+fn performer_copier(performer: &super::PerformerNode) -> CopyingPlayer {
+    match performer {
+        super::PerformerNode::Population { .. }
+        | super::PerformerNode::FilteredPopulation(_)
+        | super::PerformerNode::DeclaredPlayers { .. }
+        | super::PerformerNode::BoundPlayers(_)
+        | super::PerformerNode::EachAffectedObject { .. } => CopyingPlayer::EachPerformer,
+        super::PerformerNode::Player(_)
+        | super::PerformerNode::SeatNeighbor(_)
+        | super::PerformerNode::Chosen { .. }
+        | super::PerformerNode::LinkedExileOwner => CopyingPlayer::OnePerformer,
+    }
+}
+
+/// The copy instruction a following new-targets sentence amends and the
+/// player who copies: the last action written before it, through the
+/// program wrappers that only gate that action (`you may copy it`, `If you
+/// do, copy that spell`, CR 608.2c) and through a performer (`that player
+/// copies it`), whose own `you` is the performer.
 pub(in crate::oracle::canonical) fn last_copy_instruction_mut(
     effects: &mut [super::LocalEffectNode],
-) -> Option<&mut CopyStackObjectEffectNode> {
+) -> Option<(&mut CopyStackObjectEffectNode, CopyingPlayer)> {
     match effects.last_mut()? {
-        super::LocalEffectNode::CopyStackObject(copy) => Some(copy),
+        super::LocalEffectNode::CopyStackObject(copy) => Some((copy, CopyingPlayer::Controller)),
         super::LocalEffectNode::OptionalSequence(sequence) => {
             last_copy_instruction_mut(&mut sequence.effects)
+        }
+        super::LocalEffectNode::Performed(performed) => {
+            let copier = performer_copier(&performed.performer);
+            // The performed action is read in the performer's person: its
+            // controller copy is the performer's.
+            last_copy_instruction_mut(std::slice::from_mut(performed.effect.as_mut()))
+                .filter(|(_, inner)| *inner == CopyingPlayer::Controller)
+                .map(|(copy, _)| (copy, copier))
         }
         _ => None,
     }
@@ -353,7 +410,7 @@ pub(in crate::oracle::canonical) fn last_copy_instruction_mut(
 /// holds the copy instruction.
 pub(in crate::oracle::canonical) fn last_program_copy_instruction_mut(
     program: &mut super::EffectProgramNode,
-) -> Option<&mut CopyStackObjectEffectNode> {
+) -> Option<(&mut CopyStackObjectEffectNode, CopyingPlayer)> {
     match program {
         super::EffectProgramNode::Sequence(sequence) => {
             last_copy_instruction_mut(&mut sequence.effects)
@@ -399,12 +456,37 @@ fn choose_new_targets_width(cursor: &OracleTokenCursor<'_>, offset: usize) -> Op
     }
 }
 
-/// True at `you may choose new targets for` / `you may choose a new target
-/// for`.
+/// The written subject of a new-targets permission at `offset`: its width
+/// and the copying player it names. `you` is the ability's controller; `they`,
+/// `that player` and `the player` name the one player who copied; `each of
+/// those players` every member of the copying set (CR 707.10c).
+fn new_targets_subject(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<(usize, CopyingPlayer)> {
+    if words_at(cursor, offset, &["you"]) {
+        Some((1, CopyingPlayer::Controller))
+    } else if words_at(cursor, offset, &["they"]) {
+        Some((1, CopyingPlayer::OnePerformer))
+    } else if words_at(cursor, offset, &["that", "player"])
+        || words_at(cursor, offset, &["the", "player"])
+    {
+        Some((2, CopyingPlayer::OnePerformer))
+    } else if words_at(cursor, offset, &["each", "of", "those", "players"]) {
+        Some((4, CopyingPlayer::EachPerformer))
+    } else {
+        None
+    }
+}
+
+/// True at `SUBJECT may choose new targets for` / `SUBJECT may choose a new
+/// target for`, the subject being one [`new_targets_subject`] reads.
 pub(in crate::oracle::canonical) fn copy_new_targets_amendment_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
-    words_at(cursor, 0, &["you", "may"]) && choose_new_targets_width(cursor, 2).is_some()
+    new_targets_subject(cursor, 0).is_some_and(|(width, _)| {
+        words_at(cursor, width, &["may"]) && choose_new_targets_width(cursor, width + 1).is_some()
+    })
 }
 
 /// `may choose a new target for ...` after `and`: the permission shares the
@@ -414,25 +496,45 @@ fn shared_subject_new_targets_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     words_at(cursor, 0, &["may"]) && choose_new_targets_width(cursor, 1).is_some()
 }
 
-/// Reads `you may choose new targets for the copy|copies.` and applies it to
-/// the copy instruction it follows. The noun agrees with the number of copies
-/// the instruction creates; the sentence terminator stays with the enclosing
-/// sequence.
+/// Reads `SUBJECT may choose new targets for the copy|copies.` and applies
+/// it to the copy instruction it follows. The subject names the player who
+/// copied (CR 707.10c): `you` the controller's copy, `that player` / `they`
+/// one performer's, `each of those players` a player set's. The noun agrees
+/// with the number of copies the instruction creates; the sentence
+/// terminator stays with the enclosing sequence.
 pub(in crate::oracle::canonical) fn recognize_copy_new_targets_amendment(
     cursor: &mut OracleTokenCursor<'_>,
-    antecedent: Option<&mut CopyStackObjectEffectNode>,
+    antecedent: Option<(&mut CopyStackObjectEffectNode, CopyingPlayer)>,
 ) -> MachineResult<()> {
     cursor.enter("effect.copy-stack-object.new-targets");
-    let antecedent = antecedent.ok_or_else(|| {
+    let (antecedent, copier) = antecedent.ok_or_else(|| {
         cursor.fail("a copy instruction in the preceding sentence for the new-targets permission")
     })?;
+    cursor.enter("effect.copy-stack-object.new-targets.subject");
+    let (width, written) = cursor.require_value(
+        new_targets_subject(cursor, 0),
+        "the player who copied (`you`, `that player`, `they`, `each of those players`)",
+    )?;
+    cursor.require(
+        written == copier,
+        "a new-targets permission whose subject is the player who copied",
+    )?;
+    cursor.advance_to(cursor.position() + width)?;
+    recognize_new_targets_permission(cursor, antecedent, Some(copier))
+}
+
+/// `may choose new targets for the copy|copies` once its subject is read
+/// (or shared with the copy instruction, `copier` then `None`).
+fn recognize_new_targets_permission(
+    cursor: &mut OracleTokenCursor<'_>,
+    antecedent: &mut CopyStackObjectEffectNode,
+    copier: Option<CopyingPlayer>,
+) -> MachineResult<()> {
+    cursor.enter("effect.copy-stack-object.new-targets.permission");
     cursor.require(
         !antecedent.may_choose_new_targets,
         "one new-targets permission for the copy",
     )?;
-    if words_at(cursor, 0, &["you"]) {
-        cursor.consume("you")?;
-    }
     cursor.consume("may")?;
     let width = cursor.require_value(
         choose_new_targets_width(cursor, 0),
@@ -440,11 +542,16 @@ pub(in crate::oracle::canonical) fn recognize_copy_new_targets_amendment(
     )?;
     cursor.advance_to(cursor.position() + width)?;
     cursor.enter("effect.copy-stack-object.new-targets.object");
-    let determiner = if words_at(cursor, 0, &["that"]) || words_at(cursor, 0, &["those"]) {
-        cursor.peek().unwrap_or_default().to_owned()
-    } else {
-        "the".to_string()
-    };
+    // `their copy` is each performer's own copy; the controller's copy is
+    // never `their`.
+    let possessive = copier.is_some_and(|copier| copier != CopyingPlayer::Controller)
+        && words_at(cursor, 0, &["their"]);
+    let determiner =
+        if words_at(cursor, 0, &["that"]) || words_at(cursor, 0, &["those"]) || possessive {
+            cursor.peek().unwrap_or_default().to_owned()
+        } else {
+            "the".to_string()
+        };
     cursor.consume(&determiner)?;
     let plural = antecedent.count != 1 || antecedent.variable_count.is_some();
     cursor.consume(if plural { "copies" } else { "copy" })?;

@@ -10,6 +10,12 @@ pub(super) use source_reference::{
     is_event_object_damage_source,
 };
 
+#[path = "damage_shield_scope.rs"]
+mod shield_scope;
+pub(super) use shield_scope::{
+    divided_shield_effect_supported, scoped_shield_effect, scoped_shield_effect_supported,
+};
+
 pub(super) struct DeferredDamageEvent {
     pub kind: &'static str,
     pub player_id: Option<String>,
@@ -104,6 +110,24 @@ impl GameEngine {
             }
         } else {
             target
+        };
+        // A scoped static redirection (`static_damage_prevention.rs`).
+        let target = match self.scoped_static_redirection(&target) {
+            Some(instance_id) => {
+                let (player_id, from) = match &target {
+                    TargetRef::Player { player_id } => (Some(player_id.clone()), Value::Null),
+                    TargetRef::Permanent { instance_id } => (None, json!(instance_id)),
+                    _ => (None, Value::Null),
+                };
+                events.record_event(
+                    "damageRedirected",
+                    player_id,
+                    Some(instance_id.clone()),
+                    json!({ "amount": amount, "source": source, "from": from }),
+                );
+                TargetRef::Permanent { instance_id }
+            }
+            None => target,
         };
         (target, events.records)
     }
@@ -493,7 +517,13 @@ impl GameEngine {
             // damage in turn; a finite shield is reduced by what it prevented.
             for shield in self.state.rule_modifiers.iter().filter(|modifier| {
                 value_kind(modifier) == Some("damagePreventionShield")
-                    && self.damage_prevention_shield_applies(modifier, &target, source, combat)
+                    && self.damage_prevention_shield_applies(
+                        modifier,
+                        &target,
+                        source,
+                        source_snapshot,
+                        combat,
+                    )
             }) {
                 if amount <= 0 {
                     break;
@@ -678,6 +708,7 @@ impl GameEngine {
         target: &TargetRef,
         amount: i32,
         source: &str,
+        source_snapshot: Option<&super::source_lki::ResolvedDamageSource>,
         combat: bool,
         applied: &[u64],
     ) -> Option<DamageRedirectionSplit> {
@@ -691,7 +722,13 @@ impl GameEngine {
             .find_map(|shield| {
                 let shield_id = shield["shieldId"].as_u64()?;
                 if applied.contains(&shield_id)
-                    || !self.damage_prevention_shield_applies(shield, target, source, combat)
+                    || !self.damage_prevention_shield_applies(
+                        shield,
+                        target,
+                        source,
+                        source_snapshot,
+                        combat,
+                    )
                 {
                     return None;
                 }
@@ -746,19 +783,22 @@ impl GameEngine {
         target: &TargetRef,
         amount: i32,
         source: &str,
+        source_snapshot: Option<&super::source_lki::ResolvedDamageSource>,
         combat: bool,
     ) -> bool {
-        self.select_damage_redirection(target, amount, source, combat, &[])
+        self.select_damage_redirection(target, amount, source, source_snapshot, combat, &[])
             .is_some()
     }
     /// A `damagePreventionShield` (CR 615) applies to one damage event when it
     /// is live this turn, has amount left, and its optional combat-only,
-    /// recipient and source restrictions all match.
+    /// recipient and source restrictions all match. A source scope reads the
+    /// source as it exists, else as it last existed (CR 608.2h, 609.7).
     fn damage_prevention_shield_applies(
         &self,
         shield: &Value,
         target: &TargetRef,
         source: &str,
+        source_snapshot: Option<&super::source_lki::ResolvedDamageSource>,
         combat: bool,
     ) -> bool {
         shield["expiresAfterTurn"].as_u64() == Some(u64::from(self.state.turn_number))
@@ -769,6 +809,9 @@ impl GameEngine {
             && shield["spent"].as_bool() != Some(true)
             && match (&shield["recipient"], target) {
                 (Value::Null, _) => true,
+                (recipient, target) if recipient["scope"].is_object() => {
+                    self.shield_scope_admits_recipient(&recipient["scope"], target)
+                }
                 (recipient, TargetRef::Player { player_id }) => {
                     recipient["playerId"].as_str() == Some(player_id.as_str())
                 }
@@ -780,6 +823,9 @@ impl GameEngine {
             && shield["sourcePermanentId"]
                 .as_str()
                 .is_none_or(|expected| expected == source)
+            && shield
+                .get("sourceScope")
+                .is_none_or(|scope| self.shield_scope_admits_source(scope, source, source_snapshot))
     }
     pub(super) fn publish_prepared_damage_events(
         &mut self,

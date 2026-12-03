@@ -690,6 +690,19 @@ impl GameEngine {
                 .then(|| vec![vec![symbol.to_string(); amount]])
                 .unwrap_or_default();
         }
+        if value_kind(value) == Some(CHOOSE_MANA_GROUPS) {
+            // Bind each group's amount, then enumerate its outputs.
+            let mut bound = value.clone();
+            for (index, group) in value["groups"].as_array().into_iter().flatten().enumerate() {
+                let Some(amount) = integer_value(&group["amount"]).or_else(|| {
+                    self.numeric_expression_with_source(&group["amount"], controller_id, source)
+                }) else {
+                    return Vec::new();
+                };
+                bound["groups"][index]["amount"] = json!(amount.max(0));
+            }
+            return mana_group_options(&bound).unwrap_or_default();
+        }
         if value_kind(value) == Some("chooseCommanderColor") {
             let amount = integer_value(&value["amount"])
                 .and_then(|amount| usize::try_from(amount).ok())
@@ -935,6 +948,53 @@ impl GameEngine {
             .map(|symbol| (*symbol).to_string())
             .collect()
     }
+    /// The values the sacrifice costs of a mana ability bind (`bindPowerAs`,
+    /// `bindToughnessAs`, `bindManaValueAs`), read on the declared permanents
+    /// before the costs are paid (CR 601.2h, 608.2h). A mana ability does not
+    /// use the stack, so its production reads them from the activation's own
+    /// decisions (`the sacrificed artifact's mana value`).
+    pub(super) fn mana_cost_object_bindings(
+        &self,
+        rule: Option<&Value>,
+        action: &LegalAction,
+    ) -> BTreeMap<String, Value> {
+        let mut bindings = BTreeMap::new();
+        for cost in rule
+            .and_then(|rule| rule["costs"].as_array())
+            .into_iter()
+            .flatten()
+            .filter(|cost| value_kind(cost) == Some("sacrificePermanent"))
+        {
+            let Some(target_id) = cost["permanent"]["id"].as_str() else {
+                continue;
+            };
+            let Some(TargetRef::Permanent { instance_id }) = action.targets.get(target_id) else {
+                continue;
+            };
+            let Some((player_index, card_index)) = self.permanent_position(instance_id) else {
+                continue;
+            };
+            let permanent = &self.state.players[player_index].battlefield[card_index];
+            if let Some(binding) = cost["bindPowerAs"].as_str() {
+                bindings.insert(
+                    binding.to_string(),
+                    Value::from(self.current_power(permanent)),
+                );
+            }
+            if let Some(binding) = cost["bindToughnessAs"].as_str() {
+                bindings.insert(
+                    binding.to_string(),
+                    Value::from(self.current_toughness(permanent)),
+                );
+            }
+            bindings.extend(
+                super::numeric_quantities::cost_mana_value_binding(cost, permanent)
+                    .map(|(binding, value)| (binding, Value::from(value))),
+            );
+        }
+        bindings
+    }
+
     pub(super) fn sacrificed_permanent_mana_symbols_match(
         &self,
         rule: &Value,
@@ -967,6 +1027,196 @@ impl GameEngine {
             .collect::<BTreeSet<_>>();
         !symbols.is_empty() && symbols.iter().all(|symbol| types.contains(symbol))
     }
+}
+
+/// A production of one or more constrained groups (CR 106.1b):
+///
+/// ```text
+/// { kind: chooseManaGroups, distinctGroupTypes?: true,
+///   groups: [{ amount: EXPR, types: [SYMBOL, ...],
+///              distribution: oneType | anyCombination | pairwiseDifferent }] }
+/// ```
+///
+/// `oneType`: every unit of the group has one listed type; `anyCombination`:
+/// each unit's type is chosen independently; `pairwiseDifferent`: the units
+/// have pairwise different types. `distinctGroupTypes` requires the one-type
+/// groups to choose pairwise different types (`any other color`).
+pub(in crate::engine) const CHOOSE_MANA_GROUPS: &str = "chooseManaGroups";
+
+/// The most outputs a constrained production enumerates for one decision.
+const MAX_MANA_GROUP_OPTIONS: usize = 1024;
+
+fn mana_type_symbol(symbol: Option<&str>) -> bool {
+    matches!(symbol, Some("W" | "U" | "B" | "R" | "G" | "C"))
+}
+
+/// Whether a constrained production names supported groups. A group whose
+/// types read a resolution choice has no runtime value here: its program
+/// lowering must fold the choice into the ordinary color choice.
+pub(in crate::engine) fn mana_groups_supported(value: &Value) -> bool {
+    let Some(groups) = value["groups"].as_array() else {
+        return false;
+    };
+    let one_type_groups = groups
+        .iter()
+        .all(|group| group["distribution"].as_str() == Some("oneType"));
+    !groups.is_empty()
+        && value
+            .get("distinctGroupTypes")
+            .is_none_or(|distinct| distinct.as_bool() == Some(true) && one_type_groups)
+        && groups.iter().all(|group| {
+            group["types"].as_array().is_some_and(|types| {
+                !types.is_empty()
+                    && types.iter().all(|symbol| mana_type_symbol(symbol.as_str()))
+                    && types
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .collect::<BTreeSet<_>>()
+                        .len()
+                        == types.len()
+            }) && matches!(
+                group["distribution"].as_str(),
+                Some("oneType" | "anyCombination" | "pairwiseDifferent")
+            ) && numeric_expression_supported(&group["amount"])
+        })
+}
+
+/// Every multiset of `amount` types drawn from `types`, in palette order.
+fn type_multisets(types: &[&str], amount: usize) -> Vec<Vec<String>> {
+    fn extend(
+        types: &[&str],
+        from: usize,
+        remaining: usize,
+        prefix: &mut Vec<String>,
+        out: &mut Vec<Vec<String>>,
+    ) {
+        if remaining == 0 {
+            out.push(prefix.clone());
+            return;
+        }
+        for index in from..types.len() {
+            prefix.push(types[index].to_string());
+            extend(types, index, remaining - 1, prefix, out);
+            prefix.pop();
+        }
+    }
+    let mut out = Vec::new();
+    extend(types, 0, amount, &mut Vec::new(), &mut out);
+    out
+}
+
+/// Every set of `amount` pairwise different types drawn from `types`.
+fn type_combinations(types: &[&str], amount: usize) -> Vec<Vec<String>> {
+    fn extend(
+        types: &[&str],
+        from: usize,
+        remaining: usize,
+        prefix: &mut Vec<String>,
+        out: &mut Vec<Vec<String>>,
+    ) {
+        if remaining == 0 {
+            out.push(prefix.clone());
+            return;
+        }
+        for index in from..types.len() {
+            prefix.push(types[index].to_string());
+            extend(types, index + 1, remaining - 1, prefix, out);
+            prefix.pop();
+        }
+    }
+    let mut out = Vec::new();
+    extend(types, 0, amount, &mut Vec::new(), &mut out);
+    out
+}
+
+/// The number of multisets of `amount` units over `kinds` types, capped.
+fn multiset_count(kinds: usize, amount: usize) -> Option<usize> {
+    // C(amount + kinds - 1, kinds - 1), computed incrementally and capped.
+    let mut count = 1_usize;
+    for step in 1..kinds {
+        count = count.checked_mul(amount + step)? / step;
+        if count > MAX_MANA_GROUP_OPTIONS {
+            return None;
+        }
+    }
+    Some(count)
+}
+
+/// The outputs of a constrained production whose group amounts are bound to
+/// integers. `None` when the value is malformed or the outputs exceed the
+/// enumerable bound: never an empty success standing for unsupported.
+pub(in crate::engine) fn mana_group_options(value: &Value) -> Option<Vec<Vec<String>>> {
+    let distinct = value["distinctGroupTypes"].as_bool() == Some(true);
+    // (produced symbols, the types the one-type groups chose)
+    let mut combined: Vec<(Vec<String>, Vec<String>)> = vec![(Vec::new(), Vec::new())];
+    for group in value["groups"].as_array()? {
+        let amount = usize::try_from(integer_value(&group["amount"])?.max(0)).ok()?;
+        let types = group["types"]
+            .as_array()?
+            .iter()
+            .map(Value::as_str)
+            .collect::<Option<Vec<_>>>()?;
+        let outputs: Vec<(Vec<String>, Option<String>)> = match group["distribution"].as_str()? {
+            "oneType" => types
+                .iter()
+                .map(|symbol| {
+                    (
+                        vec![(*symbol).to_string(); amount],
+                        Some((*symbol).to_string()),
+                    )
+                })
+                .collect(),
+            "anyCombination" => {
+                multiset_count(types.len(), amount)?;
+                type_multisets(&types, amount)
+                    .into_iter()
+                    .map(|output| (output, None))
+                    .collect()
+            }
+            "pairwiseDifferent" => {
+                if amount > types.len() {
+                    return Some(Vec::new());
+                }
+                type_combinations(&types, amount)
+                    .into_iter()
+                    .map(|output| (output, None))
+                    .collect()
+            }
+            _ => return None,
+        };
+        if combined.len().checked_mul(outputs.len())? > MAX_MANA_GROUP_OPTIONS {
+            return None;
+        }
+        combined = combined
+            .into_iter()
+            .flat_map(|(symbols, chosen)| {
+                outputs.iter().filter_map(move |(output, pick)| {
+                    if distinct && pick.as_ref().is_some_and(|pick| chosen.contains(pick)) {
+                        return None;
+                    }
+                    let mut symbols = symbols.clone();
+                    symbols.extend(output.iter().cloned());
+                    let mut chosen = chosen.clone();
+                    chosen.extend(pick.iter().cloned());
+                    Some((symbols, chosen))
+                })
+            })
+            .collect();
+    }
+    // The produced mana is a multiset (CR 106.4): orders of the same units
+    // are one production.
+    let mut seen = BTreeSet::new();
+    Some(
+        combined
+            .into_iter()
+            .map(|(symbols, _)| symbols)
+            .filter(|symbols| {
+                let mut units = symbols.clone();
+                units.sort();
+                seen.insert(units)
+            })
+            .collect(),
+    )
 }
 
 #[cfg(test)]

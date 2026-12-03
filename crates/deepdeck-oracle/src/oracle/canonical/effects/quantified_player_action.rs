@@ -152,6 +152,15 @@ fn lower_quantified_sacrifice(
     declarations: TargetlessDeclarationSupport,
     scope: Option<&str>,
 ) -> Result<Vec<Value>, TargetlessLoweringError> {
+    // `each player sacrifices all QUERY they control` (CR 701.21a): every
+    // member's matching permanents in one simultaneous batch, no choice.
+    if action.selection == PlayerSacrificeSelection::Every {
+        return Ok(vec![lower_every_sacrifice(
+            players.clone(),
+            &action.object,
+            declarations,
+        )?]);
+    }
     let id = |name: &str| match scope {
         Some(scope) => format!("{scope}:{name}"),
         None => name.to_string(),

@@ -22,9 +22,10 @@ use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     DamageSourceNode, EffectDurationNode, EffectRecognitionContext, LocalPlayerReference,
-    NumericAtom, PermanentOperandNode, TargetListNode, TargetSelector, damage_target_supported,
-    recognize_contextual_permanent_operand, recognize_effect_duration, recognize_numeric_atom,
-    recognize_player_reference, recognize_target_list, selector_guarantees_permanent,
+    NumericAtom, ObjectQueryNode, PermanentOperandNode, PlayerSetReferenceNode, TargetListNode,
+    TargetSelector, damage_target_supported, recognize_contextual_permanent_operand,
+    recognize_effect_duration, recognize_numeric_atom, recognize_player_reference,
+    recognize_target_list, selector_guarantees_permanent,
 };
 
 /// How much damage a prevention shield prevents (CR 615.7).
@@ -49,6 +50,31 @@ pub(in crate::oracle::canonical) enum DamagePartyNode {
     /// controller chooses as the effect resolves, read by the shared
     /// damage-source child; the shield applies to that chosen source.
     ChosenSource(DamageSourceNode),
+    /// `creatures you control`, `attacking creatures without flying`: the
+    /// shared object query, a scope the shield tests when the damage would
+    /// be dealt (CR 615.1a). `each creature ...` (`distributive`) is instead
+    /// one shield per object the query names as the effect resolves.
+    Collection {
+        objects: ObjectQueryNode,
+        distributive: bool,
+    },
+    /// `each player`, `each opponent`: one shield per member (CR 615.1a).
+    Players(PlayerSetReferenceNode),
+    /// `you and creatures you control`, `you and/or permanents you
+    /// control`: one scope whose members are alternatives; never nested.
+    Group(Vec<DamagePartyNode>),
+}
+
+impl DamagePartyNode {
+    /// One shield per member of the party, fixed as the effect resolves.
+    pub(in crate::oracle::canonical) fn is_distributive(&self) -> bool {
+        match self {
+            Self::Collection { distributive, .. } => *distributive,
+            Self::Players(_) => true,
+            Self::Group(members) => members.iter().all(Self::is_distributive),
+            Self::Targets(_) | Self::Player(_) | Self::Object(_) | Self::ChosenSource(_) => false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,6 +91,10 @@ pub(in crate::oracle::canonical) struct PreventDamageEffectNode {
     /// covers is dealt to this party rather than prevented.
     pub redirect: Option<DamagePartyNode>,
     pub duration: EffectDurationNode,
+    /// `the next N damage ... to any number of targets, divided as you
+    /// choose` (CR 601.2d): N is divided among the declared recipients as
+    /// they are declared, each target's shield holding its share.
+    pub division: Option<super::DamageDivision>,
 }
 
 impl PreventDamageEffectNode {
@@ -164,11 +194,29 @@ fn recognize_party(
         return Ok(DamagePartyNode::ChosenSource(source));
     }
     if starts_target_list(cursor) {
-        let targets = recognize_target_list(cursor)?;
+        // A protected recipient slot may hold several targets (`up to two
+        // target creatures`, `any number of targets`); the shield frame
+        // admits them for `all` damage or a division (CR 601.2d).
+        let mut targets = match role {
+            PartyRole::Recipient => super::recognize_target_list_with_counts(
+                cursor,
+                super::TargetCountSupport::Expressed,
+            )?,
+            PartyRole::Source | PartyRole::Redirected => recognize_target_list(cursor)?,
+        };
         cursor.enter("effect.prevent.party.target-slot");
         cursor.require(
-            targets.slots.len() == 1 && targets.slots[0].cardinality.maximum == 1,
+            targets.slots.len() == 1,
             "exactly one target slot for a damage prevention party",
+        )?;
+        let slot = &mut targets.slots[0];
+        if let Some(literal) = slot.count.as_ref().and_then(super::TargetCount::literal) {
+            slot.cardinality = literal;
+            slot.count = None;
+        }
+        cursor.require(
+            role == PartyRole::Recipient || (slot.count.is_none() && slot.cardinality.maximum == 1),
+            "exactly one target for a damage source or redirection party",
         )?;
         let selector = &targets.slots[0].selector;
         cursor.require(
@@ -188,17 +236,136 @@ fn recognize_party(
         )?;
         return Ok(DamagePartyNode::Targets(targets));
     }
+    // `each player`, `each opponent`: one shield per member (CR 615.1a).
+    if role == PartyRole::Recipient
+        && cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("each"))
+        && cursor.peek_ahead(1).is_some_and(|raw| {
+            raw.eq_ignore_ascii_case("player") || raw.eq_ignore_ascii_case("opponent")
+        })
+    {
+        cursor.enter("effect.prevent.party.players");
+        return Ok(DamagePartyNode::Players(
+            super::recognize_player_set_reference(cursor)?,
+        ));
+    }
+    let distributive = cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("each"));
     let operand =
         recognize_contextual_permanent_operand(cursor, name_links, name_failure, context)?;
     cursor.enter("effect.prevent.party.reference");
-    cursor.require(
-        matches!(
-            operand,
-            PermanentOperandNode::Reference(_) | PermanentOperandNode::BoundReference(_)
-        ),
-        "one named or referenced object, not a collection of objects",
+    match operand {
+        PermanentOperandNode::Reference(_) | PermanentOperandNode::BoundReference(_) => {
+            Ok(DamagePartyNode::Object(operand))
+        }
+        // The shared object query of a collection: a scope of the shield,
+        // never a declaration (CR 615.1a). A redirection's new recipient is
+        // one object or player (CR 614.9).
+        PermanentOperandNode::Collection {
+            mut objects,
+            exclude_source,
+        } if role != PartyRole::Redirected => {
+            cursor.enter("effect.prevent.party.collection");
+            cursor.require(
+                objects.denotes_battlefield_permanents(),
+                "a collection explicitly anchored in the battlefield-permanent domain",
+            )?;
+            objects.exclude_source = exclude_source;
+            Ok(DamagePartyNode::Collection {
+                objects,
+                distributive,
+            })
+        }
+        _ => Err(cursor.fail("one named or referenced object, not a collection of objects")),
+    }
+}
+
+/// `PARTY (and|and/or) PARTY ...` after `dealt to`: alternative recipients of
+/// one shield (CR 615.1a), read transactionally. A member must end where a
+/// shield slot or the sentence continues, so `and` that opens the next
+/// effect stays with the enclosing sequence.
+fn recognize_recipient_parties(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+    context: &EffectRecognitionContext,
+) -> MachineResult<DamagePartyNode> {
+    let first = recognize_party(
+        cursor,
+        PartyRole::Recipient,
+        name_links,
+        name_failure,
+        context,
     )?;
-    Ok(DamagePartyNode::Object(operand))
+    let mut members = vec![first];
+    loop {
+        let connector = cursor
+            .peek()
+            .filter(|raw| raw.eq_ignore_ascii_case("and") || raw.eq_ignore_ascii_case("and/or"));
+        let Some(connector) = connector.map(str::to_string) else {
+            break;
+        };
+        // `dealt to and dealt by`: the other slot, not another recipient.
+        if cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("dealt"))
+        {
+            break;
+        }
+        let mut trial = cursor.clone();
+        trial.enter("effect.prevent.recipient.conjunction");
+        if trial.consume(&connector).is_err() {
+            break;
+        }
+        let Ok(member) = recognize_party(
+            &mut trial,
+            PartyRole::Recipient,
+            name_links,
+            name_failure,
+            context,
+        ) else {
+            break;
+        };
+        if !shield_slot_boundary(&trial) {
+            break;
+        }
+        *cursor = trial;
+        members.push(member);
+    }
+    if members.len() == 1 {
+        return Ok(members.remove(0));
+    }
+    cursor.enter("effect.prevent.recipient.group");
+    // A target among alternatives has no single declaration here, and a
+    // group mixes per-member shields with one shared scope only when every
+    // member is of the same kind.
+    cursor.require(
+        !members
+            .iter()
+            .any(|member| matches!(member, DamagePartyNode::Targets(_))),
+        "target-free alternative recipients of one damage shield",
+    )?;
+    let distributive = members
+        .iter()
+        .filter(|member| member.is_distributive())
+        .count();
+    cursor.require(
+        distributive == 0 || distributive == members.len(),
+        "alternative recipients that are all per-member or all one shared scope",
+    )?;
+    Ok(DamagePartyNode::Group(members))
+}
+
+/// Tokens that may follow a complete party inside the shield frame.
+fn shield_slot_boundary(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor.peek().is_none_or(|raw| {
+        matches!(raw, "." | "," | ";")
+            || ["this", "by", "is", "are", "until", "and", "and/or"]
+                .iter()
+                .any(|word| raw.eq_ignore_ascii_case(word))
+    })
 }
 
 /// Recognizes `prevent AMOUNT [combat] damage ...` through its duration.
@@ -233,6 +400,7 @@ pub(in crate::oracle::canonical) fn recognize_prevent_damage_effect(
             recipient_also_source: false,
             redirect: None,
             duration: EffectDurationNode::UntilEndOfCurrentTurn,
+            division: None,
         });
     }
     let node = recognize_damage_shield(
@@ -330,6 +498,7 @@ pub(in crate::oracle::canonical) fn recognize_damage_redirection_effect(
             recipient_also_source: false,
             redirect: Some(party),
             duration: EffectDurationNode::UntilEndOfCurrentTurn,
+            division: None,
         });
     }
     let node = recognize_damage_shield(
@@ -376,6 +545,7 @@ fn recognize_damage_shield(
     let mut source = None;
     let mut recipient_also_source = false;
     let mut duration = None;
+    let mut division = None;
     trial.enter("effect.prevent.frame");
     if trial
         .peek()
@@ -387,6 +557,15 @@ fn recognize_damage_shield(
         trial.consume("that")?;
         super::recognize_relative_damage_clause(trial, super::Voice::Passive)?;
     } else {
+        // `damage that SOURCE would deal`: the relative pronoun before the
+        // source subject of the active relative clause.
+        if trial
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("that"))
+        {
+            trial.enter("effect.prevent.frame.relative-source");
+            trial.consume("that")?;
+        }
         source = Some(recognize_party(
             trial,
             PartyRole::Source,
@@ -436,7 +615,11 @@ fn recognize_damage_shield(
                         selector_guarantees_permanent(&targets.slots[0].selector)
                     }
                     DamagePartyNode::Object(_) => true,
-                    DamagePartyNode::Player(_) | DamagePartyNode::ChosenSource(_) => false,
+                    DamagePartyNode::Player(_)
+                    | DamagePartyNode::ChosenSource(_)
+                    | DamagePartyNode::Collection { .. }
+                    | DamagePartyNode::Players(_)
+                    | DamagePartyNode::Group(_) => false,
                 },
                 "a permanent that is dealt damage and deals damage",
             )?;
@@ -448,9 +631,8 @@ fn recognize_damage_shield(
         {
             trial.require(recipient.is_none(), "exactly one damage recipient")?;
             trial.consume("to")?;
-            recipient = Some(recognize_party(
+            recipient = Some(recognize_recipient_parties(
                 trial,
-                PartyRole::Recipient,
                 name_links,
                 name_failure,
                 context,
@@ -471,6 +653,17 @@ fn recognize_damage_shield(
                 name_failure,
                 context,
             )?);
+        } else if trial.peek() == Some(",")
+            && trial
+                .peek_ahead(1)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("divided"))
+        {
+            // `, divided as you choose`: the amount is divided among the
+            // declared recipients (CR 601.2d).
+            trial.enter("effect.prevent.division");
+            trial.require(division.is_none(), "exactly one division")?;
+            trial.consume_phrase(&[",", "divided", "as", "you", "choose"])?;
+            division = Some(super::DamageDivision::Chosen);
         } else {
             break;
         }
@@ -515,6 +708,30 @@ fn recognize_damage_shield(
         !(targeted(&recipient) && targeted(&source)),
         "at most one target declaration in a damage prevention",
     )?;
+    // Several declared recipients: each is protected from all damage, or
+    // the next N damage is divided among them; a shared next-N shield over
+    // several declared objects has no single reading.
+    let plural_recipient = match &recipient {
+        Some(DamagePartyNode::Targets(targets)) => targets
+            .slots
+            .first()
+            .is_some_and(|slot| slot.count.is_some() || slot.cardinality.maximum > 1),
+        _ => false,
+    };
+    trial.enter("effect.prevent.division.validation");
+    match division {
+        Some(_) => trial.require(
+            plural_recipient
+                && matches!(amount, PreventedDamageAmount::Next(_))
+                && consequence == ShieldConsequence::Prevent
+                && !recipient_also_source,
+            "the next N damage divided among one declared recipient slot",
+        )?,
+        None => trial.require(
+            !plural_recipient || amount == PreventedDamageAmount::All,
+            "`all` damage, or a division, over several declared recipients",
+        )?,
+    }
     Ok(PreventDamageEffectNode {
         amount,
         combat_only,
@@ -523,6 +740,7 @@ fn recognize_damage_shield(
         recipient_also_source,
         redirect,
         duration,
+        division,
     })
 }
 

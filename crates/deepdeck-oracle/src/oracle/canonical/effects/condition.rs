@@ -580,7 +580,7 @@ fn history_event_kind(event: HistoryEvent) -> Value {
         HistoryEvent::LifeGained => "lifeGained",
         HistoryEvent::LifeLost => "lifeLost",
         HistoryEvent::LifeChanged => return json!(["lifeGained", "lifeLost"]),
-        HistoryEvent::DamageDealtToPlayer => "damageDealt",
+        HistoryEvent::DamageDealtToPlayer | HistoryEvent::DamageDealtToPermanent => "damageDealt",
         HistoryEvent::AttackerDeclared => "attackerDeclared",
         HistoryEvent::PermanentDied => "permanentDied",
         HistoryEvent::PermanentLeftBattlefield => "permanentLeftBattlefield",
@@ -741,10 +741,15 @@ pub(in crate::oracle::canonical) fn lower_event_history_count(
     if qualifiers.exclude_source {
         count["excludeObject"] = json!({ "kind": "self" });
     }
+    if qualifiers.object_is_source {
+        // The event object is the ability's own source.
+        count["object"] = json!({ "kind": "self" });
+    }
     match pattern.measure {
         HistoryMeasure::Occurrences => {}
         HistoryMeasure::Amount => count["measure"] = json!("amount"),
         HistoryMeasure::Cards => count["measure"] = json!("cards"),
+        HistoryMeasure::Count => count["measure"] = json!("count"),
         HistoryMeasure::Power => count["measure"] = json!("power"),
     }
     if scope == HistoryScope::LastTurn || aggregate == HistoryAggregate::GreatestPerPlayer {

@@ -49,6 +49,9 @@ fn lower_keyword_grant_duration(duration: EffectDurationNode) -> Option<Value> {
             "counter": counter.as_str(),
         }),
         EffectDurationNode::UntilEndOfNextTurn { .. } => return None,
+        // `perpetually`: the grant is the card's own, in every zone
+        // (`engine/perpetual_modifications.rs`).
+        EffectDurationNode::Perpetual => json!({ "kind": "perpetual" }),
     })
 }
 
@@ -124,6 +127,20 @@ fn quoted_ability_grantable(rule: &Value, object: &Value, duration: &Value) -> b
     );
     let temporary = duration["kind"].as_str() == Some("untilEndOfCurrentTurn");
     let indefinite_single = duration["kind"].as_str() == Some("permanent") && single;
+    // `perpetually` (Alchemy): the rule becomes one of each card's own, in
+    // every zone, fixed per card when the effect begins (CR 611.2c).
+    if duration["kind"].as_str() == Some("perpetual") {
+        return matches!(
+            rule["kind"].as_str(),
+            Some(
+                "triggeredAbility"
+                    | "activatedAbility"
+                    | "manaAbility"
+                    | "keywordAbility"
+                    | "staticAbility"
+            )
+        );
+    }
     // A watched window (CR 611.2b) is recorded on one object with its watch:
     // a target, the source, or the one permanent an earlier action of the
     // program bound (`Return target creature card ... to the battlefield.
@@ -214,6 +231,7 @@ pub(in crate::oracle::canonical) fn lower_keyword_grant_to_object(
             })
         })
         .collect::<Vec<_>>();
+    let mut color_chosen = false;
     for ability in abilities {
         if ability.rule["kind"] == KEYWORD_CHOICE_RULE {
             effects.extend(lower_keyword_choice_grant(
@@ -226,9 +244,21 @@ pub(in crate::oracle::canonical) fn lower_keyword_grant_to_object(
         if !quoted_ability_grantable(&ability.rule, object, &duration) {
             return None;
         }
+        let mut rule = ability.rule.clone();
+        if contains_resolution_color_choice(&rule) {
+            // `protection from the color of your choice` (CR 608.2d): the
+            // controller chooses one color as the grant resolves, before the
+            // object gains the rule, which reads it as the shared
+            // chosen-color predicate. One choice serves every granted rule.
+            if !color_chosen {
+                effects.insert(0, super::resolution_choice::lower_color_choice());
+                color_chosen = true;
+            }
+            bind_resolution_color_choice(&mut rule);
+        }
         effects.push(json!({
             "kind":"grantAbility", "object":object,
-            "ability":ability.rule, "duration":duration,
+            "ability":rule, "duration":duration,
         }));
     }
     Some(effects)

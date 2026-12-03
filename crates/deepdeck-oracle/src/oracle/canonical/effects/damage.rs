@@ -137,10 +137,114 @@ pub(in crate::oracle::canonical) struct LoweredTargetedDamageEffect {
 pub(in crate::oracle::canonical) fn default_damage_target_id(
     effect: &DamageEffectNode,
 ) -> Option<&'static str> {
-    let DamageRecipientNode::Targets(targets) = &effect.recipient else {
+    match &effect.recipient {
+        DamageRecipientNode::Targets(targets) => Some(lower_single_target(targets).0),
+        DamageRecipientNode::Divided(divided) => Some(lower_single_target(&divided.targets).0),
+        _ => None,
+    }
+}
+
+/// The declarations and the effect of damage divided among one declared
+/// slot (CR 601.2d).
+#[derive(Clone, Debug, PartialEq)]
+pub(in crate::oracle::canonical) struct LoweredDividedDamageEffect {
+    pub decisions: Vec<Value>,
+    pub effect: Value,
+}
+
+/// The upper bound of an `any number of` slot of a divided damage. With a
+/// chosen division each target is dealt at least 1 (CR 601.2d), so the
+/// amount bounds the number of targets. An even division admits every
+/// object of the candidates' domain: the population of each candidate set
+/// (`any target` is the permanents and the players).
+fn unbounded_divided_damage_maximum(
+    division: DamageDivision,
+    candidates: &Value,
+    amount: &Value,
+) -> Option<Value> {
+    fn population(candidates: &Value) -> Option<Value> {
+        match candidates["kind"].as_str()? {
+            "anyTarget" => Some(json!({
+                "kind": "add",
+                "left": {"kind": "countPermanents", "allPlayers": true},
+                "right": {"kind": "countPlayers"},
+            })),
+            "union" => candidates["sets"]
+                .as_array()?
+                .iter()
+                .map(population)
+                .reduce(|left, right| {
+                    Some(json!({"kind": "add", "left": left?, "right": right?}))
+                })?,
+            _ => lower_unbounded_target_maximum(candidates),
+        }
+    }
+    match division {
+        DamageDivision::Chosen => Some(amount.clone()),
+        DamageDivision::EvenlyRoundedDown => population(candidates),
+    }
+}
+
+/// `deals AMOUNT damage divided POLICY among TARGETS` (CR 601.2d): the
+/// target declaration, then for a chosen division the shares announced with
+/// the targets (`divideQuantityAmongTargets`, at least 1 each), and one
+/// `dealDividedDamage` that deals each declared target its share. An even
+/// division states its amount and policy instead of a share decision.
+pub(in crate::oracle::canonical) fn lower_divided_damage_effect(
+    effect: &DamageEffectNode,
+    decision_id: &str,
+    amount: Value,
+    source: Value,
+) -> Option<LoweredDividedDamageEffect> {
+    let DamageRecipientNode::Divided(divided) = &effect.recipient else {
         return None;
     };
-    Some(lower_single_target(targets).0)
+    let [slot] = divided.targets.slots.as_slice() else {
+        return None;
+    };
+    let (_, candidates) = lower_target_slot_candidates(slot)?;
+    let mut decision = target_decision(
+        decision_id,
+        candidates.clone(),
+        i64::from(slot.cardinality.minimum),
+        i64::from(slot.cardinality.maximum),
+    );
+    if let Some(count) = &slot.count {
+        decision["minimum"] = lower_target_count_amount(&count.minimum)?;
+        decision["maximum"] = match &count.maximum {
+            TargetCountBound::Amount(maximum) => lower_target_count_amount(maximum)?,
+            TargetCountBound::Unbounded => {
+                unbounded_divided_damage_maximum(divided.division, &candidates, &amount)?
+            }
+        };
+    }
+    let mut decisions = vec![decision];
+    let mut lowered = json!({
+        "kind": "dealDividedDamage",
+        "source": source,
+        "targetsDecisionId": decision_id,
+    });
+    match divided.division {
+        DamageDivision::Chosen => {
+            let division = format!("{decision_id}:division");
+            decisions.push(json!({
+                "kind": "divideQuantityAmongTargets",
+                "id": division,
+                "targetsDecisionId": decision_id,
+                "quantity": amount,
+                "minimumPerTarget": 1,
+            }));
+            lowered["divisionDecisionId"] = json!(division);
+        }
+        DamageDivision::EvenlyRoundedDown => {
+            lowered["amount"] = amount;
+            lowered["division"] = json!("evenlyRoundedDown");
+        }
+    }
+    Some(LoweredDividedDamageEffect {
+        decisions,
+        effect: lowered,
+    })
 }
 
 /// Lowers one targeted damage atom and its target declaration together.
@@ -421,6 +525,7 @@ fn lower_local_effect_sequence(
                     // the shared targetless lowerer above; reaching this arm
                     // means that lowerer rejected them.
                     DamageRecipientNode::EachPermanent(_)
+                    | DamageRecipientNode::Divided(_)
                     | DamageRecipientNode::All(_)
                     | DamageRecipientNode::BoundPlayer(_)
                     | DamageRecipientNode::BoundObject(_)
@@ -575,8 +680,12 @@ pub(in crate::oracle::canonical) fn try_parse_promoted_damage_family(
                 return true;
             }
 
+            // A divided recipient declares its shares with the targets
+            // (CR 601.2d); the shared program lowering owns it.
             if matches!(effect, LocalEffectNode::DealDamage(damage)
-            if damage.fixed_source().is_none() || damage.recipient.is_bound())
+            if damage.fixed_source().is_none()
+                || damage.recipient.is_bound()
+                || matches!(damage.recipient, DamageRecipientNode::Divided(_)))
             {
                 return true;
             }

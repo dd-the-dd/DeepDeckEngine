@@ -89,6 +89,11 @@ fn duration_supported(duration: &Value) -> bool {
 }
 
 pub(super) fn supports_effect(effect: &Value) -> Option<bool> {
+    if super::super::perpetual_modifications::routes_effect(effect) {
+        return Some(super::super::perpetual_modifications::supports_effect(
+            effect,
+        ));
+    }
     Some(supports_known_effect(effect))
 }
 
@@ -342,6 +347,11 @@ impl GameEngine {
         decisions: &mut BTreeMap<String, Value>,
         _provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
+        if super::super::perpetual_modifications::routes_effect(effect) {
+            return self
+                .execute_perpetual_modification(effect, stack_object, bindings, decisions)
+                .map(|()| true);
+        }
         self.execute_characteristic_layers_domain_known(effect, stack_object, bindings, decisions)
             .map(|()| true)
     }

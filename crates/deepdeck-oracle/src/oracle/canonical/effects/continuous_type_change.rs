@@ -163,6 +163,7 @@ pub(in crate::oracle::canonical) fn lower_continuous_characteristic_complement(
         || node.duration.is_some()
         || node.characteristics.base_power.is_some()
         || node.characteristics.switches_power_toughness
+        || node.characteristics.loses_all_creature_types
     {
         return Err("a characteristic a static copula lowers to a battlefield modifier");
     }
