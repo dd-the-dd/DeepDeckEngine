@@ -111,21 +111,51 @@ pub(in crate::oracle::canonical) fn lower_temporary_keyword_grant(
     Some(LoweredTemporaryKeywordGrant { decision, effects })
 }
 
+/// The lowered battlefield operands a turn-window grant reaches: one object
+/// (a target, the source, a bound, attached or observed object), the
+/// declared targets of a slot, a bound set or a permanent query. The
+/// runtime fixes the members when the grant begins (CR 611.2c).
+fn turn_window_grant_operand(object: &Value) -> bool {
+    matches!(
+        object["kind"].as_str(),
+        Some(
+            "chosenTarget"
+                | "chosenTargets"
+                | "self"
+                | "abilitySource"
+                | "eachPermanent"
+                | "boundObjects"
+                | "boundObject"
+                | "singleBoundObject"
+                | "attachedObject"
+                | "attachedPermanent"
+                | "observedEventObject"
+        )
+    )
+}
+
 /// A quoted ability or a parameterized keyword is granted as one complete
-/// rule of the affected object (CR 113.1). The engine appends it to the
-/// object's rules for the duration, so only a temporary grant of a
-/// triggered, activated, mana or keyword rule is
-/// representable; a static rule is accepted on a single object, and on each
-/// member of a collection for a temporary grant (each member's rule reads
-/// itself as `self`, CR 611.2c fixes the members on resolution). An
-/// indefinite grant (`This Saga gains "..."`, CR 611.2a) is recorded on one
-/// object and lost when it changes zones (CR 400.7).
-fn quoted_ability_grantable(rule: &Value, object: &Value, duration: &Value) -> bool {
+/// rule of the affected object (CR 113.1), and one shared answer decides
+/// whether the runtime can record it for the duration. The engine appends it
+/// to each affected object's rules: until end of turn or until the
+/// controller's next turn on any battlefield operand (each member's rule
+/// reads itself as `self`, CR 611.2c fixes the members on resolution), for
+/// a watched window on one object, and indefinitely on one object or a bound
+/// set (`This Saga gains "..."`, CR 611.2a), lost when it changes zones (CR
+/// 400.7).
+pub(in crate::oracle::canonical) fn quoted_ability_grantable(
+    rule: &Value,
+    object: &Value,
+    duration: &Value,
+) -> bool {
     let single = matches!(
         object["kind"].as_str(),
         Some("chosenTarget" | "self" | "abilitySource")
     );
-    let temporary = duration["kind"].as_str() == Some("untilEndOfCurrentTurn");
+    let temporary = matches!(
+        duration["kind"].as_str(),
+        Some("untilEndOfCurrentTurn" | "untilNextTurn")
+    );
     let indefinite_single = duration["kind"].as_str() == Some("permanent") && single;
     // `perpetually` (Alchemy): the rule becomes one of each card's own, in
     // every zone, fixed per card when the effect begins (CR 611.2c).
@@ -189,7 +219,7 @@ fn quoted_ability_grantable(rule: &Value, object: &Value, duration: &Value) -> b
         );
     }
     (temporary || indefinite_single)
-        && (single || object["kind"].as_str() == Some("eachPermanent"))
+        && (single || (temporary && turn_window_grant_operand(object)))
         && match rule["kind"].as_str() {
             // A granted parameterized keyword (Ward, protection, toxic N) is
             // one complete keyword rule of the affected object (CR 702.1).

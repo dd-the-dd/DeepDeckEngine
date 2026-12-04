@@ -989,7 +989,19 @@ impl GameEngine {
         self.permanent_has_card_type(permanent, "Creature")
     }
 
+    /// The permanent's colors after every layer-5 effect: the colors set
+    /// by its own markers or the static color effects, joined by the colors
+    /// resolved `in addition to its other colors` effects add (CR 105.3).
     pub(in crate::engine) fn permanent_color_symbols(
+        &self,
+        permanent: &CardInstance,
+    ) -> BTreeSet<String> {
+        let mut colors = self.permanent_color_symbols_before_additions(permanent);
+        colors.extend(effect_domains::marker_added_colors(&permanent.definition));
+        colors
+    }
+
+    fn permanent_color_symbols_before_additions(
         &self,
         permanent: &CardInstance,
     ) -> BTreeSet<String> {

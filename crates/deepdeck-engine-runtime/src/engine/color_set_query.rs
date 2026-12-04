@@ -145,7 +145,7 @@ impl GameEngine {
         }
     }
 
-    pub(super) fn checked_permanent_five_colors(
+    fn checked_permanent_five_colors_before_additions(
         &self,
         permanent: &CardInstance,
     ) -> Result<FiveColorSet, ColorSetQueryError> {
@@ -302,6 +302,20 @@ impl GameEngine {
             colors.insert(indicator.as_str().ok_or_else(|| {
                 ColorSetQueryError::new("color.query.indicator", indicator.to_string())
             })?)?;
+        }
+        Ok(colors)
+    }
+
+    /// The object's five-color set after every layer-5 effect: the colors
+    /// set above, joined by the colors resolved `in addition to its other
+    /// colors` effects recorded on the object add after them (CR 105.3).
+    pub(super) fn checked_permanent_five_colors(
+        &self,
+        permanent: &CardInstance,
+    ) -> Result<FiveColorSet, ColorSetQueryError> {
+        let mut colors = self.checked_permanent_five_colors_before_additions(permanent)?;
+        for color in effect_domains::marker_added_colors(&permanent.definition) {
+            colors.insert(&color)?;
         }
         Ok(colors)
     }
