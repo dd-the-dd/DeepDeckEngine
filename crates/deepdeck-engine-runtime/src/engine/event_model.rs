@@ -1579,7 +1579,7 @@ impl GameEngine {
             self.put_triggered_ability_on_stack_with_decisions(&source, rule, decisions);
             self.check_quantity_failure()?;
         }
-        Ok(())
+        self.publish_created_attacker_blocked_triggers(record)
     }
 
     /// Publishes the attachments of the attacker, then of the blocker, with

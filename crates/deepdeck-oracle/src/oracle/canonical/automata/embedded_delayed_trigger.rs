@@ -4,6 +4,7 @@
 //! ```text
 //! CreatedRule := DelayedStepTiming                       -- `delayed_step_timing.rs`
 //!              | [PreposedLifetime ","] ("when" | "whenever") DelayedEvent [Lifetime] ","
+//!              | ("when" | "whenever") FollowedObject ObjectEvent [Lifetime] ","
 //!              | "if" BoundObject "would die" Lifetime "," -- replacement (614.1a)
 //!              | "if" BoundObject "would leave the battlefield" ","
 //!                                         -- replacement over the object (614.1a)
@@ -15,7 +16,11 @@
 //!               | "you" "next" "cast" SpellQuery
 //!               | "you" "cast" "your" "next" SpellQuery
 //!               | Occurrence                             -- `event_clause.rs`
-//! Lifetime     := "this" "turn"
+//! ObjectEvent  := the source-subject frames of the shared event clause
+//!                 (`deals combat damage to a player`, `is dealt damage`,
+//!                 `attacks`, `becomes blocked`, `becomes tapped`), read
+//!                 with the followed object in the subject role
+//! Lifetime     := "this" "turn"     -- unwritten: no stated duration (603.7c)
 //! PreposedLifetime := "until" "end" "of" "turn" | "until" "your" "next" "turn"
 //! ```
 //!
@@ -89,6 +94,14 @@ impl EffectCreatedRuleNode {
                     event_objects: None,
                     ..super::event_frame(event)
                 },
+                // The followed object stays the program's own antecedent
+                // (`it`, `that creature`); a source-subject event binds no
+                // other event object, only its player and amount.
+                DelayedTriggerEventNode::FollowedObjectEvent { event, .. } => FrameBindings {
+                    event_objects: None,
+                    event_object: None,
+                    ..super::event_frame(event)
+                },
             }),
         }
     }
@@ -97,7 +110,9 @@ impl EffectCreatedRuleNode {
     pub(in crate::oracle::canonical) fn created_event(&self) -> Option<&GenericTriggerEventNode> {
         match self {
             Self::Trigger(EmbeddedDelayedTriggerNode {
-                event: DelayedTriggerEventNode::Event { event, .. },
+                event:
+                    DelayedTriggerEventNode::Event { event, .. }
+                    | DelayedTriggerEventNode::FollowedObjectEvent { event, .. },
                 ..
             }) => Some(event),
             _ => None,
@@ -149,6 +164,11 @@ pub(in crate::oracle::canonical) enum CreatedRuleLifetime {
     /// while the game lasts (CR 611.2a). Only consumers whose runtime keeps
     /// such a rule accept it; every other one fails explicitly.
     RestOfGame,
+    /// No stated duration (CR 603.7c): a `when` trigger lasts until it
+    /// triggers once, and a trigger over a followed object can trigger only
+    /// while that object is the same object (CR 400.7). Each consumer
+    /// decides whether its rule can last that long.
+    Unstated,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -174,6 +194,18 @@ pub(in crate::oracle::canonical) enum DelayedTriggerEventNode {
     /// player taps an Island for mana`, `you cast a creature spell`), with
     /// the event-time condition the clause hoists (CR 603.2).
     Event {
+        event: GenericTriggerEventNode,
+        condition: Option<EventTimeConditionNode>,
+    },
+    /// `OBJECT EVENT` over an object the program already bound (`Whenever
+    /// that creature deals combat damage to a player this turn`, `When it
+    /// becomes blocked`): an event of the shared source-subject frames
+    /// whose subject role is that object, followed while it is the same
+    /// object (CR 603.7c, 400.7). The event is read with the source as its
+    /// subject; the created rule observes it through the followed object.
+    /// The followed object's own departure keeps `BoundObjectDeparture`.
+    FollowedObjectEvent {
+        object: PermanentEffectReference,
         event: GenericTriggerEventNode,
         condition: Option<EventTimeConditionNode>,
     },
@@ -423,6 +455,18 @@ pub(in crate::oracle::canonical) fn recognize_effect_created_rule(
     let preposed = recognize_preposed_lifetime(cursor)?;
     cursor.enter("created-rule.trigger-word");
     let repeats = word_at(cursor, 0, "whenever");
+    // `Whenever that creature deals combat damage to a player this turn,`:
+    // any other event of a followed object, under any lifetime.
+    if followed_object_event_follows(cursor) {
+        return recognize_followed_object_trigger(
+            cursor,
+            name_links,
+            name_failure,
+            preposed,
+            repeats,
+        )
+        .map(EffectCreatedRuleNode::Trigger);
+    }
     if preposed.is_none() && specialized_event_follows(cursor) {
         cursor.consume(if repeats { "whenever" } else { "when" })?;
         let trigger = recognize_embedded_delayed_trigger(cursor)?;
@@ -573,6 +617,15 @@ pub(in crate::oracle::canonical) fn recognize_embedded_delayed_trigger(
         } else {
             return Err(cursor.fail("`dies` or `leaves the battlefield` for the bound object"));
         };
+        // A followed object departs once: without a stated duration the
+        // trigger waits for that departure (CR 603.7c).
+        if !word_at(cursor, 0, "this") {
+            return Ok(EmbeddedDelayedTriggerNode {
+                event: DelayedTriggerEventNode::BoundObjectDeparture { object, departure },
+                lifetime: CreatedRuleLifetime::Unstated,
+                repeats: false,
+            });
+        }
         DelayedTriggerEventNode::BoundObjectDeparture { object, departure }
     };
     let lifetime = recognize_lifetime(cursor, "delayed-trigger.lifetime")?;
@@ -581,6 +634,212 @@ pub(in crate::oracle::canonical) fn recognize_embedded_delayed_trigger(
         lifetime,
         repeats: false,
     })
+}
+
+/// Lexical lookahead at the trigger word for an event of a followed object:
+/// a bound object reference (`it`, `that creature`) whose clause is neither
+/// its departure (`dies`, `leaves the battlefield`, the departure trigger)
+/// nor a reflexive `this way` event of the program (CR 603.12). The binding
+/// environment proves the reference; nothing is consumed.
+fn followed_object_event_follows(cursor: &OracleTokenCursor<'_>) -> bool {
+    if !(word_at(cursor, 0, "when") || word_at(cursor, 0, "whenever")) {
+        return false;
+    }
+    let mut probe = cursor.clone();
+    if probe.advance_to(cursor.position() + 1).is_err()
+        || !super::bound_object_reference_starts(&probe)
+        || this_way_closes_event(&probe)
+    {
+        return false;
+    }
+    let Some(environment) = probe.binding_environment().cloned() else {
+        return false;
+    };
+    if super::recognize_bound_object_reference(&mut probe, &environment).is_err() {
+        return false;
+    }
+    !(word_at(&probe, 0, "dies") || word_at(&probe, 0, "leaves"))
+        && (super::source_verb_starts(&probe)
+            || word_at(&probe, 0, "deals")
+            || (word_at(&probe, 0, "is") && word_at(&probe, 1, "dealt")))
+}
+
+/// `when|whenever OBJECT EVENT [this turn]` (CR 603.7c): a created trigger
+/// over an object the program bound, for any event of the source-subject
+/// frames of the shared event clause, read with the followed object in the
+/// subject role. The clause tail, event-time condition and unions are the
+/// shared ones (`event_clause.rs`), over a view without the lifetime; every
+/// alternative keeps the followed object as its subject. A preposed or
+/// closing lifetime bounds it; without one it lasts while the object is the
+/// same object.
+fn recognize_followed_object_trigger(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+    preposed: Option<CreatedRuleLifetime>,
+    repeats: bool,
+) -> MachineResult<EmbeddedDelayedTriggerNode> {
+    cursor.enter("delayed-trigger.followed-object");
+    let inline = inline_lifetime_offset(cursor);
+    cursor.enter("delayed-trigger.lifetime");
+    let lifetime = match (preposed, inline) {
+        (Some(lifetime), None) => lifetime,
+        (None, Some(_)) => CreatedRuleLifetime::ThisTurn,
+        (Some(_), Some(_)) => {
+            return Err(cursor.fail("one lifetime for the created trigger"));
+        }
+        (None, None) => CreatedRuleLifetime::Unstated,
+    };
+    let start = cursor.position();
+    let view_tokens = match inline {
+        Some(offset) => {
+            let lifetime_at = start + offset;
+            let mut tokens = cursor.token_slice(0, lifetime_at).to_vec();
+            tokens.extend_from_slice(cursor.token_slice(lifetime_at + 2, lifetime_at + 3));
+            tokens
+        }
+        None => cursor.token_slice(0, usize::MAX).to_vec(),
+    };
+    let mut view = cursor.with_tokens(&view_tokens);
+    view.enter("delayed-trigger.followed-object.introducer");
+    view.consume(if repeats { "whenever" } else { "when" })?;
+    let object = recognize_bound_object(&mut view, "delayed-trigger.followed-object.object")?;
+    view.enter("delayed-trigger.followed-object.event");
+    let event = recognize_followed_event_predicate(&mut view)?;
+    let event = super::close_event_occurrence(&mut view, event, ",", name_links, name_failure)?;
+    view.enter("delayed-trigger.followed-object.subject");
+    view.require(
+        followed_subject_only(&event),
+        "an event whose every alternative has the followed object as its subject, while it stays on the battlefield",
+    )?;
+    // The reader consumed its boundary; the comma belongs to the sequence.
+    let event_end = view.position().saturating_sub(1);
+    cursor.enter("delayed-trigger.event-boundary");
+    match inline {
+        Some(offset) => {
+            cursor.require(
+                event_end == start + offset,
+                "the created trigger's event ending at its `this turn`",
+            )?;
+            cursor.advance_to(event_end)?;
+            cursor.enter("delayed-trigger.lifetime");
+            cursor.consume_phrase(&["this", "turn"])?;
+        }
+        None => cursor.advance_to(event_end)?,
+    }
+    cursor.enter("delayed-trigger.event-boundary");
+    cursor.require(
+        cursor.peek() == Some(","),
+        "the comma that opens the created trigger's actions",
+    )?;
+    let (event, condition) = match event {
+        GenericTriggerEventNode::Conditioned { event, condition } => (*event, Some(condition)),
+        event => (event, None),
+    };
+    Ok(EmbeddedDelayedTriggerNode {
+        event: DelayedTriggerEventNode::FollowedObjectEvent {
+            object,
+            event,
+            condition,
+        },
+        lifetime,
+        repeats,
+    })
+}
+
+/// The verb frame of a followed object's event, read by the source-subject
+/// readers with the source in the subject role: the active damage clause
+/// (`deals combat damage to a player`), its passive (`is dealt damage`), or
+/// the source event verbs (`attacks`, `blocks`, `becomes blocked`,
+/// `becomes tapped`).
+fn recognize_followed_event_predicate(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<GenericTriggerEventNode> {
+    let source = super::LocalObjectReference::SourceSelf;
+    if let Some(event) = super::recognize_source_damage_predicate(cursor, source)? {
+        return Ok(GenericTriggerEventNode::Local(event));
+    }
+    let passive = super::supplied_damage_frame(
+        super::VerbAgreement::ThirdPersonSingular,
+        super::Voice::Passive,
+        super::ClauseModality::Indicative,
+        super::DamageArguments::PassiveKind,
+    );
+    if let Some(arguments) = super::recognize_supplied_damage_clause(cursor, &passive)? {
+        let super::DamageClauseArguments::Kind(damage) = arguments else {
+            return Err(cursor.fail("`is dealt` and the damage it is dealt"));
+        };
+        return Ok(GenericTriggerEventNode::Local(
+            super::LocalTriggerEventNode::SourceDealtDamage {
+                source,
+                damage,
+                amount: super::EventNumericBinding::DamageAmount,
+            },
+        ));
+    }
+    cursor.enter("delayed-trigger.followed-object.verb");
+    cursor.require(
+        super::source_verb_starts(cursor),
+        "an event verb of the followed object",
+    )?;
+    let event = super::recognize_source_event_predicate(cursor, source)?;
+    // A lone `attacks` keeps the source's established event atom.
+    Ok(
+        if event.verbs == [super::SourceEventVerb::Attacked] && event.modifiers.is_empty() {
+            GenericTriggerEventNode::Local(super::LocalTriggerEventNode::SourceAttacked { source })
+        } else {
+            GenericTriggerEventNode::SourceEvent(event)
+        },
+    )
+}
+
+/// The source verbs a followed object performs while it stays on the
+/// battlefield. Its departure is the departure trigger's, and its entering
+/// or zone arrivals name a new object (CR 400.7).
+fn followed_verb_supported(verb: super::SourceEventVerb) -> bool {
+    use super::SourceEventVerb as Verb;
+    matches!(
+        verb,
+        Verb::Attacked
+            | Verb::Blocked
+            | Verb::BecameTapped
+            | Verb::BecameUntapped
+            | Verb::BecameBlocked
+            | Verb::BecameTarget
+            | Verb::Exploited
+            | Verb::TurnedFaceUp
+            | Verb::BecameDesignated(_)
+            | Verb::BecameCrewed
+            | Verb::BecameAttached
+            | Verb::BecameUnattached
+    )
+}
+
+/// Whether every alternative of a followed event has the followed object
+/// (the source role) as its subject, with a verb it performs on the
+/// battlefield.
+fn followed_subject_only(event: &GenericTriggerEventNode) -> bool {
+    use super::LocalTriggerEventNode as Local;
+    match event {
+        GenericTriggerEventNode::SourceEvent(node) => {
+            node.source == super::LocalObjectReference::SourceSelf
+                && node.verbs.iter().all(|verb| followed_verb_supported(*verb))
+        }
+        GenericTriggerEventNode::Local(
+            Local::SourceAttacked { .. }
+            | Local::CombatDamageToPlayer { .. }
+            | Local::SourceDealtDamage { .. }
+            | Local::DamageDealt {
+                subject: super::DamageDealer::Source(_),
+                ..
+            },
+        ) => true,
+        GenericTriggerEventNode::Compound(members) => {
+            !members.is_empty() && members.iter().all(followed_subject_only)
+        }
+        GenericTriggerEventNode::Conditioned { event, .. } => followed_subject_only(event),
+        _ => false,
+    }
 }
 
 /// Whether `this way ,` closes the occurrence at the cursor within its

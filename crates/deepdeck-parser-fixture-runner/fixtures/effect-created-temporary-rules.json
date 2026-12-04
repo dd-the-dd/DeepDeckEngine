@@ -415,7 +415,7 @@
       }
     },
     {
-      "id": "near-miss-departure-without-lifetime",
+      "id": "sibling-departure-without-stated-duration",
       "request": {
         "cardName": "Test Long Vigil",
         "typeLine": "Instant",
@@ -425,21 +425,28 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "delayed-trigger.lifetime"
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "installDelayedZoneChangeTrigger"
+              },
+              {
+                "pointer": "/effects/1/destinations/0",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/effects/1/duration",
+                "absent": true
+              }
+            ]
           }
         ]
       }

@@ -245,6 +245,20 @@ fn close_occurrence(
     Ok(event)
 }
 
+/// Closes an occurrence whose subject a parent read itself (a created
+/// trigger over a followed object, `embedded_delayed_trigger.rs`): the
+/// shared qualifiers, modifier tail, event-time condition, occurrence union
+/// and boundary of a printed trigger's occurrence.
+pub(in crate::oracle::canonical) fn close_event_occurrence(
+    cursor: &mut OracleTokenCursor<'_>,
+    event: GenericTriggerEventNode,
+    boundary: &str,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+) -> MachineResult<GenericTriggerEventNode> {
+    close_occurrence(cursor, event, boundary, name_links, name_failure)
+}
+
 /// `OCCURRENCE or OCCURRENCE ...` without a second introducer (CR 603.2):
 /// one trigger condition whose alternatives are complete occurrences. The
 /// alternative after `or` is either a second verb frame of the same object
