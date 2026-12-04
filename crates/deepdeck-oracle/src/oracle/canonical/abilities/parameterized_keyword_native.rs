@@ -174,28 +174,69 @@ fn echo_rule(cost: Value) -> Value {
 /// CR 702.27a: an optional additional cost; the engine returns the spell to
 /// its owner's hand when the `buyback` mode was chosen (CR 702.27a).
 fn buyback_rule(cost: Value) -> Value {
-    let paid = selection("buybackMode", "buyback");
+    let paid = buyback_paid();
+    buyback_declaration(
+        Vec::new(),
+        json!({
+            "kind": "conditional",
+            "condition": paid,
+            "then": [cost],
+            "else": [],
+        }),
+    )
+}
+
+fn buyback_paid() -> Value {
+    selection("buybackMode", "buyback")
+}
+
+/// `Buyback—COSTS.`: the printed actions are ordinary additional-cost
+/// actions, their choices declared only when buyback is announced.
+fn buyback_payments_rule(
+    cursor: &mut OracleTokenCursor<'_>,
+    sequence: &CostSequenceNode<PaymentActionNode>,
+) -> MachineResult<Value> {
+    cursor.enter("keyword.buyback.payments");
+    let actions = sequence
+        .costs
+        .iter()
+        .cloned()
+        .map(|payment| project_payment_action(cursor, payment))
+        .collect::<MachineResult<Vec<_>>>()?;
+    let (decisions, cost) = lower_conditional_additional_cost_actions(&actions, &buyback_paid());
+    Ok(buyback_declaration(decisions, cost))
+}
+
+fn buyback_declaration(choices: Vec<Value>, cost: Value) -> Value {
+    let mut decisions = vec![json!({
+        "id": "buybackMode",
+        "kind": "chooseModes",
+        "minimum": 1,
+        "maximum": 1,
+        "options": ["decline", "buyback"],
+    })];
+    decisions.extend(choices);
     json!({
         "kind": "spellAbility",
         "source": self_ref(),
         "declaration": {
             "kind": "castingDeclaration",
-            "decisions": [{
-                "id": "buybackMode",
-                "kind": "chooseModes",
-                "minimum": 1,
-                "maximum": 1,
-                "options": ["decline", "buyback"],
-            }],
-            "additionalCosts": [{
-                "kind": "conditional",
-                "condition": paid,
-                "then": [cost],
-                "else": [],
-            }],
+            "decisions": decisions,
+            "additionalCosts": [cost],
         },
         "effects": [],
     })
+}
+
+/// `Echo—COSTS.`: the upkeep payment is the shared resolution cost program
+/// the controller pays (CR 702.30a, 118.3).
+fn echo_payments_cost(
+    cursor: &mut OracleTokenCursor<'_>,
+    sequence: &CostSequenceNode<PaymentActionNode>,
+) -> MachineResult<Value> {
+    cursor.enter("keyword.echo.payments");
+    let program = project_resolution_cost_sequence(cursor, sequence.clone())?;
+    Ok(lower_resolution_cost(&program))
 }
 
 /// CR 702.136a: you may have this permanent enter with an additional +1/+1
@@ -294,8 +335,18 @@ pub(in crate::oracle::canonical) fn parse_parameterized_keyword(
         ParameterizedKeyword::CumulativeUpkeep => {
             cumulative_upkeep_rule(&cursor, cost_parameter(&cursor, &node)?)?
         }
-        ParameterizedKeyword::Buyback => buyback_rule(paid_cost_parameter(&cursor, &node)?),
-        ParameterizedKeyword::Echo => echo_rule(paid_cost_parameter(&cursor, &node)?),
+        ParameterizedKeyword::Buyback => match &node.parameter {
+            KeywordParameterNode::Payments(sequence) => {
+                buyback_payments_rule(&mut cursor, sequence)?
+            }
+            _ => buyback_rule(paid_cost_parameter(&cursor, &node)?),
+        },
+        ParameterizedKeyword::Echo => match &node.parameter {
+            KeywordParameterNode::Payments(sequence) => {
+                echo_rule(echo_payments_cost(&mut cursor, sequence)?)
+            }
+            _ => echo_rule(paid_cost_parameter(&cursor, &node)?),
+        },
         ParameterizedKeyword::Evoke => keyword_ability(evoke_ability(&cursor, &node)?),
         ParameterizedKeyword::Offspring => {
             keyword_ability(offspring_ability(paid_cost_parameter(&cursor, &node)?))

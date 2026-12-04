@@ -12580,8 +12580,8 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "simple-keyword-list",
-            "state": "keyword.ward.cost",
-            "found": "Waterbend"
+            "state": "engine.gap.resolution-cost-action",
+            "messageContains": "waterbend (CR 701.67a)"
           }
         ]
       }

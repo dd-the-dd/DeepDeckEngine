@@ -838,10 +838,16 @@ fn predicate_guarantees_subtype(predicate: &ObjectPredicate, expected: &str) -> 
 /// (CR 113.1, 604.1): an object proven to be an Equipment reads its own
 /// `equipped creature` (CR 301.5); any other grantee is a creature.
 const GRANTED_EQUIPMENT_TYPE_LINE: &str = "Artifact \u{2014} Equipment";
+const GRANTED_PLANESWALKER_TYPE_LINE: &str = "Planeswalker";
 
 fn granted_type_line(predicate: Option<&ObjectPredicate>) -> &'static str {
     if predicate.is_some_and(|predicate| predicate_guarantees_subtype(predicate, "Equipment")) {
         GRANTED_EQUIPMENT_TYPE_LINE
+    } else if predicate
+        .is_some_and(|predicate| predicate.guarantees_card_type(ObjectCardType::Planeswalker))
+    {
+        // A planeswalker grantee reads its granted loyalty abilities.
+        GRANTED_PLANESWALKER_TYPE_LINE
     } else {
         GRANTED_OBJECT_TYPE_LINE
     }
@@ -1210,11 +1216,7 @@ fn read_object_predicates(
                         KeywordAtomNode::Ward { cost } => json!({
                             "kind": "grantWard",
                             "objects": objects.clone(),
-                            "cost": lower_payable_resource_payment(
-                                cursor,
-                                &cost,
-                                ResourcePaymentPayer::WardTargetingPlayer,
-                            )?,
+                            "cost": lower_ward_cost(cursor, &cost)?,
                         }),
                         KeywordAtomNode::Protection { qualities } => json!({
                             "kind": "grantProtection",

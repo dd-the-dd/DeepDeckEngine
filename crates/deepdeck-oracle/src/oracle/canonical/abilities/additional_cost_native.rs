@@ -400,6 +400,29 @@ fn lone_waterbend_cost(frame: &AdditionalCostFrameNode) -> Option<Value> {
     })
 }
 
+/// The casting declarations and the one conditional cost of an optional
+/// keyword cost written as ordinary additional-cost actions (`Buyback—
+/// Discard two cards.`, CR 702.27a): each choice is declared only when the
+/// keyword's mode (`condition`) is announced, like an optional frame.
+pub(in crate::oracle::canonical) fn lower_conditional_additional_cost_actions(
+    actions: &[AdditionalCostActionNode],
+    condition: &Value,
+) -> (Vec<Value>, Value) {
+    let mut ids = ChoiceIds::default();
+    let mut decisions = Vec::new();
+    let mut costs = Vec::new();
+    for action in actions {
+        lower_action(action, &mut ids, &mut decisions, &mut costs);
+    }
+    for decision in &mut decisions {
+        decision["condition"] = match decision.get("condition") {
+            Some(own) => and(vec![condition.clone(), own.clone()]),
+            None => condition.clone(),
+        };
+    }
+    (decisions, conditional_cost(condition.clone(), costs))
+}
+
 fn conditional_cost(condition: Value, costs: Vec<Value>) -> Value {
     json!({
         "kind": "conditional",

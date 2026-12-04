@@ -177,7 +177,8 @@ fn recognize_quoted_ability_body(
     cursor.enter("quoted-ability.body");
     cursor.require(end > start, "a granted ability inside the quotation marks")?;
     let body = cursor.token_slice(start, end);
-    let mut text = source_text(body);
+    let mut text =
+        granted_loyalty_ability_text(body, granted_type_line).unwrap_or_else(|| source_text(body));
     // The granted ability's last sentence may close inside a nested quote
     // (`... with 'This token gets ....'`): that period already ends it.
     let closed_in_nested_quote = matches!(
@@ -241,6 +242,37 @@ fn recognize_quoted_ability_body(
     cursor.advance_to(start + length)?;
     cursor.consume(&close)?;
     Ok(rules)
+}
+
+/// A loyalty ability granted to a planeswalker prints its cost in brackets
+/// (`"[+1]: Add {R}."`, CR 606.4); the planeswalker's own Oracle text writes
+/// the same cost bare (`+1: ...`). Only a planeswalker grantee has loyalty
+/// abilities, so any other grantee keeps the brackets and fails as written.
+fn granted_loyalty_ability_text(
+    body: &[crate::oracle::model::RecognizedEntity],
+    granted_type_line: &str,
+) -> Option<String> {
+    if !granted_type_line
+        .split_whitespace()
+        .any(|word| word.eq_ignore_ascii_case("Planeswalker"))
+    {
+        return None;
+    }
+    let [open, rest @ ..] = body else {
+        return None;
+    };
+    if open.raw != "[" {
+        return None;
+    }
+    let close = rest.iter().position(|token| token.raw == "]")?;
+    let (cost, after) = rest.split_at(close);
+    let [_, colon, effect @ ..] = after else {
+        return None;
+    };
+    if cost.is_empty() || colon.raw != ":" || effect.is_empty() {
+        return None;
+    }
+    Some(format!("{}: {}", source_text(cost), source_text(effect)))
 }
 
 /// A quoted ability that ends with its own period closes the enclosing

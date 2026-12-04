@@ -1,0 +1,1032 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "cost-and-activation-frame-batch24",
+  "cases": [
+    {
+      "id": "exact-vein-ripper-ward-sacrifice",
+      "request": {
+        "cardName": "Vein Ripper",
+        "typeLine": "Creature — Vampire Assassin",
+        "manaCost": "{3}{B}{B}{B}",
+        "oracleText": "Flying\nWard—Sacrifice a creature.\nWhenever a creature dies, target opponent loses 2 life and you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"ward\""
+              },
+              {
+                "pointer": "",
+                "contains": "sacrificePermanent"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sauron-ward-sacrifice-legendary-union",
+      "request": {
+        "cardName": "Sauron, the Dark Lord",
+        "typeLine": "Legendary Creature — Avatar Horror",
+        "manaCost": "{3}{U}{B}{R}",
+        "oracleText": "Ward—Sacrifice a legendary artifact or legendary creature.\nWhenever an opponent casts a spell, amass Orcs 1.\nWhenever an Army you control deals combat damage to a player, the Ring tempts you.\nWhenever the Ring tempts you, you may discard your hand. If you do, draw four cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sacrificePermanent"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-gisa-ward-mana-and-life-sequence",
+      "request": {
+        "cardName": "Gisa, the Hellraiser",
+        "typeLine": "Legendary Creature — Human Warlock",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Ward—{2}, Pay 2 life.\nSkeletons and Zombies you control get +1/+1 and have menace.\nWhenever you commit a crime, create two tapped 2/2 blue and black Zombie Rogue creature tokens. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "costSequence"
+              },
+              {
+                "pointer": "",
+                "contains": "payMana"
+              },
+              {
+                "pointer": "",
+                "contains": "payLife"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-westgate-regent-ward-discard-reminder",
+      "request": {
+        "cardName": "Westgate Regent",
+        "typeLine": "Creature — Vampire",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Flying\nWard—Discard a card. (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player discards a card.)\nWhenever this creature deals combat damage to a player, put that many +1/+1 counters on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "discardCard"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-raubahn-ward-life-equal-to-power",
+      "request": {
+        "cardName": "Raubahn, Bull of Ala Mhigo",
+        "typeLine": "Legendary Creature — Human Warrior",
+        "manaCost": "{1}{R}",
+        "oracleText": "Ward—Pay life equal to Raubahn's power.\nWhenever Raubahn attacks, attach up to one target Equipment you control to target attacking creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "payLife"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-phyrexian-fleshgorger-ward-life-equal-to-power",
+      "request": {
+        "cardName": "Phyrexian Fleshgorger",
+        "typeLine": "Artifact Creature — Phyrexian Wurm",
+        "manaCost": "{7}",
+        "oracleText": "Prototype {1}{B}{B} — 3/3 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nMenace, lifelink\nWard—Pay life equal to this creature's power.",
+        "layout": "prototype",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "payLife"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mishra-granted-ward-sacrifice",
+      "request": {
+        "cardName": "Mishra, Tamer of Mak Fawa",
+        "typeLine": "Legendary Creature — Human Artificer",
+        "manaCost": "{3}{B}{R}",
+        "oracleText": "Permanents you control have \"Ward—Sacrifice a permanent.\"\nEach artifact card in your graveyard has unearth {1}{B}{R}. ({1}{B}{R}: Return the card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "grantWard"
+              },
+              {
+                "pointer": "",
+                "contains": "sacrificePermanent"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ugin-minus-x-loyalty",
+      "request": {
+        "cardName": "Ugin, the Spirit Dragon",
+        "typeLine": "Legendary Planeswalker — Ugin",
+        "manaCost": "{8}",
+        "oracleText": "+2: Ugin deals 3 damage to any target.\n−X: Exile each permanent with mana value X or less that's one or more colors.\n−10: You gain 7 life, draw seven cards, then put up to seven permanent cards from your hand onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "payLoyalty"
+              },
+              {
+                "pointer": "",
+                "contains": "negate"
+              },
+              {
+                "pointer": "",
+                "contains": "xValue"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-chandra-flamecaller-minus-x-loyalty",
+      "request": {
+        "cardName": "Chandra, Flamecaller",
+        "typeLine": "Legendary Planeswalker — Chandra",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "+1: Create two 3/1 red Elemental creature tokens with haste. Exile them at the beginning of the next end step.\n0: Discard all the cards in your hand, then draw that many cards plus one.\n−X: Chandra deals X damage to each creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "payLoyalty"
+              },
+              {
+                "pointer": "",
+                "contains": "negate"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-way-of-the-pyromancer-quoted-loyalty-grant",
+      "request": {
+        "cardName": "Way of the Pyromancer",
+        "typeLine": "Legendary Enchantment",
+        "manaCost": "{1}{R}",
+        "oracleText": "When Way of the Pyromancer enters, empower Jace 2. (Put two loyalty counters on a Jace token you control. If you don't control one, first create a blue Jace planeswalker token with \"[−1]: Surveil 1\" and \"[−3]: Draw a card.\")\nPlaneswalkers you control have \"[+1]: Add {R}.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "grantActivatedAbility"
+              },
+              {
+                "pointer": "",
+                "contains": "payLoyalty"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-adric-flavor-label-before-costs",
+      "request": {
+        "cardName": "Adric, Mathematical Genius",
+        "typeLine": "Legendary Creature — Human Artificer",
+        "manaCost": "{1}{U}",
+        "oracleText": "{2}{U}, {T}: Copy target activated or triggered ability you control. You may choose new targets for the copy.\nUltimate Sacrifice — {1}{U}, Sacrifice Adric: Counter target activated or triggered ability.\nDoctor's companion (You can have two commanders if the other is the Doctor.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sacrificePermanent"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ignis-punctuated-flavor-label",
+      "request": {
+        "cardName": "Ignis Scientia",
+        "typeLine": "Legendary Creature — Human Advisor",
+        "manaCost": "{1}{G}{U}",
+        "oracleText": "When Ignis Scientia enters, look at the top six cards of your library. You may put a land card from among them onto the battlefield tapped. Put the rest on the bottom of your library in a random order.\nI've Come Up with a New Recipe! — {1}{G}{U}, {T}: Exile target card from a graveyard. If a creature card was exiled this way, create a Food token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-hexavus-remove-counter-from-another",
+      "request": {
+        "cardName": "Hexavus",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{6}",
+        "oracleText": "Flying\nThis creature enters with six +1/+1 counters on it.\n{1}, Remove a +1/+1 counter from this creature: Put a flying counter on another target creature.\n{1}, Remove a counter from another creature you control: Put a +1/+1 counter on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "removeCountersFromControlledPermanents"
+              },
+              {
+                "pointer": "",
+                "contains": "excludeSource"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-spirit-en-dal-reveal-this-creature-from-hand",
+      "request": {
+        "cardName": "Spirit en-Dal",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}{W}",
+        "oracleText": "Shadow (This creature can block or be blocked by only creatures with shadow.)\nForecast — {1}{W}, Reveal this creature from your hand: Target creature gains shadow until end of turn. (Activate only during your upkeep and only once each turn.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-deepcavern-imp-echo-discard",
+      "request": {
+        "cardName": "Deepcavern Imp",
+        "typeLine": "Creature — Imp Rebel",
+        "manaCost": "{2}{B}",
+        "oracleText": "Flying, haste\nEcho—Discard a card. (At the beginning of your upkeep, if this came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "echoPayment"
+              },
+              {
+                "pointer": "",
+                "contains": "discardCard"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-forbid-buyback-discard-two",
+      "request": {
+        "cardName": "Forbid",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Buyback—Discard two cards. (You may discard two cards in addition to any other costs as you cast this spell. If you do, put this card into your hand as it resolves.)\nCounter target spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "buybackMode"
+              },
+              {
+                "pointer": "",
+                "contains": "discardCard"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-constant-mists-buyback-sacrifice-land",
+      "request": {
+        "cardName": "Constant Mists",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Buyback—Sacrifice a land. (You may sacrifice a land in addition to any other costs as you cast this spell. If you do, put this card into your hand as it resolves.)\nPrevent all combat damage that would be dealt this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "buybackMode"
+              },
+              {
+                "pointer": "",
+                "contains": "sacrificePermanent"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-ward-discard-filter-and-life",
+      "request": {
+        "cardName": "Probe Warden",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}{W}",
+        "oracleText": "Flying\nWard—Discard a creature card and pay 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "costSequence"
+              },
+              {
+                "pointer": "",
+                "contains": "discardCard"
+              },
+              {
+                "pointer": "",
+                "contains": "payLife"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-granted-ward-tap-untapped-creature",
+      "request": {
+        "cardName": "Probe Banner",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Creatures you control have \"Ward—Tap an untapped creature you control.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "grantWard"
+              },
+              {
+                "pointer": "",
+                "contains": "tap"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-echo-sacrifice-and-life",
+      "request": {
+        "cardName": "Probe Echoer",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}{B}",
+        "oracleText": "Echo—Sacrifice a land and pay 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "echoPayment"
+              },
+              {
+                "pointer": "",
+                "contains": "costSequence"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-buyback-sacrifice-creature-and-life",
+      "request": {
+        "cardName": "Probe Recall",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Buyback—Sacrifice a creature and pay 2 life.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "buybackMode"
+              },
+              {
+                "pointer": "",
+                "contains": "sacrificePermanent"
+              },
+              {
+                "pointer": "",
+                "contains": "payLife"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-enchanted-planeswalker-quoted-minus-ability",
+      "request": {
+        "cardName": "Probe Talent",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{U}",
+        "oracleText": "Enchant planeswalker\nEnchanted planeswalker has \"[−2]: Draw two cards.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "grantActivatedAbility"
+              },
+              {
+                "pointer": "",
+                "contains": "payLoyalty"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-minus-x-target-player-draws",
+      "request": {
+        "cardName": "Probe Seer",
+        "typeLine": "Legendary Planeswalker — Probe",
+        "manaCost": "{2}{U}",
+        "oracleText": "+1: Draw a card.\n−X: Target player mills X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "payLoyalty"
+              },
+              {
+                "pointer": "",
+                "contains": "negate"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-flavor-label-tap-ability",
+      "request": {
+        "cardName": "Probe Lantern",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Shine On! — {2}, {T}: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "drawCards"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-dangling-cost-disjunction",
+      "request": {
+        "cardName": "Probe Shard",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{3}, {T} or: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-ward-life-equal-to-without-operand",
+      "request": {
+        "cardName": "Probe Warden",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}{W}",
+        "oracleText": "Ward—Pay life equal to.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-ward-sacrifice-warded-permanent",
+      "request": {
+        "cardName": "Probe Warden",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}{W}",
+        "oracleText": "Ward—Sacrifice this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-bracketed-loyalty-cost-on-creature",
+      "request": {
+        "cardName": "Probe Pretender",
+        "typeLine": "Creature — Human",
+        "manaCost": "{1}{R}",
+        "oracleText": "[+1]: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-quoted-loyalty-grant-to-creatures",
+      "request": {
+        "cardName": "Probe Banner",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Creatures you control have \"[+1]: Draw a card.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-plus-x-loyalty",
+      "request": {
+        "cardName": "Probe Walker",
+        "typeLine": "Legendary Planeswalker — Probe",
+        "manaCost": "{2}{U}",
+        "oracleText": "+X: Draw X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-echo-several-sacrificed-lands",
+      "request": {
+        "cardName": "Skizzik Surger",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "Haste\nEcho—Sacrifice two lands. (At the beginning of your upkeep, if this came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cumulative-upkeep-nonmana-payment",
+      "request": {
+        "cardName": "Polar Kraken",
+        "typeLine": "Creature — Kraken",
+        "manaCost": "{8}{U}{U}{U}",
+        "oracleText": "Trample\nThis creature enters tapped.\nCumulative upkeep—Sacrifice a land. (At the beginning of your upkeep, put an age counter on this permanent, then sacrifice it unless you pay its upkeep cost for each age counter on it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-put-counter-on-another-holder",
+      "request": {
+        "cardName": "Probe Grafter",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{2}{G}",
+        "oracleText": "{1}, Put a +1/+1 counter on another creature you control: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-flavor-label-without-costs",
+      "request": {
+        "cardName": "Probe Brute",
+        "typeLine": "Creature — Ogre",
+        "manaCost": "{2}{R}",
+        "oracleText": "Ultimate Sacrifice — Each player sacrifices a creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

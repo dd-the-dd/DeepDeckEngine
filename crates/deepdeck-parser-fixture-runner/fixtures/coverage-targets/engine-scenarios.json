@@ -403,13 +403,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 4,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "keywordAbility"
           },
@@ -430,15 +430,6 @@
             "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "simple-keyword-list",
-            "state": "keyword.ward.cost",
-            "found": "Sacrifice"
           }
         ]
       }
@@ -1597,7 +1588,7 @@
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "keywordAbility"
           },
@@ -1610,11 +1601,8 @@
         ],
         "diagnostics": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "simple-keyword-list",
-            "state": "keyword.ward.cost",
-            "found": "Discard"
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure"
           }
         ]
       }

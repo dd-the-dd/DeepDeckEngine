@@ -347,7 +347,19 @@ fn classify_flavor_word_label_in(tokens: &mut [RecognizedEntity], context: Label
             .iter()
             .any(|word| token.raw.eq_ignore_ascii_case(word))
     });
-    if !lexically_plain && !before_trigger_word {
+    // A flavor label before an activated ability's costs (`Ultimate
+    // Sacrifice — {1}{U}, Sacrifice Adric: ...`, CR 207.2c): the dash is
+    // followed by a cost symbol and the activation separator, so the label
+    // names no keyword (an exact catalog mechanic was excluded above) and
+    // its words, even mechanic lexemes, carry no rules meaning.
+    let before_activation_cost = tokens
+        .get(dash + 1)
+        .is_some_and(|token| token.raw.starts_with('{'))
+        && tokens[dash + 1..]
+            .iter()
+            .take_while(|token| token.raw != ".")
+            .any(|token| token.raw == ":");
+    if !lexically_plain && !before_trigger_word && !before_activation_cost {
         return;
     }
     for token in &mut tokens[..dash] {

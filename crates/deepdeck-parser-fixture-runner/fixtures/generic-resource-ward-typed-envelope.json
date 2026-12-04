@@ -76,7 +76,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "keyword.ward.cost"
+            "traceContainsState": "keyword.ward.cost"
           }
         ]
       }
