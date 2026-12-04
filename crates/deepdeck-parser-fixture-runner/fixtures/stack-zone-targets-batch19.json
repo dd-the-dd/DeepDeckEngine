@@ -1,0 +1,177 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "stack-zone-targets-batch19",
+  "cases": [
+    {
+      "id": "circular-logic-exact-unless-payment-repeated-per-counted-card",
+      "request": {
+        "cardName": "Circular Logic",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Counter target spell unless its controller pays {1} for each card in your graveyard.\nMadness {U} (If you discard this card, discard it into exile. When you do, cast it for its madness cost or put it into your graveyard.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"manaCost\":\"{1}\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"times\":{\"kind\":\"countObjects\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"tryPayCost\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "spell-stutter-exact-base-plus-additional-generic-amount",
+      "request": {
+        "cardName": "Spell Stutter",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target spell unless its controller pays {2} plus an additional {1} for each Faerie you control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"genericAmount\":"
+              },
+              {
+                "pointer": "",
+                "notContains": "\"times\":"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-megatherium-sacrifice-unless-scaled-payment-in-a-trigger",
+      "request": {
+        "cardName": "Megatherium",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{2}{G}",
+        "oracleText": "Trample\nWhen this creature enters, sacrifice it unless you pay {1} for each card in your hand.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"times\":{\"kind\":\"countObjects\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-scaled-payment-of-a-written-x",
+      "request": {
+        "cardName": "Grammar Probe",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Counter target spell unless its controller pays {X} for each card in your graveyard.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "cost.resolution.scaled-mana.symbols"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-colored-additional-amount-has-no-generic-sum",
+      "request": {
+        "cardName": "Grammar Probe",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Counter target spell unless its controller pays {2} plus an additional {U} for each Faerie you control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "cost.resolution.scaled-mana.symbols"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

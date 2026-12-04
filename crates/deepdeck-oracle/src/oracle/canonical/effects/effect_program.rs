@@ -1918,5 +1918,12 @@ pub(in crate::oracle::canonical) fn lower_resolution_cost(cost: &ResolutionCostN
             "kind": "costSequence",
             "costs": parts.iter().map(lower_resolution_cost).collect::<Vec<_>>(),
         }),
+        // The `unless` lowering proves the scaled amount lowers first
+        // (`lower_unless_cost`); a payment without its amount is refused by
+        // the runtime cost decoder, never paid as a fixed cost.
+        ResolutionCostNode::ScaledMana { base, per, count } => {
+            lower_scaled_mana_payment(base.as_ref(), per, count)
+                .unwrap_or_else(|| json!({ "kind": "payMana" }))
+        }
     }
 }

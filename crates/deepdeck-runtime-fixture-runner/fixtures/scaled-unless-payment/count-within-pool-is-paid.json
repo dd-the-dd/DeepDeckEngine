@@ -1,0 +1,190 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "scaled-unless-payment/paying-the-counted-amount-spends-it-all",
+  "seed": 7302,
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Circular Logic pilot",
+        "manaPool": [
+          "U",
+          "C",
+          "C"
+        ],
+        "graveyard": [
+          {
+            "id": "spent-1",
+            "name": "Spent Card 1",
+            "typeLine": "Sorcery",
+            "manaCost": "{1}"
+          },
+          {
+            "id": "spent-2",
+            "name": "Spent Card 2",
+            "typeLine": "Sorcery",
+            "manaCost": "{1}"
+          }
+        ],
+        "hand": [
+          {
+            "id": "circular-logic",
+            "name": "Circular Logic",
+            "typeLine": "Instant",
+            "manaCost": "{2}{U}",
+            "rules": [
+              {
+                "kind": "spellAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "declaration": {
+                  "kind": "castingDeclaration",
+                  "decisions": [
+                    {
+                      "id": "targetSpell",
+                      "kind": "chooseTargets",
+                      "minimum": 1,
+                      "maximum": 1,
+                      "candidates": {
+                        "kind": "spells"
+                      }
+                    }
+                  ]
+                },
+                "effects": [
+                  {
+                    "kind": "tryPayCost",
+                    "id": "resolutionPayment0",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "chosenTarget",
+                        "id": "targetSpell"
+                      }
+                    },
+                    "cost": {
+                      "kind": "payMana",
+                      "manaCost": "{1}",
+                      "times": {
+                        "kind": "countObjects",
+                        "objects": {
+                          "kind": "cardsInZone",
+                          "zone": {
+                            "kind": "graveyard",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "kind": "self"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "kind": "conditional",
+                    "condition": {
+                      "kind": "costWasPaid",
+                      "decisionId": "resolutionPayment0",
+                      "value": false,
+                      "required": true
+                    },
+                    "then": [
+                      {
+                        "kind": "counterStackObject",
+                        "object": {
+                          "kind": "chosenTarget",
+                          "id": "targetSpell"
+                        }
+                      }
+                    ],
+                    "else": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Target controller",
+        "manaPool": [
+          "C",
+          "C"
+        ],
+        "hand": [
+          {
+            "id": "target-spell",
+            "name": "Payable Target Instant",
+            "typeLine": "Instant",
+            "manaCost": "",
+            "rules": [
+              {
+                "kind": "spellAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "effects": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-1",
+      "sourceDefinitionId": "target-spell"
+    },
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "circular-logic"
+    },
+    {
+      "kind": "resolveTopStack"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "chooseOption",
+      "index": 1
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "manaPoolEquals",
+      "playerId": "player-1",
+      "symbols": []
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "graveyard",
+      "definitionId": "target-spell",
+      "equals": true
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "spellCountered",
+      "equals": 0
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    },
+    {
+      "kind": "decisionCount",
+      "equals": 1
+    }
+  ]
+}

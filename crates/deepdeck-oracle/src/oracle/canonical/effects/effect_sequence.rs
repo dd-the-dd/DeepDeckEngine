@@ -5191,6 +5191,14 @@ fn lower_unless_cost(
                 ))
             });
     }
+    if let ResolutionCostNode::ScaledMana { base, per, count } = cost {
+        cursor.enter("lower.unless.cost.scaled-mana");
+        return lower_scaled_mana_payment(base.as_ref(), per, count).ok_or_else(|| {
+            EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                cursor.fail("a scaled mana amount the shared numeric lowering represents"),
+            )
+        });
+    }
     let parts = match cost {
         ResolutionCostNode::Sequence(parts) => parts.as_slice(),
         single => std::slice::from_ref(single),
