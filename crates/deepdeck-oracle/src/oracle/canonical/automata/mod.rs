@@ -317,9 +317,6 @@ pub(super) use arithmetic_expression::{
     recognize_equal_to_amount_expression, recognize_event_bound_numeric_expression,
     recognize_query_numeric_expression, recognize_variable_definition_expression,
 };
-// The quantity-slot owners' numeric amount entry (`read_numeric_amount`).
-#[allow(unused_imports)]
-pub(super) use arithmetic_expression::read_numeric_amount;
 pub(super) use attach::*;
 pub(super) use attack_tax::*;
 pub(super) use attraction::*;
@@ -1997,14 +1994,29 @@ pub(in crate::oracle::canonical) struct TargetPlayerLifeEffectNode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct TapSelfCostNode;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct PayLifeCostNode {
-    pub amount: i64,
-    /// `pay half your life, rounded up|down` (CR 107.1a, 119.4): the payer's
-    /// life total, halved with the stated rounding as the cost is paid
-    /// (`quantity_slot::recognize_life_share`). `amount` is then 0 and never
-    /// read; a parent without a share route refuses it explicitly.
-    pub share: Option<NumericRounding>,
+    /// The life paid (CR 119.4): a fixed amount, or an amount read by the
+    /// shared numeric expression reader (`half your life, rounded up`, CR
+    /// 107.1a) and evaluated as the cost is paid.
+    pub amount: NumericExpression,
+}
+
+impl PayLifeCostNode {
+    pub(super) fn fixed(amount: i64) -> Self {
+        Self {
+            amount: NumericExpression::from(amount),
+        }
+    }
+
+    /// The fixed amount, for a parent whose cost route pays only a fixed
+    /// amount of life; `None` for an evaluated amount.
+    pub(in crate::oracle::canonical) fn fixed_amount(&self) -> Option<i64> {
+        match self.amount {
+            NumericExpression::Atom(NumericAtom::Integer(amount)) => Some(amount),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2021,7 +2033,7 @@ pub(super) struct ExileQualifiedCardFromHandCostNode {
     pub color: CardColor,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum CompoundCostNode {
     PayLife(PayLifeCostNode),
     ExileQualifiedCardFromHand(ExileQualifiedCardFromHandCostNode),

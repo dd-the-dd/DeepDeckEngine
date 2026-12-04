@@ -1,0 +1,80 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "batch20-audit/excess-damage-where-x-reads-the-recorded-excess",
+  "seed": 13,
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/batch20-audit-followups.json",
+    "case": "sibling-excess-damage-where-x-inside-the-branch",
+    "ability": 0
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "life": 20,
+        "manaPool": [
+          "R",
+          "C",
+          "C"
+        ],
+        "hand": [
+          {
+            "id": "probe-excess",
+            "name": "Probe Excess",
+            "typeLine": "Sorcery",
+            "manaCost": "{2}{R}"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "battlefield": [
+          {
+            "id": "bear",
+            "name": "Grizzly Bears",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "probe-excess",
+      "declarationDecisions": {
+        "targetPermanent": [
+          {
+            "permanent": {
+              "instanceId": "player-1:bear:0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "decisions": [],
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 23
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "graveyard",
+      "equals": 1
+    }
+  ]
+}

@@ -565,6 +565,26 @@ impl GameEngine {
                 self.numeric_expression_with_source(&expression["right"], controller_id, source)?;
             return divide_integer(left, right, &expression["round"]);
         }
+        // `you have max speed` read for the source's controller while
+        // another player activates (CR 702.179): the record of the player
+        // the reference names, not of the evaluating player.
+        if value_kind(expression) == Some("countPlayerCounters") {
+            if let Some(player_id) = numeric_evaluation::source_relative_numeric_player(
+                &expression["player"],
+                controller_id,
+                source,
+            ) {
+                let counter = expression["counter"].as_str()?;
+                let index = self.player_index(player_id).ok()?;
+                return Some(
+                    self.state.players[index]
+                        .counters
+                        .get(counter)
+                        .copied()
+                        .unwrap_or(0),
+                );
+            }
+        }
         if value_kind(expression) == Some("lifeTotal") {
             let player_id = numeric_evaluation::source_relative_numeric_player(
                 &expression["player"],

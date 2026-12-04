@@ -199,14 +199,7 @@ pub(in crate::oracle::canonical) fn environment_possessive_property_starts(
     cursor.peek().is_some_and(|raw| {
         raw.eq_ignore_ascii_case("its")
             || (raw.eq_ignore_ascii_case("their") && distributive_member_subject(cursor))
-    }) && cursor.peek_ahead(1).is_some_and(|raw| {
-        raw.eq_ignore_ascii_case("power")
-            || raw.eq_ignore_ascii_case("toughness")
-            || (raw.eq_ignore_ascii_case("mana")
-                && cursor
-                    .peek_ahead(2)
-                    .is_some_and(|next| next.eq_ignore_ascii_case("value")))
-    })
+    }) && super::numeric_property_starts_at(cursor, 1)
 }
 
 /// Lexical lookahead for `their PROPERTY` naming the iterated member of a

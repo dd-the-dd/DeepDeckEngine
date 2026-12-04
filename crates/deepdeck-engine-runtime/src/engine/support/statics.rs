@@ -519,6 +519,12 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         }
         Some("grantFlashCasting") => {
             player_reference_supported(&modifier["player"])
+                // The grantees relative to the source's controller.
+                && modifier.get("players").is_none_or(|players| {
+                    value_kind(players) == Some("eachPlayer")
+                        || (value_kind(players) == Some("opponentsOf")
+                            && value_kind(&players["player"]) == Some("controllerOf"))
+                })
                 && card_filter_supported(&modifier["where"])
                 && modifier["firstEachTurn"].is_boolean()
                 && modifier.get("condition").is_none_or(condition_supported)

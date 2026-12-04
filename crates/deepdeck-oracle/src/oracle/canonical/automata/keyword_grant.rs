@@ -201,7 +201,8 @@ fn recognize_ward_resource_cost(
             }
         }
         ResourcePaymentNode::Life(life) => cursor.require(
-            (0..=i64::from(i32::MAX)).contains(&life.amount),
+            life.fixed_amount()
+                .is_some_and(|amount| (0..=i64::from(i32::MAX)).contains(&amount)),
             "a fixed nonnegative life amount fitting i32 for Ward",
         )?,
         ResourcePaymentNode::PlayerCounters(_) => {
@@ -634,10 +635,11 @@ fn split_granted_atoms(
                     .abilities
                     .push(granted_keyword_rule(serde_json::json!({
                         "kind": "ward",
-                        "cost": super::super::lower_resource_payment(
+                        "cost": super::super::lower_payable_resource_payment(
+                            cursor,
                             &cost,
                             super::super::ResourcePaymentPayer::WardTargetingPlayer,
-                        ),
+                        )?,
                     })))
             }
             KeywordAtomNode::Protection { qualities } => {

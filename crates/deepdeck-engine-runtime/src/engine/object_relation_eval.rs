@@ -153,6 +153,10 @@ fn anchor_supported(anchor: &Value) -> bool {
         Some("triggeringStackObject") => true,
         Some("chosenTarget" | "chosenTargets") => anchor["id"].is_string(),
         Some("singleBoundObject" | "boundObjects") => anchor["binding"].is_string(),
+        // An object a created trigger captured when it was created (CR
+        // 603.7c), read through `resolve_target` like the trigger's other
+        // captured objects.
+        Some("boundValue") => anchor["id"].is_string(),
         Some("observedEventObject") => anchor["event"].is_string(),
         // The cards an earlier choice of the resolving ability chose
         // (`reveal a card from your hand ... with the same name`, CR 608.2c).

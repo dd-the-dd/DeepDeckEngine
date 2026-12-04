@@ -475,7 +475,7 @@
             "ruleAssertions": [
               {
                 "pointer": "/modifiers/0/kind",
-                "equals": "castingPermission"
+                "equals": "grantFlashCasting"
               },
               {
                 "pointer": "/modifiers/0/players/kind",
@@ -483,11 +483,7 @@
               },
               {
                 "pointer": "/modifiers/0/sourceZone",
-                "equals": "hand"
-              },
-              {
-                "pointer": "/modifiers/0/asThoughFlash",
-                "equals": true
+                "absent": true
               }
             ]
           }

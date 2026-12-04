@@ -6,9 +6,6 @@
 //! - `isPlayersTurn { player }` (CR 500.1): the player is the active player.
 //! - `playerHasInitiative { player }` (CR 725.1): the player has the
 //!   initiative.
-//! - `playerHasMaxSpeed { player }` (CR 702.179f): the player's speed is 4
-//!   or more (an effect may let it increase beyond 4; that player still has
-//!   max speed). A player without speed has speed 0 (CR 702.179e).
 //! - `playerIsOpponentOf { player, of }` (CR 102.2): the two players are
 //!   different players of the game (a game without teams), e.g. the player
 //!   activating an ability only the source controller's opponents may
@@ -58,9 +55,7 @@ const PLAYER_ATOMS: &[&str] = &[
     "playerWasStartingPlayer",
     "isPlayersTurn",
     "playerHasInitiative",
-    PLAYER_HAS_MAX_SPEED,
 ];
-const PLAYER_HAS_MAX_SPEED: &str = "playerHasMaxSpeed";
 /// The player record of a player's speed (CR 702.179), the same record the
 /// speed increase and `playerSpeed` read.
 pub(super) const SPEED_COUNTER: &str = "speed";
@@ -698,16 +693,6 @@ impl GameEngine {
                 .get(self.state.active_player)
                 .is_some_and(|player| player.id == player_id),
             "playerHasInitiative" => self.initiative_holder().as_deref() == Some(player_id),
-            PLAYER_HAS_MAX_SPEED => self
-                .player_index(player_id)
-                .ok()
-                .and_then(|index| {
-                    self.state.players[index]
-                        .counters
-                        .get(SPEED_COUNTER)
-                        .copied()
-                })
-                .is_some_and(|speed| speed >= MAX_SPEED),
             _ => false,
         }
     }

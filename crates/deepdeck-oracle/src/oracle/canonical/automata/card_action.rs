@@ -3039,12 +3039,17 @@ fn recognize_cast_cost_increase(
     }
     cursor.consume_phrase(&["this", "way", "costs"])?;
     cursor.enter("card-action.cast.cost-increase.amount");
-    let increase = recognize_mana_cost(cursor)?;
+    let (increase, direction) = recognize_cost_delta(cursor)?;
+    cursor.enter("card-action.cast.cost-increase.direction");
+    cursor.require(
+        direction == CostAdjustmentDirection::More,
+        "an increase (`more`) of the spell's cost",
+    )?;
     cursor.require(
         !increase.contains_variable_x(),
         "a fixed added mana cost without {X}",
     )?;
-    cursor.consume_phrase(&["more", "to", "cast"])?;
+    cursor.consume_phrase(&["to", "cast"])?;
     cursor.enter("card-action.cast.cost-increase.terminator");
     cursor.require(
         matches!(cursor.peek(), None | Some(".")),

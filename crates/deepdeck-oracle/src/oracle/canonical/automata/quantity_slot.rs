@@ -520,30 +520,6 @@ pub(in crate::oracle::canonical) fn recognize_partitive_rounding(
     }
 }
 
-/// True at `half your life`: the payer's share of its own life total, the
-/// life parent of the partitive quantity. Lexical lookahead only.
-pub(in crate::oracle::canonical) fn life_share_starts(cursor: &OracleTokenCursor<'_>) -> bool {
-    ["half", "your", "life"]
-        .iter()
-        .enumerate()
-        .all(|(offset, word)| {
-            cursor
-                .peek_ahead(offset)
-                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
-        })
-}
-
-/// `half your life, rounded up|down` (CR 107.1a, 119.4): half the payer's
-/// life total as it pays, with the rounding the text states; without one
-/// the quantity is refused at `quantity.partitive.rounding`.
-pub(in crate::oracle::canonical) fn recognize_life_share(
-    cursor: &mut OracleTokenCursor<'_>,
-) -> MachineResult<NumericRounding> {
-    cursor.enter("quantity.life-share");
-    cursor.consume_phrase(&["half", "your", "life"])?;
-    recognize_partitive_rounding(cursor)
-}
-
 /// The count of `half the QUERY` (CR 107.1a): half the number of permanents
 /// the operand query names as the action begins, with the stated rounding.
 /// `counted_controller` is the player whose permanents are counted: the

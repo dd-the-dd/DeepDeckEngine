@@ -243,7 +243,46 @@ fn bind_definition(effects: &mut Vec<Value>, position: usize) -> bool {
 
 /// The instruction list with every deferred action-result definition bound
 /// to its producer (borrowed when there is none to bind).
+#[cfg(test)]
 pub(super) fn bind_instruction_list(effects: &[Value]) -> Cow<'_, [Value]> {
+    bind_instruction_list_within(effects, &[])
+}
+
+/// A definition of a conditional branch with no producer in its own list
+/// reads the nearest producer before the conditional in an enclosing list
+/// (`deals damage ... . If excess damage was dealt this way, amass X, where
+/// X is that excess damage`), only when that producer already records the
+/// result: the enclosing list is not rewritten from inside its branch.
+fn bind_from_enclosing(effects: &mut [Value], position: usize, enclosing: &[Value]) -> bool {
+    let Some(id) = effects[position]["id"].as_str().map(str::to_owned) else {
+        return false;
+    };
+    if effects
+        .iter()
+        .enumerate()
+        .any(|(index, effect)| index < position && reads_bound_value(effect, &id, 0))
+    {
+        return false;
+    }
+    let reader = effects[position]["value"].clone();
+    let Some(producer_index) = (0..enclosing.len())
+        .rev()
+        .find(|index| runs_restated_action(&reader, &enclosing[*index]))
+    else {
+        return false;
+    };
+    let mut producer = enclosing[producer_index].clone();
+    let Some(bound) = bind_reader(&reader, &mut producer, producer_index) else {
+        return false;
+    };
+    if producer != enclosing[producer_index] {
+        return false;
+    }
+    effects[position]["value"] = bound;
+    true
+}
+
+fn bind_instruction_list_within<'a>(effects: &'a [Value], enclosing: &[Value]) -> Cow<'a, [Value]> {
     if !effects.iter().any(is_pending_bind) {
         return Cow::Borrowed(effects);
     }
@@ -261,30 +300,66 @@ pub(super) fn bind_instruction_list(effects: &[Value]) -> Cow<'_, [Value]> {
         else {
             break;
         };
-        if !bind_definition(&mut bound, position) {
+        if !bind_definition(&mut bound, position)
+            && !bind_from_enclosing(&mut bound, position, enclosing)
+        {
             skipped += 1;
         }
     }
     Cow::Owned(bound)
 }
 
-fn bind_nested(value: &mut Value, depth: usize) {
+fn bind_nested(value: &mut Value, depth: usize, enclosing: &[Value]) {
     if depth >= MAX_DEPTH {
         return;
     }
     match value {
         Value::Array(items) => {
             if items.iter().any(is_pending_bind) {
-                *items = bind_instruction_list(items).into_owned();
+                *items = bind_instruction_list_within(items, enclosing).into_owned();
             }
-            items
-                .iter_mut()
-                .for_each(|item| bind_nested(item, depth + 1));
+            for index in 0..items.len() {
+                if value_kind(&items[index]) == Some("conditional") {
+                    // A branch sees the instructions before its conditional.
+                    let mut visible = enclosing.to_vec();
+                    visible.extend(items[..index].iter().cloned());
+                    if let Some(branches) = items[index].as_object_mut() {
+                        for (key, child) in branches.iter_mut() {
+                            let scope: &[Value] = if matches!(key.as_str(), "then" | "else") {
+                                &visible
+                            } else {
+                                &[]
+                            };
+                            bind_nested(child, depth + 1, scope);
+                        }
+                    }
+                } else {
+                    bind_nested(&mut items[index], depth + 1, &[]);
+                }
+            }
         }
         Value::Object(map) => map
             .values_mut()
-            .for_each(|child| bind_nested(child, depth + 1)),
+            .for_each(|child| bind_nested(child, depth + 1, &[])),
         _ => {}
+    }
+}
+
+/// An instruction list as the executor runs it: its own definitions and
+/// those of every nested list bound, so a conditional branch that reads a
+/// producer before its conditional is bound while that producer is in view.
+pub(super) fn bind_instruction_tree(effects: &[Value]) -> Cow<'_, [Value]> {
+    if !effects
+        .iter()
+        .any(|effect| is_pending_bind(effect) || contains_pending_bind(effect, 0))
+    {
+        return Cow::Borrowed(effects);
+    }
+    let mut bound = Value::Array(effects.to_vec());
+    bind_nested(&mut bound, 0, &[]);
+    match bound {
+        Value::Array(items) => Cow::Owned(items),
+        _ => Cow::Borrowed(effects),
     }
 }
 
@@ -295,7 +370,7 @@ pub(super) fn bind_rule(rule: &Value) -> Cow<'_, Value> {
         return Cow::Borrowed(rule);
     }
     let mut bound = rule.clone();
-    bind_nested(&mut bound, 0);
+    bind_nested(&mut bound, 0, &[]);
     Cow::Owned(bound)
 }
 

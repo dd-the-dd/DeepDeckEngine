@@ -239,13 +239,11 @@ fn recognize_numeric_object_reference(
     ))
 }
 
-/// `its power|toughness|mana value` at an operand position: the possessive
-/// object property the object-reference state reads.
+/// `its PROPERTY` at an operand position: the possessive object property
+/// the object-reference state reads, with the property word of the shared
+/// selector numeric-property reader.
 fn possessive_property_operand_starts(cursor: &OracleTokenCursor<'_>) -> bool {
-    word_is(cursor, 0, "its")
-        && (word_is(cursor, 1, "power")
-            || word_is(cursor, 1, "toughness")
-            || (word_is(cursor, 1, "mana") && word_is(cursor, 2, "value")))
+    word_is(cursor, 0, "its") && super::numeric_property_starts_at(cursor, 1)
 }
 
 /// Recognizes one leaf of the shared arithmetic grammar without reconstructing
@@ -356,25 +354,7 @@ pub(in crate::oracle::canonical) fn recognize_numeric_primary_expression(
                 cursor.enter("numeric.expression.property");
                 let (binding, nominal) = cursor
                     .require_value(object.take(), "a resolved object for the numeric property")?;
-                let property;
-                if cursor
-                    .peek()
-                    .is_some_and(|token| token.eq_ignore_ascii_case("power"))
-                {
-                    cursor.consume("power")?;
-                    property = super::SelectorNumericProperty::Power;
-                } else if cursor
-                    .peek()
-                    .is_some_and(|token| token.eq_ignore_ascii_case("toughness"))
-                {
-                    cursor.consume("toughness")?;
-                    property = super::SelectorNumericProperty::Toughness;
-                } else {
-                    cursor.consume("mana")?;
-                    cursor.enter("numeric.expression.mana-value");
-                    cursor.consume("value")?;
-                    property = super::SelectorNumericProperty::ManaValue;
-                }
+                let property = super::recognize_selector_numeric_property(cursor)?;
                 expression = Some(match nominal {
                     Some(required_nominal) => NumericExpression::QualifiedTargetProperty {
                         object: binding,

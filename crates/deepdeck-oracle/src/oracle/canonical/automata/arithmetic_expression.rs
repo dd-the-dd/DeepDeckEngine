@@ -123,26 +123,6 @@ pub(in crate::oracle::canonical) fn recognize_equal_to_amount_expression(
     }
 }
 
-/// The numeric amount entry other slot owners (counter and quantity slots)
-/// read: one complete arithmetic expression of the definition grammar,
-/// with the parent's singular target as the antecedent of its possessives.
-/// The parent owns the words around the amount.
-#[allow(dead_code)]
-pub(in crate::oracle::canonical) fn read_numeric_amount(
-    cursor: &mut OracleTokenCursor<'_>,
-    antecedent: Option<TargetBinding>,
-) -> MachineResult<NumericExpression> {
-    recognize_arithmetic_with_event_binding(
-        cursor,
-        antecedent,
-        None,
-        NumericExpressionReadContext {
-            kind: NumericReadKind::Definition,
-            subject: None,
-        },
-    )
-}
-
 /// Lexical lookahead for the quantity families an `equal to` amount offers
 /// beyond a referenced object's property. Each child still proves itself.
 pub(in crate::oracle::canonical) fn equal_to_quantity_family_starts(

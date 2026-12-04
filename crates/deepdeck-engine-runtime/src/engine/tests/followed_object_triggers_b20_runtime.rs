@@ -334,3 +334,91 @@ fn an_until_next_upkeep_lifetime_ends_as_that_upkeep_begins() {
     engine.state.step = GameStep::Upkeep;
     assert!(!engine.created_rule_active(&modifier), "that upkeep");
 }
+
+/// Barreling Attack: `When that creature becomes blocked this turn, it gets
+/// +1/+1 until end of turn for each creature blocking it.` The relation
+/// anchor `blocking it` names the declared target, which the created
+/// trigger captures with the followed object (CR 603.7c): when it resolves
+/// it counts the creatures blocking that creature, here two.
+#[test]
+fn barreling_attack_counts_the_creatures_blocking_the_followed_creature() {
+    let rule = parsed_rule(
+        "Barreling Attack",
+        "Instant",
+        "Target creature gains trample until end of turn. When that creature becomes blocked this turn, it gets +1/+1 until end of turn for each creature blocking it.",
+    );
+    let (install, _) = followed_install(&rule);
+    // The trigger's actions read only captured objects, never the creating
+    // spell's target slot, which is gone once that spell resolved.
+    assert!(
+        !install["effects"].to_string().contains("chosenTarget"),
+        "{install:#}"
+    );
+    let mut engine = two_allies();
+    engine.state.players[1].battlefield = vec![
+        creature("wall-a", "player-1"),
+        creature("wall-b", "player-1"),
+        creature("idle", "player-1"),
+    ];
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    install_followed(&mut engine, &rule, "followed-ally");
+    engine.state.combat.attackers = ["followed-ally", "other-ally"]
+        .into_iter()
+        .map(|attacker| DeclaredAttacker {
+            attacker_id: attacker.to_string(),
+            defender: TargetRef::Player {
+                player_id: "player-1".to_string(),
+            },
+            defending_player_id: "player-1".to_string(),
+        })
+        .collect();
+    engine.state.combat.blockers = vec![
+        DeclaredBlocker {
+            attacker_id: "followed-ally".to_string(),
+            blocker_id: "wall-a".to_string(),
+        },
+        DeclaredBlocker {
+            attacker_id: "other-ally".to_string(),
+            blocker_id: "idle".to_string(),
+        },
+    ];
+    let other = engine.block_record("other-ally", "idle", "player-1");
+    engine
+        .publish_block_observer_triggers(&other)
+        .expect("the other block publishes");
+    assert!(
+        engine.state.stack.is_empty(),
+        "another creature becoming blocked is not the followed creature's"
+    );
+    let record = engine.block_record("followed-ally", "wall-a", "player-1");
+    engine
+        .publish_block_observer_triggers(&record)
+        .expect("the block publishes");
+    assert_eq!(
+        engine.state.stack.len(),
+        1,
+        "the followed creature is blocked"
+    );
+    // The second block of the same attacker: it became blocked once (CR
+    // 509.1h), and the trigger counts every blocker as it resolves.
+    engine.state.combat.blockers.push(DeclaredBlocker {
+        attacker_id: "followed-ally".to_string(),
+        blocker_id: "wall-b".to_string(),
+    });
+    let second = engine.block_record("followed-ally", "wall-b", "player-1");
+    engine
+        .publish_block_observer_triggers(&second)
+        .expect("the second block publishes");
+    assert_eq!(engine.state.stack.len(), 1, "it became blocked once");
+    engine
+        .resolve_top_stack(&mut RandomAi::seeded(7))
+        .expect("the created trigger resolves");
+    let (player, index) = engine
+        .permanent_position("followed-ally")
+        .expect("the followed creature stays");
+    let followed = &engine.state.players[player].battlefield[index];
+    assert_eq!(engine.current_power(followed), 4, "2 printed + 2 blockers");
+    assert_eq!(engine.current_toughness(followed), 4);
+}

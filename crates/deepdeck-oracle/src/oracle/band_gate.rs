@@ -364,7 +364,14 @@ fn max_speed_condition(rule: &Value) -> Value {
     } else {
         json!({ "kind": "controllerOf", "object": { "kind": "self" } })
     };
-    json!({ "kind": "playerHasMaxSpeed", "player": player })
+    // The same shared player measure `you have max speed` reads: the
+    // player's speed record compared with 4.
+    json!({
+        "kind": "compare",
+        "left": { "kind": "countPlayerCounters", "counter": "speed", "player": player },
+        "operator": ">=",
+        "right": { "kind": "integer", "value": 4 },
+    })
 }
 
 /// Conjoins the max speed gate with the condition the body states itself.

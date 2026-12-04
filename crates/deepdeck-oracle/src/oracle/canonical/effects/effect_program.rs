@@ -1834,7 +1834,10 @@ pub(in crate::oracle::canonical) fn lower_resolution_cost(cost: &ResolutionCostN
             lower_resource_mana_payment(mana)
         }
         ResolutionCostNode::Payment(ResourcePaymentNode::Life(life)) => {
-            json!({ "kind": "payLife", "amount": integer(life.amount) })
+            let amount = life
+                .fixed_amount()
+                .expect("`resolution_cost_from_payment` admits only a fixed life payment");
+            json!({ "kind": "payLife", "amount": integer(amount) })
         }
         ResolutionCostNode::Payment(ResourcePaymentNode::PlayerCounters(counters)) => {
             lower_resource_player_counter_payment(counters, None)

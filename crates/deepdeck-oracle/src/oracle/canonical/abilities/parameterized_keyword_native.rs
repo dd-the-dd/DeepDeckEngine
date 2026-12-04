@@ -42,6 +42,18 @@ fn cost_parameter<'a>(
     }
 }
 
+/// The keyword's cost as its controller pays it.
+fn paid_cost_parameter(
+    cursor: &OracleTokenCursor<'_>,
+    node: &ParameterizedKeywordNode,
+) -> MachineResult<Value> {
+    lower_payable_resource_payment(
+        cursor,
+        cost_parameter(cursor, node)?,
+        ResourcePaymentPayer::ActivationController,
+    )
+}
+
 fn keyword_ability(ability: Value) -> Value {
     json!({ "kind": "keywordAbility", "source": self_ref(), "ability": ability })
 }
@@ -81,11 +93,14 @@ fn cumulative_upkeep_rule(
             "times": age_counters,
         }),
         ResourcePaymentNode::Life(life) => {
-            cursor.require(life.amount > 0, "a positive cumulative upkeep life payment")?;
-            let amount = if life.amount == 1 {
+            let life = life
+                .fixed_amount()
+                .filter(|amount| *amount > 0)
+                .ok_or_else(|| cursor.fail("a positive fixed cumulative upkeep life payment"))?;
+            let amount = if life == 1 {
                 age_counters
             } else {
-                json!({ "kind": "multiply", "left": integer(life.amount), "right": age_counters })
+                json!({ "kind": "multiply", "left": integer(life), "right": age_counters })
             };
             json!({ "kind": "payLife", "player": controller(), "amount": amount })
         }
@@ -147,18 +162,18 @@ fn upkeep_payment_rule(
 /// CR 702.30a: at the beginning of your upkeep, if this came under your
 /// control since the beginning of your last upkeep, sacrifice it unless you
 /// pay [cost]. The intervening condition is the engine's control-history fact.
-fn echo_rule(cost: &ResourcePaymentNode) -> Value {
+fn echo_rule(cost: Value) -> Value {
     upkeep_payment_rule(
         Some(json!({ "kind": "sourceNeedsEcho" })),
         Vec::new(),
         "echoPayment",
-        lower_resource_payment(cost, ResourcePaymentPayer::ActivationController),
+        cost,
     )
 }
 
 /// CR 702.27a: an optional additional cost; the engine returns the spell to
 /// its owner's hand when the `buyback` mode was chosen (CR 702.27a).
-fn buyback_rule(cost: &ResourcePaymentNode) -> Value {
+fn buyback_rule(cost: Value) -> Value {
     let paid = selection("buybackMode", "buyback");
     json!({
         "kind": "spellAbility",
@@ -175,7 +190,7 @@ fn buyback_rule(cost: &ResourcePaymentNode) -> Value {
             "additionalCosts": [{
                 "kind": "conditional",
                 "condition": paid,
-                "then": [lower_resource_payment(cost, ResourcePaymentPayer::ActivationController)],
+                "then": [cost],
                 "else": [],
             }],
         },
@@ -211,10 +226,11 @@ fn evoke_ability(
 ) -> MachineResult<Value> {
     let costs = match &node.parameter {
         KeywordParameterNode::Cost(cost) => {
-            vec![lower_resource_payment(
+            vec![lower_payable_resource_payment(
+                cursor,
                 cost,
                 ResourcePaymentPayer::ActivationController,
-            )]
+            )?]
         }
         KeywordParameterNode::CostSequence(sequence) => sequence
             .costs
@@ -232,10 +248,10 @@ fn evoke_ability(
 
 /// CR 702.175a: an optional additional cost and an entry trigger creating a
 /// 1/1 token copy when that cost was paid.
-fn offspring_ability(cost: &ResourcePaymentNode) -> Value {
+fn offspring_ability(cost: Value) -> Value {
     json!({
         "kind": "offspring",
-        "cost": lower_resource_payment(cost, ResourcePaymentPayer::ActivationController),
+        "cost": cost,
         "repeatable": false,
         "trigger": {
             "event": { "kind": "enterBattlefield", "object": self_ref() },
@@ -278,11 +294,11 @@ pub(in crate::oracle::canonical) fn parse_parameterized_keyword(
         ParameterizedKeyword::CumulativeUpkeep => {
             cumulative_upkeep_rule(&cursor, cost_parameter(&cursor, &node)?)?
         }
-        ParameterizedKeyword::Buyback => buyback_rule(cost_parameter(&cursor, &node)?),
-        ParameterizedKeyword::Echo => echo_rule(cost_parameter(&cursor, &node)?),
+        ParameterizedKeyword::Buyback => buyback_rule(paid_cost_parameter(&cursor, &node)?),
+        ParameterizedKeyword::Echo => echo_rule(paid_cost_parameter(&cursor, &node)?),
         ParameterizedKeyword::Evoke => keyword_ability(evoke_ability(&cursor, &node)?),
         ParameterizedKeyword::Offspring => {
-            keyword_ability(offspring_ability(cost_parameter(&cursor, &node)?))
+            keyword_ability(offspring_ability(paid_cost_parameter(&cursor, &node)?))
         }
         ParameterizedKeyword::Affinity => {
             let KeywordParameterNode::Quality(quality) = &node.parameter else {

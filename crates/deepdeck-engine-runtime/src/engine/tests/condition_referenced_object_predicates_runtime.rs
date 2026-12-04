@@ -267,3 +267,64 @@ fn revealed_card_enters_only_when_it_is_a_small_permanent_card() {
         "a nonpermanent card stays"
     );
 }
+
+/// Declines every optional resolution choice (`may ...`).
+struct DeclineOptionalDecisionProvider;
+
+impl DecisionProvider for DeclineOptionalDecisionProvider {
+    fn choose(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        match request.kind {
+            DecisionKind::ResolutionChoice if !request.options.is_empty() => Ok(request
+                .options
+                .iter()
+                .position(|option| option.label.contains("Decline"))
+                .unwrap_or(request.options.len() - 1)),
+            _ => EmeritusDecisionProvider.choose(state, request),
+        }
+    }
+}
+
+/// Curse of the Cabal: `that player may sacrifice a permanent of their
+/// choice. If the player does, put two time counters on this card.` The
+/// trigger functions in exile (CR 113.6k), so the counters go on the exiled
+/// card: accepting leaves it with two more time counters than declining,
+/// and costs the permanent.
+#[test]
+fn a_suspended_card_gets_its_time_counters_in_exile() {
+    let curse = card(
+        "probe-curse",
+        "Curse of the Cabal",
+        "Sorcery",
+        "{9}{B}",
+        "Target player sacrifices half the permanents they control of their choice, rounded down.\nSuspend 2\u{2014}{2}{B}{B} (Rather than cast this card from your hand, you may pay {2}{B}{B} and exile it with two time counters on it. At the beginning of your upkeep, remove a time counter. When the last is removed, you may cast it without paying its mana cost.)\nAt the beginning of each player's upkeep, if this card is suspended, that player may sacrifice a permanent of their choice. If the player does, put two time counters on this card.",
+    );
+    let upkeep = |provider: &mut dyn DecisionProvider| {
+        let mut engine = empty_engine(GameStep::Upkeep);
+        let mut source = curse.clone();
+        source.flags.insert("suspended".to_string(), true);
+        source.counters.insert("time".to_string(), 5);
+        engine.state.players[0].exile.push(source);
+        engine.state.players[0]
+            .battlefield
+            .push(plain("offering", "Artifact", "{1}", "player-0"));
+        admit(&mut engine);
+        engine.enqueue_step_triggers("upkeep");
+        resolve_stack(&mut engine, provider);
+        let time = engine.state.players[0]
+            .exile
+            .iter()
+            .find(|card| card.instance_id == "probe-curse")
+            .and_then(|card| card.counters.get("time").copied())
+            .unwrap_or(0);
+        (time, engine.state.players[0].battlefield.len())
+    };
+    let (accepted, accepted_permanents) = upkeep(&mut AcceptOptionalDecisionProvider);
+    let (declined, declined_permanents) = upkeep(&mut DeclineOptionalDecisionProvider);
+    assert_eq!(accepted, declined + 2, "two more time counters in exile");
+    assert_eq!(accepted_permanents, 0, "the permanent was sacrificed");
+    assert_eq!(declined_permanents, 1, "nothing was sacrificed");
+}

@@ -1,0 +1,158 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "batch20-audit/mind-grind-mills-each-opponents-own-revealed-cards",
+  "seed": 11,
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/batch20-audit-followups.json",
+    "case": "exact-mind-grind-continuation-joins-the-member-loop",
+    "ability": 0
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "manaPool": [
+          "U",
+          "B",
+          "C"
+        ],
+        "hand": [
+          {
+            "id": "mind-grind",
+            "name": "Mind Grind",
+            "typeLine": "Sorcery",
+            "manaCost": "{X}{U}{B}"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "First opponent",
+        "library": [
+          {
+            "id": "p1-a1",
+            "name": "Shock",
+            "typeLine": "Instant",
+            "manaCost": "{R}"
+          },
+          {
+            "id": "p1-a2",
+            "name": "Mountain",
+            "typeLine": "Basic Land — Mountain"
+          },
+          {
+            "id": "p1-a3",
+            "name": "Shock",
+            "typeLine": "Instant",
+            "manaCost": "{R}"
+          },
+          {
+            "id": "p1-a4",
+            "name": "Shock",
+            "typeLine": "Instant",
+            "manaCost": "{R}"
+          }
+        ]
+      },
+      {
+        "id": "player-2",
+        "name": "Second opponent",
+        "library": [
+          {
+            "id": "p2-a1",
+            "name": "Shock",
+            "typeLine": "Instant",
+            "manaCost": "{R}"
+          },
+          {
+            "id": "p2-a2",
+            "name": "Mountain",
+            "typeLine": "Basic Land — Mountain"
+          },
+          {
+            "id": "p2-a3",
+            "name": "Shock",
+            "typeLine": "Instant",
+            "manaCost": "{R}"
+          },
+          {
+            "id": "p2-a4",
+            "name": "Shock",
+            "typeLine": "Instant",
+            "manaCost": "{R}"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "mind-grind",
+      "declarationDecisions": {
+        "xValue": 1
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "decisions": [],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "graveyard",
+      "definitionId": "p1-a2",
+      "equals": true
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "graveyard",
+      "equals": 1
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "library",
+      "equals": 3
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-2",
+      "zone": "graveyard",
+      "definitionId": "p2-a2",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-2",
+      "zone": "graveyard",
+      "definitionId": "p2-a3",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-2",
+      "zone": "graveyard",
+      "definitionId": "p2-a4",
+      "equals": true
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-2",
+      "zone": "graveyard",
+      "equals": 3
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-2",
+      "zone": "library",
+      "equals": 1
+    }
+  ]
+}

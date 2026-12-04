@@ -21281,22 +21281,7 @@
                           }
                         }
                       }
-                    }
-                  ],
-                  "kind": "forEachPlayer",
-                  "players": {
-                    "kind": "opponentsOf",
-                    "player": {
-                      "kind": "controllerOf",
-                      "object": {
-                        "kind": "self"
-                      }
-                    }
-                  }
-                },
-                {
-                  "bind": "performer1",
-                  "effects": [
+                    },
                     {
                       "cards": {
                         "binding": "revealedCards",
@@ -21304,7 +21289,7 @@
                       },
                       "kind": "moveCards",
                       "performer": {
-                        "id": "performer1",
+                        "id": "performer0",
                         "kind": "boundValue"
                       },
                       "to": {

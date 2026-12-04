@@ -51,10 +51,26 @@ pub(in crate::oracle::canonical) const ACTION_RESULT_OBJECTS: &str = "pendingAct
 pub(in crate::oracle::canonical) fn lower_action_result_objects(
     reference: &ActionResultReferenceNode,
 ) -> Result<Value, &'static str> {
-    // An origin, a performer, a past controller or a death are slots of the
-    // producer's record (`action_result_lowering.rs`).
-    if !reference.adjuncts.is_empty() || reference.verb == ActionResultVerb::Died {
+    // An origin, a past controller or a death are slots of the producer's
+    // record (`action_result_lowering.rs`). A performer alone filters
+    // nothing: the noun is read as without it, and the slot is proved
+    // against the producer's performer where the program binds it.
+    let mut unperformed = reference.clone();
+    let performer = unperformed.adjuncts.performer.take();
+    if !unperformed.adjuncts.is_empty() || reference.verb == ActionResultVerb::Died {
         return lower_restated_result_objects(reference);
+    }
+    if let Some(performer) = performer {
+        let mut pending = lower_action_result_objects(&unperformed)?;
+        pending["performer"] = match performer {
+            ResultPlayer::Controller => json!("controller"),
+            ResultPlayer::ActingPlayer => {
+                return Err(
+                    "a performer this program records the result of (`you`, or a single performer)",
+                );
+            }
+        };
+        return Ok(pending);
     }
     let generic = matches!(
         reference.predicate,
@@ -867,10 +883,17 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
         })),
         // CR 102.1-102.3: the members of a restricted population, counted
         // by the engine's player count over the same `filterPlayers` node.
-        NumericQuantity::Players(query) => Some(json!({
-            "kind": "countPlayers",
-            "players": lower_player_population_query(query, None).ok()?,
-        })),
+        NumericQuantity::Players(query) => {
+            let players = lower_player_population_query(query, None).ok()?;
+            // `players in the game` (CR 102.1): an unrestricted population of
+            // every player is the bare player count.
+            if players.as_object().is_some_and(|fields| fields.len() == 2)
+                && players["players"]["kind"] == "eachPlayer"
+            {
+                return Some(json!({"kind": "countPlayers"}));
+            }
+            Some(json!({"kind": "countPlayers", "players": players}))
+        }
         // Lowered in their expression context (`lower_numeric_expression_in_context`).
         NumericQuantity::Greatest(_)
         | NumericQuantity::Aggregate(_)
