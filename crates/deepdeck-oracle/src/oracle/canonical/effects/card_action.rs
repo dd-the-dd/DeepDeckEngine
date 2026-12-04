@@ -499,7 +499,10 @@ pub(in crate::oracle::canonical) fn effects_restate(
 /// its own isolated scope and reads nothing of the program.
 fn program_restates(step: &EffectProgramNode, verb: CardCollectionVerb) -> bool {
     match step {
-        EffectProgramNode::Sequence(sequence) => effects_restate(&sequence.effects, verb),
+        EffectProgramNode::Sequence(sequence)
+        | EffectProgramNode::TurnOrder {
+            sentence: sequence, ..
+        } => effects_restate(&sequence.effects, verb),
         EffectProgramNode::Optional { body, .. } | EffectProgramNode::OncePerTurn { body } => {
             program_restates(body, verb)
         }

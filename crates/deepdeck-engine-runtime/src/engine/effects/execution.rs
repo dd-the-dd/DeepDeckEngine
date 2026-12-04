@@ -706,6 +706,15 @@ impl GameEngine {
         )? {
             return Ok(());
         }
+        if self.execute_choice_procedure_effect(
+            effect,
+            stack_object,
+            bindings,
+            decisions,
+            provider,
+        )? {
+            return Ok(());
+        }
         if self.execute_ascend_effect(effect, stack_object, bindings)? {
             return Ok(());
         }

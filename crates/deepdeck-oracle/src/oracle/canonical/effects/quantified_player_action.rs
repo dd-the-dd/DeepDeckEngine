@@ -60,6 +60,10 @@ fn lower_quantified_action(
     ordinal: usize,
 ) -> Result<Vec<Value>, TargetlessLoweringError> {
     let players = lower_quantified_population(node);
+    // A vote is one procedure of the whole population (CR 701.38a).
+    if let QuantifiedPlayerAction::Vote(vote) = action {
+        return Ok(vec![super::lower_vote(vote, players)]);
+    }
     // A sacrifice is a procedure (per-player choice, then one batch).
     if let QuantifiedPlayerAction::Sacrifice(sacrifice) = action {
         return lower_quantified_sacrifice(&players, sacrifice, declarations, scope);
@@ -120,7 +124,8 @@ pub(in crate::oracle::canonical) fn lower_quantified_member_action(
             "kind":"revealHand", "player":player,
             "duration":{"kind":"untilEndOfCurrentTurn"},
         })],
-        QuantifiedPlayerAction::Sacrifice(_) => {
+        // Both are procedures of the whole population, never one member's.
+        QuantifiedPlayerAction::Sacrifice(_) | QuantifiedPlayerAction::Vote(_) => {
             return Err(TargetlessLoweringError::UnsupportedEffect);
         }
         QuantifiedPlayerAction::Discard(discard) => {

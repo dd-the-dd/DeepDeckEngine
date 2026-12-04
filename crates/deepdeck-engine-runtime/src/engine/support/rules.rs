@@ -45,6 +45,9 @@ pub fn effect_supported(effect: &Value) -> bool {
     if let Some(supported) = random_outcome::random_outcome_effect_supported(effect) {
         return supported;
     }
+    if let Some(supported) = choice_procedures::choice_procedure_effect_supported(effect) {
+        return supported;
+    }
     if let Some(supported) = city_blessing::ascend_effect_supported(effect) {
         return supported;
     }

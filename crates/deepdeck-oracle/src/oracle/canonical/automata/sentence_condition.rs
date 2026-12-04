@@ -484,6 +484,11 @@ fn read_condition_atom(
     if let Some(atom) = super::try_recognize_random_outcome_condition(cursor, context.scope)? {
         return Ok(atom);
     }
+    // Compare over the program's vote tally: `grace gets more votes`, `the
+    // vote is tied` (CR 701.38a, `choice_procedure.rs`).
+    if let Some(atom) = super::try_recognize_vote_condition(cursor, context.scope)? {
+        return Ok(atom);
+    }
     // CastFact, negated: `you didn't cast it from your hand` (CR 601.2a).
     // Read before the player's history, whose `you didn't cast a spell`
     // counts spells instead of reading one object's cast record.
