@@ -95,6 +95,16 @@ fn reclassify(token: &mut crate::oracle::model::RecognizedEntity, word: &str) {
     token.raw = word.to_string();
 }
 
+/// The written token reclassified as `word` for a view of equal length and
+/// spans (`target opponent's` read by the declared-player reader as `target
+/// opponent`).
+pub(in crate::oracle::canonical::automata) fn reclassify_token(
+    token: &mut crate::oracle::model::RecognizedEntity,
+    word: &str,
+) {
+    reclassify(token, word);
+}
+
 /// `defending player` in an attack trigger (CR 506.2), resolved by the shared
 /// binding environment.
 pub(in crate::oracle::canonical::automata) fn recognize_defending_player_subject(

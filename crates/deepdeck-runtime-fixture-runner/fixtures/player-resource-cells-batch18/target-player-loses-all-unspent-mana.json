@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "player-resource-cells-batch18/target-player-loses-all-unspent-mana",
+  "seed": 18104,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": [
+        {
+          "id": "targetPlayer",
+          "kind": "chooseTargets",
+          "minimum": 1,
+          "maximum": 1,
+          "candidates": {
+            "kind": "players"
+          }
+        }
+      ]
+    },
+    "effects": [
+      {
+        "kind": "loseUnspentMana",
+        "player": {
+          "kind": "chosenTarget",
+          "id": "targetPlayer"
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "manaPool": [
+          "U"
+        ],
+        "hand": [
+          {
+            "id": "mana-drain-probe",
+            "name": "Mana Drain Probe",
+            "typeLine": "Instant",
+            "manaCost": "{U}"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Mana holder",
+        "manaPool": [
+          "G",
+          "G",
+          "C"
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "mana-drain-probe",
+    "targets": {
+      "targetPlayer": {
+        "player": {
+          "playerId": "player-1"
+        }
+      }
+    }
+  },
+  "assertions": [
+    {
+      "kind": "manaPoolEquals",
+      "playerId": "player-1",
+      "symbols": []
+    },
+    {
+      "kind": "manaPoolEquals",
+      "playerId": "player-0",
+      "symbols": [
+        "U"
+      ]
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "unspentManaLost",
+      "playerId": "player-1",
+      "equals": 1
+    }
+  ]
+}
