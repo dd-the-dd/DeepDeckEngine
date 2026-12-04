@@ -401,6 +401,7 @@ pub(in crate::engine) fn triggered_rule_supported(rule: &Value) -> bool {
                         | "exile"
                         | "command"
                         | "commandZoneOrBattlefield"
+                        | "graveyardOrBattlefield"
                 )
             )
         })

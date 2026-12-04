@@ -418,7 +418,13 @@ pub(in crate::oracle::canonical) fn recognize_while_condition(
         card_focus: false,
         departed_targets: &[],
     };
-    let context = super::ConditionContext::program(super::ConditionScope::Static, &program);
+    let mut context = super::ConditionContext::program(super::ConditionScope::Static, &program);
+    // `becomes tapped while it has a -1/-1 counter on it`, `dies while its
+    // power is 4 or greater`: a pronoun names the occurrence's own subject,
+    // the ability's source, the only object referent of this condition.
+    if elided_while_subject(event) == Some(super::LocalObjectReference::SourceSelf) {
+        context.subject_object = Some(super::ConditionObjectReference::SOURCE);
+    }
     cursor.enter("event.modifier.while.condition");
     super::recognize_boolean_condition_list_before_separator(cursor, |cursor| {
         super::recognize_condition_atom(cursor, &context)

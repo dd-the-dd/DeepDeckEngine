@@ -177,14 +177,19 @@ pub(in crate::oracle::canonical) enum SourceZoneOfFunction {
     /// The command zone or the battlefield: the zone pair a commander's
     /// eminence and command-zone triggers function from.
     CommandZoneOrBattlefield,
+    /// The owner's graveyard or the battlefield (`if NAME is in your
+    /// graveyard or on the battlefield`, CR 113.6): a triggered ability of
+    /// the card functions from both zones; the guard stays its condition.
+    GraveyardOrBattlefield,
 }
 
 impl SourceZoneOfFunction {
     /// The zone of function a source zone list may declare (a trigger guard
     /// keeps the atom as its intervening `if`, so a single command zone
     /// declares the pair the runtime observes and the guard narrows it).
-    /// Any other list (`on the battlefield or in your graveyard`, the stack,
-    /// a library) declares none.
+    /// The graveyard paired with the battlefield, in either order, declares
+    /// both. Any other list (the stack, a library, a hand or exile paired
+    /// with another zone) declares none.
     pub(in crate::oracle::canonical) fn from_zones(zones: &[ConditionZone]) -> Option<Self> {
         match zones {
             [ConditionZone::Graveyard] => Some(Self::Graveyard),
@@ -194,6 +199,10 @@ impl SourceZoneOfFunction {
             | [ConditionZone::Command, ConditionZone::Battlefield]
             | [ConditionZone::Battlefield, ConditionZone::Command] => {
                 Some(Self::CommandZoneOrBattlefield)
+            }
+            [ConditionZone::Graveyard, ConditionZone::Battlefield]
+            | [ConditionZone::Battlefield, ConditionZone::Graveyard] => {
+                Some(Self::GraveyardOrBattlefield)
             }
             _ => None,
         }
@@ -215,6 +224,9 @@ impl SourceZoneOfFunction {
             Self::Hand => vec![ConditionZone::Hand],
             Self::CommandZoneOrBattlefield => {
                 vec![ConditionZone::Command, ConditionZone::Battlefield]
+            }
+            Self::GraveyardOrBattlefield => {
+                vec![ConditionZone::Graveyard, ConditionZone::Battlefield]
             }
         }
     }
@@ -268,7 +280,9 @@ impl SourceZoneOfFunction {
         match self {
             Self::Graveyard => Some("graveyard"),
             Self::CommandZoneOrBattlefield => Some("commandZoneOrBattlefield"),
-            Self::Exile | Self::Hand => None,
+            // No static collector reads a graveyard card and its permanent
+            // as one zone pair yet.
+            Self::Exile | Self::Hand | Self::GraveyardOrBattlefield => None,
         }
     }
 
@@ -279,7 +293,10 @@ impl SourceZoneOfFunction {
     pub(in crate::oracle::canonical) const fn activation_zone(self) -> Option<&'static str> {
         match self {
             Self::Graveyard => Some("graveyard"),
-            Self::Exile | Self::Hand | Self::CommandZoneOrBattlefield => None,
+            Self::Exile
+            | Self::Hand
+            | Self::CommandZoneOrBattlefield
+            | Self::GraveyardOrBattlefield => None,
         }
     }
 }
