@@ -2913,6 +2913,22 @@ fn recognize_effect_sequence_attempt_scoped(
                         super::ChoiceDomainNode::DeclaredTargets(_) => memory.last_target = None,
                     }
                 }
+                // `tap all permanents target opponent controls`: the query's
+                // possessor is the player target this action declares (CR
+                // 115.1, 601.2c); lowering records it under this action's
+                // binding, so a later `that player` names it (CR 608.2c). A
+                // nested optional program declares its own actions, and two
+                // possessors of one action leave the anaphor ambiguous.
+                if !matches!(&effect, LocalEffectNode::OptionalSequence(_))
+                    && unquoted_declared_possessors(
+                        cursor
+                            .token_slice(effect_start, cursor.position())
+                            .iter()
+                            .map(|token| token.raw.as_str()),
+                    ) == 1
+                {
+                    memory.last_player_target = Some(PlayerTargetBinding { effect_index });
+                }
                 // `look at target player's hand`, `reveal the top card of
                 // target opponent's library`: the declared zone owner is the
                 // player a later `that player` names (CR 115.1, 608.2c).
@@ -5650,6 +5666,34 @@ fn selector_names_permanents(selector: &super::TargetSelector) -> bool {
         | super::TargetSelector::Player(_)
         | super::TargetSelector::StackItem(_) => false,
     }
+}
+
+/// The declared player possessors (`target player controls`, `target
+/// opponent owns`, `target player casts`) written outside a granted quoted
+/// ability, the heads the selector reads as an embedded player target.
+fn unquoted_declared_possessors<'a>(words: impl Iterator<Item = &'a str>) -> usize {
+    let mut quoted = false;
+    let mut window: [&str; 3] = ["", "", ""];
+    let mut count = 0;
+    for word in words {
+        match word {
+            "\"" => quoted = !quoted,
+            "\u{201C}" => quoted = true,
+            "\u{201D}" => quoted = false,
+            _ => {}
+        }
+        window = [window[1], window[2], if quoted { "" } else { word }];
+        if window[0].eq_ignore_ascii_case("target")
+            && (window[1].eq_ignore_ascii_case("player")
+                || window[1].eq_ignore_ascii_case("opponent"))
+            && ["controls", "owns", "casts"]
+                .iter()
+                .any(|verb| window[2].eq_ignore_ascii_case(verb))
+        {
+            count += 1;
+        }
+    }
+    count
 }
 
 /// Whether `until` occurs among the words of an effect outside its quoted
