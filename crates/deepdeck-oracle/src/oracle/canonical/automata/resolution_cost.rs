@@ -21,10 +21,12 @@ use crate::oracle::counter_name::CounterName;
 
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
-    CollectionSelectionMethod, CostListGrammar, CostSequenceNode, CounterHolderNode, NumericAtom,
-    ObjectPredicate, ObjectQueryNode, PaymentActionNode, PaymentObjectFilter, PaymentObjectsNode,
-    PaymentOriginZone, PaymentSourceNoun, RemoveCountersPaymentNode, ResourcePaymentNode,
-    TapObjectsCostNode, payment_action_starts, recognize_cost_sequence,
+    CollectionSelectionMethod, CostListGrammar, CostSequenceNode, CounterHolderNode, ManaCostNode,
+    NumericAtom, NumericExpression, ObjectPredicate, ObjectQueryNode, PaymentActionNode,
+    PaymentObjectFilter, PaymentObjectsNode, PaymentOriginZone, PaymentSourceNoun,
+    RemoveCountersPaymentNode, ResourcePaymentNode, TapObjectsCostNode, count_multiplier_starts,
+    payment_action_starts, recognize_cost_sequence, recognize_count_multiplier,
+    recognize_mana_cost,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,6 +71,15 @@ pub(in crate::oracle::canonical) enum ResolutionCostNode {
     },
     /// `A and B`: every part is paid, or none (CR 118.3).
     Sequence(Vec<ResolutionCostNode>),
+    /// `{1} for each QUERY` (`per` paid `count` times, CR 107.3) or `{2}
+    /// plus an additional {1} for each QUERY` (`base` once, then `per` for
+    /// each counted object): one mana payment whose amount the count scales.
+    /// Each written cost is fixed; a scaled cost with a base is generic.
+    ScaledMana {
+        base: Option<ManaCostNode>,
+        per: ManaCostNode,
+        count: NumericExpression,
+    },
 }
 
 /// The resource a resolution cost part consumes.
@@ -129,6 +140,58 @@ pub(in crate::oracle::canonical) fn recognize_resolution_cost(
         },
     )?;
     project_resolution_cost_sequence(cursor, sequence)
+}
+
+/// The scaled amount after one mana payment, when it follows (`{1} for each
+/// card in your graveyard`, `{2} plus an additional {1} for each Faerie you
+/// control`, CR 107.3): the payment becomes one `ScaledMana` cost. Any other
+/// cost, or a mana payment without a following scale, is returned as read.
+/// A written variable amount cannot be scaled: it fails here.
+pub(in crate::oracle::canonical) fn extend_scaled_mana_payment(
+    cursor: &mut OracleTokenCursor<'_>,
+    cost: ResolutionCostNode,
+) -> MachineResult<ResolutionCostNode> {
+    let ResolutionCostNode::Payment(ResourcePaymentNode::Mana(written)) = &cost else {
+        return Ok(cost);
+    };
+    let word = |cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    let additional =
+        word(cursor, 0, "plus") && word(cursor, 1, "an") && word(cursor, 2, "additional");
+    if !additional && !count_multiplier_starts(cursor) {
+        return Ok(cost);
+    }
+    let written = written.clone();
+    let (base, per) = if additional {
+        cursor.enter("cost.resolution.scaled-mana.additional");
+        cursor.consume_phrase(&["plus", "an", "additional"])?;
+        (Some(written), recognize_mana_cost(cursor)?)
+    } else {
+        (None, written)
+    };
+    cursor.enter("cost.resolution.scaled-mana.count");
+    cursor.require(
+        count_multiplier_starts(cursor),
+        "`for each COUNTABLE` after the additional mana",
+    )?;
+    let count = recognize_count_multiplier(cursor)?;
+    cursor.enter("cost.resolution.scaled-mana.symbols");
+    cursor.require(
+        !per.contains_variable_x() && base.as_ref().is_none_or(|base| !base.contains_variable_x()),
+        "fixed mana symbols in a scaled payment (a written X is not scaled)",
+    )?;
+    cursor.require(
+        base.is_none()
+            || (per.generic_payment_expression().is_some()
+                && base
+                    .as_ref()
+                    .is_some_and(|base| base.generic_payment_expression().is_some())),
+        "generic mana in a base payment and its additional amount",
+    )?;
+    Ok(ResolutionCostNode::ScaledMana { base, per, count })
 }
 
 /// Projects a recognized cost sequence onto one resolution `CostProgram`,

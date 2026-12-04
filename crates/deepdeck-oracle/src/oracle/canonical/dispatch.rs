@@ -1686,19 +1686,6 @@ fn parse_existing_native_rule(
         };
     }
 
-    if ability_kind == "spellAbility" && claims_promoted_targeted_same_name_search_family(input) {
-        return match parse_promoted_targeted_same_name_search(input) {
-            Ok(draft) => CanonicalParseOutcome::Parsed {
-                draft,
-                recognizer: RecognizerProvenance::Native,
-            },
-            Err(failure) => CanonicalParseOutcome::Failed {
-                failure,
-                recognizer: RecognizerProvenance::Native,
-            },
-        };
-    }
-
     if claims_promoted_restricted_mana_family(input) {
         return match parse_promoted_restricted_mana(input) {
             Ok(draft) => CanonicalParseOutcome::Parsed {

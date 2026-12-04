@@ -23,6 +23,23 @@ enum CounterState {
 pub(in crate::oracle::canonical) fn recognize_counter_effect(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<LocalEffectNode> {
+    recognize_counter_effect_with_cardinality(cursor, false)
+}
+
+/// The counter action of the shared clause, whose lowering declares a
+/// target collection: `counter up to two target spells` (CR 115.1, 601.2c)
+/// keeps its slot's literal cardinality. A family parent that lowers one
+/// scalar spell keeps `recognize_counter_effect`.
+pub(in crate::oracle::canonical) fn recognize_counter_collection_effect(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<LocalEffectNode> {
+    recognize_counter_effect_with_cardinality(cursor, true)
+}
+
+fn recognize_counter_effect_with_cardinality(
+    cursor: &mut OracleTokenCursor<'_>,
+    collection: bool,
+) -> MachineResult<LocalEffectNode> {
     let mut state = CounterState::Action;
     let mut target = None;
     loop {
@@ -83,7 +100,8 @@ pub(in crate::oracle::canonical) fn recognize_counter_effect(
                 )?;
                 let slot = targets.slots.first().expect("validated one counter target");
                 cursor.require(
-                    slot.cardinality == TargetCardinality::EXACTLY_ONE,
+                    slot.cardinality == TargetCardinality::EXACTLY_ONE
+                        || (collection && slot.count.is_none()),
                     "exactly one required spell target",
                 )?;
                 cursor.require(
@@ -101,6 +119,28 @@ pub(in crate::oracle::canonical) fn recognize_counter_effect(
                 }));
             }
         };
+    }
+}
+
+/// A spell-only target selector (`target spell`, `target spell an opponent
+/// controls`): declarable among spells and never among permanents.
+pub(in crate::oracle::canonical) fn exiled_spell_selector(selector: &TargetSelector) -> bool {
+    match selector {
+        TargetSelector::Object(predicate) | TargetSelector::ControlledObject { predicate, .. } => {
+            !selector.is_permanent_target() && spell_selector_supported(predicate)
+        }
+        _ => false,
+    }
+}
+
+/// Whether a spell selector compares a number (`with mana value 4 or
+/// less`): the stack lowering does not prove those filters.
+fn spell_selector_has_numeric_filter(selector: &TargetSelector) -> bool {
+    match selector {
+        TargetSelector::Object(predicate) | TargetSelector::ControlledObject { predicate, .. } => {
+            predicate.contains_numeric_comparison()
+        }
+        _ => false,
     }
 }
 
@@ -780,6 +820,34 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
                         super::TargetChooserSupport::Delegated,
                     )?
                 };
+                // `exile target spell`, `exile any number of target spells`
+                // (CR 406.2, 115.1): a spell-only slot under a parent that
+                // enables spells is exiled from the stack; the slot keeps
+                // its cardinality. A spell/permanent union stays Return's.
+                if domains == ZoneChangeDomains::SpellOrBattlefield
+                    && action == Some(ZoneChangeAction::Exile)
+                    && let [slot] = targets.slots.as_slice()
+                    && exiled_spell_selector(&slot.selector)
+                {
+                    cursor.enter("effect.zone-change.target.exiled-spell");
+                    cursor.require(
+                        slot.cardinality.maximum == 1
+                            || support == ZoneChangeTargetSupport::TargetCollection,
+                        "a scalar exiled spell or a target collection supported by this parent",
+                    )?;
+                    cursor.require(
+                        !spell_selector_has_numeric_filter(&slot.selector),
+                        "an exiled spell selector without unproved numeric stack filters",
+                    )?;
+                    target = Some(targets);
+                    cursor.enter("effect.zone-change.complete");
+                    return Ok(LocalEffectNode::ZoneChange(ZoneChangeEffectNode {
+                        action: cursor.require_value(action, "a populated zone-change action")?,
+                        target: cursor.require_value(target, "a populated zone-change target")?,
+                        regeneration: ZoneChangeRegenerationPolicy::Allowed,
+                        until: None,
+                    }));
+                }
                 cursor.enter("effect.zone-change.target.validation");
                 // CR 601.2c: one instruction may name several target slots
                 // (`target A and target B`) and each slot has its

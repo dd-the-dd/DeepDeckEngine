@@ -264,6 +264,25 @@ pub(in crate::oracle::canonical) fn lower_zone_change_slot_candidates(
     {
         validate_spell_or_permanent_target(&slot.selector).ok()?;
         lower_projected_return_selector(&slot.selector)?
+    } else if effect.action == ZoneChangeAction::Exile
+        && crate::oracle::canonical::automata::exiled_spell_selector(&slot.selector)
+    {
+        // `exile target spell` / `exile any number of target spells`: the
+        // spell-only slot the zone-change machine admitted (CR 406.2).
+        match &slot.selector {
+            TargetSelector::Object(predicate) => (
+                "targetSpell",
+                lower_spell_target_candidates(predicate, None),
+            ),
+            TargetSelector::ControlledObject {
+                predicate,
+                controller,
+            } => (
+                "targetSpell",
+                lower_spell_target_candidates(predicate, Some(*controller)),
+            ),
+            _ => return None,
+        }
     } else {
         return None;
     };

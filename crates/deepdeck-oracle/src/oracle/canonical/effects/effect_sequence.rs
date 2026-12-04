@@ -1851,10 +1851,11 @@ fn lower_local_effect_sequence_with_collections(
                 // this program already binds (CR 108.3, 109.4).
                 SearchedPlayer::Bound(subject) => {
                     cursor.enter("lower.library-search.bound-holder");
+                    // `its owner's library` may name a declared card target.
                     let holder = lower_bound_player_subject(
                         cursor,
                         subject,
-                        &target_bindings,
+                        &[target_bindings.as_slice(), card_target_bindings.as_slice()].concat(),
                         &declared_player_targets,
                     )?;
                     let lowered = lower_controller_search_of_holder(cursor, search, holder)?;
@@ -5240,6 +5241,14 @@ fn lower_unless_cost(
                     "a typed generic/X mana amount; colored variable payments need a wider cost program",
                 ))
             });
+    }
+    if let ResolutionCostNode::ScaledMana { base, per, count } = cost {
+        cursor.enter("lower.unless.cost.scaled-mana");
+        return lower_scaled_mana_payment(base.as_ref(), per, count).ok_or_else(|| {
+            EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                cursor.fail("a scaled mana amount the shared numeric lowering represents"),
+            )
+        });
     }
     let parts = match cost {
         ResolutionCostNode::Sequence(parts) => parts.as_slice(),

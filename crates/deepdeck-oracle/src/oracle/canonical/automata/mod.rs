@@ -227,7 +227,6 @@ mod retarget_action;
 mod riot;
 mod sacrifice_event;
 mod saga;
-mod same_name_search;
 mod scoped_mana;
 mod scoped_object_query;
 mod scry;
@@ -514,7 +513,6 @@ pub(super) use retarget_action::*;
 pub(super) use riot::*;
 pub(super) use sacrifice_event::*;
 pub(super) use saga::*;
-pub(super) use same_name_search::*;
 pub(super) use scoped_mana::*;
 pub(super) use scoped_object_query::*;
 pub(super) use scry::*;
@@ -2223,6 +2221,11 @@ pub(super) struct LibrarySearchEffectNode {
     /// postposed definition read right after the counted phrase it defines
     /// (CR 107.3). The sentence parent takes it and owns its scope.
     pub where_x: Option<NumericExpression>,
+    /// `for all cards ...` (CR 701.23b): the count is unbounded, and every
+    /// matching card of a searched public zone (a graveyard) is found; only
+    /// a hidden zone's matches may stay unfound. `false` for every other
+    /// quantity (`any number of`, `up to N`, a literal).
+    pub exhaustive: bool,
     pub destination: SearchDestination,
     pub reveal: bool,
     pub shuffle_order: SearchShuffleOrder,

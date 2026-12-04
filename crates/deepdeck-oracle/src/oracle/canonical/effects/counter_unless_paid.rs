@@ -5,12 +5,16 @@ use crate::oracle::syntax::AbilityInput;
 /// The claim commits at token-shape boundaries; target and payment children
 /// retain precise diagnostics for malformed family members. Only one bare
 /// sentence is claimed: a later sentence or a postposed clause (`, where X`)
-/// belongs to the shared sequence and its `unless` frame.
+/// belongs to the shared sequence and its `unless` frame. The payment is the
+/// sentence's last phrase: a scaled amount after the mana symbols (`{1} for
+/// each ...`, `{2} plus an additional {1} for each ...`) is the shared
+/// `unless` frame's too.
 pub(in crate::oracle::canonical) fn claims_promoted_counter_unless_paid_family(
     input: &AbilityInput<'_>,
 ) -> bool {
     let tokens = input.tokens;
     tokens.len() >= 8
+        && tokens[tokens.len() - 2].token_type == "manaSymbol"
         && tokens[..tokens.len() - 1]
             .iter()
             .all(|token| token.raw != "." && token.raw != ",")

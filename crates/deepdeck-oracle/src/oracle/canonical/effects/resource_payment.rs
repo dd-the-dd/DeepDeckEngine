@@ -12,6 +12,32 @@ pub(in crate::oracle::canonical) fn lower_resource_mana_payment(cost: &ManaCostN
     json!({"kind":"payMana","manaCost":cost.as_oracle_cost()})
 }
 
+/// `{1} for each ...` is the written cost paid once per counted object
+/// (`times`); `{2} plus an additional {1} for each ...` is one generic
+/// amount, base plus the additional amount per counted object (CR 107.3).
+/// `None` when the count or a generic amount has no typed lowering.
+pub(in crate::oracle::canonical) fn lower_scaled_mana_payment(
+    base: Option<&ManaCostNode>,
+    per: &ManaCostNode,
+    count: &NumericExpression,
+) -> Option<Value> {
+    let Some(base) = base else {
+        return Some(json!({
+            "kind": "payMana",
+            "manaCost": per.as_oracle_cost(),
+            "times": lower_numeric_expression(count)?,
+        }));
+    };
+    let amount = NumericExpression::add(
+        base.generic_payment_expression()?,
+        NumericExpression::multiply(per.generic_payment_expression()?, count.clone()),
+    );
+    Some(json!({
+        "kind": "payMana",
+        "genericAmount": lower_numeric_expression(&amount)?,
+    }))
+}
+
 pub(in crate::oracle::canonical) fn lower_resource_life_payment(
     cost: &PayLifeCostNode,
     payer: ResourcePaymentPayer,

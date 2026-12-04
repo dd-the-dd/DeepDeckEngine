@@ -2963,14 +2963,18 @@ fn source_exclusion_clause_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     super::recognize_source_reference(&mut trial, &names, None).is_ok()
 }
 
-/// `except for` after an object set. Lexical lookahead only.
+/// `except for` after an object set, or `other than a|an` before an
+/// indefinite excluded characteristic (`target card in a graveyard other
+/// than a basic land card`). A bound anchor or the source after `other
+/// than` is read by the earlier exclusion branches. Lexical lookahead only.
 fn except_for_starts(cursor: &OracleTokenCursor<'_>) -> bool {
-    cursor
-        .peek()
-        .is_some_and(|raw| raw.eq_ignore_ascii_case("except"))
-        && cursor
-            .peek_ahead(1)
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("for"))
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    (word(0, "except") && word(1, "for"))
+        || (word(0, "other") && word(1, "than") && (word(2, "a") || word(2, "an")))
 }
 
 /// The width of a list connector at the cursor (`,`, `and`, `or`, `, and`,
@@ -3005,14 +3009,34 @@ fn recognize_except_for_list(
     context: ObjectQueryContext,
 ) -> MachineResult<(Option<ReadExclusion>, Option<RelationSite>)> {
     cursor.enter("selector.exclusion.except-for");
-    cursor.consume_phrase(&["except", "for"])?;
+    // `other than a|an QUERY` excludes one indefinite characteristic; it
+    // names no source and continues no list.
+    let indefinite = cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("other"));
+    if indefinite {
+        cursor.enter("selector.exclusion.other-than-indefinite");
+        cursor.consume_phrase(&["other", "than"])?;
+        let article = cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("a") || raw.eq_ignore_ascii_case("an"));
+        cursor.require(
+            article,
+            "an indefinite excluded characteristic after `other than`",
+        )?;
+    } else {
+        cursor.consume_phrase(&["except", "for"])?;
+    }
     let mut items = Vec::new();
     let mut source = None;
     loop {
         cursor.enter("selector.exclusion.except-for.source");
         let names = cursor.source_names().to_vec();
         let mut trial = cursor.clone();
-        if source.is_none() && super::recognize_source_reference(&mut trial, &names, None).is_ok() {
+        if !indefinite
+            && source.is_none()
+            && super::recognize_source_reference(&mut trial, &names, None).is_ok()
+        {
             source = Some(relation_site_at(cursor, 0)?);
             *cursor = trial;
             cursor.enter("selector.exclusion.except-for.connector");
@@ -3045,6 +3069,9 @@ fn recognize_except_for_list(
             "an excluded characteristic without its own player relation",
         )?;
         items.push(item.predicate);
+        if indefinite {
+            break;
+        }
         cursor.enter("selector.exclusion.except-for.connector");
         let Some(width) = exclusion_list_continues(cursor) else {
             break;

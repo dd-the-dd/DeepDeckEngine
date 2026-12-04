@@ -125,6 +125,26 @@ pub(in crate::oracle::canonical) fn lower_counter_action(
     slot: &TargetSlot,
     exile_instead: bool,
 ) -> (&'static str, Value, Value) {
+    let (target_id, candidates, action) = lower_scalar_counter_action(slot, exile_instead);
+    // `counter up to two target spells` (CR 701.6a): every declared member
+    // still on the stack is countered.
+    if slot.cardinality.maximum > 1 && !exile_instead {
+        return (
+            target_id,
+            candidates,
+            json!({
+                "kind": "counterStackObjects",
+                "objects": {"kind": "chosenTargets", "id": target_id},
+            }),
+        );
+    }
+    (target_id, candidates, action)
+}
+
+fn lower_scalar_counter_action(
+    slot: &TargetSlot,
+    exile_instead: bool,
+) -> (&'static str, Value, Value) {
     match &slot.selector {
         TargetSelector::Object(predicate) => {
             let candidates = lower_spell_target_candidates(predicate, None);
