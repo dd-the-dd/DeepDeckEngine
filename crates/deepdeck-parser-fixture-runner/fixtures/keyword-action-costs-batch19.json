@@ -199,14 +199,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "state": "condition.sentence.atom-kind"
-          }
-        ],
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 0,
@@ -239,6 +233,20 @@
               {
                 "pointer": "/declaration/additionalCosts",
                 "contains": "\"kind\":\"revealCard\""
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"decisionId\":\"additionalCostMode\""
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingAdditionalCostPaid"
               }
             ]
           }
@@ -295,8 +303,8 @@
         "diagnostics": [
           {
             "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "state": "condition.cast-choice.keyword-cost.keyword"
+            "code": "oracle_context_binding_failure",
+            "state": "binding.additional-cost-paid.source"
           }
         ],
         "abilities": [

@@ -1810,7 +1810,7 @@ const RESTATED_OBJECT_WORDS: &[&str] = &[
     "it", "them", "the", "that", "those", "a", "an", "card", "cards",
 ];
 
-/// `If you don't VERB RESTATEMENT [this way] ,` at `offset`: the declined
+/// `If you don't|didn't VERB RESTATEMENT [this way] ,` at `offset`: the declined
 /// outcome of the producer written between the absolute positions
 /// `producer_start` and `producer_end`, restating its instruction instead of
 /// writing a bare `If you don't` (`If you don't put the card into your hand,`
@@ -1831,9 +1831,14 @@ pub(in crate::oracle::canonical) fn restated_declined_connector_at(
     let is = |index: usize, expected: &str| {
         word(index).is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
     };
+    // `don't` or the past `didn't` (`If you didn't put a card onto the
+    // battlefield this way,`): both deny the restated instruction.
     if !(is(0, "if")
         && is(1, "you")
-        && word(2).is_some_and(|raw| raw.replace('\u{2019}', "'").eq_ignore_ascii_case("don't")))
+        && word(2).is_some_and(|raw| {
+            let raw = raw.replace('\u{2019}', "'");
+            raw.eq_ignore_ascii_case("don't") || raw.eq_ignore_ascii_case("didn't")
+        }))
     {
         return None;
     }
@@ -1846,17 +1851,34 @@ pub(in crate::oracle::canonical) fn restated_declined_connector_at(
         .take_while(|index| word(*index).is_some_and(|raw| raw != "."))
         .find(|index| word(*index) == Some(","))?;
     let mut restated = (4..comma).filter_map(word).collect::<Vec<_>>();
-    if restated.len() >= 2
+    let this_way = restated.len() >= 2
         && restated[restated.len() - 2].eq_ignore_ascii_case("this")
-        && restated[restated.len() - 1].eq_ignore_ascii_case("way")
-    {
+        && restated[restated.len() - 1].eq_ignore_ascii_case("way");
+    if this_way {
         restated.truncate(restated.len() - 2);
     }
-    // The producer's words after its first verb of the same lemma.
-    let first = producer_start.max(cursor.position());
-    let producer = (first..producer_end)
-        .filter_map(|position| cursor.peek_ahead(position - cursor.position()))
+    // The producer's words after its first verb of the same lemma, read at
+    // their absolute positions: the connector reader runs after the
+    // producer was consumed (`read_outcome_connector`), the lookahead
+    // before it.
+    if producer_start > producer_end {
+        return None;
+    }
+    let producer = cursor
+        .token_slice(producer_start, producer_end)
+        .iter()
+        .map(|token| token.raw.as_str())
         .collect::<Vec<_>>();
+    // CR 701.19b: a library search may find nothing, so `you don't put a
+    // card into your hand this way` after a performed search restates its
+    // result, not the declined option; it is not this connector.
+    if this_way
+        && producer
+            .iter()
+            .any(|raw| raw.eq_ignore_ascii_case("search") || raw.eq_ignore_ascii_case("searches"))
+    {
+        return None;
+    }
     let verb = producer.iter().position(|raw| {
         super::lookup_effect_verb(raw).is_some_and(|(entry, _)| entry.lemma == lemma)
     })?;

@@ -167,6 +167,17 @@ fn lower_cast_choice(node: &CastChoiceNode) -> Lowered {
                 Err(facts) => or(facts),
             };
         }
+        // The announcement of the spell's optional additional cost is a
+        // decision of another rule of the face (its casting declaration):
+        // card composition binds this reader to that unique cost, or
+        // rejects the ability (`contextual_binding.rs`).
+        CastChoice::AdditionalCostPaid { beheld } => {
+            atom =
+                json!({ "kind": crate::oracle::contextual_binding::ADDITIONAL_COST_PAID_READER });
+            if let Some(predicate) = beheld {
+                atom["beheld"] = lower_card_object_predicate(predicate);
+            }
+        }
     }
     Ok(if node.negated { not(atom) } else { atom })
 }

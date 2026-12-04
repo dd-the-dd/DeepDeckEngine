@@ -653,6 +653,12 @@ pub(in crate::oracle::canonical) enum CastChoice {
     /// spell` (CR 601.2): facts fixed when the spell became cast, any one of
     /// which holds. The permanent the spell became keeps them.
     AsCast(Vec<CastTimeFact>),
+    /// `this spell's additional cost was paid`, `a Dragon was beheld`
+    /// (CR 601.2b, 601.2f, 701.4a): the spell's optional additional cost
+    /// was announced as paid. `beheld` is the quality the condition
+    /// restates; card composition binds it to the same face's optional
+    /// behold cost of that quality, never to another cost.
+    AdditionalCostPaid { beheld: Option<ObjectPredicate> },
 }
 
 /// One fact of the caster fixed as a spell became cast (CR 601.2i).

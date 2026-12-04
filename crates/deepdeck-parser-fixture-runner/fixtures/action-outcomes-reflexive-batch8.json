@@ -391,8 +391,8 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "code": "oracle_machine_failure",
-            "state": "cost.outcome.connector"
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
           }
         ]
       }
