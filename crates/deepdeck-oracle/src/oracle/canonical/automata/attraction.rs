@@ -163,11 +163,8 @@ pub(in crate::oracle::canonical) fn recognize_attraction_action_arguments(
             cursor.enter("effect.attraction.claim-prize");
             cursor.consume_phrase(&["the", "prize"])?;
             // `claim the prize!` closes its ability with an exclamation
-            // mark instead of a period; inside a paragraph the mark has no
-            // sentence grammar here and stays unread.
-            if cursor.peek() == Some("!") && cursor.peek_ahead(1).is_none() {
-                cursor.consume("!")?;
-            }
+            // mark instead of a period: the enclosing sentence reader owns
+            // that terminator, as it owns a period.
             None
         }
     };

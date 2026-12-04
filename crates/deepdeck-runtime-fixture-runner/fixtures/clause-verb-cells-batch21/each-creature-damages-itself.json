@@ -2,6 +2,49 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "clause-verb-cells-batch21/each-creature-deals-damage-to-itself-equal-to-its-power",
   "seed": 2101,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": []
+    },
+    "effects": [
+      {
+        "kind": "forEachObject",
+        "objects": {
+          "kind": "eachPermanent",
+          "where": {
+            "kind": "cardTypeContains",
+            "value": "Creature"
+          }
+        },
+        "bind": "iteratedMember0",
+        "effects": [
+          {
+            "kind": "dealDamage",
+            "source": {
+              "kind": "boundValue",
+              "id": "iteratedMember0"
+            },
+            "amount": {
+              "kind": "powerOf",
+              "object": {
+                "kind": "boundValue",
+                "id": "iteratedMember0"
+              }
+            },
+            "recipient": {
+              "kind": "boundValue",
+              "id": "iteratedMember0"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "initialState": {
     "activePlayerId": "player-0",
     "players": [
@@ -13,52 +56,7 @@
             "id": "wave",
             "name": "Wave of Reckoning",
             "typeLine": "Sorcery",
-            "manaCost": "{0}",
-            "rules": [
-              {
-                "kind": "spellAbility",
-                "source": {
-                  "kind": "self"
-                },
-                "declaration": {
-                  "kind": "castingDeclaration",
-                  "decisions": []
-                },
-                "effects": [
-                  {
-                    "kind": "forEachObject",
-                    "objects": {
-                      "kind": "eachPermanent",
-                      "where": {
-                        "kind": "cardTypeContains",
-                        "value": "Creature"
-                      }
-                    },
-                    "bind": "iteratedMember0",
-                    "effects": [
-                      {
-                        "kind": "dealDamage",
-                        "source": {
-                          "kind": "boundValue",
-                          "id": "iteratedMember0"
-                        },
-                        "amount": {
-                          "kind": "powerOf",
-                          "object": {
-                            "kind": "boundValue",
-                            "id": "iteratedMember0"
-                          }
-                        },
-                        "recipient": {
-                          "kind": "boundValue",
-                          "id": "iteratedMember0"
-                        }
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
+            "manaCost": "{0}"
           }
         ],
         "battlefield": [

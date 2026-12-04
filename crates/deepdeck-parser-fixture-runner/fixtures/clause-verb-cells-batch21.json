@@ -258,22 +258,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "notContains": "forEachObject"
-              },
-              {
-                "pointer": "",
-                "notContains": "dealDamage"
-              }
-            ]
+            "code": "oracle_machine_failure",
+            "state": "sequence.ability-loss-destroy.shape"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "notContains": "forEachObject"
+          },
+          {
+            "pointer": "",
+            "notContains": "dealDamage"
           }
         ]
       }

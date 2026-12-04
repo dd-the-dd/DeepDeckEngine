@@ -3019,8 +3019,9 @@ fn bare_plural_phrase(cursor: &OracleTokenCursor<'_>, start: usize, end: usize) 
             )
         })
         .collect::<Vec<_>>();
-    numbers.contains(&super::GrammaticalNumber::Plural)
-        && !numbers.contains(&super::GrammaticalNumber::Singular)
+    // The head noun ends the characteristic phrase and carries its number;
+    // an earlier noun is a modifier (`basic land cards`, `Zombie cards`).
+    numbers.last() == Some(&super::GrammaticalNumber::Plural)
 }
 
 /// The width of a list connector at the cursor (`,`, `and`, `or`, `, and`,

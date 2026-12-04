@@ -49,6 +49,18 @@ pub(in crate::oracle::canonical) fn bind_resolution_cost_readers(values: &mut [V
 /// as written. A nested creation that may not happen never takes over a
 /// binding an earlier creation of the program already defined, so a reader
 /// never names stale tokens.
+/// Whether a lowered action creates tokens anywhere in its tree.
+pub(in crate::oracle::canonical) fn creates_tokens(value: &Value) -> bool {
+    match value {
+        Value::Array(values) => values.iter().any(creates_tokens),
+        Value::Object(object) => {
+            object.get("kind").and_then(Value::as_str) == Some("createTokens")
+                || object.values().any(creates_tokens)
+        }
+        _ => false,
+    }
+}
+
 pub(in crate::oracle::canonical) fn bind_created_token_readers(
     effects: &mut [Value],
 ) -> Result<(), &'static str> {

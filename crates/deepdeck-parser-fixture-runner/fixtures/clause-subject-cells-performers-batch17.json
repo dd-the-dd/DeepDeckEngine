@@ -298,7 +298,7 @@
       }
     },
     {
-      "id": "known-gap-exact-fade-away-unless-they-pay-names-the-member-controller",
+      "id": "exact-fade-away-unless-they-pay-names-the-member-controller",
       "request": {
         "cardName": "Fade Away",
         "typeLine": "Sorcery",
@@ -308,13 +308,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
           {
-            "code": "oracle_machine_failure",
-            "state": "sequence.unless.payer.quantified-player",
-            "found": "they"
+            "pointer": "",
+            "contains": "\"kind\":\"controllerOf\",\"object\":{\"id\":\"iteratedMember0\",\"kind\":\"boundValue\"}"
           }
         ]
       }
@@ -417,8 +416,8 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "sequence.unless.payer.quantified-player",
-            "found": "they"
+            "state": "cost.pay-life.amount-supported",
+            "found": "X"
           }
         ]
       }

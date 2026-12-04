@@ -4142,6 +4142,9 @@ fn lower_local_effect_sequence_with_collections(
     super::bind_created_token_readers(&mut effects).map_err(|expected| {
         EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
     })?;
+    if effects.iter().any(super::creates_tokens) {
+        collections.note_created_tokens();
+    }
     // An outcome body of this scope (`If you do, that player ...`) names
     // this sequence's player targets under their inherited bindings.
     collections

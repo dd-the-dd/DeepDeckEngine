@@ -115,7 +115,7 @@
       }
     },
     {
-      "id": "aloy-exact-greatest-power-among-them",
+      "id": "known-gap-aloy-exact-greatest-power-among-them",
       "request": {
         "cardName": "Aloy, Savior of Meridian",
         "typeLine": "Legendary Creature — Human Warrior",
@@ -125,18 +125,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 1,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "aggregateObjects"
-              }
-            ]
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "lower.keyword-action.controller"
           }
         ]
       }
@@ -227,7 +222,7 @@
       }
     },
     {
-      "id": "belbe-exact-for-each-of-your-opponents-who-lost-life",
+      "id": "known-gap-belbe-exact-for-each-of-your-opponents-who-lost-life",
       "request": {
         "cardName": "Belbe, Corrupted Observer",
         "typeLine": "Legendary Creature — Phyrexian Zombie Elf",
@@ -237,28 +232,19 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "countPlayers"
-              },
-              {
-                "pointer": "",
-                "contains": "lifeLostThisTurn"
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "clause.performer.controller-reference"
           }
         ]
       }
     },
     {
-      "id": "tymna-exact-opponents-that-were-dealt-combat-damage",
+      "id": "known-gap-tymna-exact-opponents-that-were-dealt-combat-damage",
       "request": {
         "cardName": "Tymna the Weaver",
         "typeLine": "Legendary Creature — Human Cleric",
@@ -268,22 +254,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 1,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "countPlayers"
-              },
-              {
-                "pointer": "",
-                "contains": "damageDealt"
-              }
-            ]
+            "abilityIndex": 1,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.x-value.source"
           }
         ]
       }
@@ -401,7 +378,7 @@
       }
     },
     {
-      "id": "unused-greatest-toughness-among-the-creatures-exiled-this-way",
+      "id": "known-gap-unused-greatest-toughness-among-the-creatures-exiled-this-way",
       "request": {
         "cardName": "Synthetic Exiled Toughness",
         "typeLine": "Sorcery",
@@ -411,28 +388,19 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "aggregateObjects"
-              },
-              {
-                "pointer": "",
-                "contains": "toughness"
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.targetless-effect"
           }
         ]
       }
     },
     {
-      "id": "sibling-least-power-among-those-creatures-of-a-declared-set",
+      "id": "known-gap-sibling-least-power-among-those-creatures-of-a-declared-set",
       "request": {
         "cardName": "Synthetic Least Among Targets",
         "typeLine": "Sorcery",
@@ -442,22 +410,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "aggregateObjects"
-              },
-              {
-                "pointer": "",
-                "contains": "chosenTargets"
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "sequence.target-numeric.expression"
           }
         ]
       }

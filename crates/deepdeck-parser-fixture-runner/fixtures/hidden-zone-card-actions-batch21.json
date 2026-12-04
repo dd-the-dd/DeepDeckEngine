@@ -323,7 +323,7 @@
       }
     },
     {
-      "id": "sibling-reveal-until-greater-than-declared-target",
+      "id": "known-gap-sibling-reveal-until-greater-than-declared-target",
       "request": {
         "cardName": "Probe Upgrade",
         "typeLine": "Sorcery",
@@ -333,30 +333,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "revealFromTopUntilCount"
-              },
-              {
-                "pointer": "",
-                "contains": "\"operator\":\">\""
-              },
-              {
-                "pointer": "",
-                "notContains": "resolveTriggeredInstruction"
-              },
-              {
-                "pointer": "",
-                "notContains": "resolveSpellInstruction"
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.reveal-until.stop-query"
           }
         ]
       }

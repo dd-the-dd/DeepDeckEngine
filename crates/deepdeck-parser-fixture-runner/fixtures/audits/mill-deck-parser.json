@@ -2316,8 +2316,8 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "entry-frame",
-            "state": "selector.predicate.complete",
-            "found": "in"
+            "state": "token.copy.except.name.link",
+            "found": "Superior"
           }
         ]
       }

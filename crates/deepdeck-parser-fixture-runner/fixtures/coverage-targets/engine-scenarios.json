@@ -292,24 +292,15 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
             "recognizer": "native",
-            "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "selector.predicate.start",
-            "found": "of"
+            "abilityType": "spellAbility",
+            "status": "canonical"
           }
         ]
       }
@@ -1397,8 +1388,8 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "sequence.connector-or-end",
-            "found": "that"
+            "state": "selector.relation.anchor",
+            "found": "it"
           }
         ]
       }

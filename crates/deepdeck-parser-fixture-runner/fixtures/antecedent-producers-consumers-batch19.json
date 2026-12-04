@@ -266,7 +266,7 @@
           {
             "abilityIndex": 2,
             "code": "oracle_machine_failure",
-            "state": "permanent.subject.nominal-anaphor.antecedent"
+            "state": "numeric.mana-spent-colors.spell"
           }
         ]
       }

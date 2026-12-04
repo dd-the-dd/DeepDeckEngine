@@ -434,15 +434,26 @@ pub(in crate::oracle::canonical) fn recognize_replacing_sequence(
             .all(|earlier| earlier.end() <= replaced_first),
         "a replaced sentence outside every other conditional sentence",
     )?;
+    // An `unless` frame governs its own guarded actions (CR 608.2c): one
+    // wholly inside the replaced or the replacing instructions is wrapped
+    // with them, as in any conditional branch (`Counter target spell unless
+    // its controller pays {1}. If ..., counter that spell unless its
+    // controller pays {4} instead.`). A frame straddling either boundary
+    // has no single branch.
+    let unless_end = sequence.effects.len();
     cursor.require(
-        sequence
-            .unless
+        sequence.unless.iter().all(|frame| {
+            [
+                (0, replaced_first),
+                (replaced_first, then_first),
+                (then_first, unless_end),
+            ]
+            .iter()
+            .any(|(first, end)| frame.first_effect >= *first && frame.end_effect <= *end)
+        }) && sequence
+            .delayed
             .iter()
             .all(|frame| frame.end_effect <= replaced_first)
-            && sequence
-                .delayed
-                .iter()
-                .all(|frame| frame.end_effect <= replaced_first)
             && sequence.where_x.is_empty(),
         "replaced and replacing instructions without an `unless`, delayed or `where X` frame",
     )?;

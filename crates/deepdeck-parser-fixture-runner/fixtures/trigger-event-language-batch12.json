@@ -447,9 +447,9 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "state": "player-action.counters.amount-symbol",
+            "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "abilityIndex": 0
+            "state": "event.player.get-energy"
           }
         ]
       }
@@ -487,7 +487,7 @@
       }
     },
     {
-      "id": "known-gap-unsettled-mariner-targeting-object-anaphor",
+      "id": "exact-unsettled-mariner-targeting-object-anaphor",
       "request": {
         "cardName": "Unsettled Mariner",
         "typeLine": "Creature — Shapeshifter",
@@ -497,16 +497,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "state": "effect.counter.event-spell",
-            "found": "that"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {
@@ -622,7 +614,7 @@
       }
     },
     {
-      "id": "known-gap-amulet-of-safekeeping-targeting-object-anaphor",
+      "id": "exact-amulet-of-safekeeping-targeting-object-anaphor",
       "request": {
         "cardName": "Amulet of Safekeeping",
         "typeLine": "Artifact",
@@ -632,16 +624,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "effect.counter.event-spell",
-            "found": "that"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {

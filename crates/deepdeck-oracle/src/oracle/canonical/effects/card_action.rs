@@ -188,6 +188,14 @@ impl CardCollectionMemory {
         self.continuation_reads_cards && index + 1 == length
     }
 
+    /// An instruction of this resolution created tokens: a later step's
+    /// reader of the created tokens names that creation, which the program
+    /// lowering binds (`bind_created_token_readers`, CR 608.2c).
+    pub(in crate::oracle::canonical) fn note_created_tokens(&mut self) {
+        self.earlier_step_results
+            .insert(super::CREATED_TOKENS_BINDING.to_string());
+    }
+
     /// Starts the next top-level step of a program over this same lexical
     /// scope: the antecedents and every observation binding stay readable
     /// (CR 608.2c), while the per-sentence allocations (the decisions a

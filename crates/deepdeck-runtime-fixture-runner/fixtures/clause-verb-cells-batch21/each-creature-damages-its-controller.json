@@ -2,6 +2,49 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "clause-verb-cells-batch21/each-creature-deals-damage-to-its-controller",
   "seed": 2102,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": []
+    },
+    "effects": [
+      {
+        "kind": "forEachObject",
+        "objects": {
+          "kind": "eachPermanent",
+          "where": {
+            "kind": "cardTypeContains",
+            "value": "Creature"
+          }
+        },
+        "bind": "iteratedMember0",
+        "effects": [
+          {
+            "kind": "dealDamage",
+            "source": {
+              "kind": "boundValue",
+              "id": "iteratedMember0"
+            },
+            "amount": {
+              "kind": "integer",
+              "value": 1
+            },
+            "recipient": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "boundValue",
+                "id": "iteratedMember0"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
   "initialState": {
     "activePlayerId": "player-0",
     "players": [
@@ -13,52 +56,7 @@
             "id": "charm",
             "name": "Rakdos Charm Mode",
             "typeLine": "Sorcery",
-            "manaCost": "{0}",
-            "rules": [
-              {
-                "kind": "spellAbility",
-                "source": {
-                  "kind": "self"
-                },
-                "declaration": {
-                  "kind": "castingDeclaration",
-                  "decisions": []
-                },
-                "effects": [
-                  {
-                    "kind": "forEachObject",
-                    "objects": {
-                      "kind": "eachPermanent",
-                      "where": {
-                        "kind": "cardTypeContains",
-                        "value": "Creature"
-                      }
-                    },
-                    "bind": "iteratedMember0",
-                    "effects": [
-                      {
-                        "kind": "dealDamage",
-                        "source": {
-                          "kind": "boundValue",
-                          "id": "iteratedMember0"
-                        },
-                        "amount": {
-                          "kind": "integer",
-                          "value": 1
-                        },
-                        "recipient": {
-                          "kind": "controllerOf",
-                          "object": {
-                            "kind": "boundValue",
-                            "id": "iteratedMember0"
-                          }
-                        }
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
+            "manaCost": "{0}"
           }
         ],
         "battlefield": [

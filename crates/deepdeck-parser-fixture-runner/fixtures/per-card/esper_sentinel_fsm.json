@@ -24,16 +24,39 @@
             "rule": {
               "effects": [
                 {
+                  "id": "whereX",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "powerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
                   "cost": {
                     "genericAmount": {
-                      "kind": "powerOf",
-                      "object": {
-                        "kind": "self"
-                      }
+                      "id": "whereX",
+                      "kind": "boundValue"
                     },
                     "kind": "payMana"
                   },
-                  "declineEffects": [
+                  "id": "unlessPayment0",
+                  "kind": "tryPayCost",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                },
+                {
+                  "condition": {
+                    "decisionId": "unlessPayment0",
+                    "kind": "costWasPaid",
+                    "required": true,
+                    "value": false
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
                     {
                       "count": {
                         "kind": "integer",
@@ -47,21 +70,13 @@
                         }
                       }
                     }
-                  ],
-                  "effects": [],
-                  "kind": "optionalPayCostPerformEffects",
-                  "player": {
-                    "kind": "triggeringPlayer"
-                  }
+                  ]
                 }
               ],
               "event": {
                 "kind": "spellCast",
                 "opponentOfSourceController": true,
-                "spellCastOrdinal": {
-                  "kind": "integer",
-                  "value": 1
-                },
+                "spellCastOrdinal": 1,
                 "where": {
                   "kind": "not",
                   "operand": {
@@ -102,16 +117,39 @@
             "rule": {
               "effects": [
                 {
+                  "id": "whereX",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "toughnessOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
                   "cost": {
                     "genericAmount": {
-                      "kind": "toughnessOf",
-                      "object": {
-                        "kind": "self"
-                      }
+                      "id": "whereX",
+                      "kind": "boundValue"
                     },
                     "kind": "payMana"
                   },
-                  "declineEffects": [
+                  "id": "unlessPayment0",
+                  "kind": "tryPayCost",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                },
+                {
+                  "condition": {
+                    "decisionId": "unlessPayment0",
+                    "kind": "costWasPaid",
+                    "required": true,
+                    "value": false
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
                     {
                       "count": {
                         "kind": "integer",
@@ -125,21 +163,13 @@
                         }
                       }
                     }
-                  ],
-                  "effects": [],
-                  "kind": "optionalPayCostPerformEffects",
-                  "player": {
-                    "kind": "triggeringPlayer"
-                  }
+                  ]
                 }
               ],
               "event": {
                 "kind": "spellCast",
                 "opponentOfSourceController": true,
-                "spellCastOrdinal": {
-                  "kind": "integer",
-                  "value": 2
-                },
+                "spellCastOrdinal": 2,
                 "where": {
                   "kind": "or",
                   "operands": [

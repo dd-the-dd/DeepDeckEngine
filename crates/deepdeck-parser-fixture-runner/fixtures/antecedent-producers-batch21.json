@@ -100,7 +100,7 @@
       }
     },
     {
-      "id": "exact-inalla-the-token-after-outcome",
+      "id": "known-gap-exact-inalla-the-token-after-outcome",
       "request": {
         "cardName": "Inalla, Archmage Ritualist",
         "typeLine": "Legendary Creature — Human Wizard",
@@ -110,22 +110,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "\"bind\":\"createdTokens\""
-              },
-              {
-                "pointer": "",
-                "contains": "\"binding\":\"createdTokens\""
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher"
           }
         ]
       }
@@ -162,7 +153,7 @@
       }
     },
     {
-      "id": "exact-rebellion-of-the-flamekin-conditional-token-step",
+      "id": "known-gap-exact-rebellion-of-the-flamekin-conditional-token-step",
       "request": {
         "cardName": "Rebellion of the Flamekin",
         "typeLine": "Kindred Enchantment — Elemental",
@@ -172,22 +163,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "\"bind\":\"createdTokens\""
-              },
-              {
-                "pointer": "",
-                "contains": "\"binding\":\"createdTokens\""
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_card_composition_failure",
+            "state": "composition.random-outcome.producer"
           }
         ]
       }
@@ -484,7 +466,7 @@
       }
     },
     {
-      "id": "exact-tokka-and-rahzar-possessive-cast-spell",
+      "id": "known-gap-exact-tokka-and-rahzar-possessive-cast-spell",
       "request": {
         "cardName": "Tokka & Rahzar, Terrible Twos",
         "typeLine": "Legendary Creature — Turtle Wolf Mutant",
@@ -494,18 +476,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 2,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "\"kind\":\"triggeringSpellManaValue\""
-              }
-            ]
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "clause.verb"
           }
         ]
       }

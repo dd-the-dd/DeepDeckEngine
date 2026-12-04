@@ -502,7 +502,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "traceContainsState": "keyword.template.parameter"
+            "state": "ability-frame.keyword.expansion"
           }
         ]
       }
@@ -544,7 +544,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "traceContainsState": "replacement.entry-action.verb"
+            "state": "replacement.entry-action.restated-result"
           }
         ]
       }

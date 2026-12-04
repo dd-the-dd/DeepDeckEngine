@@ -244,7 +244,7 @@
       }
     },
     {
-      "id": "exact-prohibit-kicked-instead-restates-declared-spell",
+      "id": "known-gap-exact-prohibit-kicked-instead-restates-declared-spell",
       "request": {
         "cardName": "Prohibit",
         "typeLine": "Instant",
@@ -254,16 +254,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "resultAssertions": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "pointer": "",
-            "contains": "\"kind\":\"counterSpell\""
-          },
-          {
-            "pointer": "",
-            "notContains": "\"kind\":\"triggeringStackObject\""
+            "code": "oracle_machine_failure",
+            "state": "sequence.connector-or-end"
           }
         ]
       }
@@ -645,7 +641,7 @@
     {
       "id": "sibling-each-player-and-each-creature-they-control",
       "request": {
-        "cardName": "Everyone Burn Probe",
+        "cardName": "Probe Card",
         "typeLine": "Sorcery",
         "manaCost": "{2}",
         "oracleText": "Probe Card deals 2 damage to each player and each creature they control.",

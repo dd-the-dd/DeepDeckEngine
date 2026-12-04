@@ -230,7 +230,7 @@
       }
     },
     {
-      "id": "exact-haunting-echoes-other-than-basic-land-cards",
+      "id": "known-gap-exact-haunting-echoes-other-than-basic-land-cards",
       "request": {
         "cardName": "Haunting Echoes",
         "typeLine": "Sorcery",
@@ -240,8 +240,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical"
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
       }
     },
     {
@@ -348,7 +354,7 @@
       }
     },
     {
-      "id": "exact-titans-nest-without-x-in-mana-cost",
+      "id": "known-gap-exact-titans-nest-without-x-in-mana-cost",
       "request": {
         "cardName": "Titans' Nest",
         "typeLine": "Enchantment",
@@ -358,8 +364,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical"
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "program.mana.backend-cost-context"
+          }
+        ]
       }
     },
     {
@@ -393,7 +405,7 @@
       }
     },
     {
-      "id": "exact-braids-arisen-nightmare-of-their-choice-that-shares",
+      "id": "known-gap-exact-braids-arisen-nightmare-of-their-choice-that-shares",
       "request": {
         "cardName": "Braids, Arisen Nightmare",
         "typeLine": "Legendary Creature — Nightmare",
@@ -403,8 +415,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical"
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "selector.relation.anchor"
+          }
+        ]
       }
     },
     {

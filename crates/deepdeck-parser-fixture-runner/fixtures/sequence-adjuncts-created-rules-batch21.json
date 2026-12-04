@@ -332,7 +332,7 @@
             "ruleAssertions": [
               {
                 "pointer": "",
-                "contains": "unlessPayment0:alternative1"
+                "contains": "unlessPayment1:alternative1"
               }
             ]
           }

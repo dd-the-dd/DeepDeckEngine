@@ -44,6 +44,8 @@ fn compiled_rules(name: &str, type_line: &str, oracle: &str) -> Vec<Value> {
         .abilities
         .into_iter()
         .map(|ability| ability.rule.expect("canonical ability has a rule"))
+        // A template keyword's playable rules are its flattened expansion.
+        .flat_map(|rule| crate::oracle::keyword_expansion_rules(&rule))
         .inspect(|rule| assert!(rule_is_executable(rule), "{rule}"))
         .collect()
 }

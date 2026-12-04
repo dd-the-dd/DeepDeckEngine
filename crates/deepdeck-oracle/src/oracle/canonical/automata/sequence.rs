@@ -3200,7 +3200,10 @@ fn recognize_effect_sequence_attempt_scoped(
                         Some("and" | ",")
                     )
                     && cursor.peek() != Some("then");
-                let sentence_head = if sentence_closed_by_quote {
+                // `..., claim the prize!` (CR 702.159b): an exclamation
+                // mark that ends the ability closes its last sentence.
+                let exclamation_end = cursor.peek() == Some("!") && cursor.peek_ahead(1).is_none();
+                let sentence_head = if sentence_closed_by_quote || exclamation_end {
                     Some(".".to_string())
                 } else {
                     cursor.peek().map(str::to_ascii_lowercase)
@@ -3396,7 +3399,9 @@ fn recognize_effect_sequence_attempt_scoped(
                         memory.sentence_duration = None;
                         memory.close_sentence_delay();
                         memory.close_iteration();
-                        if !sentence_closed_by_quote {
+                        if exclamation_end {
+                            cursor.consume("!")?;
+                        } else if !sentence_closed_by_quote {
                             cursor.consume(".")?;
                         }
                         memory.close_conditional_branch();

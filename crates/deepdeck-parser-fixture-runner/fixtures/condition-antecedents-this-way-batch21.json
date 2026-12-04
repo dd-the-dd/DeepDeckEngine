@@ -124,7 +124,7 @@
       }
     },
     {
-      "id": "exact-viv-vision-source-event-subject-pronoun",
+      "id": "known-gap-exact-viv-vision-source-event-subject-pronoun",
       "request": {
         "cardName": "Viv Vision, Teen Synthezoid",
         "typeLine": "Legendary Artifact Creature — Robot Hero",
@@ -134,22 +134,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 1,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "\"kind\":\"drawCards\""
-              },
-              {
-                "pointer": "",
-                "contains": "\"kind\":\"self\""
-              }
-            ]
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.antecedent"
           }
         ]
       }

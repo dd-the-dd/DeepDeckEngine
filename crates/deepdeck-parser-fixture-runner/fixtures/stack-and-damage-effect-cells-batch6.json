@@ -877,7 +877,7 @@
       }
     },
     {
-      "id": "near-miss-itself-without-singular-damage-source",
+      "id": "sibling-each-creature-damages-itself-per-member",
       "request": {
         "cardName": "Synthetic Reflex",
         "typeLine": "Sorcery",
@@ -887,13 +887,17 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
-        "diagnostics": [
+        "resultAssertions": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "pointer": "",
+            "contains": "\"kind\":\"forEachObject\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"recipient\":{\"id\":\"iteratedMember0\",\"kind\":\"boundValue\"}"
           }
         ]
       }

@@ -664,10 +664,16 @@ fn distribute_over_player_set(
     let DamageRecipientNode::EachPermanent(mut collection) = group else {
         return Some(group);
     };
+    // Without a preceding player-set group the acting player is the
+    // enclosing frame's own (`For each player, ... to that player and each
+    // creature that player controls`): nothing is restated.
+    let Some(population) = population else {
+        return Some(DamageRecipientNode::EachPermanent(collection));
+    };
     if collection.objects.controller != acting {
         return Some(DamageRecipientNode::EachPermanent(collection));
     }
-    collection.objects.controller = match population? {
+    collection.objects.controller = match population {
         super::PlayerSetReferenceNode::OpponentsOfAbilityController => {
             Some(super::ObjectControllerScope::OpponentOfAbilityController)
         }

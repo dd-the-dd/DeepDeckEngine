@@ -690,7 +690,7 @@
       }
     },
     {
-      "id": "known-gap-bring-to-light-exact-exiled-search-result-survives-shuffle",
+      "id": "exact-bring-to-light-exiled-search-result-survives-shuffle",
       "request": {
         "cardName": "Bring to Light",
         "typeLine": "Sorcery",
@@ -700,14 +700,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "code": "oracle_machine_failure",
-            "state": "lower.card-action.resolution-cast"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     }
   ]
