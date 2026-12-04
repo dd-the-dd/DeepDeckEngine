@@ -261,6 +261,20 @@ pub(in crate::oracle::canonical) struct CardPermissionNode {
     /// The following `If that spell would be put into a graveyard, exile it
     /// instead.` sentence, which amends exactly the spells this frame casts.
     pub graveyard_exile: Option<CastGraveyardExileNode>,
+    /// The following `A spell cast [by an opponent] this way costs {N} more
+    /// to cast.` sentence: a cost increase whose subject is exactly the
+    /// spells this frame casts (CR 601.2f), never another spell.
+    pub cost_increase: Option<CastCostIncreaseNode>,
+}
+
+/// `. A|Each spell cast [by an opponent] this way costs MANA more to cast`:
+/// an increase of the total cost (CR 601.2f) of each spell this frame's
+/// permission casts. `by an opponent` keeps the increase only for a caster
+/// who is an opponent of the frame's controller.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct CastCostIncreaseNode {
+    pub increase: ManaCostNode,
+    pub opponents_only: bool,
 }
 
 impl CardPermissionNode {
@@ -2883,6 +2897,20 @@ fn recognize_cast_graveyard_exile(
     })
 }
 
+/// `cast SOURCE from ZONE`: the cast object is the ability's own card, read
+/// whole by the shared source reference and followed by its written zone.
+/// Pure lookahead.
+fn permitted_source_card_starts(
+    cursor: &OracleTokenCursor<'_>,
+    verb: CardPermissionVerb,
+    frame: CardActionReadContext<'_>,
+) -> bool {
+    let mut probe = cursor.clone();
+    verb == CardPermissionVerb::Cast
+        && recognize_source_reference(&mut probe, frame.name_links, frame.name_failure).is_ok()
+        && peek_word(&probe, 0, "from")
+}
+
 fn recognize_card_permission(
     cursor: &mut OracleTokenCursor<'_>,
     frame: CardActionReadContext<'_>,
@@ -2903,6 +2931,61 @@ fn permission_tail_starts(cursor: &OracleTokenCursor<'_>) -> bool {
         || coordinated_spending_starts(cursor)
         || spending_sentence_starts(cursor)
         || cast_graveyard_exile_starts(cursor)
+        || cast_cost_increase_starts(cursor)
+}
+
+/// Lexical lookahead for the sentence that increases the cost of the spells
+/// this frame casts: `. A|Each spell cast [by an opponent] this way costs`.
+fn cast_cost_increase_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    if !(peek_word(cursor, 0, ".")
+        && (peek_word(cursor, 1, "a") || peek_word(cursor, 1, "each"))
+        && peek_word(cursor, 2, "spell")
+        && peek_word(cursor, 3, "cast"))
+    {
+        return false;
+    }
+    let way = if peek_word(cursor, 4, "by") { 8 } else { 4 };
+    peek_word(cursor, way, "this") && peek_word(cursor, way + 1, "way")
+}
+
+/// `. A|Each spell cast [by an opponent] this way costs MANA more to cast`:
+/// the subject restates exactly the spells this frame casts, so the increase
+/// belongs to its cast record (CR 601.2f). A reduction, a variable amount or
+/// another caster is not this sentence. The final terminator stays with the
+/// enclosing sequence.
+fn recognize_cast_cost_increase(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<CastCostIncreaseNode> {
+    cursor.enter("card-action.cast.cost-increase");
+    cursor.consume(".")?;
+    let determiner = if peek_word(cursor, 0, "each") {
+        "each"
+    } else {
+        "a"
+    };
+    cursor.consume_phrase(&[determiner, "spell", "cast"])?;
+    cursor.enter("card-action.cast.cost-increase.caster");
+    let opponents_only = peek_word(cursor, 0, "by");
+    if opponents_only {
+        cursor.consume_phrase(&["by", "an", "opponent"])?;
+    }
+    cursor.consume_phrase(&["this", "way", "costs"])?;
+    cursor.enter("card-action.cast.cost-increase.amount");
+    let increase = recognize_mana_cost(cursor)?;
+    cursor.require(
+        !increase.contains_variable_x(),
+        "a fixed added mana cost without {X}",
+    )?;
+    cursor.consume_phrase(&["more", "to", "cast"])?;
+    cursor.enter("card-action.cast.cost-increase.terminator");
+    cursor.require(
+        matches!(cursor.peek(), None | Some(".")),
+        "the end of the cost increase sentence",
+    )?;
+    Ok(CastCostIncreaseNode {
+        increase,
+        opponents_only,
+    })
 }
 
 /// The cast/play frame with its commit point reported: `committed` is set
@@ -3021,6 +3104,19 @@ fn recognize_card_permission_frame(
             *committed = true;
             return Err(failure);
         }
+        CollectionOperandAttempt::NotClaimed | CollectionOperandAttempt::RejectedCandidate(_)
+            if permitted_source_card_starts(cursor, verb, frame) =>
+        {
+            // `cast this card|this creature|NAME from ZONE` (CR 601.2a): the
+            // source's own card, read by the shared source reference.
+            cursor.enter("card-action.permit.cards.source");
+            recognize_source_reference(cursor, frame.name_links, frame.name_failure)?;
+            *committed = true;
+            CardOperandNode::ObjectAntecedent {
+                reference: CardCollectionReferenceNode::Selected,
+                object: PermanentEffectReference::Source(LocalObjectReference::SourceSelf),
+            }
+        }
         CollectionOperandAttempt::NotClaimed | CollectionOperandAttempt::RejectedCandidate(_) => {
             let cards = operand(cursor)?;
             *committed |= permission_tail_starts(cursor);
@@ -3109,9 +3205,12 @@ fn recognize_card_permission_frame(
     // The sentences that amend the spells this frame casts, each once, in
     // either order: their graveyard exile and their spending allowance.
     let mut graveyard_exile = None;
+    let mut cost_increase = None;
     loop {
         if graveyard_exile.is_none() && cast_graveyard_exile_starts(cursor) {
             graveyard_exile = Some(recognize_cast_graveyard_exile(cursor)?);
+        } else if cost_increase.is_none() && cast_cost_increase_starts(cursor) {
+            cost_increase = Some(recognize_cast_cost_increase(cursor)?);
         } else if spending.is_none() && spending_sentence_starts(cursor) {
             spending = Some(recognize_spending_sentence(cursor)?);
         } else {
@@ -3128,6 +3227,7 @@ fn recognize_card_permission_frame(
                 && spending.is_none()
                 && !if_able
                 && graveyard_exile.is_none()
+                && cost_increase.is_none()
                 && origin.is_none(),
             "a look at bound cards for a stated window (`for as long as they remain exiled`, `this turn`)",
         )?;
@@ -3159,6 +3259,7 @@ fn recognize_card_permission_frame(
         cost,
         spending,
         graveyard_exile,
+        cost_increase,
     })
 }
 

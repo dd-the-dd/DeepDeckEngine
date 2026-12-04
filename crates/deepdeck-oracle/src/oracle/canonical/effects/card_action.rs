@@ -2247,6 +2247,25 @@ impl CardCollectionMemory {
                 mandatory = false;
                 (None, Some(1), vec!["commandZone"])
             }
+            // `you may cast this card from your graveyard` (CR 601.2a): the
+            // source card, cast from the zone the text writes. The enclosing
+            // ability must function there (CR 113.6k); its parent proves it.
+            CardOperandNode::ObjectAntecedent {
+                reference: CardCollectionReferenceNode::Selected,
+                object: PermanentEffectReference::Source(_),
+            } => {
+                cursor.enter("lower.card-action.resolution-cast.source");
+                let zone = permit
+                    .origin
+                    .ok_or_else(|| cursor.fail("the zone the source card is cast from"))?;
+                (
+                    Some(super::permanent_subject::referenced_object_collection(
+                        self_ref(),
+                    )),
+                    Some(1),
+                    vec![zone.ir_name()],
+                )
+            }
             _ => return Err(cursor.fail("an observed card collection to cast from")),
         };
         cursor.require(
@@ -2296,6 +2315,20 @@ impl CardCollectionMemory {
             cursor.enter("lower.card-action.resolution-cast.graveyard-exile");
             cast["exileInsteadOfGraveyard"] =
                 lower_cast_graveyard_exile(cursor, replacement, declarations)?;
+        }
+        if let Some(increase) = &permit.cost_increase {
+            cast["castCostIncrease"] = lower_cast_cost_increase(cursor, increase)?;
+        }
+        if matches!(
+            permit.cards,
+            CardOperandNode::ObjectAntecedent {
+                object: PermanentEffectReference::Source(_),
+                ..
+            }
+        ) {
+            // The source's zone of function is a presupposition the parent
+            // ability proves (a trigger functioning there) and strips.
+            cast[super::ORIGIN_PRESUPPOSED_FIELD] = json!(true);
         }
         effects.push(cast);
         if matches!(permit.cards, CardOperandNode::Selection(_)) {
@@ -2865,6 +2898,16 @@ impl CardCollectionMemory {
                     None => None,
                 };
                 cursor.require(
+                    !matches!(
+                        permit.cards,
+                        CardOperandNode::ObjectAntecedent {
+                            object: PermanentEffectReference::Source(_),
+                            ..
+                        }
+                    ),
+                    "the source card's own cast only while the ability resolves",
+                )?;
+                cursor.require(
                     matches!(
                         permit.cards,
                         CardOperandNode::Reference(_)
@@ -2891,7 +2934,8 @@ impl CardCollectionMemory {
                             && permit.window.is_none()
                             && !permit.without_paying_mana_cost()
                             && permit.spending.is_none()
-                            && permit.graveyard_exile.is_none(),
+                            && permit.graveyard_exile.is_none()
+                            && permit.cost_increase.is_none(),
                         "every matching spell of your graveyard or exile, cast this turn at its usual cost, without a graveyard replacement",
                     )?;
                     let mut filter = json!({"kind":"canBeCastAsSpell"});
@@ -3020,6 +3064,7 @@ impl CardCollectionMemory {
                         cursor.require(
                             !replace_from_source
                                 && permit.graveyard_exile.is_none()
+                                && permit.cost_increase.is_none()
                                 && permit.spending.is_none(),
                             "a look permission without a play or cast",
                         )?;
@@ -3045,6 +3090,9 @@ impl CardCollectionMemory {
                 }
                 if let Some(replacement) = graveyard_exile {
                     action["exileInsteadOfGraveyard"] = replacement;
+                }
+                if let Some(increase) = &permit.cost_increase {
+                    action["castCostIncrease"] = lower_cast_cost_increase(cursor, increase)?;
                 }
                 let mut grant = json!({"kind":"grantPermission", "player":grantee,
                     "action":action, "duration":duration});

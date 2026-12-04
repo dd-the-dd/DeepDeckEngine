@@ -163,6 +163,11 @@ fn cast_any_number_supported(effect: &Value) -> bool {
         && effect
             .get("exileInsteadOfGraveyard")
             .is_none_or(cast_graveyard_exile_supported)
+        // CR 601.2f: an increase only on a cast that pays mana.
+        && effect.get("castCostIncrease").is_none_or(|increase| {
+            effect.get("alternativeCost").is_none()
+                && GameEngine::cast_frame_cost_increase_supported(increase)
+        })
 }
 
 /// `If that spell would be put into a graveyard, exile it instead` (CR
@@ -830,6 +835,12 @@ impl GameEngine {
                         }
                     }
                 }
+                self.install_resolution_cast_cost_increase(
+                    effect,
+                    stack_object,
+                    &player_id,
+                    &cards,
+                );
                 options.extend(self.cast_actions_from_zone(
                     player_index,
                     &cards,
@@ -986,7 +997,9 @@ impl GameEngine {
             Value::from(cast_count),
         );
         self.state.permissions.retain(|permission| {
-            value_kind(permission) != Some("resolutionPlayerCounterAlternativePermission")
+            let kind = value_kind(permission);
+            (kind != Some("resolutionPlayerCounterAlternativePermission")
+                && kind != Some(GameEngine::RESOLUTION_CAST_COST_INCREASE))
                 || permission["sourceStackId"].as_str() != Some(stack_object.id.as_str())
         });
         Ok(())

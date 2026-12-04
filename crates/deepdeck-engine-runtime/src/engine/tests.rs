@@ -271,6 +271,9 @@ mod alternative_life_payment_runtime;
 #[path = "tests/static_player_permissions_runtime.rs"]
 mod static_player_permissions_runtime;
 
+#[path = "tests/cast_play_static_permissions_b19_runtime.rs"]
+mod cast_play_static_permissions_b19_runtime;
+
 #[path = "tests/object_domain_inference_runtime.rs"]
 mod object_domain_inference_runtime;
 

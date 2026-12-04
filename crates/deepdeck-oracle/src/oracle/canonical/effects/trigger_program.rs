@@ -663,12 +663,24 @@ fn program_source_origin(value: &Value) -> Option<TriggerZone> {
                 .get(super::ORIGIN_PRESUPPOSED_FIELD)
                 .and_then(Value::as_bool)
                 == Some(true);
+            // `you may cast this card from your graveyard` (CR 601.2a, 113.6k):
+            // the written zone the source is cast from is where the ability
+            // functions, so it declares that zone even while presupposed.
+            let casts_source = map.get("kind").and_then(Value::as_str) == Some("castAnyNumber")
+                && map.get("cards")
+                    == Some(&json!({"kind":"referencedObject", "object":self_ref()}));
             let origin = if moves_source && !presupposed {
                 match map
                     .get("from")
                     .and_then(|from| from.get("kind"))
                     .and_then(Value::as_str)
                 {
+                    Some("graveyard") => Some(TriggerZone::Graveyard),
+                    Some("hand") => Some(TriggerZone::Hand),
+                    _ => None,
+                }
+            } else if casts_source {
+                match map.get("sourceZone").and_then(Value::as_str) {
                     Some("graveyard") => Some(TriggerZone::Graveyard),
                     Some("hand") => Some(TriggerZone::Hand),
                     _ => None,

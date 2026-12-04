@@ -91,6 +91,10 @@ fn supports_known_effect(effect: &Value) -> bool {
                         value_kind(&effect["action"]) == Some("cast")
                             && super::stack_casting::cast_graveyard_exile_supported(replacement)
                     })
+                // CR 601.2f: the increase each spell cast this way carries.
+                && effect["action"]
+                    .get("castCostIncrease")
+                    .is_none_or(GameEngine::cast_frame_cost_increase_supported)
                 && matches!(
                     value_kind(&effect["duration"]),
                     Some(
@@ -396,6 +400,21 @@ impl GameEngine {
                     }
                     if let Some(replacement) = effect["action"].get("exileInsteadOfGraveyard") {
                         permission["exileInsteadOfGraveyard"] = replacement.clone();
+                    }
+                    // CR 601.2f: `A spell cast [by an opponent] this way costs
+                    // MANA more`; the caster is the permission's player.
+                    if let Some(increase) =
+                        effect["action"]
+                            .get("castCostIncrease")
+                            .and_then(|increase| {
+                                Self::cast_frame_cost_increase_for(
+                                    increase,
+                                    &player_id,
+                                    &stack_object.controller,
+                                )
+                            })
+                    {
+                        permission["castCostIncrease"] = Value::String(increase);
                     }
                     self.bind_card_permission_to_incarnation(&mut permission);
                     self.state.permissions.push(permission.clone());

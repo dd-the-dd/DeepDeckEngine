@@ -266,7 +266,9 @@ fn word(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
 }
 
 /// The ability class word at the cursor and its token width.
-fn ability_class_at(cursor: &OracleTokenCursor<'_>) -> Option<(Option<&'static str>, usize)> {
+pub(in crate::oracle::canonical) fn ability_class_at(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<(Option<&'static str>, usize)> {
     const CLASSES: [(&str, Option<&str>); 9] = [
         ("activated", None),
         ("equip", Some("equip")),
@@ -334,7 +336,7 @@ pub(in crate::oracle::canonical) fn activation_population_starts(
     ability_class_at(cursor).is_some_and(|(_, width)| word(cursor, width, "abilities"))
 }
 
-fn recognize_ability_population(
+pub(in crate::oracle::canonical) fn recognize_ability_population(
     cursor: &mut OracleTokenCursor<'_>,
     name_links: &[crate::oracle::syntax::ResolvedNameLink],
     name_failure: Option<&crate::oracle::syntax::NameResolutionFailure>,

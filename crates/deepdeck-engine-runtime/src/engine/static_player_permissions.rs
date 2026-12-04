@@ -40,6 +40,24 @@ pub(super) const FLASH_TIMING_MANA_COST: &str = "flashTimingManaCost";
 /// The pending reflexive ability of an exerted attacker.
 const PENDING_EXERT_REFLEXIVE: &str = "pendingExertReflexiveTrigger";
 
+/// `you may activate ABILITIES any time you could cast an instant` (CR
+/// 307.1, 606.3 timing replaced for the named class).
+pub(super) const ACTIVATE_AS_THOUGH_INSTANT: &str = "activateAsThoughInstant";
+/// `you may activate ABILITIES twice each turn rather than only once` (CR
+/// 606.3): more uses of a once-each-turn limit.
+pub(super) const ADDITIONAL_ACTIVATIONS_EACH_TURN: &str = "additionalActivationsEachTurn";
+
+/// The keyword class of an activated rule for the activation allowances:
+/// its recorded class, or `loyalty` for a loyalty cost (CR 606.3).
+fn activation_allowance_class(rule: &Value) -> Option<&str> {
+    let loyalty_cost = rule["costs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|cost| value_kind(cost) == Some("payLoyalty"));
+    super::casting_cost::activation_rule_class(rule, loyalty_cost)
+}
+
 fn names_self(modifier: &Value) -> bool {
     value_kind(&modifier["object"]) == Some("self")
 }
@@ -69,6 +87,21 @@ pub(super) fn static_player_permission_modifier_supported(modifier: &Value) -> b
         // CR 609.4b: an allowance over the spells the controller casts.
         Some(super::mana_spending_policy::SPEND_MANA_AS_THOUGH) => {
             super::mana_spending_policy::static_spend_as_though_supported(modifier)
+        }
+        // CR 602.5d, 606.3: a timing or per-turn allowance over a keyword
+        // class of the controller's activated abilities, read where that
+        // class's timing or use limit is checked.
+        Some(ACTIVATE_AS_THOUGH_INSTANT) => {
+            super::casting_cost::activation_population_supported(&modifier["abilities"])
+                && matches!(
+                    modifier["abilities"]["class"].as_str(),
+                    Some("equip" | "loyalty")
+                )
+        }
+        Some(ADDITIONAL_ACTIVATIONS_EACH_TURN) => {
+            super::casting_cost::activation_population_supported(&modifier["abilities"])
+                && modifier["abilities"]["class"].as_str() == Some("loyalty")
+                && integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
         }
         Some("exertAsAttacks") => {
             names_self(modifier)
@@ -507,5 +540,95 @@ impl GameEngine {
             .filter(|player| self.player_static_modifier_present(&player.id, "revealLibraryTop"))
             .map(|player| player.id.clone())
             .collect()
+    }
+}
+
+/// Activation allowances of static permissions (CR 602.5d, 606.3).
+impl GameEngine {
+    /// The allowances of `kind` an `activator` holds over the activated
+    /// abilities of `class` of `permanent`: the permission's controller is
+    /// the activator, and its population matches the ability.
+    fn activation_allowances(
+        &self,
+        kind: &str,
+        permanent: &CardInstance,
+        class: Option<&str>,
+        activator: &str,
+    ) -> Vec<Value> {
+        let targets = BTreeMap::new();
+        let subject = super::casting_cost::ActivationCostSubject {
+            activator,
+            source: permanent,
+            on_battlefield: true,
+            class,
+            targets: &targets,
+        };
+        self.battlefield_static_modifiers()
+            .into_iter()
+            .filter(|(source, modifier)| {
+                value_kind(modifier) == Some(kind)
+                    && source.controller == activator
+                    && self.activation_population_matches(source, &modifier["abilities"], &subject)
+            })
+            .map(|(_, modifier)| modifier)
+            .collect()
+    }
+
+    /// Whether `activator` may activate the `class` abilities of
+    /// `permanent` any time they could cast an instant.
+    pub(super) fn activation_instant_timing_allowed(
+        &self,
+        permanent: &CardInstance,
+        class: Option<&str>,
+        activator: &str,
+    ) -> bool {
+        class.is_some()
+            && !self
+                .activation_allowances(ACTIVATE_AS_THOUGH_INSTANT, permanent, class, activator)
+                .is_empty()
+    }
+
+    /// Whether the sorcery-timing condition of an activated `rule` is
+    /// replaced by instant timing for `activator` (CR 307.1 for the class).
+    pub(super) fn rule_sorcery_timing_waived(
+        &self,
+        permanent: &CardInstance,
+        rule: &Value,
+        activator: &str,
+    ) -> bool {
+        value_kind(&rule["activationCondition"]) == Some("sorceryTiming")
+            && self.activation_instant_timing_allowed(
+                permanent,
+                activation_allowance_class(rule),
+                activator,
+            )
+    }
+
+    /// The next unused extra use of a once-each-turn limit whose first use
+    /// `flag` records (CR 606.3: `twice each turn rather than only once`),
+    /// or `None` when no allowance grants another use this turn.
+    pub(super) fn next_additional_activation_flag(
+        &self,
+        permanent: &CardInstance,
+        rule: &Value,
+        flag: &str,
+    ) -> Option<String> {
+        if value_kind(&rule["activationLimit"]) != Some("oncePerTurn") {
+            return None;
+        }
+        let extra = self
+            .activation_allowances(
+                ADDITIONAL_ACTIVATIONS_EACH_TURN,
+                permanent,
+                activation_allowance_class(rule),
+                &permanent.controller,
+            )
+            .iter()
+            .filter_map(|modifier| integer_value(&modifier["amount"]))
+            .filter(|amount| *amount > 0)
+            .fold(0_i32, |total, amount| total.saturating_add(amount));
+        (1..=extra)
+            .map(|use_number| format!("{flag}:extra:{use_number}"))
+            .find(|extra_flag| permanent.flags.get(extra_flag) != Some(&true))
     }
 }

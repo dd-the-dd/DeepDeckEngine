@@ -652,3 +652,105 @@ impl GameEngine {
         })
     }
 }
+
+/// `A spell cast [by an opponent] this way costs MANA more to cast` (CR
+/// 601.2f): the increase one cast frame (a granted permission or a
+/// resolution-time cast) adds to exactly the spells it casts. The frame
+/// records it on the cast declaration, and the total-cost determination
+/// adds it with the spell's other increases.
+impl GameEngine {
+    /// The declaration decision carrying the frame's increase.
+    pub(in crate::engine) const CAST_FRAME_COST_INCREASE: &'static str = "castFrameCostIncrease";
+    /// The transient permission a resolution-time cast installs for each
+    /// card it offers, read while its declarations are prepared.
+    pub(in crate::engine) const RESOLUTION_CAST_COST_INCREASE: &'static str =
+        "resolutionCastCostIncrease";
+
+    /// `{"manaCost": fixed Oracle mana without {X}, "casters": "any" |
+    /// "opponents"}`.
+    pub(in crate::engine) fn cast_frame_cost_increase_supported(increase: &Value) -> bool {
+        increase["manaCost"].as_str().is_some_and(|cost| {
+            !cost.contains("{X}") && super::super::mana::parse_mana_requirement(cost).is_some()
+        }) && matches!(increase["casters"].as_str(), Some("any" | "opponents"))
+    }
+
+    /// The increase a spell cast by `caster` through a frame controlled by
+    /// `frame_controller` carries: `by an opponent` excludes the frame's own
+    /// controller.
+    pub(in crate::engine) fn cast_frame_cost_increase_for(
+        increase: &Value,
+        caster: &str,
+        frame_controller: &str,
+    ) -> Option<String> {
+        if increase["casters"].as_str() == Some("opponents") && caster == frame_controller {
+            return None;
+        }
+        increase["manaCost"].as_str().map(ToOwned::to_owned)
+    }
+
+    /// The frame increase a cast declaration recorded, as a cost component.
+    pub(in crate::engine) fn cast_frame_cost_increases(
+        decisions: &BTreeMap<String, Value>,
+    ) -> Vec<String> {
+        decisions
+            .get(Self::CAST_FRAME_COST_INCREASE)
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned)
+            .into_iter()
+            .collect()
+    }
+
+    /// Installs, once per offered card, the increase a resolving cast's
+    /// frame adds for its caster (CR 601.2f); removed when the cast ends.
+    pub(in crate::engine) fn install_resolution_cast_cost_increase(
+        &mut self,
+        effect: &Value,
+        stack_object: &StackObject,
+        player_id: &str,
+        cards: &[CardInstance],
+    ) {
+        let Some(increase) = effect.get("castCostIncrease").and_then(|increase| {
+            Self::cast_frame_cost_increase_for(increase, player_id, &stack_object.controller)
+        }) else {
+            return;
+        };
+        for card in cards {
+            let installed = self.state.permissions.iter().any(|permission| {
+                value_kind(permission) == Some(Self::RESOLUTION_CAST_COST_INCREASE)
+                    && permission["cardInstanceId"].as_str() == Some(card.instance_id.as_str())
+                    && permission["sourceStackId"].as_str() == Some(stack_object.id.as_str())
+            });
+            if !installed {
+                self.state.permissions.push(json!({
+                    "kind": Self::RESOLUTION_CAST_COST_INCREASE,
+                    "cardInstanceId": card.instance_id,
+                    "playerId": player_id,
+                    "sourceStackId": stack_object.id,
+                    "manaCost": increase,
+                }));
+            }
+        }
+    }
+
+    /// Records on a resolution-time declaration of `card` the increase the
+    /// resolving cast installed for it and `player_id`.
+    pub(in crate::engine) fn record_resolution_cast_cost_increase(
+        &self,
+        card: &CardInstance,
+        player_id: &str,
+        decisions: &mut BTreeMap<String, Value>,
+    ) {
+        if let Some(increase) = self.state.permissions.iter().find_map(|permission| {
+            (value_kind(permission) == Some(Self::RESOLUTION_CAST_COST_INCREASE)
+                && permission["cardInstanceId"].as_str() == Some(card.instance_id.as_str())
+                && permission["playerId"].as_str() == Some(player_id))
+            .then(|| permission["manaCost"].as_str())
+            .flatten()
+        }) {
+            decisions.insert(
+                Self::CAST_FRAME_COST_INCREASE.to_string(),
+                Value::String(increase.to_string()),
+            );
+        }
+    }
+}

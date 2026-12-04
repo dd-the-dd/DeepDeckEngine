@@ -354,6 +354,14 @@ impl GameEngine {
         } else if let Some(flag) =
             activation_limit_flag(activation_limit, self.state.turn_number, rule_index)
         {
+            // CR 606.3: a use beyond the first records the next extra use.
+            let permanent = &self.state.players[controller_index].battlefield[card_index];
+            let flag = if permanent.flags.get(&flag) == Some(&true) {
+                self.next_additional_activation_flag(permanent, &rule, &flag)
+                    .unwrap_or(flag)
+            } else {
+                flag
+            };
             self.state.players[controller_index].battlefield[card_index]
                 .flags
                 .insert(flag, true);

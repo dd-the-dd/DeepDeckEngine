@@ -312,6 +312,15 @@ impl GameEngine {
                         .decisions
                         .insert("xValue".to_string(), Value::from(0));
                 }
+                // CR 601.2f: the increase the permission's cast frame adds.
+                if let Some(increase) =
+                    permission.and_then(|permission| permission["castCostIncrease"].as_str())
+                {
+                    declaration.decisions.insert(
+                        Self::CAST_FRAME_COST_INCREASE.to_string(),
+                        Value::String(increase.to_string()),
+                    );
+                }
                 if let Some(permission) = permission
                     && value_kind(permission) == Some("maralenPermission")
                     && let Some(source_id) = permission["sourceCardInstanceId"].as_str()
