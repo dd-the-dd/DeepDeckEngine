@@ -62,6 +62,8 @@ fn option(source: &str, declared_output: &[&str]) -> OrderedManaChoice {
             "label": source, "cardInstanceId": source,
         }))
         .expect("declared test activation"),
+        commuting_rank: None,
+        spendable_symbols: declared_output.len(),
     }
 }
 
@@ -73,6 +75,7 @@ fn world(pool: &[(usize, &str, bool)], choices: Vec<OrderedManaChoice>) -> Order
         choices,
         progress_key: String::new(),
         deferred_branch_error: None,
+        closed_production: false,
     }
 }
 
@@ -316,4 +319,150 @@ fn deferred_branch_does_not_hide_available_pool_or_a_complete_sibling() {
             assert!(result.unwrap().is_some());
         }
     }
+}
+
+/// Fixed tap producers in battlefield order: each activated source adds its
+/// output to the pool (in activation order) and leaves the choices.
+fn fixed_producer_world(
+    prefix: &[ManaActivation],
+    sources: &[(&str, &[&str])],
+    commuting: bool,
+    closed_production: bool,
+) -> OrderedManaState {
+    let pool = prefix
+        .iter()
+        .flat_map(|activation| activation.symbols.iter())
+        .enumerate()
+        .map(|(index, symbol)| (index, symbol.as_str(), false))
+        .collect::<Vec<_>>();
+    let choices = sources
+        .iter()
+        .enumerate()
+        .filter(|(_, (id, _))| !prefix.iter().any(|activation| activation.source_id == *id))
+        .map(|(rank, (id, output))| {
+            let mut choice = option(id, output);
+            choice.commuting_rank = commuting.then_some(rank);
+            choice
+        })
+        .collect();
+    let mut state = world(&pool, choices);
+    state.closed_production = closed_production;
+    state
+}
+
+fn activation_order(payment: &ManaPayment) -> Vec<&str> {
+    payment
+        .activations
+        .iter()
+        .map(|activation| activation.source_id.as_str())
+        .collect()
+}
+
+#[test]
+fn commuting_producers_are_explored_in_battlefield_order_only() {
+    let sources: [(&str, &[&str]); 4] =
+        [("a", &["C"]), ("b", &["C"]), ("c", &["C"]), ("d", &["C"])];
+    // 1 + 4 + 12 + 24 + 24 orderings versus the 16 subsets of four sources.
+    for (commuting, expected_projections) in [(false, 65), (true, 16)] {
+        let mut projections = 0;
+        let mut project = |prefix: &[ManaActivation]| {
+            projections += 1;
+            Ok(fixed_producer_world(prefix, &sources, commuting, false))
+        };
+        let result =
+            GameEngine::try_plan_ordered_mana_requirement(&requirement("{5}"), &mut project);
+        assert!(result.unwrap().is_none());
+        assert_eq!(projections, expected_projections);
+    }
+}
+
+#[test]
+fn commuting_order_finds_the_same_first_payment() {
+    let sources: [(&str, &[&str]); 4] = [
+        ("red", &["R"]),
+        ("green", &["G"]),
+        ("colorless", &["C", "C"]),
+        ("other-green", &["G"]),
+    ];
+    for cost in ["{G}{G}", "{R}{G}{1}", "{3}", "{G}{G}{R}{2}"] {
+        let payments = [false, true].map(|commuting| {
+            let mut project = |prefix: &[ManaActivation]| {
+                Ok(fixed_producer_world(prefix, &sources, commuting, false))
+            };
+            GameEngine::try_plan_ordered_mana_requirement(&requirement(cost), &mut project)
+                .unwrap()
+                .unwrap()
+        });
+        let [unordered, ordered] = &payments;
+        assert_eq!(
+            activation_order(unordered),
+            activation_order(ordered),
+            "{cost}"
+        );
+        assert_eq!(unordered.pool_indices, ordered.pool_indices, "{cost}");
+    }
+}
+
+#[test]
+fn closed_production_stops_when_every_continuation_lacks_mana() {
+    let sources: [(&str, &[&str]); 3] = [("a", &["C", "C"]), ("b", &["C"]), ("c", &["R"])];
+    for (cost, payable) in [("{5}", false), ("{4}", true)] {
+        let mut projections = 0;
+        let mut project = |prefix: &[ManaActivation]| {
+            projections += 1;
+            Ok(fixed_producer_world(prefix, &sources, true, true))
+        };
+        let result =
+            GameEngine::try_plan_ordered_mana_requirement(&requirement(cost), &mut project)
+                .unwrap();
+        assert_eq!(result.is_some(), payable, "{cost}");
+        if !payable {
+            assert_eq!(projections, 1, "{cost}");
+        }
+    }
+    // A choice whose mana the payment cannot spend adds nothing to the bound.
+    let mut projections = 0;
+    let mut project = |prefix: &[ManaActivation]| {
+        projections += 1;
+        let mut state = fixed_producer_world(prefix, &sources, true, true);
+        for choice in &mut state.choices {
+            if choice.source_id == "a" {
+                choice.spendable_symbols = 0;
+            }
+        }
+        Ok(state)
+    };
+    assert!(
+        GameEngine::try_plan_ordered_mana_requirement(&requirement("{3}"), &mut project)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(projections, 1);
+}
+
+#[test]
+fn closed_production_bound_counts_each_color_once_per_source() {
+    let symbols = |symbols: &[&str]| symbols.iter().map(ToString::to_string).collect::<Vec<_>>();
+    // Each dual source offers {G} or {R}, never both.
+    let green = symbols(&["G"]);
+    let red = symbols(&["R"]);
+    let outputs = [("x", &green), ("x", &red), ("y", &green), ("y", &red)];
+    let cannot_pay = |cost: &str, pool: &[&str]| {
+        closed_production_cannot_pay(
+            &requirement(cost),
+            pool.iter().copied(),
+            outputs
+                .iter()
+                .map(|(source, output)| (*source, output.as_slice())),
+        )
+    };
+    assert!(!cannot_pay("{G}{G}", &[]));
+    assert!(!cannot_pay("{R}{G}", &[]));
+    assert!(cannot_pay("{G}{G}{1}", &[]));
+    assert!(!cannot_pay("{G}{G}{1}", &["C"]));
+    // Enough units, but neither a source nor the pool holds blue.
+    assert!(cannot_pay("{U}", &["C", "C"]));
+    assert!(!cannot_pay("{U}", &["U"]));
+    // Phyrexian symbols can be paid with life (CR 107.4f).
+    assert!(!cannot_pay("{G/P}{G/P}{G/P}", &[]));
 }
