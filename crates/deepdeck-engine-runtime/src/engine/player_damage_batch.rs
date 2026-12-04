@@ -358,7 +358,7 @@ impl GameEngine {
         if value_kind(effect) != Some("dealDamage")
             || !matches!(
                 value_kind(&effect["recipient"]),
-                Some("opponentsOf" | "eachPlayer" | "filterPlayers")
+                Some("opponentsOf" | "eachPlayer" | "playersExcept" | "filterPlayers")
             )
         {
             return Ok(false);

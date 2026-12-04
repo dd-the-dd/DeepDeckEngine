@@ -785,6 +785,7 @@ fn sole_declared_damage_source(effects: &[super::LocalEffectNode]) -> Option<sup
             super::DamageRecipientNode::All(groups) => groups.iter().any(competes),
             super::DamageRecipientNode::Player(_)
             | super::DamageRecipientNode::PlayerSet(_)
+            | super::DamageRecipientNode::Population(_)
             | super::DamageRecipientNode::EachPermanent(_)
             | super::DamageRecipientNode::BoundPlayer(_) => false,
         }

@@ -527,6 +527,7 @@ fn lower_local_effect_sequence(
                     // the shared targetless lowerer above; reaching this arm
                     // means that lowerer rejected them.
                     DamageRecipientNode::EachPermanent(_)
+                    | DamageRecipientNode::Population(_)
                     | DamageRecipientNode::Divided(_)
                     | DamageRecipientNode::All(_)
                     | DamageRecipientNode::BoundPlayer(_)
@@ -694,7 +695,8 @@ pub(in crate::oracle::canonical) fn try_parse_promoted_damage_family(
             matches!(
                 effect,
                 LocalEffectNode::DealDamage(DamageEffectNode {
-                    recipient: DamageRecipientNode::PlayerSet(_),
+                    recipient: DamageRecipientNode::PlayerSet(_)
+                        | DamageRecipientNode::Population(_),
                     ..
                 }) | LocalEffectNode::PlayerAction(_)
                     | LocalEffectNode::Fight(_)
