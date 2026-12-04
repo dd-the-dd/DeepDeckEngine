@@ -442,6 +442,25 @@ impl GameEngine {
                 .printed_definition
                 .as_ref()
                 .expect("face-down creature has printed characteristics");
+            // CR 702.37e: a nonmana morph cost is paid by the special action.
+            if let Some(cost) = Self::face_up_cost_program(printed) {
+                if self.face_up_cost_program_payable(permanent, &cost)? {
+                    actions.push(LegalAction {
+                        id: format!("turnFaceUp:{}", permanent.instance_id),
+                        kind: ActionKind::ActivateAbility,
+                        player_id: player.id.clone(),
+                        label: "Turn face up (pay its morph cost)".to_string(),
+                        card_instance_id: Some(permanent.instance_id.clone()),
+                        payment_sources: Vec::new(),
+                        decisions: BTreeMap::from([("turnFaceUp".to_string(), Value::Bool(true))]),
+                        targets: BTreeMap::new(),
+                        target_order: Vec::new(),
+                        attacker_id: None,
+                        blocker_id: None,
+                    });
+                }
+                continue;
+            }
             let mana_cost = morph_ability(printed)
                 .and_then(|ability| ability["cost"]["manaCost"].as_str())
                 .unwrap_or(&printed.mana_cost)

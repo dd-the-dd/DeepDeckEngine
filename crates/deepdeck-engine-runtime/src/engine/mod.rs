@@ -238,6 +238,7 @@ mod candidate_numeric_operands;
 mod echo_upkeep;
 mod entering_attacking;
 mod entering_keywords;
+mod face_up_cost;
 #[cfg(test)]
 mod object_identity_casting_tests;
 #[cfg(test)]
@@ -246,6 +247,7 @@ mod object_identity_initialization_tests;
 mod object_identity_tests;
 mod object_lki;
 mod object_relation_lki;
+mod phasing;
 mod source_bound_operands;
 mod target_chooser;
 mod target_legality;

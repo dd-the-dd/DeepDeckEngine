@@ -129,7 +129,7 @@ fn zone_card_exile_cost_supported(cost: &Value) -> bool {
 
 impl PreparedPayment {
     /// True when at least one way to pay every part exists.
-    fn payable(&self) -> bool {
+    pub(in crate::engine) fn payable(&self) -> bool {
         match self {
             Self::Mana(payment) => payment.payable(),
             Self::NonMana(payment) => payment.payable(),

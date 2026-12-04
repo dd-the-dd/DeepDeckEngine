@@ -3,16 +3,28 @@
 //! 702.168 disguise, 702.170 plot, 702.185 warp):
 //!
 //! ```text
-//! Atom     := Keyword ManaCost ["(" Reminder ")"]
+//! Atom     := Keyword Cost ["(" Reminder ")"]
+//! Cost     := ManaCost
+//!           | "—" CostSequence ["."]     (morph, megamorph, disguise only)
 //! Reminder := the keyword's registered reminder sentence(s), whose printed
 //!             costs must equal the atom's own cost
 //! ```
 //!
-//! The cost is the shared mana-cost child. A reminder is never skipped as
-//! arbitrary text: each keyword has a typed schema (fixed tokens, the source
-//! pronoun or permanent type, and the printed or rules-fixed cost).
+//! The cost is the shared mana-cost child. The cost of turning a face-down
+//! permanent face up may be any cost (`Morph—Discard a card.`, CR 702.37a,
+//! 702.37e: "pay that cost"): after an em dash it is the shared imperative
+//! cost sequence of its controller, projected onto the one resolution cost
+//! program the special action pays, so a cost without that program fails at
+//! its own cost item. A reminder is never skipped as arbitrary text: each
+//! keyword has a typed schema (fixed tokens, the source pronoun or permanent
+//! type, and the printed or rules-fixed cost).
+use serde_json::Value;
+
 use super::super::{MachineResult, OracleTokenCursor};
-use super::{ManaCostNode, recognize_mana_cost};
+use super::{
+    ActingSubject, CostListGrammar, ManaCostNode, ResolutionCostNode,
+    project_resolution_cost_sequence, recognize_conjugated_cost_sequence, recognize_mana_cost,
+};
 use crate::oracle::characteristic_vocabulary::{AcceptedForms, lookup_permanent_card_type};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +52,12 @@ impl ManaCostKeyword {
         })
     }
 
+    /// A keyword whose cost turns a face-down permanent face up (CR
+    /// 702.37e, 702.168d): a special action that may pay any cost.
+    fn turns_face_up(self) -> bool {
+        matches!(self, Self::Morph | Self::Megamorph | Self::Disguise)
+    }
+
     fn word(self) -> &'static str {
         match self {
             Self::Morph => "morph",
@@ -52,18 +70,34 @@ impl ManaCostKeyword {
     }
 }
 
+/// The printed cost of a mana-cost keyword.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ManaCostKeywordCost {
+    Mana(ManaCostNode),
+    /// `—` COST-SEQUENCE: the resolution cost program the controller pays
+    /// to turn the permanent face up (CR 702.37e).
+    Program(ResolutionCostNode),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct ManaCostKeywordNode {
     pub keyword: ManaCostKeyword,
-    pub cost: ManaCostNode,
+    pub cost: ManaCostKeywordCost,
 }
 
-/// A registered mana-cost keyword followed by a mana symbol.
+/// A registered mana-cost keyword followed by a mana symbol, or a keyword
+/// turning a permanent face up followed by the em dash of its cost sequence.
 pub(in crate::oracle::canonical) fn mana_cost_keyword_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
-    cursor.peek().and_then(ManaCostKeyword::from_word).is_some()
-        && cursor.peek_ahead(1).is_some_and(|raw| raw.starts_with('{'))
+    cursor
+        .peek()
+        .and_then(ManaCostKeyword::from_word)
+        .is_some_and(|keyword| {
+            cursor.peek_ahead(1).is_some_and(|raw| {
+                raw.starts_with('{') || (keyword.turns_face_up() && raw == "\u{2014}")
+            })
+        })
 }
 
 fn consume_words(cursor: &mut OracleTokenCursor<'_>, words: &[&str]) -> MachineResult<()> {
@@ -94,7 +128,7 @@ fn consume_source_pronoun(
 fn recognize_reminder(
     cursor: &mut OracleTokenCursor<'_>,
     keyword: ManaCostKeyword,
-    cost: &ManaCostNode,
+    cost: &ManaCostKeywordCost,
 ) -> MachineResult<()> {
     cursor.enter("keyword.mana-cost.reminder.body");
     match keyword {
@@ -180,7 +214,7 @@ fn recognize_reminder(
             let reminder_cost = recognize_mana_cost(cursor)?;
             cursor.enter("keyword.mana-cost.reminder.cost-match");
             cursor.require(
-                cost.same_symbols(&reminder_cost),
+                matches!(cost, ManaCostKeywordCost::Mana(cost) if cost.same_symbols(&reminder_cost)),
                 "a reminder cost equal to the printed Plot cost",
             )?;
             cursor.enter("keyword.mana-cost.reminder.body");
@@ -250,7 +284,27 @@ pub(in crate::oracle::canonical) fn recognize_mana_cost_keyword(
         .ok_or_else(|| cursor.fail("a mana-cost keyword"))?;
     cursor.consume(keyword.word())?;
     cursor.enter("keyword.mana-cost.cost");
-    let cost = recognize_mana_cost(cursor)?;
+    let cost = if keyword.turns_face_up() && cursor.peek() == Some("\u{2014}") {
+        cursor.consume("\u{2014}")?;
+        cursor.enter("keyword.mana-cost.cost-sequence");
+        let sequence = recognize_conjugated_cost_sequence(
+            cursor,
+            CostListGrammar {
+                comma: true,
+                and: true,
+            },
+            ActingSubject::CONTROLLER,
+        )?;
+        let program = project_resolution_cost_sequence(cursor, sequence)?;
+        // `Morph—[cost].` is a sentence: its period ends the cost.
+        cursor.enter("keyword.mana-cost.cost-sequence.end");
+        if cursor.peek() == Some(".") {
+            cursor.consume(".")?;
+        }
+        ManaCostKeywordCost::Program(program)
+    } else {
+        ManaCostKeywordCost::Mana(recognize_mana_cost(cursor)?)
+    };
     if cursor.peek() == Some("(") {
         cursor.enter("keyword.mana-cost.reminder.open");
         cursor.consume("(")?;
@@ -262,12 +316,20 @@ pub(in crate::oracle::canonical) fn recognize_mana_cost_keyword(
 }
 
 /// The engine's keyword IR for the atom (the same shapes its support
-/// predicates read): a mana payment and, for megamorph, the counter flag.
+/// predicates read): a mana payment or the lowered resolution cost program
+/// (`lower_program`, the shared resolution-cost lowering) and, for
+/// megamorph, the counter flag. `Err` names a cost without a program.
 pub(in crate::oracle::canonical) fn lower_mana_cost_keyword(
     node: &ManaCostKeywordNode,
-) -> serde_json::Value {
-    let cost = serde_json::json!({ "kind": "payMana", "manaCost": node.cost.as_oracle_cost() });
-    match node.keyword {
+    lower_program: fn(&ResolutionCostNode) -> Result<Value, &'static str>,
+) -> Result<Value, &'static str> {
+    let cost = match &node.cost {
+        ManaCostKeywordCost::Mana(cost) => {
+            serde_json::json!({ "kind": "payMana", "manaCost": cost.as_oracle_cost() })
+        }
+        ManaCostKeywordCost::Program(program) => lower_program(program)?,
+    };
+    Ok(match node.keyword {
         ManaCostKeyword::Morph | ManaCostKeyword::Megamorph => serde_json::json!({
             "kind": "morph",
             "cost": cost,
@@ -281,7 +343,7 @@ pub(in crate::oracle::canonical) fn lower_mana_cost_keyword(
             "putCounterWhenTurnedFaceUp": false,
         }),
         keyword => serde_json::json!({ "kind": keyword.word(), "cost": cost }),
-    }
+    })
 }
 
 #[cfg(test)]
