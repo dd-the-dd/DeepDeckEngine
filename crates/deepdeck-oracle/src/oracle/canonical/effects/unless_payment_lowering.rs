@@ -4,6 +4,17 @@
 //! builds the payment steps, one optional payment per written alternative.
 use super::*;
 
+/// The decision-id namespace of the payments this module builds. The id is the
+/// typed marker that tells a later outcome (`If they do`) which `tryPayCost`
+/// is an `unless` payment, so no consumer infers it from the lowered JSON.
+const UNLESS_PAYMENT_DECISION_PREFIX: &str = "unlessPayment";
+
+/// True for the decision id of a payment built by [`unless_payment_steps`].
+pub(in crate::oracle::canonical) fn is_unless_payment_decision(id: &str) -> bool {
+    id.strip_prefix(UNLESS_PAYMENT_DECISION_PREFIX)
+        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+}
+
 /// The player every guarded step acts on: the player slot of the lowered
 /// primitives (`player`, or the `recipient` of damage). `they` / `that
 /// player` name it only when every guarded step names the same one player
@@ -67,9 +78,9 @@ pub(super) fn unless_payment_steps(
         .rev()
         .fold(unpaid, |unpaid, (index, cost)| {
             let id = if index == 0 {
-                format!("unlessPayment{first_effect}")
+                format!("{UNLESS_PAYMENT_DECISION_PREFIX}{first_effect}")
             } else {
-                format!("unlessPayment{first_effect}:alternative{index}")
+                format!("{UNLESS_PAYMENT_DECISION_PREFIX}{first_effect}:alternative{index}")
             };
             vec![
                 json!({ "kind": "tryPayCost", "id": id, "player": player, "cost": cost }),

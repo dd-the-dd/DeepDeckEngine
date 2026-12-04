@@ -1451,6 +1451,10 @@ pub(in crate::oracle::canonical) fn person_shifted_tokens(
         })
         .map(|(index, _)| index + 1)
         .collect::<Vec<_>>();
+    let written = tokens
+        .iter()
+        .map(|token| token.raw.clone())
+        .collect::<Vec<_>>();
     for (index, token) in tokens.iter_mut().enumerate().skip(verb + 1) {
         if chooser_marker.contains(&index) {
             continue;
@@ -1473,6 +1477,15 @@ pub(in crate::oracle::canonical) fn person_shifted_tokens(
             // names every player `they`) is the object pronoun `it`, read
             // by the same object readers against the same antecedents.
             raw if depth == 0 && raw.eq_ignore_ascii_case("him") => replace_word(token, "it"),
+            // The objective `her` (`shuffles her into their library`) is
+            // read by the shared gendered-pronoun reading; the possessive
+            // determiner (`her hand`) is not an object pronoun and stays.
+            raw if depth == 0
+                && raw.eq_ignore_ascii_case("her")
+                && super::objective_her_before(written.get(index + 1).map(String::as_str)) =>
+            {
+                replace_word(token, "it")
+            }
             raw if depth == 0
                 && (raw.eq_ignore_ascii_case("and")
                     || raw.eq_ignore_ascii_case("then")

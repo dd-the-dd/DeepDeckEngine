@@ -5737,6 +5737,7 @@ mod where_x_declaration;
 mod unless_frame_tests;
 #[path = "unless_payment_lowering.rs"]
 mod unless_payment_lowering;
+pub(in crate::oracle::canonical) use unless_payment_lowering::is_unless_payment_decision;
 
 fn operand_target_base_ids(operand: &PermanentOperandNode) -> Vec<&'static str> {
     match operand {

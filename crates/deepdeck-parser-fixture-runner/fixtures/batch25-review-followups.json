@@ -1,0 +1,79 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch25/review-followups",
+  "cases": [
+    {
+      "id": "sibling-owner-shuffles-her-objective-gendered-pronoun",
+      "request": {
+        "cardName": "Fixture Heroine",
+        "typeLine": "Legendary Creature \u2014 Human Wizard",
+        "manaCost": "{4}{U}",
+        "oracleText": "{6}: Fixture Heroine's owner shuffles her into their library and draws three cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              { "pointer": "", "contains": "\"performer\"" },
+              { "pointer": "", "contains": "\"kind\":\"shuffleLibrariesHolding\"" },
+              { "pointer": "", "notContains": "resolveTriggeredInstruction" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-owner-shuffles-her-possessive-determiner",
+      "request": {
+        "cardName": "Fixture Heroine",
+        "typeLine": "Legendary Creature \u2014 Human Wizard",
+        "manaCost": "{4}{U}",
+        "oracleText": "{6}: Fixture Heroine's owner shuffles her graveyard into their library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-source-in-graveyard-or-on-the-battlefield-guard-functions-from-both",
+      "request": {
+        "cardName": "Probe Phoenix",
+        "typeLine": "Creature \u2014 Phoenix",
+        "manaCost": "{3}{R}",
+        "oracleText": "At the beginning of your upkeep, if this creature is in your graveyard or on the battlefield, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              { "pointer": "/triggerZone", "equals": "graveyardOrBattlefield" },
+              { "pointer": "/condition/zones", "equals": ["graveyard", "battlefield"] },
+              { "pointer": "", "notContains": "resolveTriggeredInstruction" }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

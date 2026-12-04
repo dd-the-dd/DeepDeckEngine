@@ -675,6 +675,40 @@ pub(in crate::oracle::canonical) fn recognize_possessive_source_reference(
     Ok(LocalObjectReference::SourceSelf)
 }
 
+/// True when a `her` followed by `next` is the objective pronoun (`put a
+/// counter on her`, `shuffles her into`), not the possessive determiner of
+/// a noun (`her hand`): the object pronoun is followed by a clause boundary,
+/// a coordinator or a preposition. The one reading of gendered `her`, shared
+/// by the source-anaphor reader and the performer's person shift.
+pub(in crate::oracle::canonical) fn objective_her_before(next: Option<&str>) -> bool {
+    next.is_none_or(|next| {
+        matches!(
+            next.to_ascii_lowercase().as_str(),
+            "." | ","
+                | ";"
+                | ":"
+                | ")"
+                | "and"
+                | "or"
+                | "then"
+                | "to"
+                | "into"
+                | "onto"
+                | "from"
+                | "with"
+                | "until"
+                | "at"
+                | "if"
+                | "unless"
+                | "as"
+                | "for"
+                | "on"
+                | "in"
+                | "this"
+        )
+    })
+}
+
 /// A gendered personal pronoun (`he`, `she`, `him`, the object `her`) that
 /// names the source at the cursor: the ability's text names its source by
 /// its name (a current-card or current-face link, CR 201.5), and the shared
@@ -691,32 +725,7 @@ pub(in crate::oracle::canonical) fn gendered_source_pronoun_at(
     };
     let personal = match raw.as_str() {
         "he" | "she" | "him" => true,
-        "her" => cursor.peek_ahead(1).is_none_or(|next| {
-            matches!(
-                next.to_ascii_lowercase().as_str(),
-                "." | ","
-                    | ";"
-                    | ":"
-                    | ")"
-                    | "and"
-                    | "or"
-                    | "then"
-                    | "to"
-                    | "into"
-                    | "onto"
-                    | "from"
-                    | "with"
-                    | "until"
-                    | "at"
-                    | "if"
-                    | "unless"
-                    | "as"
-                    | "for"
-                    | "on"
-                    | "in"
-                    | "this"
-            )
-        }),
+        "her" => objective_her_before(cursor.peek_ahead(1)),
         _ => false,
     };
     let names_source = name_links.iter().any(|link| {
