@@ -19,6 +19,10 @@ pub(in crate::oracle::canonical) fn lower_source_transition_event(
                 // CR 701.28: the transformed source's own abilities, read
                 // after the transformation, observe its turning face.
                 SourceTriggerEventKind::Transformed => "permanentTransformed",
+                // CR 716.2a: the source Class's level became the written one.
+                SourceTriggerEventKind::ClassLeveled(level) => {
+                    return json!({"kind": "classLeveled", "object": self_ref(), "level": level});
+                }
             };
             json!({"kind": kind, "object": self_ref()})
         })

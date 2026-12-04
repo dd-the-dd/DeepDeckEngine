@@ -492,6 +492,7 @@ pub(in crate::oracle::canonical) fn lower_local_activation_cost(
             "zone": match exile.source_zone {
                 ExileSelfSourceZone::Graveyard => "graveyard",
                 ExileSelfSourceZone::Battlefield => "battlefield",
+                ExileSelfSourceZone::Hand => "hand",
             },
         }),
         LocalActivationCostNode::TapObjects(_)

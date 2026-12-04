@@ -320,6 +320,10 @@ pub(in crate::oracle::canonical) struct ManaProgramFacts {
     leading_color_choice: bool,
     /// Whether the lowering folded that choice into the production.
     color_choice_folded: bool,
+    /// The program is exactly one production instruction: the shape the
+    /// off-battlefield mana executor runs (`engine/actions`, one direct
+    /// production, CR 605.3b).
+    single_direct_production: bool,
 }
 
 /// Whether a production reads the color chosen on resolution.
@@ -362,6 +366,10 @@ impl ManaProgramFacts {
             moves_library: sequence.effects.iter().any(moves_cards_to_or_from_library),
             leading_color_choice,
             color_choice_folded: false,
+            single_direct_production: matches!(
+                sequence.effects.as_slice(),
+                [effect] if produces_mana_while_resolving(effect)
+            ),
         }
     }
 
@@ -409,7 +417,25 @@ pub(in crate::oracle::canonical) fn require_supported_mana_program(
         !facts.leading_color_choice || facts.color_choice_folded,
         "a leading color choice whose only reader is the production after it",
     )?;
-    require_supported_mana_cost_context(cursor, costs)
+    // `Exile this card from your hand: Add {G}.` (CR 605.1a, 602.2): a mana
+    // ability activated from the hand, paid with its source, whose one
+    // direct production the off-battlefield mana executor runs.
+    let hand_exile_source = costs.costs.iter().any(|cost| {
+        matches!(
+            cost,
+            LocalActivationCostNode::ExileSelf(ExileSelfCostNode {
+                source_zone: ExileSelfSourceZone::Hand
+            })
+        )
+    });
+    if hand_exile_source {
+        cursor.enter("program.mana.hand-source-production");
+        cursor.require(
+            facts.single_direct_production,
+            "one direct production instruction for a mana ability activated from the hand",
+        )?;
+    }
+    require_mana_cost_context(cursor, costs, hand_exile_source)
 }
 
 /// Shared backend payment boundary for both sequence programs and specialized
@@ -419,10 +445,29 @@ pub(in crate::oracle::canonical) fn require_supported_mana_cost_context(
     cursor: &mut OracleTokenCursor<'_>,
     costs: &ActivationCostSequenceNode,
 ) -> MachineResult<()> {
+    require_mana_cost_context(cursor, costs, false)
+}
+
+/// `hand_exile_source`: the caller proved the one-production shape of a
+/// hand-activated mana ability, whose exile-self cost the off-battlefield
+/// executor pays (`apply_activated_exile_source_costs`).
+fn require_mana_cost_context(
+    cursor: &mut OracleTokenCursor<'_>,
+    costs: &ActivationCostSequenceNode,
+    hand_exile_source: bool,
+) -> MachineResult<()> {
     cursor.enter("program.mana.backend-cost-context");
     cursor.require(
         costs.costs.iter().all(|cost| {
-            !matches!(
+            let admitted_hand_exile = hand_exile_source
+                && matches!(
+                    cost,
+                    LocalActivationCostNode::ExileSelf(ExileSelfCostNode {
+                        source_zone: ExileSelfSourceZone::Hand
+                    })
+                );
+            admitted_hand_exile
+                || !matches!(
                 cost,
                 LocalActivationCostNode::DiscardSelf(_)
                     | LocalActivationCostNode::ExileSelf(_)

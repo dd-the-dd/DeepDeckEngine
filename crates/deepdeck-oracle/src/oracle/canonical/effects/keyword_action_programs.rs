@@ -383,6 +383,60 @@ pub(in crate::oracle::canonical) fn lower_permanent_keyword_action(
     })
 }
 
+/// CR 701.48a: "Learn" means "You may reveal a Lesson card you own from
+/// outside the game and put it into your hand, or discard a card to draw a
+/// card." The learning player chooses one of the two instructions; the
+/// first chooses up to one Lesson, so choosing none is doing neither. A
+/// player's outside-the-game zone holds only cards they own (CR 400.11a),
+/// so the owned Lesson is a Lesson of that zone; with none there, nothing
+/// is revealed (CR 701.48b). The draw follows only a card actually
+/// discarded.
+fn lower_learn_program(scope: &str) -> Vec<Value> {
+    let lesson_id = format!("{scope}:learnedLesson");
+    let discarded_id = format!("{scope}:learnDiscarded");
+    let lesson = decision_result(&lesson_id);
+    vec![json!({
+        "kind": "chooseOneEffect",
+        "player": controller(),
+        "options": [
+            {
+                "label": "Reveal a Lesson card you own from outside the game and put it into your hand",
+                "effects": [
+                    {
+                        "kind": "chooseCards", "id": lesson_id, "player": controller(),
+                        "candidates": {
+                            "kind": "cards",
+                            "zone": { "kind": "outsideGame", "player": controller() },
+                            "where": subtype("Lesson"),
+                        },
+                        "minimum": integer(0), "maximum": integer(1),
+                    },
+                    { "kind": "revealCards", "cards": lesson.clone() },
+                    {
+                        "kind": "moveCards", "cards": lesson,
+                        "to": { "kind": "hand", "player": controller() },
+                    },
+                ],
+            },
+            {
+                "label": "Discard a card to draw a card",
+                "effects": [
+                    {
+                        "kind": "discardCards", "player": controller(), "count": integer(1),
+                        "bind": discarded_id,
+                    },
+                    {
+                        "kind": "conditional",
+                        "condition": { "kind": "bindingNotEmpty", "binding": discarded_id },
+                        "then": [{ "kind": "drawCards", "player": controller(), "count": integer(1) }],
+                        "else": [],
+                    },
+                ],
+            },
+        ],
+    })]
+}
+
 /// CR 701.36a-b: choose a creature token you control and create a token
 /// that's a copy of it; with no creature token, no token is created.
 fn lower_populate_program(scope: &str) -> Vec<Value> {
@@ -680,6 +734,19 @@ fn lower_manifest_dread_program(scope: &str) -> Vec<Value> {
     ]
 }
 
+/// CR 701.65a: to blight N, the acting player puts N -1/-1 counters on a
+/// creature they control, chosen as the action is performed. The engine
+/// action counts a positive literal amount; blighting 0 does nothing and a
+/// variable amount is refused rather than evaluated early.
+fn lower_blight(quantity: Value) -> Result<Value, String> {
+    let literal = (quantity["kind"] == "integer")
+        .then(|| quantity["value"].as_i64())
+        .flatten()
+        .filter(|value| *value > 0);
+    let count = literal.ok_or("a positive literal blight amount (CR 701.65a)")?;
+    Ok(json!({ "kind": "blightPlayer", "player": controller(), "count": count }))
+}
+
 pub(in crate::oracle::canonical) fn lower_controller_keyword_action(
     action: ControllerKeywordAction,
     quantity: Option<Value>,
@@ -690,11 +757,7 @@ pub(in crate::oracle::canonical) fn lower_controller_keyword_action(
         ControllerKeywordAction::Discover => {
             lower_discover_program(quantity.as_ref().ok_or("a discover quantity")?, scope)
         }
-        // CR 701.48a reaches outside the game; the engine tracks no
-        // outside-game movement source yet, so learn stays an explicit gap.
-        ControllerKeywordAction::Learn => {
-            Err("a tracked outside-the-game movement source for learn (CR 701.48a)".to_string())
-        }
+        ControllerKeywordAction::Learn => Ok(lower_learn_program(scope)),
         ControllerKeywordAction::Manifest => {
             lower_manifest_program(quantity.as_ref().ok_or("a manifested card count")?, false)
         }
@@ -709,6 +772,9 @@ pub(in crate::oracle::canonical) fn lower_controller_keyword_action(
             scope,
         )),
         ControllerKeywordAction::ManifestDread => Ok(lower_manifest_dread_program(scope)),
+        ControllerKeywordAction::Blight => Ok(vec![lower_blight(
+            quantity.ok_or("a blight amount (CR 701.65a)")?,
+        )?]),
         ControllerKeywordAction::Bolster => Ok(lower_bolster_program(
             quantity.ok_or("a bolster quantity")?,
             scope,

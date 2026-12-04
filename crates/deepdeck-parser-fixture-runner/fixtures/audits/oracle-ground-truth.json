@@ -593,24 +593,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "keywordAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "keyword-template",
-            "state": "numeric.atom.complete",
-            "found": ","
+            "ruleAssertions": [
+              { "pointer": "/kind", "equals": "keywordExpansion" },
+              { "pointer": "/keyword", "equals": "firebending" },
+              { "pointer": "/parameters/N", "equals": "X" },
+              { "pointer": "/parameters/whereX", "contains": "where X is " },
+              { "pointer": "/rules/0/kind", "equals": "triggeredAbility" },
+              { "pointer": "/rules/0", "contains": "addMana" }
+            ]
           }
         ]
       }
@@ -2697,24 +2695,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "keywordAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "keyword-template",
-            "state": "numeric.atom.complete",
-            "found": ","
+            "ruleAssertions": [
+              { "pointer": "/kind", "equals": "keywordExpansion" },
+              { "pointer": "/keyword", "equals": "firebending" },
+              { "pointer": "/parameters/N", "equals": "X" },
+              { "pointer": "/parameters/whereX", "contains": "where X is " },
+              { "pointer": "/rules/0/kind", "equals": "triggeredAbility" },
+              { "pointer": "/rules/0", "contains": "addMana" }
+            ]
           }
         ]
       }
@@ -6953,24 +6949,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "keywordAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "keyword-template",
-            "state": "numeric.atom.complete",
-            "found": ","
+            "ruleAssertions": [
+              { "pointer": "/kind", "equals": "keywordExpansion" },
+              { "pointer": "/keyword", "equals": "firebending" },
+              { "pointer": "/parameters/N", "equals": "X" },
+              { "pointer": "/parameters/whereX", "contains": "where X is " },
+              { "pointer": "/rules/0/kind", "equals": "triggeredAbility" },
+              { "pointer": "/rules/0", "contains": "addMana" }
+            ]
           }
         ]
       }
@@ -6986,24 +6980,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "keywordAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "keyword-template",
-            "state": "numeric.atom.complete",
-            "found": ","
+            "ruleAssertions": [
+              { "pointer": "/kind", "equals": "keywordExpansion" },
+              { "pointer": "/keyword", "equals": "firebending" },
+              { "pointer": "/parameters/N", "equals": "X" },
+              { "pointer": "/parameters/whereX", "contains": "where X is " },
+              { "pointer": "/rules/0/kind", "equals": "triggeredAbility" },
+              { "pointer": "/rules/0", "contains": "addMana" }
+            ]
           }
         ]
       }

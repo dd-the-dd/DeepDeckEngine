@@ -131,19 +131,34 @@ pub(in crate::oracle::canonical) fn recognize_owned_ability_reminder(
         cursor.consume(")")?;
         return Ok(AbilityReminderOwner::ManaSymbol);
     }
-    if let Some((_, glossary)) = DEFINED_TERM_GLOSSARIES.iter().find(|(term, glossary)| {
-        cursor
-            .peek()
-            .is_some_and(|raw| raw.eq_ignore_ascii_case(glossary[0]))
-            && before
+    let owned_glossaries = DEFINED_TERM_GLOSSARIES
+        .iter()
+        .filter(|entry| {
+            entry
+                .owners
                 .iter()
-                .any(|token| token.raw.eq_ignore_ascii_case(term))
-    }) {
+                .all(|phrase| tokens_contain_phrase(before, phrase))
+        })
+        .flat_map(|entry| entry.glossaries.iter())
+        .collect::<Vec<_>>();
+    if !owned_glossaries.is_empty() {
         cursor.enter("activation.reminder.defined-term");
-        cursor.consume_phrase(glossary)?;
-        cursor.enter("activation.reminder.close");
-        cursor.consume(")")?;
-        return Ok(AbilityReminderOwner::DefinedTerm);
+        let reminder_start = cursor.checkpoint();
+        let mut furthest: Option<super::super::MachineFailure> = None;
+        for glossary in owned_glossaries {
+            cursor.rollback(reminder_start);
+            match cursor.consume_phrase(glossary).and_then(|()| {
+                cursor.enter("activation.reminder.close");
+                cursor.consume(")")
+            }) {
+                Ok(()) => return Ok(AbilityReminderOwner::DefinedTerm),
+                Err(failure) => keep_furthest(&mut furthest, failure),
+            }
+        }
+        if let Some(Err(failure)) = mechanic {
+            keep_furthest(&mut furthest, failure);
+        }
+        return Err(furthest.expect("an owned glossary was tried"));
     }
     if let Some(Err(failure)) = mechanic {
         return Err(failure);
@@ -158,25 +173,153 @@ pub(in crate::oracle::canonical) fn recognize_owned_ability_reminder(
     ))
 }
 
-/// Glossaries of defined terms an ability may use, each restating its rule:
-/// `modified` (CR 700.9). A glossary is read only when the ability's own
-/// tokens before it use the term.
-const DEFINED_TERM_GLOSSARIES: &[(&str, &[&str])] = &[(
-    "modified",
-    &[
-        "Equipment",
-        ",",
-        "Auras",
-        "you",
-        "control",
-        ",",
-        "and",
-        "counters",
-        "are",
-        "modifications",
-        ".",
-    ],
-)];
+/// The glossary of a defined term or rule an ability uses: read only when
+/// every owner phrase occurs in the ability's own tokens before it. Each
+/// glossary restates its rule; several printed wordings may restate it.
+struct DefinedTermGlossary {
+    owners: &'static [&'static [&'static str]],
+    glossaries: &'static [&'static [&'static str]],
+}
+
+/// Whether `phrase` occurs as consecutive tokens of `tokens`.
+fn tokens_contain_phrase(
+    tokens: &[crate::oracle::model::RecognizedEntity],
+    phrase: &[&str],
+) -> bool {
+    !phrase.is_empty()
+        && tokens.windows(phrase.len()).any(|window| {
+            window
+                .iter()
+                .zip(phrase)
+                .all(|(token, word)| token.raw.eq_ignore_ascii_case(word))
+        })
+}
+
+/// `modified` (CR 700.9); the finality counter (CR 122.1h) and the stun
+/// counter (CR 122.1d) the ability puts; the exalted counter (CR 122.1b,
+/// 702.83a); a targeted activated ability (CR 605.3b: a mana ability can't
+/// be targeted); a copied spell (CR 707.10f: a copy of a permanent spell
+/// becomes a token).
+const DEFINED_TERM_GLOSSARIES: &[DefinedTermGlossary] = &[
+    DefinedTermGlossary {
+        owners: &[&["modified"]],
+        glossaries: &[&[
+            "Equipment",
+            ",",
+            "Auras",
+            "you",
+            "control",
+            ",",
+            "and",
+            "counters",
+            "are",
+            "modifications",
+            ".",
+        ]],
+    },
+    DefinedTermGlossary {
+        owners: &[&["finality", "counter"]],
+        glossaries: &[
+            &[
+                "if", "a", "creature", "with", "a", "finality", "counter", "on", "it", "would",
+                "die", ",", "exile", "it", "instead", ".",
+            ],
+            &[
+                "if",
+                "a",
+                "permanent",
+                "with",
+                "a",
+                "finality",
+                "counter",
+                "on",
+                "it",
+                "would",
+                "be",
+                "put",
+                "into",
+                "a",
+                "graveyard",
+                ",",
+                "exile",
+                "it",
+                "instead",
+                ".",
+            ],
+        ],
+    },
+    DefinedTermGlossary {
+        owners: &[&["stun", "counter"]],
+        glossaries: &[&[
+            "if",
+            "a",
+            "permanent",
+            "with",
+            "a",
+            "stun",
+            "counter",
+            "would",
+            "become",
+            "untapped",
+            ",",
+            "remove",
+            "one",
+            "from",
+            "it",
+            "instead",
+            ".",
+        ]],
+    },
+    DefinedTermGlossary {
+        owners: &[&["exalted", "counter"]],
+        glossaries: &[&[
+            "whenever",
+            "a",
+            "creature",
+            "you",
+            "control",
+            "attacks",
+            "alone",
+            ",",
+            "it",
+            "gets",
+            "+1/+1",
+            "until",
+            "end",
+            "of",
+            "turn",
+            "for",
+            "each",
+            "instance",
+            "of",
+            "exalted",
+            "among",
+            "permanents",
+            "you",
+            "control",
+            ".",
+        ]],
+    },
+    DefinedTermGlossary {
+        owners: &[&["target", "activated"]],
+        glossaries: &[&["mana", "abilities", "can't", "be", "targeted", "."]],
+    },
+    DefinedTermGlossary {
+        owners: &[&["copy", "target"], &["spell"]],
+        glossaries: &[&[
+            "copies",
+            "of",
+            "permanent",
+            "spells",
+            "enter",
+            "the",
+            "battlefield",
+            "as",
+            "tokens",
+            ".",
+        ]],
+    },
+];
 
 /// The program effects whose typed reminder grammar can read a trailing
 /// parenthetical, last written first.
@@ -206,9 +349,16 @@ fn recognize_effect_reminder(
     cursor: &mut OracleTokenCursor<'_>,
     effect: &super::LocalEffectNode,
 ) -> Option<MachineResult<AbilityReminderOwner>> {
+    use super::FixedKeywordActionReminder as Fixed;
     use super::LocalEffectNode as Effect;
     let mechanic =
         |result: MachineResult<()>| Some(result.map(|()| AbilityReminderOwner::Mechanic));
+    let fixed = |cursor: &mut OracleTokenCursor<'_>, reminder: Fixed| {
+        Some(
+            super::recognize_fixed_keyword_action_reminder(cursor, reminder)
+                .map(|()| AbilityReminderOwner::Mechanic),
+        )
+    };
     match effect {
         Effect::Earthbend(action) => Some(
             super::recognize_earthbend_action_reminder(cursor, &action.quantity)
@@ -223,17 +373,31 @@ fn recognize_effect_reminder(
                 super::recognize_venture_reminder(cursor, venture)
                     .map(|_| AbilityReminderOwner::Mechanic),
             ),
+            super::SingularPlayerAction::Proliferate(_) => fixed(cursor, Fixed::Proliferate),
+            super::SingularPlayerAction::Mill(_) => fixed(cursor, Fixed::Mill),
             _ => None,
         },
+        Effect::MillCards(_) => fixed(cursor, Fixed::Mill),
         Effect::Investigate(_) => mechanic(super::recognize_investigate_reminder(cursor)),
-        Effect::ControllerKeywordAction(action)
-            if action.action == super::ControllerKeywordAction::Discover =>
-        {
-            mechanic(super::recognize_discover_reminder(
-                cursor,
-                action.quantity.as_ref(),
-            ))
-        }
+        Effect::ControllerKeywordAction(action) => match action.action {
+            super::ControllerKeywordAction::Discover => mechanic(
+                super::recognize_discover_reminder(cursor, action.quantity.as_ref()),
+            ),
+            super::ControllerKeywordAction::Incubate if action.times.is_none() => mechanic(
+                super::recognize_incubate_reminder(cursor, action.quantity.as_ref()),
+            ),
+            super::ControllerKeywordAction::EndTurn => fixed(cursor, Fixed::EndTurn),
+            // `To manifest a card` restates one manifested card.
+            super::ControllerKeywordAction::Manifest
+                if action.quantity
+                    == Some(super::NumericExpression::Atom(super::NumericAtom::Integer(
+                        1,
+                    ))) =>
+            {
+                fixed(cursor, Fixed::Manifest)
+            }
+            _ => None,
+        },
         Effect::PermanentKeywordAction(action) => match action.action {
             super::PermanentKeywordAction::Explore => {
                 mechanic(super::recognize_explore_reminder(cursor, &action.targets))
@@ -243,6 +407,22 @@ fn recognize_effect_reminder(
                 &action.targets,
                 action.quantity.as_ref(),
             )),
+            super::PermanentKeywordAction::Adapt => mechanic(super::recognize_adapt_reminder(
+                cursor,
+                &action.targets,
+                action.quantity.as_ref(),
+            )),
+            super::PermanentKeywordAction::Monstrosity => {
+                mechanic(super::recognize_monstrosity_reminder(
+                    cursor,
+                    &action.targets,
+                    action.quantity.as_ref(),
+                ))
+            }
+            super::PermanentKeywordAction::BecomeDesignated(
+                super::PermanentDesignation::Prepared,
+            ) => fixed(cursor, Fixed::BecomePrepared),
+            super::PermanentKeywordAction::BecomeBlocked => fixed(cursor, Fixed::BecomeBlocked),
             _ => None,
         },
         Effect::TemporaryKeywordGrant(grant) if !grant.keywords.is_empty() => {
