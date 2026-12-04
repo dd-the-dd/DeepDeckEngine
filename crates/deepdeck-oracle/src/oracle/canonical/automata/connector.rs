@@ -300,8 +300,9 @@ fn chainable_subject(
 /// - a source, anaphor or bound object names the same object;
 /// - a collection (`Attacking creatures with flying get -2/-2 and lose
 ///   flying`) is the same query when the previous change cannot alter its
-///   membership (`membership_stable`) and it declares nothing itself; a
-///   query whose controller is a declared target would declare it again.
+///   membership (`membership_stable`); a controller the query declares
+///   (`target player controls`) stays the one player its first action
+///   declared.
 ///
 /// The singular proven antecedent stays the sequence's `verb_chain_subject`;
 /// this operand covers the subjects that reference cannot name. `None`
@@ -335,15 +336,13 @@ pub(in crate::oracle::canonical) fn verb_chain_operand(
             }))
         }
         Operand::BoundReference(_) | Operand::Reference(_) => Some(subject.clone()),
+        // A controller declared by the shared query (`Creatures target
+        // player controls get +0/+1 and gain ...`) keeps its declaring
+        // action's binding in the copy: the program lowering resolves both
+        // placeholders to that one declared player
+        // (`declare_embedded_player_targets`), never to a second target.
         Operand::Collection { objects, .. } => {
-            let declares_player = matches!(
-                objects.controller,
-                Some(super::ObjectControllerScope::Player(
-                    super::RelatedPlayer::DeclaredTarget { .. }
-                ))
-            );
-            (!declares_player && membership_stable(&objects.predicate, changed))
-                .then(|| subject.clone())
+            membership_stable(&objects.predicate, changed).then(|| subject.clone())
         }
         Operand::Chosen(_) => None,
     }

@@ -14,8 +14,13 @@
 //!
 //! `double the number of COUNTER counters` keeps its own reader
 //! (`put_counters.rs`); the dispatcher sends only the other readings here.
-//! Unsupported operands (a collection whose members each double their own
-//! value, mana, another player's life total) fail explicitly.
+//! - `double the power [and toughness] of each OBJECTS DURATION`: a
+//!   distributive frame over the collection (CR 608.2c), the same frame a
+//!   preposed `For each OBJECTS,` opens; each member gets +X/+Y where X and
+//!   Y are its own power and toughness (`distributive_doubling_subject`).
+//!
+//! Other unsupported operands (mana, another player's life total, a plural
+//! collection without the distributive `each`) fail explicitly.
 use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 
 use super::super::{MachineResult, OracleTokenCursor};
@@ -208,6 +213,106 @@ pub(in crate::oracle::canonical) fn recognize_double_characteristic_effect(
     cursor.enter("effect.double-characteristic.complete");
     Ok(LocalEffectNode::ModifyStats(TemporaryPowerToughnessNode {
         targets: operand,
+        exclude_source_from_first_target: false,
+        delta: PowerToughnessDeltaNode { power, toughness },
+        keywords: Vec::new(),
+        abilities: Vec::new(),
+        duration,
+    }))
+}
+
+/// `double the power|toughness [and toughness] of each OBJECTS ...` at the
+/// cursor (CR 701.10b-c, 608.2c): every member doubles its own value, so the
+/// collection is a frame over its members. Lexical claim only: the shared
+/// contextual permanent operand reads the `each` collection, which must
+/// denote battlefield permanents. Returns the iteration domain (its loop
+/// variable is `member`), the doubled stats and the cursor after the
+/// operand; the parent opens the frame and reads the member's stat change
+/// with [`recognize_member_doubling`]. `each of ...` (declared objects) and
+/// any other operand are not claimed.
+pub(in crate::oracle::canonical) fn distributive_doubling_subject<'tokens>(
+    cursor: &OracleTokenCursor<'tokens>,
+    member: usize,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+    context: &EffectRecognitionContext,
+) -> Option<(
+    super::IterationDomain,
+    DoubledStats,
+    OracleTokenCursor<'tokens>,
+)> {
+    if !word_at(cursor, 0, "double") || !word_at(cursor, 1, "the") {
+        return None;
+    }
+    let mut trial = cursor.clone();
+    trial.advance_to(trial.position() + 2).ok()?;
+    let stats = recognize_doubled_stats(&mut trial).ok()?;
+    if !word_at(&trial, 0, "of") || !word_at(&trial, 1, "each") || word_at(&trial, 2, "of") {
+        return None;
+    }
+    trial.consume("of").ok()?;
+    let PermanentOperandNode::Collection {
+        objects,
+        exclude_source,
+    } = super::recognize_contextual_permanent_operand(
+        &mut trial,
+        name_links,
+        name_failure,
+        context,
+    )
+    .ok()?
+    else {
+        return None;
+    };
+    if !objects.denotes_battlefield_permanents() {
+        return None;
+    }
+    Some((
+        super::IterationDomain::Collection {
+            member,
+            objects,
+            exclude_source,
+        },
+        stats,
+        trial,
+    ))
+}
+
+/// The stat change of one member of `double the STATS of each OBJECTS
+/// DURATION`: the loop variable `member` gets +X/+Y, X and Y its own power
+/// and toughness as the change begins (CR 701.10b-c). The change ends its
+/// sentence: the parent's frame closes there, so no later action of the
+/// sentence is silently performed once per member.
+pub(in crate::oracle::canonical) fn recognize_member_doubling(
+    cursor: &mut OracleTokenCursor<'_>,
+    member: usize,
+    stats: DoubledStats,
+    context: &EffectRecognitionContext,
+) -> MachineResult<LocalEffectNode> {
+    cursor.enter("effect.double-characteristic.member");
+    let reference = super::collection_member_reference(member);
+    let power = doubled_amount(
+        cursor,
+        reference,
+        stats.doubles_power(),
+        SelectorNumericProperty::Power,
+    )?;
+    let toughness = doubled_amount(
+        cursor,
+        reference,
+        stats.doubles_toughness(),
+        SelectorNumericProperty::Toughness,
+    )?;
+    cursor.enter("effect.double-characteristic.member.duration");
+    let duration =
+        super::recognize_trailing_or_supplied_duration(cursor, context.preposed_duration.as_ref())?;
+    cursor.enter("effect.double-characteristic.member.sentence-end");
+    cursor.require(
+        cursor.peek().is_none_or(|raw| raw == "."),
+        "the end of the distributive doubling sentence (its frame closes there)",
+    )?;
+    Ok(LocalEffectNode::ModifyStats(TemporaryPowerToughnessNode {
+        targets: PermanentOperandNode::BoundReference(reference),
         exclude_source_from_first_target: false,
         delta: PowerToughnessDeltaNode { power, toughness },
         keywords: Vec::new(),
