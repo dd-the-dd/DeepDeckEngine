@@ -378,6 +378,139 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-corrupt-damage-dealt-this-way",
+      "request": {
+        "cardName": "Corrupt",
+        "typeLine": "Sorcery",
+        "manaCost": "{5}{B}",
+        "oracleText": "Corrupt deals damage to any target equal to the number of Swamps you control. You gain life equal to the damage dealt this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "bindDealtAs"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActionResultQuantity"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-creeping-bloodsucker-plural-damage-dealt-this-way",
+      "request": {
+        "cardName": "Creeping Bloodsucker",
+        "typeLine": "Creature — Vampire",
+        "manaCost": "{1}{B}",
+        "oracleText": "At the beginning of your upkeep, this creature deals 1 damage to each opponent. You gain life equal to the damage dealt this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "bindDealtAs"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActionResultQuantity"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rite-of-consumption-damage-dealt-this-way",
+      "request": {
+        "cardName": "Rite of Consumption",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice a creature.\nRite of Consumption deals damage equal to the sacrificed creature's power to target player or planeswalker. You gain life equal to the damage dealt this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-half-of-damage-dealt-this-way-rounded-up",
+      "request": {
+        "cardName": "Numeric Probe Half Dealt",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Numeric Probe Half Dealt deals 3 damage to each creature. You gain life equal to half the damage dealt this way, rounded up.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "bindDealtAs"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActionResultQuantity"
+              },
+              {
+                "pointer": "",
+                "contains": "\"round\":\"up\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-damage-dealt-this-way-without-producer",
+      "request": {
+        "cardName": "Numeric Probe Dealt Alone",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "You gain life equal to the damage dealt this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.damage-dealt.reader"
+          }
+        ]
+      }
     }
   ]
 }

@@ -1844,6 +1844,54 @@ pub(in crate::oracle::canonical) fn recognize_excess_damage_result(
     })
 }
 
+/// Lexical lookahead for `the [amount of] damage dealt this way`.
+pub(in crate::oracle::canonical) fn damage_dealt_result_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    let offset = if word_is(cursor, 1, "amount") && word_is(cursor, 2, "of") {
+        3
+    } else {
+        1
+    };
+    word_is(cursor, 0, "the")
+        && word_is(cursor, offset, "damage")
+        && word_is(cursor, offset + 1, "dealt")
+        && word_is(cursor, offset + 2, "this")
+        && word_is(cursor, offset + 3, "way")
+}
+
+/// `the [amount of] damage dealt this way` (CR 120.3, 608.2c): the total
+/// damage the nearest earlier damage action of the program actually dealt,
+/// after prevention, to all its recipients. The program lowering binds that
+/// action or fails; the first action of a program has none.
+pub(in crate::oracle::canonical) fn recognize_damage_dealt_result(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.damage-dealt.quantity");
+    cursor.require(
+        damage_dealt_result_starts(cursor),
+        "`the damage dealt this way`",
+    )?;
+    cursor.consume("the")?;
+    if word_is(cursor, 0, "amount") {
+        cursor.consume_phrase(&["amount", "of"])?;
+    }
+    cursor.consume_phrase(&["damage", "dealt", "this", "way"])?;
+    cursor.enter("numeric.damage-dealt.reader");
+    let reader = cursor
+        .binding_environment()
+        .and_then(|environment| environment.effect_index)
+        .filter(|index| *index > 0);
+    let reader = cursor.require_value(
+        reader,
+        "an earlier damage action of this program whose dealt damage the phrase restates",
+    )?;
+    Ok(NumericExpression::ActionResultQuantity {
+        reader_effect: reader,
+        quantity: super::ActionResultQuantity::DamageDealt,
+    })
+}
+
 /// The width of the partitive `the cards in` before `their ZONE`.
 fn acting_player_zone_offset(cursor: &OracleTokenCursor<'_>) -> usize {
     if word_is(cursor, 0, "the") && word_is(cursor, 1, "cards") && word_is(cursor, 2, "in") {

@@ -96,6 +96,7 @@ impl GameEngine {
                 let damage_events_from = self.state.events.len();
                 if self.execute_player_set_damage(effect, stack_object, bindings, decisions)? {
                     self.bind_damaged_permanents(effect, damage_events_from, None, bindings);
+                    self.bind_damage_dealt(effect, damage_events_from, bindings);
                     return Ok(());
                 }
                 let amount = self.runtime_numeric_expression(
@@ -128,6 +129,7 @@ impl GameEngine {
                 )?
                 else {
                     self.bind_damaged_permanents(effect, damage_events_from, None, bindings);
+                    self.bind_damage_dealt(effect, damage_events_from, bindings);
                     return Ok(());
                 };
                 let damage_source_id = damage_source.instance_id;
@@ -284,6 +286,7 @@ impl GameEngine {
                     Some(damage_source_id.as_str()),
                     bindings,
                 );
+                self.bind_damage_dealt(effect, damage_events_from, bindings);
             }
             Some("dealDividedDamage") => {
                 self.deal_divided_damage(effect, stack_object, bindings, decisions, provider)?;
@@ -644,6 +647,34 @@ impl GameEngine {
             }
         }
         bindings.insert(binding.to_string(), RuntimeBinding::Objects(damaged));
+    }
+
+    /// `bindDealtAs`: the total damage this action actually dealt to all
+    /// its recipients after prevention (CR 120.3, 608.2c `the damage dealt
+    /// this way`), summed from the damage events it recorded; zero when it
+    /// dealt none.
+    fn bind_damage_dealt(
+        &self,
+        effect: &Value,
+        from: usize,
+        bindings: &mut BTreeMap<String, RuntimeBinding>,
+    ) {
+        let Some(binding) = effect["bindDealtAs"].as_str() else {
+            return;
+        };
+        let dealt = self
+            .state
+            .events
+            .iter()
+            .skip(from)
+            .filter(|event| event.kind == "damageDealt")
+            .filter_map(|event| event.detail["amount"].as_i64())
+            .filter(|amount| *amount > 0)
+            .sum::<i64>();
+        bindings.insert(
+            binding.to_string(),
+            RuntimeBinding::Integer(i32::try_from(dealt).unwrap_or(i32::MAX)),
+        );
     }
 }
 

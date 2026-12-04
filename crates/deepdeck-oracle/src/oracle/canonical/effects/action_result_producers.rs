@@ -192,7 +192,7 @@ fn recorded_bindings(effects: &[Value]) -> Vec<String> {
     fn walk(value: &Value, found: &mut Vec<String>) {
         match value {
             Value::Object(map) => {
-                for field in ["bind", "bindCountAs", "bindExcessAs"] {
+                for field in ["bind", "bindCountAs", "bindExcessAs", "bindDealtAs"] {
                     if let Some(binding) = map.get(field).and_then(Value::as_str)
                         && map.contains_key("kind")
                         && !found.iter().any(|known| known == binding)
