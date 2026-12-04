@@ -42,7 +42,26 @@ pub(in crate::oracle::canonical) fn lower_resource_life_payment(
     cost: &PayLifeCostNode,
     payer: ResourcePaymentPayer,
 ) -> Value {
-    let mut value = json!({"kind":"payLife","amount":integer(cost.amount)});
+    // `pay half your life, rounded up` (CR 107.1a, 119.4): the activating
+    // controller's life total as the cost is paid, halved with the stated
+    // rounding by the shared numeric lowering. Another payer has no share
+    // route: its amount stays unlowered and the runtime refuses it.
+    let amount = match (cost.share, payer) {
+        (None, _) => integer(cost.amount),
+        (Some(rounding), ResourcePaymentPayer::ActivationController) => {
+            lower_numeric_expression(&NumericExpression::Divide {
+                left: Box::new(NumericExpression::PlayerFact {
+                    player: LocalPlayerReference::Controller,
+                    fact: PlayerNumericFact::LifeTotal,
+                }),
+                right: Box::new(NumericExpression::from(2)),
+                rounding,
+            })
+            .unwrap_or(Value::Null)
+        }
+        (Some(_), ResourcePaymentPayer::WardTargetingPlayer) => Value::Null,
+    };
+    let mut value = json!({"kind":"payLife","amount":amount});
     if matches!(payer, ResourcePaymentPayer::ActivationController) {
         value["player"] = controller();
     }

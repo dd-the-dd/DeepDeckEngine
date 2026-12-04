@@ -58,6 +58,8 @@ fn supports_known_effect(effect: &Value) -> bool {
                     Some("singleBoundObject" | "boundObject")
                 ))
                 && effect.get("bind").is_none_or(Value::is_string)
+                // `that player sacrifices that creature`: the named player.
+                && effect.get("player").is_none_or(player_reference_supported)
         }
         Some("sacrificePermanents") => {
             player_reference_supported(&effect["player"])
@@ -296,7 +298,14 @@ impl GameEngine {
             Some("sacrificePermanent") => {
                 // CR 701.21a: only the permanent's controller sacrifices it;
                 // a permanent another player now controls (the source
-                // included) is not sacrificed by the instruction's performer.
+                // included) is not sacrificed by the instruction's performer:
+                // the named player, or the ability's controller.
+                let performer = match effect.get("player") {
+                    Some(player) => self
+                        .resolve_player(player, stack_object, bindings)
+                        .ok_or_else(|| EngineError::new("unresolved sacrifice player"))?,
+                    None => stack_object.controller.clone(),
+                };
                 let instance_id = match value_kind(&effect["permanent"]) {
                     Some("self" | "abilitySource") => Some(stack_object.card.instance_id.clone()),
                     _ => self
@@ -309,8 +318,7 @@ impl GameEngine {
                 .filter(|instance_id| {
                     self.permanent_position(instance_id)
                         .is_some_and(|(player, index)| {
-                            self.state.players[player].battlefield[index].controller
-                                == stack_object.controller
+                            self.state.players[player].battlefield[index].controller == performer
                         })
                 });
                 let sacrificed = if let Some(instance_id) = instance_id {

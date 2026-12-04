@@ -88,7 +88,10 @@ pub(in crate::oracle::canonical) fn recognize_pay_life_cost_with_verb(
                 else {
                     return Err(cursor.fail("a fixed integer life payment"));
                 };
-                return Ok(PayLifeCostNode { amount });
+                return Ok(PayLifeCostNode {
+                    amount,
+                    share: None,
+                });
             }
         };
     }

@@ -1,0 +1,598 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "quantity-slot-count-parents-batch20",
+  "cases": [
+    {
+      "id": "exact-treasure-map-remove-those-counters",
+      "request": {
+        "cardName": "Treasure Map // Treasure Cove",
+        "typeLine": "Artifact // Land",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "Treasure Map // Treasure Cove:face-0",
+            "name": "Treasure Map",
+            "typeLine": "Artifact",
+            "manaCost": "{2}",
+            "oracleText": "{1}, {T}: Scry 1. Put a landmark counter on this artifact. Then if there are three or more landmark counters on it, remove those counters, transform this artifact, and create three Treasure tokens. (They're artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          },
+          {
+            "id": "Treasure Map // Treasure Cove:face-1",
+            "name": "Treasure Cove",
+            "typeLine": "Land",
+            "manaCost": "",
+            "oracleText": "(Transforms from Treasure Map.)\n{T}: Add {C}.\n{T}, Sacrifice a Treasure: Draw a card.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "removeCounters"
+          },
+          {
+            "pointer": "",
+            "contains": "counterCountOf"
+          },
+          {
+            "pointer": "",
+            "contains": "landmark"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-prize-pig-remove-those-counters-and-untap",
+      "request": {
+        "cardName": "Prize Pig",
+        "typeLine": "Creature — Boar",
+        "manaCost": "{1}{G}",
+        "oracleText": "Whenever you gain life, put that many ribbon counters on this creature. Then if there are three or more ribbon counters on this creature, remove those counters and untap it.\n{T}: Add one mana of any color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "removeCounters"
+          },
+          {
+            "pointer": "",
+            "contains": "counterCountOf"
+          },
+          {
+            "pointer": "",
+            "contains": "ribbon"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ludevics-test-subject-remove-all-of-them",
+      "request": {
+        "cardName": "Ludevic's Test Subject // Ludevic's Abomination",
+        "typeLine": "Creature — Lizard Egg // Creature — Lizard Horror",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "Ludevic's Test Subject // Ludevic's Abomination:face-0",
+            "name": "Ludevic's Test Subject",
+            "typeLine": "Creature — Lizard Egg",
+            "manaCost": "{1}{U}",
+            "oracleText": "Defender\n{1}{U}: Put a hatchling counter on this creature. Then if there are five or more hatchling counters on it, remove all of them and transform it.",
+            "power": "0",
+            "toughness": "3",
+            "loyalty": null
+          },
+          {
+            "id": "Ludevic's Test Subject // Ludevic's Abomination:face-1",
+            "name": "Ludevic's Abomination",
+            "typeLine": "Creature — Lizard Horror",
+            "manaCost": "",
+            "oracleText": "Trample",
+            "power": "13",
+            "toughness": "13",
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "removeCounters"
+          },
+          {
+            "pointer": "",
+            "contains": "counterCountOf"
+          },
+          {
+            "pointer": "",
+            "contains": "hatchling"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-smoldering-egg-remove-them",
+      "request": {
+        "cardName": "Smoldering Egg // Ashmouth Dragon",
+        "typeLine": "Creature — Dragon Egg // Creature — Dragon",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "Smoldering Egg // Ashmouth Dragon:face-0",
+            "name": "Smoldering Egg",
+            "typeLine": "Creature — Dragon Egg",
+            "manaCost": "{1}{R}",
+            "oracleText": "Defender\nWhenever you cast an instant or sorcery spell, put a number of ember counters on this creature equal to the amount of mana spent to cast that spell. Then if this creature has seven or more ember counters on it, remove them and transform this creature.",
+            "power": "0",
+            "toughness": "4",
+            "loyalty": null
+          },
+          {
+            "id": "Smoldering Egg // Ashmouth Dragon:face-1",
+            "name": "Ashmouth Dragon",
+            "typeLine": "Creature — Dragon",
+            "manaCost": "",
+            "oracleText": "Flying\nWhenever you cast an instant or sorcery spell, this creature deals 2 damage to any target.",
+            "power": "4",
+            "toughness": "4",
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "removeCounters"
+          },
+          {
+            "pointer": "",
+            "contains": "counterCountOf"
+          },
+          {
+            "pointer": "",
+            "contains": "ember"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-remove-them-all-then-draw-unused-combination",
+      "request": {
+        "cardName": "Quantity Slot Sibling Charge Battery",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{2}, {T}: Put a charge counter on this artifact. Then if it has four or more charge counters on it, remove them all and draw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "removeCounters"
+          },
+          {
+            "pointer": "",
+            "contains": "counterCountOf"
+          },
+          {
+            "pointer": "",
+            "contains": "drawCards"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-remove-those-counters-without-antecedent",
+      "request": {
+        "cardName": "Quantity Slot Near Miss Loose Counters",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: Put a charge counter on this artifact. Remove those counters.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "messageContains": "effect.remove-counters.restated-set"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-remove-those-counters-after-absence-condition",
+      "request": {
+        "cardName": "Quantity Slot Near Miss Absent Counters",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: Put a charge counter on this artifact. Then if there are no time counters on it, remove those counters.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "messageContains": "effect.remove-counters.restated-set"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-lurking-evil-pay-half-life-rounded-up",
+      "request": {
+        "cardName": "Lurking Evil",
+        "typeLine": "Enchantment",
+        "manaCost": "{B}{B}{B}",
+        "oracleText": "Pay half your life, rounded up: This enchantment becomes a 4/4 Phyrexian Horror creature with flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "payLife"
+          },
+          {
+            "pointer": "",
+            "contains": "divide"
+          },
+          {
+            "pointer": "",
+            "contains": "lifeTotal"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-murderous-betrayal-mana-and-half-life",
+      "request": {
+        "cardName": "Murderous Betrayal",
+        "typeLine": "Enchantment",
+        "manaCost": "{B}{B}{B}",
+        "oracleText": "{B}{B}, Pay half your life, rounded up: Destroy target nonblack creature. It can't be regenerated.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "payLife"
+          },
+          {
+            "pointer": "",
+            "contains": "divide"
+          },
+          {
+            "pointer": "",
+            "contains": "lifeTotal"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-pay-half-life-rounded-down-draw",
+      "request": {
+        "cardName": "Quantity Slot Sibling Bargain",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "{T}, Pay half your life, rounded down: Draw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "payLife"
+          },
+          {
+            "pointer": "",
+            "contains": "divide"
+          },
+          {
+            "pointer": "",
+            "contains": "lifeTotal"
+          },
+          {
+            "pointer": "",
+            "contains": "drawCards"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-pay-half-life-without-rounding",
+      "request": {
+        "cardName": "Quantity Slot Near Miss Unrounded Toll",
+        "typeLine": "Enchantment",
+        "manaCost": "{B}",
+        "oracleText": "Pay half your life: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "messageContains": "quantity.partitive.rounding"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-half-life-additional-cost-has-no-casting-route",
+      "request": {
+        "cardName": "Quantity Slot Near Miss Costly Rite",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "As an additional cost to cast this spell, pay half your life, rounded up.\nDraw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "messageContains": "additional-cost.action.pay-life"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-lingering-death-that-player-sacrifices-that-creature",
+      "request": {
+        "cardName": "Lingering Death",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{B}",
+        "oracleText": "Enchant creature\nAt the beginning of the end step of enchanted creature's controller, that player sacrifices that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "sacrificePermanent"
+          },
+          {
+            "pointer": "",
+            "contains": "\"player\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-that-player-sacrifices-that-artifact-upkeep",
+      "request": {
+        "cardName": "Quantity Slot Sibling Rust Curse",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{B}",
+        "oracleText": "Enchant artifact\nAt the beginning of the upkeep of enchanted artifact's controller, that player sacrifices that artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "sacrificePermanent"
+          },
+          {
+            "pointer": "",
+            "contains": "\"player\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-quantified-player-never-sacrifices-a-bound-object",
+      "request": {
+        "cardName": "Quantity Slot Near Miss Shared Doom",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy target artifact. Each opponent sacrifices that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "messageContains": "effect.sacrifice.quantity"
+          }
+        ]
+      }
+    },
+    {
+      "id": "combination-mill-half-their-library-rounded-down",
+      "request": {
+        "cardName": "Quantity Slot Combination Halved Archive",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Target player mills half their library, rounded down.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"mill\""
+          },
+          {
+            "pointer": "",
+            "contains": "divide"
+          },
+          {
+            "pointer": "",
+            "contains": "\"round\":\"down\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-sacrifice-half-the-lands-without-rounding",
+      "request": {
+        "cardName": "Quantity Slot Near Miss Split Ground",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{R}",
+        "oracleText": "Sacrifice half the lands you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "messageContains": "quantity.partitive.rounding"
+          }
+        ]
+      }
+    }
+  ]
+}

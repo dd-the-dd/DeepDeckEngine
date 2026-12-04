@@ -9,8 +9,9 @@ pub(in crate::oracle::canonical) fn lower_player_sacrifice_choice(
     decision: &str,
     declarations: TargetlessDeclarationSupport,
 ) -> Result<Value, TargetlessLoweringError> {
-    // A sacrifice of every matching permanent makes no choice.
-    if action.selection == PlayerSacrificeSelection::Every {
+    // A sacrifice of every matching permanent, or of one bound object (which
+    // needs the program's bindings, `effect_sequence`), makes no choice.
+    if action.selection != PlayerSacrificeSelection::Chosen {
         return Err(TargetlessLoweringError::UnsupportedEffect);
     }
     // `a creature with the greatest power among creatures they control`:

@@ -253,7 +253,16 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
                 "a resolution cost the engine can pay (pay, sacrifice, discard, tap, exile, remove counters, blight)",
             ))
         }
-        PaymentActionNode::Pay(payment) => Ok(ResolutionCostNode::Payment(payment)),
+        PaymentActionNode::Pay(payment) => {
+            cursor.require(
+                !matches!(
+                    payment,
+                    ResourcePaymentNode::Life(super::PayLifeCostNode { share: Some(_), .. })
+                ),
+                "a fixed life payment (a share of life has no resolution-cost route)",
+            )?;
+            Ok(ResolutionCostNode::Payment(payment))
+        }
         PaymentActionNode::ReturnToHand(PaymentObjectsNode::Chosen(chosen)) => {
             cursor.enter("cost.resolution.return.quantity");
             cursor.require(

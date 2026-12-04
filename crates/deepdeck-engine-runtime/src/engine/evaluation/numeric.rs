@@ -556,6 +556,15 @@ impl GameEngine {
         ) {
             return self.event_history_count(expression, controller_id, source);
         }
+        // `half your life, rounded up` (CR 107.1a): a quotient whose operand
+        // reads a source-relative fact is evaluated with the same source.
+        if value_kind(expression) == Some("divide") {
+            let left =
+                self.numeric_expression_with_source(&expression["left"], controller_id, source)?;
+            let right =
+                self.numeric_expression_with_source(&expression["right"], controller_id, source)?;
+            return divide_integer(left, right, &expression["round"]);
+        }
         if value_kind(expression) == Some("lifeTotal") {
             let player_id = numeric_evaluation::source_relative_numeric_player(
                 &expression["player"],
