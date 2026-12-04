@@ -81,7 +81,10 @@ pub(super) fn static_player_permission_modifier_supported(modifier: &Value) -> b
             matches!(modifier["role"].as_str(), Some("attack" | "block"))
                 && integer_value(&modifier["maximum"]).is_some_and(|maximum| maximum > 0)
         }
-        Some("cantWinGame" | "prohibitDraw" | "skipUntapStep" | "revealLibraryTop") => {
+        Some(
+            "cantWinGame" | "prohibitDraw" | "skipUntapStep" | "skipUpkeepStep" | "noLifeTotalLoss"
+            | "revealLibraryTop",
+        ) => {
             super::player_static_modifiers::static_player_population_supported(&modifier["player"])
         }
         // CR 609.4b: an allowance over the spells the controller casts.

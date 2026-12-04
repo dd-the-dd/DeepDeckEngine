@@ -284,6 +284,10 @@ impl GameEngine {
             .players
             .iter()
             .filter(|player| !player.has_lost && player.life <= 0)
+            // CR 704.5a: a static rule may waive this loss condition only.
+            .filter(|player| {
+                !self.player_has_battlefield_static_modifier(&player.id, "noLifeTotalLoss")
+            })
             .map(|player| player.id.clone())
             .collect::<BTreeSet<_>>();
         let draw_losers = std::mem::take(&mut self.pending_empty_draws);
