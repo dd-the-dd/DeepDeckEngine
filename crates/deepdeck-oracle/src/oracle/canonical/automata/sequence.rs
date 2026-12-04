@@ -1623,6 +1623,17 @@ fn recognize_effect_sequence_attempt_scoped(
                                 return Err(failure);
                             }
                         }
+                        // `shuffle all|each PERMANENTS into their owners'
+                        // libraries`: the shared permanent selection, moved
+                        // and shuffled (CR 701.24b).
+                        match super::try_recognize_shuffle_selected_permanents(attempt) {
+                            Ok(Some(node)) => return Ok(LocalEffectNode::SelectedPermanents(node)),
+                            Ok(None) => {}
+                            Err(failure) => {
+                                attempt_frame.commit();
+                                return Err(failure);
+                            }
+                        }
                         // `shuffle NAME|this OBJECT into its owner's library`.
                         match super::try_recognize_shuffle_source_into_library(
                             attempt,

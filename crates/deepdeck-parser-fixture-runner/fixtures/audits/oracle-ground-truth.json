@@ -12580,8 +12580,7 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "simple-keyword-list",
-            "state": "engine.gap.resolution-cost-action",
-            "messageContains": "waterbend (CR 701.67a)"
+            "state": "keyword.ward.reminder.cost-match"
           }
         ]
       }

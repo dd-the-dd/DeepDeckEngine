@@ -164,9 +164,7 @@ fn try_recognize_shuffle_permanent_targets(
 /// After the claim, a destination failure is this frame's own diagnostic.
 ///
 /// The sequence parent dispatches it as a `LocalEffectNode::SelectedPermanents`
-/// before the card-action reader (one dispatch line in `sequence.rs`).
-// Reached once the clause owner lands the dispatch line in `sequence.rs`.
-#[allow(dead_code)]
+/// before the card-action reader.
 pub(in crate::oracle::canonical) fn try_recognize_shuffle_selected_permanents(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<Option<SelectedPermanentsEffectNode>> {

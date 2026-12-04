@@ -103,7 +103,14 @@ fn payer_owned(cost: &ResolutionCostNode) -> bool {
         | ResolutionCostNode::DiscardCard { .. }
         | ResolutionCostNode::Blight { .. }
         | ResolutionCostNode::ExileCard { .. }
-        | ResolutionCostNode::ScaledMana { .. } => true,
+        | ResolutionCostNode::ScaledMana { .. }
+        // Keyword actions and graveyard/library payments use the payer's own
+        // permanents, graveyard and library (collect evidence CR 701.59a, waterbend
+        // CR 701.67a, forage, mill).
+        | ResolutionCostNode::KeywordAction(_)
+        | ResolutionCostNode::Mill { .. }
+        | ResolutionCostNode::ExileGraveyardTop { .. }
+        | ResolutionCostNode::PutGraveyardCardsInLibrary { .. } => true,
     }
 }
 
