@@ -539,6 +539,7 @@ fn program_restates(step: &EffectProgramNode, verb: CardCollectionVerb) -> bool 
         EffectProgramNode::Steps(steps) => steps.iter().any(|step| program_restates(step, verb)),
         EffectProgramNode::Alternatives { .. }
         | EffectProgramNode::Offer { .. }
+        | EffectProgramNode::ChoiceProcedure(_)
         | EffectProgramNode::CreatedReplacement { .. }
         | EffectProgramNode::Modal { .. } => false,
     }

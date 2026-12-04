@@ -1,0 +1,291 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "choice-procedures-piles-villainous-batch26",
+  "cases": [
+    {
+      "id": "exact-fact-or-fiction",
+      "request": {
+        "cardName": "Fact or Fiction",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}",
+        "oracleText": "Reveal the top five cards of your library. An opponent separates those cards into two piles. Put one pile into your hand and the other into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"choosePlayers\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chooseCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"choosePile\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"setDifference\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"moveCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"hand\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"graveyard\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-steam-augury-same-sentence-and-explicit-chooser",
+      "request": {
+        "cardName": "Steam Augury",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}{R}",
+        "oracleText": "Reveal the top five cards of your library and separate them into two piles. An opponent chooses one of those piles. Put that pile into your hand and the other into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chooseCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"choosePile\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"setDifference\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"moveCards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-code-combination-look-at-producer-and-library-bottom-remainder",
+      "request": {
+        "cardName": "Probe Pile Combination",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Look at the top six cards of your library. An opponent separates those cards into two piles. Put one pile into your hand and the other into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chooseCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"choosePile\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"setDifference\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"moveCards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-great-intelligences-plan-target-opponent",
+      "request": {
+        "cardName": "Great Intelligence's Plan",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "Draw three cards. Then target opponent faces a villainous choice — They discard three cards, or you may cast a spell from your hand without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"villainousChoice\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"performer\":\"facing\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"performer\":\"controller\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chooseTargets\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-opponent-that-player-option",
+      "request": {
+        "cardName": "Probe Villainous Population",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each opponent faces a villainous choice — That player discards a card, or you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"villainousChoice\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"opponentsOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"performer\":\"facing\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-three-piles-keeps-its-diagnostic",
+      "request": {
+        "cardName": "Probe Three Piles",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}",
+        "oracleText": "Reveal the top five cards of your library. An opponent separates those cards into three piles. Put one pile into your hand and the other into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "three piles"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-pile-separation-without-a-producing-sentence",
+      "request": {
+        "cardName": "Probe Pile Without Producer",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}",
+        "oracleText": "An opponent separates those cards into two piles. Put one pile into your hand and the other into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-villainous-choice-with-one-option",
+      "request": {
+        "cardName": "Probe Single Option",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each opponent faces a villainous choice — That player discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "`, or`"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-facing-option-naming-the-controller",
+      "request": {
+        "cardName": "Probe Controller Reference",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each opponent faces a villainous choice — They discard a card of your choice, or you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

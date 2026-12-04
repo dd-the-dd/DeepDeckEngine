@@ -282,7 +282,8 @@ fn program_in_slice(program: &EffectProgramNode) -> bool {
         | EffectProgramNode::CreatedReplacement { .. }
         | EffectProgramNode::OncePerTurn { .. }
         | EffectProgramNode::Modal { .. }
-        | EffectProgramNode::TurnOrder { .. } => false,
+        | EffectProgramNode::TurnOrder { .. }
+        | EffectProgramNode::ChoiceProcedure(_) => false,
     }
 }
 
