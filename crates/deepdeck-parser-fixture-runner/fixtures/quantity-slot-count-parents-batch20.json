@@ -305,26 +305,106 @@
       "expect": {
         "outcome": "success",
         "cardStatus": "canonical",
-        "resultAssertions": [
+        "abilityCount": 1,
+        "abilities": [
           {
-            "pointer": "",
-            "contains": "payLife"
-          },
-          {
-            "pointer": "",
-            "contains": "divide"
-          },
-          {
-            "pointer": "",
-            "contains": "lifeTotal"
-          },
-          {
-            "pointer": "",
-            "notContains": "resolveSpellInstruction"
-          },
-          {
-            "pointer": "",
-            "notContains": "resolveTriggeredInstruction"
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "amount": {
+                    "kind": "divide",
+                    "left": {
+                      "kind": "lifeTotal",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    },
+                    "right": {
+                      "kind": "integer",
+                      "value": 2
+                    },
+                    "round": "up"
+                  },
+                  "kind": "payLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "cardTypes": [
+                    "Creature"
+                  ],
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "setCardTypes",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "modifySubtypeSet",
+                  "mode": "replace",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "subtypeClass": "creature",
+                  "subtypes": [
+                    "Phyrexian",
+                    "Horror"
+                  ]
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "keyword": "flying",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "setBasePowerToughness",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "power": {
+                    "kind": "integer",
+                    "value": 4
+                  },
+                  "toughness": {
+                    "kind": "integer",
+                    "value": 4
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
           }
         ]
       }

@@ -25,8 +25,10 @@ impl GameEngine {
         });
         let maximum = match explicit_maximum {
             // `X can't be greater than N` (CR 107.3) bounds the announced
-            // X; the mana available still bounds what can be paid.
-            Some(maximum) if id == "xValue" => {
+            // X; when X is paid as {X} of the mana cost (CR 601.2f), the
+            // mana available still bounds what can be paid. An X the mana
+            // cost does not pay keeps its explicit maximum alone.
+            Some(maximum) if id == "xValue" && card.mana_cost.contains("{X}") => {
                 let budget =
                     resolve_budget(controller_id, Some(card)).map_err(Failure::Dependency)?;
                 maximum.min(budget as i32)

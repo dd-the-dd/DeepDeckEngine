@@ -266,7 +266,7 @@
       }
     },
     {
-      "id": "near-miss-broadcast-takeover-collection-relative-to-the-old-controller",
+      "id": "sibling-broadcast-takeover-snapshot-of-the-taken-collection",
       "request": {
         "cardName": "Broadcast Takeover",
         "typeLine": "Sorcery",
@@ -276,18 +276,94 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "permanent.subject.object-set-anaphor.antecedent"
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "id": "affectedCollection0",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "opponentsOf",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    },
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Artifact"
+                    }
+                  }
+                },
+                {
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "gainControlPermanent",
+                  "permanent": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "opponentsOf",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    },
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Artifact"
+                    }
+                  }
+                },
+                {
+                  "kind": "untapPermanents",
+                  "objects": {
+                    "binding": "affectedCollection0",
+                    "kind": "boundObjects"
+                  }
+                },
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "keyword": "haste",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "binding": "affectedCollection0",
+                    "kind": "boundObjects"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
           }
         ]
       }
     },
     {
-      "id": "near-miss-untapping-tapped-creatures-changes-the-queried-status",
+      "id": "sibling-untapped-creatures-snapshot-before-the-untap",
       "request": {
         "cardName": "Probe Wakeup",
         "typeLine": "Instant",
@@ -297,11 +373,82 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
           {
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "id": "affectedCollection0",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "isTapped"
+                        },
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "kind": "untapPermanents",
+                  "objects": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "isTapped"
+                        },
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "keyword": "vigilance",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "binding": "affectedCollection0",
+                    "kind": "boundObjects"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
           }
         ]
       }

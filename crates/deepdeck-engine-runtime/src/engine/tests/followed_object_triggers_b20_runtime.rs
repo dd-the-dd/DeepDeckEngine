@@ -256,13 +256,13 @@ fn followed_object_lifetimes_are_validated() {
         let mut install = json!({
             "kind": "installCreatedTrigger",
             "controller": { "kind": "controllerOf", "object": { "kind": "self" } },
-            "event": { "kind": "combatDamageToPlayer", "source": { "kind": "self" } },
+            "event": { "kind": "permanentBecameBlocked", "object": { "kind": "self" } },
             "oneShot": one_shot,
             "duration": duration,
             "effects": [{
                 "kind": "drawCards",
-                "player": { "kind": "abilityController" },
-                "amount": 1,
+                "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+                "count": { "kind": "integer", "value": 1 },
             }],
             "captureReferences": [{
                 "binding": "delayedCapture0_0",

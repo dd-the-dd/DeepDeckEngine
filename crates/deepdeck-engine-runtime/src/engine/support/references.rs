@@ -71,9 +71,16 @@ pub(in crate::engine) fn object_expression_supported(expression: &Value) -> bool
             object_expression_supported(&expression["left"])
                 && object_expression_supported(&expression["right"])
         }
-        Some("union") => expression["sets"]
-            .as_array()
-            .is_some_and(|sets| !sets.is_empty() && sets.iter().all(object_expression_supported)),
+        // A member may be a battlefield collection related to another
+        // object (`target creature and all Auras attached to it`): the shared
+        // runtime collection prepares its relation before matching.
+        Some("union") => expression["sets"].as_array().is_some_and(|sets| {
+            !sets.is_empty()
+                && sets.iter().all(|set| {
+                    object_expression_supported(set)
+                        || object_relation_eval::related_collection_supported(set)
+                })
+        }),
         _ => false,
     }
 }

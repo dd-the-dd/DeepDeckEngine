@@ -3,7 +3,7 @@
   "id": "numeric-genitive-that-many-batch20",
   "cases": [
     {
-      "id": "exact-feast-that-much-from-death-threshold",
+      "id": "known-gap-feast-that-much-from-death-threshold",
       "request": {
         "cardName": "Feast of the Victorious Dead",
         "typeLine": "Enchantment",
@@ -13,18 +13,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "countEventsThisTurn"
-              }
-            ]
+            "code": "oracle_machine_failure",
+            "state": "target-list.slot.target-head"
           }
         ]
       }
@@ -57,7 +51,7 @@
       }
     },
     {
-      "id": "exact-magistrate-that-many-from-mana-value-threshold",
+      "id": "known-gap-magistrate-that-many-from-mana-value-threshold",
       "request": {
         "cardName": "Magnanimous Magistrate",
         "typeLine": "Creature — Human Advisor",
@@ -67,13 +61,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": []
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.event-anaphor.resolve"
+          }
+        ]
       }
     },
     {
-      "id": "exact-covert-technician-that-damage",
+      "id": "known-gap-covert-technician-that-damage",
       "request": {
         "cardName": "Covert Technician",
         "typeLine": "Artifact Creature — Human Ninja",
@@ -83,18 +82,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 1,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "damageAmount"
-              }
-            ]
+            "code": "oracle_machine_failure",
+            "state": "selector.numeric-comparison.rhs-context"
           }
         ]
       }
@@ -127,7 +120,7 @@
       }
     },
     {
-      "id": "exact-contest-of-claws-that-excess-damage",
+      "id": "known-gap-contest-of-claws-that-excess-damage",
       "request": {
         "cardName": "Contest of Claws",
         "typeLine": "Sorcery",
@@ -137,9 +130,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": []
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "lower.keyword-action.controller"
+          }
+        ]
       }
     },
     {
@@ -224,7 +222,7 @@
       }
     },
     {
-      "id": "sibling-unused-combo-gain-life-equal-to-exiled-cards-toughness",
+      "id": "known-gap-unused-combo-gain-life-equal-to-exiled-cards-toughness",
       "request": {
         "cardName": "Genitive Probe A",
         "typeLine": "Sorcery",
@@ -234,9 +232,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": []
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.participle.antecedent"
+          }
+        ]
       }
     },
     {

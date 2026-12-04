@@ -434,6 +434,8 @@ fn each_declared_target_player_searches_and_tops_their_own_card() {
         );
         engine.state.players[index].library.insert(0, marker);
     }
+    // The markers join the game as fixture objects with their incarnation.
+    engine.admit_explicit_test_fixture_objects().unwrap();
     let declaration = "effect0:chosenTarget0";
     for (key, player) in [
         (declaration.to_string(), "player-0"),

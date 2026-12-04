@@ -666,8 +666,11 @@ fn followed_object_event_follows(cursor: &OracleTokenCursor<'_>) -> bool {
     let Some(environment) = probe.binding_environment().cloned() else {
         return false;
     };
-    if super::recognize_bound_object_reference(&mut probe, &environment).is_err() {
-        return false;
+    // The ability's own source (`whenever he deals combat damage`) is the
+    // subject of an ordinary created event trigger, not a followed object.
+    match super::recognize_bound_object_reference(&mut probe, &environment) {
+        Ok(PermanentEffectReference::Source(_)) | Err(_) => return false,
+        Ok(_) => {}
     }
     !(word_at(&probe, 0, "dies") || word_at(&probe, 0, "leaves"))
         && (super::source_verb_starts(&probe)

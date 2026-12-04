@@ -757,6 +757,13 @@ pub(in crate::oracle::canonical) struct EffectRecognitionContext {
     /// by the sequence, from `put_counters::restated_counter_set`; a counter-set
     /// anaphor without it fails explicitly.
     pub restated_counter_set: Option<RestatedCounterSet>,
+    /// The enclosing program's card focus (the one card an earlier action
+    /// observed or moved) is available to a nested sentence body (`reveal
+    /// the top card of your library. You may put that card onto the
+    /// battlefield if it's a permanent card`). Set only by the sequence for
+    /// the actions it recognizes; a body reads it only before its own first
+    /// action, which may replace it.
+    pub outer_card_focus: bool,
 }
 
 /// Surface agreement of an action verb with its explicit grammatical subject.

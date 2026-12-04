@@ -392,9 +392,11 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
             // the X its ability announces. The ability is parsed without it
             // and the bound is written onto its own declaration; a paragraph
             // that is only the sentence amends the ability announcing X.
-            let x_constraint = super::canonical::final_x_value_constraint(
-                &recognize_oracle_entities(&source.text),
-            );
+            // The paragraph is tokenized once; only a constraint that
+            // shortens the ability re-tokenizes the remaining body.
+            let paragraph_entities = recognize_oracle_entities(&source.text);
+            let x_constraint = super::canonical::final_x_value_constraint(&paragraph_entities);
+            let mut paragraph_entities = Some(paragraph_entities);
             let face_mana_cost_has_x = match source.face_id.as_deref() {
                 Some(face_id) => request
                     .faces
@@ -507,7 +509,10 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
             let mut bounding_paragraph: Option<AbilitySource> = None;
             #[cfg(feature = "automata-trace")]
             let _trace_ability = super::automata_trace::scope_ability(ability_index);
-            let raw_entities = recognize_oracle_entities(&source.text);
+            let raw_entities = match (original_source.is_none(), paragraph_entities.take()) {
+                (true, Some(entities)) => entities,
+                _ => recognize_oracle_entities(&source.text),
+            };
             let announced_class_level = is_class
                 .then(|| class_level_header_from_tokens(&raw_entities))
                 .flatten();

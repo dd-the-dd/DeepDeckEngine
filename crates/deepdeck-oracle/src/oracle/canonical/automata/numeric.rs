@@ -12,7 +12,7 @@ use super::{
 /// ```text
 /// ThatQuantity := "that" ("many" | "much")
 ///               | "that" "damage"                 the event's damage amount
-///               | "that" "amount" "of" ▸"damage"  (the noun stays the parent's)
+///               | "that" "amount" "of" ▸NOUN      (the noun stays the parent's)
 ///               | "that" "excess" "damage"        the excess damage result
 /// Antecedent   := parent binding | event quantity | cost-chosen number
 ///               | preposed threshold (`if N or more MEASURE, ... that many`)
@@ -59,12 +59,20 @@ pub(in crate::oracle::canonical) fn recognize_that_many_event_value(
             EventNumericBinding::DamageAmount,
         ));
     }
-    let quantity = cursor
-        .peek()
-        .filter(|raw| raw.eq_ignore_ascii_case("many") || raw.eq_ignore_ascii_case("much"))
-        .ok_or_else(|| cursor.fail("many or much"))?
-        .to_string();
-    cursor.consume(&quantity)?;
+    // `that amount of NOUN` restates a mass quantity as `that much` does;
+    // its noun (`life`) stays the parent's.
+    let quantity = if word_is(cursor, 0, "amount") && word_is(cursor, 1, "of") {
+        cursor.consume_phrase(&["amount", "of"])?;
+        "much".to_string()
+    } else {
+        let quantity = cursor
+            .peek()
+            .filter(|raw| raw.eq_ignore_ascii_case("many") || raw.eq_ignore_ascii_case("much"))
+            .ok_or_else(|| cursor.fail("many or much"))?
+            .to_string();
+        cursor.consume(&quantity)?;
+        quantity
+    };
     cursor.enter("numeric.event-anaphor.resolve");
     match event {
         Some(binding) => Ok(NumericExpression::EventValue(binding)),

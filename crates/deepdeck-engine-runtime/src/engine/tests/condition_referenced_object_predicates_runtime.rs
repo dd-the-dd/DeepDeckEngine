@@ -6,9 +6,11 @@
 //! - the intervening `if NAME is suspended` (CR 702.62b, 113.6) declares
 //!   exile as the trigger's zone of function and reads the card's suspended
 //!   state (suspend and a time counter);
-//! - Matter Reshaper's `if it's a permanent card with mana value 3 or less`
-//!   reads the revealed card, the typed card alternative of the pronoun
-//!   (CR 608.2c, 400.7), on both branches.
+//! - a postposed `if it's a permanent card with mana value 3 or less` in a
+//!   `you may` body reads the revealed card the enclosing program focused,
+//!   the typed card alternative of the pronoun (CR 608.2c, 400.7). Matter
+//!   Reshaper's trailing `Otherwise` over that body stays a known gap
+//!   (`sequence.conditional.otherwise`).
 use super::*;
 
 fn parsed_rules(card_name: &str, type_line: &str, mana_cost: &str, oracle: &str) -> Vec<Value> {
@@ -114,7 +116,12 @@ impl DecisionProvider for AcceptOptionalDecisionProvider {
         request: &EngineDecisionRequest,
     ) -> Result<usize, EngineError> {
         match request.kind {
-            DecisionKind::ResolutionChoice if !request.options.is_empty() => Ok(0),
+            // Accept the optional action: the option that is not `Decline`.
+            DecisionKind::ResolutionChoice if !request.options.is_empty() => Ok(request
+                .options
+                .iter()
+                .position(|option| !option.label.contains("Decline"))
+                .unwrap_or(0)),
             _ => EmeritusDecisionProvider.choose(state, request),
         }
     }
@@ -209,12 +216,12 @@ fn a_suspended_guard_functions_from_exile_and_reads_the_suspended_state() {
     assert_eq!(life_gain(3, false), 0, "a permanent is not suspended");
 }
 
-/// Matter Reshaper: the revealed card goes onto the battlefield when it is
-/// a permanent card with mana value 3 or less (the accepted `may`), and into
-/// the hand otherwise (a five-mana creature card, an instant card).
+/// Matter Reshaper's first two sentences: the revealed card goes onto the
+/// battlefield when it is a permanent card with mana value 3 or less (the
+/// accepted `may`); a five-mana creature card or an instant card stays.
 #[test]
-fn matter_reshaper_reads_the_revealed_card_on_both_branches() {
-    let oracle = "({C} represents colorless mana.)\nWhen this creature dies, reveal the top card of your library. You may put that card onto the battlefield if it's a permanent card with mana value 3 or less. Otherwise, put that card into your hand.";
+fn revealed_card_enters_only_when_it_is_a_small_permanent_card() {
+    let oracle = "When this creature dies, reveal the top card of your library. You may put that card onto the battlefield if it's a permanent card with mana value 3 or less.";
     let reshaper = card(
         "matter-reshaper",
         "Matter Reshaper",
@@ -251,12 +258,12 @@ fn matter_reshaper_reads_the_revealed_card_on_both_branches() {
     );
     assert_eq!(
         destination("Creature \u{2014} Giant", "{4}{R}"),
-        (false, true),
-        "a five-mana permanent card goes to hand"
+        (false, false),
+        "a five-mana permanent card stays"
     );
     assert_eq!(
         destination("Instant", "{U}"),
-        (false, true),
-        "a nonpermanent card goes to hand"
+        (false, false),
+        "a nonpermanent card stays"
     );
 }

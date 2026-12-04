@@ -810,7 +810,7 @@
       }
     },
     {
-      "id": "near-miss-mechanic-name-label-keeps-its-rules",
+      "id": "sibling-max-speed-label-gates-the-trigger",
       "request": {
         "cardName": "Speed Near Miss",
         "typeLine": "Creature — Elf",
@@ -820,12 +820,50 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "trigger.envelope.label"
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "declaredAttacker",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "eventCondition": {
+                "kind": "playerHasMaxSpeed",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
           }
         ]
       }

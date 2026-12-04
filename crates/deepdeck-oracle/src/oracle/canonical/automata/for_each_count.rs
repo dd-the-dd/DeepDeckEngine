@@ -388,6 +388,10 @@ fn recognize_counted_collection(
     if opponent_count_starts(cursor) {
         return recognize_opponent_count(cursor);
     }
+    // `players in the game` (CR 102.1): every player still in the game.
+    if players_in_the_game_starts(cursor) {
+        return recognize_players_in_the_game(cursor);
+    }
     // `opponents who control more lands than you`: the members whose
     // measure compares with the controller's (a dynamic threshold).
     if comparative_player_count_starts(cursor) {
@@ -858,6 +862,36 @@ fn opponent_count_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     }) && cursor
         .peek_ahead(1)
         .is_some_and(|raw| raw.eq_ignore_ascii_case("you"))
+}
+
+/// Lexical lookahead: `players in the game`.
+fn players_in_the_game_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    ["players", "in", "the", "game"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| {
+            cursor
+                .peek_ahead(offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+        })
+}
+
+/// `players in the game` (CR 102.1): the unrestricted population of every
+/// player still in the game, counted through the shared player count.
+fn recognize_players_in_the_game(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.player-count.in-the-game");
+    cursor.consume_phrase(&["players", "in", "the", "game"])?;
+    Ok(NumericExpression::Quantity(Box::new(
+        NumericQuantity::Players(super::PlayerPopulationQueryNode {
+            players: PlayerSetReferenceNode::EachPlayer,
+            excluding_controller: false,
+            except: None,
+            predicate: None,
+            unique: false,
+        }),
+    )))
 }
 
 /// `opponent you attacked [with a creature | with one or more creatures]

@@ -267,7 +267,8 @@
         "diagnostics": [
           {
             "automaton": "contextual-effect-program",
-            "traceContainsState": "activation.reminder.mechanic"
+            "state": "numeric.arithmetic.complete",
+            "messageContains": "same literal quantity as the keyword action"
           }
         ]
       }

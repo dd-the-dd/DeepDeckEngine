@@ -164,7 +164,7 @@
         "cardName": "Wrong Origin Probe",
         "typeLine": "Sorcery",
         "manaCost": "{1}{B}{B}",
-        "oracleText": "Choose a card name. Search target player's hand for any number of cards with that name and exile them. That player draws a card for each card exiled from their graveyard this way.",
+        "oracleText": "Exile all cards from target player's hand. That player draws a card for each card exiled from their graveyard this way.",
         "layout": "normal",
         "faces": []
       },

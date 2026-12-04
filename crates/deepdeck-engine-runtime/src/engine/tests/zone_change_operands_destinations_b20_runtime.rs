@@ -55,7 +55,9 @@ fn spell_stack(
         card: test_instance(id, test_definition(id, "Instant"), controller),
         cant_be_countered: false,
         exile_on_leave_stack: false,
-        ability_kind: Some("spellAbility".to_string()),
+        // A spell on the stack carries no ability record; only the
+        // resolving spell here runs its compiled rule.
+        ability_kind: rule.as_ref().map(|_| "spellAbility".to_string()),
         ability_rule: rule,
         decisions: BTreeMap::new(),
         targets,

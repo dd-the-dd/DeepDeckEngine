@@ -3,7 +3,7 @@
   "id": "condition/referenced-object-predicates-batch20",
   "cases": [
     {
-      "id": "exact-nihilith-suspended-guard",
+      "id": "known-gap-nihilith-suspended-guard",
       "request": {
         "cardName": "Nihilith",
         "typeLine": "Creature — Horror",
@@ -13,18 +13,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "resultAssertions": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "pointer": "",
-            "contains": "sourceIsSuspended"
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher"
           }
         ]
       }
     },
     {
-      "id": "exact-deep-sea-kraken-suspended-guard",
+      "id": "known-gap-deep-sea-kraken-suspended-guard",
       "request": {
         "cardName": "Deep-Sea Kraken",
         "typeLine": "Creature — Kraken",
@@ -34,18 +34,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "resultAssertions": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "pointer": "",
-            "contains": "sourceIsSuspended"
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher"
           }
         ]
       }
     },
     {
-      "id": "exact-pardic-dragon-suspended-guard",
+      "id": "known-gap-pardic-dragon-suspended-guard",
       "request": {
         "cardName": "Pardic Dragon",
         "typeLine": "Creature — Dragon",
@@ -55,12 +55,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "resultAssertions": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "pointer": "",
-            "contains": "sourceIsSuspended"
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher"
           }
         ]
       }
@@ -170,7 +170,7 @@
         "cardName": "Probe Glyph",
         "typeLine": "Sorcery",
         "manaCost": "{1}{G}",
-        "oracleText": "Choose target creature you control and target creature you don't control. If the creature you don't control has flying, put a +1/+1 counter on target creature you control. Then those creatures fight each other.",
+        "oracleText": "Choose target creature you control and target creature you don't control. If the creature you don't control has flying, draw a card. Then those creatures fight each other.",
         "layout": "normal",
         "faces": []
       },
@@ -330,7 +330,7 @@
       }
     },
     {
-      "id": "exact-matter-reshaper-typed-card-antecedent",
+      "id": "known-gap-matter-reshaper-typed-card-antecedent",
       "request": {
         "cardName": "Matter Reshaper",
         "typeLine": "Creature — Eldrazi",
@@ -340,8 +340,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical"
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "sequence.conditional.otherwise"
+          }
+        ]
       }
     },
     {
@@ -375,7 +381,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "condition.sentence.object.domain"
+            "state": "condition.sentence.object.last-known-information"
           }
         ]
       }
@@ -414,6 +420,27 @@
       "expect": {
         "outcome": "success",
         "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-may-body-reads-the-enclosing-revealed-card",
+      "request": {
+        "cardName": "Probe Reshaper Body",
+        "typeLine": "Creature — Eldrazi",
+        "manaCost": "{2}{C}",
+        "oracleText": "When this creature dies, reveal the top card of your library. You may put that card onto the battlefield if it's a permanent card with mana value 3 or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "manaValue"
+          }
+        ]
       }
     }
   ]

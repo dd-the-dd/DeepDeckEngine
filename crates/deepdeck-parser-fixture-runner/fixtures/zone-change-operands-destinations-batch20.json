@@ -333,7 +333,8 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "zone.library-position.alternative.bottom"
+            "state": "effect.start",
+            "found": "on"
           }
         ]
       }

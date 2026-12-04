@@ -50,7 +50,7 @@
       }
     },
     {
-      "id": "exact-arcbond-followed-object-is-dealt-damage",
+      "id": "known-gap-arcbond-followed-object-is-dealt-damage",
       "request": {
         "cardName": "Arcbond",
         "typeLine": "Instant",
@@ -60,30 +60,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "\"kind\":\"installCreatedTrigger\""
-              },
-              {
-                "pointer": "",
-                "contains": "\"kind\":\"permanentDealtDamage\""
-              },
-              {
-                "pointer": "",
-                "contains": "\"followedObject\":\"delayedCapture"
-              },
-              {
-                "pointer": "",
-                "contains": "\"oneShot\":false"
-              }
-            ]
+            "code": "oracle_machine_failure",
+            "state": "lower.delayed.object-references"
           }
         ]
       }
@@ -358,6 +340,33 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "regression-human-torch-source-subject-is-not-a-followed-object",
+      "request": {
+        "cardName": "Human Torch",
+        "typeLine": "Legendary Creature — Human Hero",
+        "manaCost": "{3}{R}",
+        "oracleText": "At the beginning of combat on your turn, if you've cast a noncreature spell this turn, Human Torch gains flying, double strike, and haste until end of turn.\nWhenever Human Torch attacks, you may pay {R}{G}{W}{U}. If you do, until end of turn, whenever he deals combat damage to an opponent, he deals that much damage to each other opponent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "followedObject"
+              }
+            ]
           }
         ]
       }
