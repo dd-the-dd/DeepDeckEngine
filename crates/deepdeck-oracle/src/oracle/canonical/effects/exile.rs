@@ -262,7 +262,7 @@ pub(in crate::oracle::canonical) fn parse_promoted_exile_anaphora(
         "one inter-sentence effect sequence",
     )?;
     cursor.require(
-        zone_change.action == ZoneChangeAction::Exile,
+        zone_change.action == ZoneChangeAction::Exile && !zone_change.has_shared_lowering_riders(),
         "an exile zone change",
     )?;
     cursor.require(controller_of_target, "the controller of the prior target")?;

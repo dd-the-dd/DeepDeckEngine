@@ -341,9 +341,9 @@ fn domain(effect: &Value) -> Option<Domain> {
             | "restrictPlayerActions"
             | "endTurn",
         ) => Some(Domain::PlayerStatus),
-        Some("becomeMonarch" | "takeInitiative" | "temptWithRing" | "skipTurnPart") => {
-            Some(Domain::PlayerDesignations)
-        }
+        Some(
+            "becomeMonarch" | "takeInitiative" | "temptWithRing" | "skipTurnPart" | "increaseSpeed",
+        ) => Some(Domain::PlayerDesignations),
         Some("removeFromCombat" | "becomeBlocked") => Some(Domain::CombatRemoval),
         Some("turnPermanentFaceUp" | "turnPermanentFaceDown") => Some(Domain::FaceStatus),
         Some("unattachPermanent") => Some(Domain::Attachment),

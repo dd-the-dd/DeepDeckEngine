@@ -48,12 +48,7 @@ pub(in crate::oracle::canonical) fn parse_promoted_linked_exile_return_activatio
     )?;
     let ActivationTimingNode::Sorcery = ability.timing;
 
-    let costs = ability
-        .costs
-        .costs
-        .iter()
-        .flat_map(lower_local_activation_costs)
-        .collect::<Vec<_>>();
+    let costs = lower_activation_cost_list(&mut cursor, &ability.costs.costs)?;
     let effect = json!({
         "kind": "moveCards",
         "cards": {

@@ -218,6 +218,7 @@ mod sacrifice;
 mod saga;
 mod source_damage_observation;
 mod source_lki;
+mod speed;
 #[cfg(test)]
 #[path = "spell_cast_event_tests.rs"]
 mod spell_cast_event_tests;

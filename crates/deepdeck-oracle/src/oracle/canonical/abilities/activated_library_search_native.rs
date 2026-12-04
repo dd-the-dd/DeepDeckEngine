@@ -43,12 +43,7 @@ pub(in crate::oracle::canonical) fn parse_promoted_activated_library_search(
     let SearchDestination::Battlefield { .. } = ability.search.destination else {
         return Err(cursor.fail("a battlefield destination for an activated library search"));
     };
-    let costs = ability
-        .costs
-        .costs
-        .iter()
-        .flat_map(lower_local_activation_costs)
-        .collect::<Vec<_>>();
+    let costs = lower_activation_cost_list(&mut cursor, &ability.costs.costs)?;
     let mut effects = lower_library_search_effects(&mut cursor, &ability.search, controller())?;
     if let Some(followup) = &ability.followup {
         cursor.require(

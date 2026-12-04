@@ -76,12 +76,7 @@ fn lower_activated_card_zone_change(
     cursor: &mut OracleTokenCursor<'_>,
     ability: ActivatedCardZoneChangeNode,
 ) -> MachineResult<CanonicalRuleDraft> {
-    let costs = ability
-        .costs
-        .costs
-        .iter()
-        .flat_map(lower_local_activation_costs)
-        .collect::<Vec<_>>();
+    let costs = lower_activation_cost_list(cursor, &ability.costs.costs)?;
     let activates_from_hand = ability
         .costs
         .costs
