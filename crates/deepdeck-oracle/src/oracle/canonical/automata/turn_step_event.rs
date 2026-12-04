@@ -10,6 +10,8 @@
 //!             | "the" StepName ["of" AttachedController]
 //!             | "each" "combat" | "combat" "on" TurnOwner "turn"
 //! TurnOwner  := "your" | "your opponents'" | "each player's" | "each opponent's"
+//!             | "each other player's"                -- every player but you
+//!             | "the monarch's"                      -- the designation holder
 //! StepName   := "upkeep" | "draw step" | "end step" | "combat step"
 //!             | ("first" | "precombat") "main phase"
 //!             | "postcombat" "main phase"
@@ -44,6 +46,12 @@ pub(in crate::oracle::canonical) enum StepPlayerScope {
     AbilityController,
     EachPlayer,
     OpponentsOfAbilityController,
+    /// `each other player's`: every player but the ability controller (CR
+    /// 102.2), stated as the complement of the controller, not as opponents.
+    OtherPlayersThanAbilityController,
+    /// `the monarch's`: the player who is the monarch as the step begins
+    /// (CR 724.1); no step of a turn begins while no player is.
+    Monarch,
     /// The controller of the permanent the source is attached to
     /// (`the upkeep of enchanted creature's controller`, CR 303.4), with
     /// the nominal the text wrote for that permanent.
@@ -90,6 +98,16 @@ fn recognize_turn_owner(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Ste
         "each" => {
             cursor.consume("each")?;
             cursor.enter("event.step.turn-owner.player");
+            // `each other player's` (CR 102.2): the controller's complement.
+            if word_at(cursor, 0, "other")
+                && cursor
+                    .peek_ahead(1)
+                    .is_some_and(|raw| is_possessive(raw, "player"))
+            {
+                consume_current(cursor)?;
+                consume_current(cursor)?;
+                return Ok(StepPlayerScope::OtherPlayersThanAbilityController);
+            }
             let owner = match cursor.peek() {
                 Some(raw) if is_possessive(raw, "player") => StepPlayerScope::EachPlayer,
                 Some(raw) if is_possessive(raw, "opponent") => {
@@ -255,7 +273,14 @@ pub(in crate::oracle::canonical) fn recognize_step_event(
                         player: StepPlayerScope::EachPlayer,
                     }
                 }
-                Some(raw) if is_possessive(raw, "player") || is_possessive(raw, "opponent") => {
+                Some(raw)
+                    if is_possessive(raw, "player")
+                        || is_possessive(raw, "opponent")
+                        || (raw.eq_ignore_ascii_case("other")
+                            && cursor
+                                .peek_ahead(2)
+                                .is_some_and(|raw| is_possessive(raw, "player"))) =>
+                {
                     let player = recognize_turn_owner(cursor)?;
                     StepEventNode {
                         step: recognize_step_name(cursor, false)?,
@@ -269,6 +294,21 @@ pub(in crate::oracle::canonical) fn recognize_step_event(
                         player: StepPlayerScope::EachPlayer,
                     }
                 }
+            }
+        }
+        // `the monarch's STEP` (CR 724.1): the turn of the designation's
+        // holder, a player derived when the step begins.
+        "the"
+            if cursor
+                .peek_ahead(1)
+                .is_some_and(|raw| is_possessive(raw, "monarch")) =>
+        {
+            cursor.enter("event.step.turn-owner.designation");
+            cursor.consume("the")?;
+            consume_current(cursor)?;
+            StepEventNode {
+                step: recognize_step_name(cursor, false)?,
+                player: StepPlayerScope::Monarch,
             }
         }
         "the" => {

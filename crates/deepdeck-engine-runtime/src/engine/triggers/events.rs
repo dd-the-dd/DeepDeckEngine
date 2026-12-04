@@ -599,26 +599,12 @@ impl GameEngine {
                                     && event["mainPhaseOrdinal"].as_u64().is_none_or(|ordinal| {
                                         main_phase_ordinal_of_step(step) == Some(ordinal)
                                     })
-                                    && match value_kind(&event["player"]) {
-                                        Some("eachPlayer") => true,
-                                        Some("opponentsOf") => {
-                                            source.controller != active_player_id
-                                        }
-                                        Some("controllerOfAttachedPermanent") => source
-                                            .attached_to
-                                            .as_deref()
-                                            .is_some_and(|attached_id| {
-                                                self.permanent_position(attached_id).is_some_and(
-                                                    |(player_index, card_index)| {
-                                                        self.state.players[player_index].battlefield
-                                                            [card_index]
-                                                            .controller
-                                                            == active_player_id
-                                                    },
-                                                )
-                                            }),
-                                        _ => source_player == active_player_id,
-                                    }
+                                    && self.step_owner_matches(
+                                        &event["player"],
+                                        &source,
+                                        source_player,
+                                        &active_player_id,
+                                    )
                             })
                         && (source_zone != "battlefield"
                             || self.rule_active_for_source(&source, rule))

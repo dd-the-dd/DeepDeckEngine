@@ -1371,7 +1371,12 @@ fn lower_object_event(
             return Ok(lowered);
         }
         let source = lower_damage_subject_query(cursor, subject)?;
-        return lower_damage_dealt_event(cursor, source, complement);
+        let lowered = lower_damage_dealt_event(cursor, source, complement)?;
+        return if per_event {
+            lower_damage_source_batch(cursor, lowered)
+        } else {
+            Ok(lowered)
+        };
     }
     if let Some(lowered) = lower_object_state_event(cursor, event)? {
         return Ok(lowered);
@@ -1914,17 +1919,22 @@ fn lower_any_controller_permanents(
     Ok(object)
 }
 
-/// One permanent per event (`a creature you control deals ...`): the damage
-/// source is a battlefield permanent matching the query when it deals the
-/// damage. A one-or-more batch of damage sources has no matcher yet.
+/// The damage source population of `a creature you control deals ...` (one
+/// permanent per event) or `one or more creatures you control deal ...` (a
+/// batch, see [`lower_damage_source_batch`]): a battlefield permanent
+/// matching the query when it deals the damage. A batch of two or more
+/// sources counts sources, which no damage matcher does.
 fn lower_damage_subject_query(
     cursor: &mut OracleTokenCursor<'_>,
     subject: &QuantifiedEventSubjectNode,
 ) -> MachineResult<Value> {
     cursor.enter("trigger.dealt-damage.source-support");
     cursor.require(
-        subject.multiplicity == EventMultiplicity::PerObject,
-        "a singular damage source (no one-or-more damage-source batch is proved)",
+        matches!(
+            subject.multiplicity,
+            EventMultiplicity::PerObject | EventMultiplicity::PerEvent { minimum: 1 }
+        ),
+        "one damage source or a one-or-more damage-source batch",
     )?;
     let mut source = json!({"kind": "permanents"});
     if let Some(filter) = lower_damage_permanent_query(cursor, &subject.query, &mut source)? {
@@ -1996,6 +2006,33 @@ fn lower_damage_permanent_query(
     let filter = lower_permanent_object_predicate(&query.predicate);
     cursor.require(!filter.is_null(), "a lowered permanent predicate")?;
     Ok(Some(filter))
+}
+
+/// `one or more SOURCES deal damage [to RECIPIENT]` (CR 603.2c): the
+/// lowered single-source pattern with its sources gathered into one trigger
+/// per simultaneous event (and per written recipient), the generic damage
+/// pattern's `sourceBatch` aggregation. A recipient batch (`to one or more
+/// creatures`) or an amount bound has no batch matcher: it stays explicit.
+fn lower_damage_source_batch(
+    cursor: &mut OracleTokenCursor<'_>,
+    lowered: Value,
+) -> MachineResult<Value> {
+    cursor.enter("trigger.dealt-damage.source-batch-support");
+    cursor.require(
+        lowered.get("aggregation").is_none() && lowered.get("amount").is_none(),
+        "a damage-source batch without a recipient batch or an amount bound",
+    )?;
+    let mut pattern = json!({
+        "kind": "eventPattern",
+        "lemma": "dealDamage",
+        "aggregation": "sourceBatch",
+    });
+    for field in ["source", "recipient", "combatOnly", "noncombatOnly"] {
+        if let Some(value) = lowered.get(field) {
+            pattern[field] = value.clone();
+        }
+    }
+    Ok(pattern)
 }
 
 /// `damageDealtBySource`: one trigger per damage event and recipient (CR
