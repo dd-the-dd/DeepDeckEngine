@@ -86,11 +86,31 @@ fn suspend_last_counter_rule() -> Value {
 }
 
 /// A self counter-removal event pattern: `{counterRemoved, object: self,
-/// counter, last}`. `last: true` matches only the removal that leaves none.
+/// counter, last, aggregation}`. `last: true` matches only the removal that
+/// leaves none; `aggregation: oneOrMore` is one occurrence per removal;
+/// otherwise each removed counter is one occurrence (CR 122.1, 603.2c).
 pub(super) fn counter_removed_event_supported(event: &Value) -> bool {
     value_kind(&event["object"]) == Some("self")
         && event["counter"].is_string()
         && event.get("last").is_none_or(Value::is_boolean)
+        && event
+            .get("aggregation")
+            .is_none_or(|aggregation| aggregation.as_str() == Some("oneOrMore"))
+        && !(event["last"].as_bool() == Some(true) && event.get("aggregation").is_some())
+}
+
+/// How many times one removal of `removed` counters, leaving `remaining`,
+/// triggers a counter-removal pattern (CR 603.2c): the last-counter pattern
+/// once when none remain, the one-or-more pattern once, and the per-counter
+/// pattern once for each counter removed.
+fn counter_removal_occurrences(event: &Value, removed: i32, remaining: i32) -> usize {
+    if event["last"].as_bool() == Some(true) {
+        usize::from(remaining == 0)
+    } else if event.get("aggregation").is_some() {
+        usize::from(removed > 0)
+    } else {
+        usize::try_from(removed.max(0)).unwrap_or(0)
+    }
 }
 
 /// Supported casting provenance for `castAnyNumber`.
@@ -155,13 +175,17 @@ impl GameEngine {
         }
     }
 
-    /// Trigger the source's own "when the last [counter] is removed" rules,
-    /// printed or keyword-expanded, that function from the source's zone.
+    /// Trigger the source's own counter-removal rules (`when the last
+    /// [counter] is removed`, `whenever a [counter] is removed`, `whenever
+    /// one or more [counters] are removed`), printed or keyword-expanded,
+    /// that function from the source's zone. One removal took `removed`
+    /// counters of `counter` and left `remaining`.
     pub(super) fn enqueue_counter_removed_triggers(
         &mut self,
         source: &CardInstance,
         source_zone: &str,
         counter: &str,
+        removed: i32,
         remaining: i32,
     ) {
         let rules = source
@@ -173,14 +197,6 @@ impl GameEngine {
             .filter(|rule| {
                 triggered_rule_supported(rule)
                     && rule_trigger_zone(rule) == source_zone
-                    && triggered_event_variants(&rule["event"])
-                        .iter()
-                        .any(|event| {
-                            value_kind(event) == Some("counterRemoved")
-                                && value_kind(&event["object"]) == Some("self")
-                                && event["counter"].as_str() == Some(counter)
-                                && (event["last"].as_bool() != Some(true) || remaining == 0)
-                        })
                     && rule.get("condition").is_none_or(|condition| {
                         self.condition_value_with_source(
                             condition,
@@ -189,6 +205,19 @@ impl GameEngine {
                             Some(source),
                         )
                     })
+            })
+            .flat_map(|rule| {
+                let occurrences = triggered_event_variants(&rule["event"])
+                    .iter()
+                    .filter(|event| {
+                        value_kind(event) == Some("counterRemoved")
+                            && value_kind(&event["object"]) == Some("self")
+                            && event["counter"].as_str() == Some(counter)
+                    })
+                    .map(|event| counter_removal_occurrences(event, removed, remaining))
+                    .max()
+                    .unwrap_or(0);
+                std::iter::repeat_n(rule, occurrences)
             })
             .collect::<Vec<_>>();
         for rule in rules {

@@ -65,6 +65,15 @@ pub(in crate::oracle::canonical) enum LocalTriggerEventNode {
         source: LocalObjectReference,
         counter: crate::oracle::counter_name::CounterName,
     },
+    /// `a KIND counter is removed from SOURCE` / `one or more [KIND]
+    /// counters are removed from SOURCE` (CR 122.1, 603.2c): each counter
+    /// removed, or each removal of at least one counter. `None` is a counter
+    /// of any kind.
+    CounterRemoved {
+        source: LocalObjectReference,
+        counter: Option<crate::oracle::counter_name::CounterName>,
+        occurrence: super::CounterRemovalOccurrence,
+    },
     /// `SOURCE is dealt [combat|noncombat] damage` (passive of CR 120.3). The
     /// dealt amount is exported for later `that much` expressions.
     SourceDealtDamage {

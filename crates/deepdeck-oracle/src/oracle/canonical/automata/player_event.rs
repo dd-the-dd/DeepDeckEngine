@@ -579,6 +579,19 @@ pub(in crate::oracle::canonical) fn recognize_player_event_predicate(
         arguments: vec![ClauseArguments::Life(ClauseAmountPolicy::Absent)],
         lemmas: LIFE_LEMMAS,
     };
+    // `gain or lose life` / `lose or gain life` (CR 119.3, 119.10): two
+    // life-total verbs sharing the actor and the object `life`; the union
+    // selects one occurrence of either event, as `discard or cycle` does.
+    if let Some(actions) = recognize_life_change_union(cursor, life_agreement)? {
+        return Ok(LocalTriggerEventNode::PlayerEvent {
+            actor,
+            actions,
+            one_or_more,
+            card: None,
+            permanent: None,
+            first_time_each_turn: false,
+        });
+    }
     if let Some(clause) = recognize_clause(cursor, &life_frame).into_result()? {
         let ClauseAction::LifeTotalChange { direction, .. } = clause.action else {
             return Err(cursor.fail("a life-total change"));
@@ -879,6 +892,39 @@ fn lemma_form_at(
     cursor
         .peek()
         .is_some_and(|raw| is_verb_form(raw, lemma, agreement.form()))
+}
+
+/// `gain or lose life` | `lose or gain life` (CR 119.3, 119.10): the two
+/// life-total lemmas, each in the actor's agreement, coordinated before
+/// their shared object `life`. `None` (nothing consumed) unless both lemmas
+/// and `life` are written; a single verb is the shared life clause.
+fn recognize_life_change_union(
+    cursor: &mut OracleTokenCursor<'_>,
+    agreement: VerbAgreement,
+) -> MachineResult<Option<Vec<PlayerEventAction>>> {
+    let action_at = |offset: usize| {
+        let raw = cursor.peek_ahead(offset)?;
+        if is_verb_form(raw, VerbLemma::Gain, agreement.form()) {
+            Some(PlayerEventAction::GainLife)
+        } else if is_verb_form(raw, VerbLemma::Lose, agreement.form()) {
+            Some(PlayerEventAction::LoseLife)
+        } else {
+            None
+        }
+    };
+    let (Some(first), Some(second)) = (action_at(0), action_at(2)) else {
+        return Ok(None);
+    };
+    if first == second || !word_at(cursor, 1, "or") || !word_at(cursor, 3, "life") {
+        return Ok(None);
+    }
+    cursor.enter("event.player.life-union");
+    consume_verb_word(cursor)?;
+    cursor.consume("or")?;
+    consume_verb_word(cursor)?;
+    cursor.consume("life")?;
+    cursor.enter("event.player.complete");
+    Ok(Some(vec![first, second]))
 }
 
 fn consume_verb_word(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
