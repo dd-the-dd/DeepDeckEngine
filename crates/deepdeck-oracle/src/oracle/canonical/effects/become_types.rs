@@ -609,6 +609,163 @@ pub(in crate::oracle::canonical) fn no_grant_after_ability_loss(effects: &[Value
     true
 }
 
+/// The declared slot of an object subject whose domain reaches the stack
+/// (`target spell`, `target spell or permanent`, CR 115.1): the action's own
+/// scalar slot, or the slot of the earlier action a coordinated predicate's
+/// bound reference names. `None` for every subject the ordinary permanent
+/// lowering owns.
+pub(in crate::oracle::canonical) fn stack_object_subject_slot<'a>(
+    operand: &'a PermanentOperandNode,
+    effects: &'a [LocalEffectNode],
+) -> Option<&'a TargetSlot> {
+    let (targets, slot_index) = match operand {
+        PermanentOperandNode::Targets(targets) => (targets, 0),
+        PermanentOperandNode::BoundReference(PermanentEffectReference::Target(binding)) => {
+            let declared = match effects.get(binding.effect_index)? {
+                LocalEffectNode::BecomeTypes(node) => &node.objects,
+                LocalEffectNode::RuleChange(rule) => rule.objects()?,
+                _ => return None,
+            };
+            let PermanentOperandNode::Targets(targets) = declared else {
+                return None;
+            };
+            (targets, binding.slot_index)
+        }
+        _ => return None,
+    };
+    if targets.slots.len() != 1 {
+        return None;
+    }
+    let slot = targets.slots.get(slot_index)?;
+    (slot.cardinality.maximum == 1
+        && slot.count.is_none()
+        && !selector_guarantees_permanent(&slot.selector)
+        && validate_spell_or_permanent_target(&slot.selector).is_ok())
+    .then_some(slot)
+}
+
+/// Lowers the object subject of a predicate defined for a spell (a color
+/// change, a counter prohibition): a declared stack-reaching slot is one
+/// `chooseTargets` declaration over the shared spell/permanent projection,
+/// bound like any declared slot so a coordinated predicate's reference reads
+/// it; every other operand is the ordinary permanent subject.
+#[allow(clippy::too_many_arguments)]
+pub(in crate::oracle::canonical) fn lower_spell_or_permanent_subject(
+    cursor: &mut OracleTokenCursor<'_>,
+    operand: &PermanentOperandNode,
+    effect_index: usize,
+    target_base_ids: &[&str],
+    used_base_ids: &mut Vec<&'static str>,
+    decisions: &mut Vec<Value>,
+    bindings: &mut Vec<(TargetBinding, String)>,
+) -> MachineResult<Vec<Value>> {
+    let PermanentOperandNode::Targets(targets) = operand else {
+        return lower_ordinary_permanent_subject(
+            cursor,
+            operand,
+            effect_index,
+            false,
+            target_base_ids,
+            used_base_ids,
+            decisions,
+            bindings,
+        );
+    };
+    let [slot] = targets.slots.as_slice() else {
+        return lower_ordinary_permanent_subject(
+            cursor,
+            operand,
+            effect_index,
+            false,
+            target_base_ids,
+            used_base_ids,
+            decisions,
+            bindings,
+        );
+    };
+    if selector_guarantees_permanent(&slot.selector) {
+        return lower_ordinary_permanent_subject(
+            cursor,
+            operand,
+            effect_index,
+            false,
+            target_base_ids,
+            used_base_ids,
+            decisions,
+            bindings,
+        );
+    }
+    cursor.enter("lower.stack-object-subject.target-slot");
+    cursor.require(
+        slot.cardinality.maximum == 1 && slot.count.is_none(),
+        "one declared spell or permanent",
+    )?;
+    let (base, candidates) = lower_spell_or_permanent_slot_candidates(slot).ok_or_else(|| {
+        cursor.fail("a spell/permanent target projection without unproved numeric stack filters")
+    })?;
+    let ordinal = used_base_ids
+        .iter()
+        .filter(|candidate| **candidate == base)
+        .count();
+    let total = target_base_ids
+        .iter()
+        .filter(|candidate| **candidate == base)
+        .count()
+        .max(ordinal + 1);
+    let id = super::effect_sequence::target_id_for_ordinal(base, ordinal, total);
+    used_base_ids.push(base);
+    decisions.push(target_decision(
+        &id,
+        candidates,
+        i64::from(slot.cardinality.minimum),
+        i64::from(slot.cardinality.maximum),
+    ));
+    bindings.push((
+        TargetBinding {
+            effect_index,
+            slot_index: 0,
+        },
+        id.clone(),
+    ));
+    Ok(vec![chosen_target(&id)])
+}
+
+/// `OBJECT can't be countered [DURATION]` (CR 701.6): one rule on the
+/// declared stack object, lasting while it is on the stack or until the end
+/// of the turn. Any other subject or window is refused.
+pub(in crate::oracle::canonical) fn lower_counter_prohibition(
+    cursor: &mut OracleTokenCursor<'_>,
+    objects: Vec<Value>,
+    duration: Option<&EffectDurationNode>,
+) -> MachineResult<Vec<Value>> {
+    cursor.enter("lower.rule-change.counter-prohibition");
+    let duration = match duration {
+        None => json!({ "kind": "whileOnStack" }),
+        Some(EffectDurationNode::UntilEndOfCurrentTurn) => {
+            json!({ "kind": "untilEndOfCurrentTurn" })
+        }
+        Some(_) => {
+            return Err(cursor.fail(
+                "a counter-prohibition window the runtime ends (`this turn` or while on the stack)",
+            ));
+        }
+    };
+    objects
+        .into_iter()
+        .map(|object| {
+            cursor.require(
+                object["kind"] == "chosenTarget",
+                "one declared spell whose countering is prohibited",
+            )?;
+            Ok(json!({
+                "kind": "preventStackObjectCountering",
+                "object": object,
+                "duration": duration.clone(),
+            }))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 #[path = "become_types_tests.rs"]
 mod tests;

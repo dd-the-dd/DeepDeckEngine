@@ -20758,3 +20758,6 @@ mod where_x_declaration_runtime;
 
 #[path = "tests/could_enchant_relation_runtime.rs"]
 mod could_enchant_relation_runtime;
+
+#[path = "tests/stack_object_subjects_runtime.rs"]
+mod stack_object_subjects_runtime;

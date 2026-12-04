@@ -221,6 +221,24 @@ fn lower_projected_return_selector(selector: &TargetSelector) -> Option<(&'stati
     }
 }
 
+/// Candidates of one declared slot whose object domain reaches the stack
+/// (`target spell`, `target spell or permanent`, CR 115.1): the same
+/// spell/permanent projection a return uses, for any consumer whose
+/// predicate is defined for a spell (a color change, a counter prohibition).
+pub(in crate::oracle::canonical) fn lower_spell_or_permanent_slot_candidates(
+    slot: &TargetSlot,
+) -> Option<(&'static str, Value)> {
+    validate_spell_or_permanent_target(&slot.selector).ok()?;
+    let (id, mut candidates) = lower_projected_return_selector(&slot.selector)?;
+    if slot.exclude_source {
+        crate::oracle::canonical::automata::mark_other_target_slot(&mut candidates);
+    }
+    if let Some(chooser) = super::lower_target_chooser(slot.chooser) {
+        candidates[super::TARGET_CHOOSER_KEY] = chooser;
+    }
+    Some((id, candidates))
+}
+
 /// Policy-aware candidate lowering for a zone-change parent. Unsupported
 /// targets return None; callers turn this into a typed support diagnostic.
 pub(in crate::oracle::canonical) fn lower_zone_change_target_candidates(
