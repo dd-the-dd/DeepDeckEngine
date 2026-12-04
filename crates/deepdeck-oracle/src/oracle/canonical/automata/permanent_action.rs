@@ -374,6 +374,31 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
             };
         }
     }
+    // `It has flying and is an Angel in addition to its other types.`: the
+    // stative `has` of a reference subject coordinated with its copula is
+    // one characteristic change (CR 205.1, 613.1f), the same change as
+    // `gains flying and becomes an Angel`; the keywords share the copula's
+    // lifetime. A stative `has` without that copula stays unclaimed here.
+    if action_offset == 0
+        && matches!(
+            subject,
+            PermanentOperandNode::BoundReference(_) | PermanentOperandNode::Reference(_)
+        )
+        && stative_have_with_copula_starts(&subject_end, copula_number)
+    {
+        if let Some(failure) = subject_context_failure(cursor, &subject, &subject_end, context) {
+            return PermanentActionAttempt::FailedCommitted(failure);
+        }
+        let mut trial = subject_end.clone();
+        return match recognize_stative_have_with_copula(&mut trial, subject, copula_number, context)
+        {
+            Ok(node) => {
+                *cursor = trial;
+                PermanentActionAttempt::Parsed(LocalEffectNode::BecomeTypes(node))
+            }
+            Err(failure) => PermanentActionAttempt::FailedCommitted(failure),
+        };
+    }
     let Some(predicate) = classify_permanent_predicate(
         &subject_end,
         action,
@@ -1069,6 +1094,74 @@ fn recognize_reference_copula(
     } else {
         None
     };
+    Ok(node)
+}
+
+/// The stative verb of a reference subject's possession in the copula's
+/// number: `has` (singular) or `have` (plural).
+fn stative_have_word(number: super::TypeChangeNumber) -> &'static str {
+    match number {
+        super::TypeChangeNumber::Singular => "has",
+        super::TypeChangeNumber::Plural => "have",
+    }
+}
+
+/// `has|have KEYWORDS and is|are COMPLEMENT` at the cursor: a granted list
+/// coordinated with a copula complement of the same subject. Lexical
+/// lookahead over the shared granted-list and copula-complement readers.
+fn stative_have_with_copula_starts(
+    cursor: &OracleTokenCursor<'_>,
+    number: super::TypeChangeNumber,
+) -> bool {
+    let copula = match number {
+        super::TypeChangeNumber::Singular => "is",
+        super::TypeChangeNumber::Plural => "are",
+    };
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case(stative_have_word(number)))
+        && super::after_effect_owned_granted_list(cursor, 1).is_some_and(|rest| {
+            rest.peek()
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("and"))
+                && rest
+                    .peek_ahead(1)
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case(copula))
+                && {
+                    let mut complement = rest.clone();
+                    complement.advance_to(complement.position() + 2).is_ok()
+                        && copula_complement_starts(&complement, number)
+                }
+        })
+}
+
+/// Reads `has|have KEYWORDS and is|are COMPLEMENT [DURATION]`: the copula's
+/// characteristic change with the granted keywords and quoted abilities
+/// among its characteristics.
+fn recognize_stative_have_with_copula(
+    cursor: &mut OracleTokenCursor<'_>,
+    subject: PermanentOperandNode,
+    number: super::TypeChangeNumber,
+    context: &EffectRecognitionContext,
+) -> Result<BecomeTypesNode<PermanentOperandNode>, MachineFailure> {
+    cursor.enter("permanent-action.stative-have.verb");
+    cursor.consume(stative_have_word(number))?;
+    cursor.enter("permanent-action.stative-have.granted");
+    let granted = super::recognize_effect_owned_granted_ability_list(
+        cursor,
+        super::GRANTED_OBJECT_TYPE_LINE,
+    )?;
+    cursor.enter("permanent-action.stative-have.copula");
+    cursor.consume("and")?;
+    let mut node = recognize_reference_copula(cursor, subject, number, false, context)?;
+    cursor.enter("permanent-action.stative-have.characteristics");
+    for keyword in granted.keywords {
+        cursor.require(
+            !node.characteristics.keywords.contains(&keyword),
+            "distinct granted keywords",
+        )?;
+        node.characteristics.keywords.push(keyword);
+    }
+    node.characteristics.abilities.extend(granted.abilities);
     Ok(node)
 }
 
