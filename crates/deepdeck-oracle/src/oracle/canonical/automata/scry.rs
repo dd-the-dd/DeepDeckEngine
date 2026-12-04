@@ -262,14 +262,18 @@ pub(in crate::oracle::canonical) fn recognize_library_look_reminder(
     action: LibraryLookAction,
     count: &NumericExpression,
 ) -> MachineResult<()> {
-    let expected_count = match count {
-        NumericExpression::Atom(NumericAtom::Integer(value)) if *value > 0 => *value,
-        _ => {
+    // A symbolic count (`scry X`, `surveil X`) is written in the plural
+    // reminder and must repeat the effect's own expression; only a literal
+    // one uses the singular wording.
+    let single = match count {
+        NumericExpression::Atom(NumericAtom::Integer(value)) if *value > 0 => *value == 1,
+        NumericExpression::Atom(NumericAtom::Integer(_)) => {
             return Err(cursor.fail(action.state(
-                "a literal positive scry count for reminder validation",
-                "a literal positive surveil count for reminder validation",
+                "a positive scry count for reminder validation",
+                "a positive surveil count for reminder validation",
             )));
         }
+        _ => false,
     };
     let same_count = action.state(
         "the same literal count as the scry effect",
@@ -307,14 +311,11 @@ pub(in crate::oracle::canonical) fn recognize_library_look_reminder(
                     "effect.scry.reminder.cards",
                     "effect.surveil.reminder.cards",
                 ));
-                if expected_count == 1 {
+                if single {
                     cursor.consume("card")?;
                 } else {
                     let actual = recognize_numeric_expression(cursor, None)?;
-                    cursor.require(
-                        actual == NumericExpression::Atom(NumericAtom::Integer(expected_count)),
-                        same_count,
-                    )?;
+                    cursor.require(actual == *count, same_count)?;
                     cursor.consume("cards")?;
                 }
                 cursor.consume_phrase(&["of", "your", "library"])?;
@@ -325,19 +326,19 @@ pub(in crate::oracle::canonical) fn recognize_library_look_reminder(
                     "effect.scry.reminder.destination",
                     "effect.surveil.reminder.destination",
                 ));
-                match (action, expected_count) {
+                match (action, single) {
                     // Older printings: `. You may put that card on the
                     // bottom.`; current ones: `, then you may put that card
                     // on the bottom.` (CR 701.22a, the same single choice).
-                    (LibraryLookAction::Scry, 1) if cursor.peek() == Some(",") => cursor
+                    (LibraryLookAction::Scry, true) if cursor.peek() == Some(",") => cursor
                         .consume_phrase(&[
                             ",", "then", "you", "may", "put", "that", "card", "on", "the",
                             "bottom", ".",
                         ])?,
-                    (LibraryLookAction::Scry, 1) => cursor.consume_phrase(&[
+                    (LibraryLookAction::Scry, true) => cursor.consume_phrase(&[
                         ".", "you", "may", "put", "that", "card", "on", "the", "bottom", ".",
                     ])?,
-                    (LibraryLookAction::Surveil, 1) => {
+                    (LibraryLookAction::Surveil, true) => {
                         cursor.consume_phrase(&[".", "you", "may", "put"])?;
                         // Both printed wordings name the one looked-at card:
                         // `it` (current) and `that card` (older printings).

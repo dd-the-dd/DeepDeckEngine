@@ -5,10 +5,19 @@
 //! Payer        := "you" | "they" | PERFORMER | QUANTIFIED-PLAYER (refused)
 //! PERFORMER    := the shared performer subject (`its controller`, `that
 //!                 NOUN's controller`, `that player`, ...), bound by the
-//!                 guarded actions
+//!                 guarded actions or by the triggering event
+//! Payment      := CostSequence ("or" CostSequence)*
 //! CostSequence := payment actions conjugated for the payer, joined by "and"
 //! Condition    := Boolean list of the one condition language's atoms
 //! ```
+//!
+//! `they` / `that player` name the one player the guarded clause names: a
+//! declared player, the performer, the player in the guarded action's own
+//! player slot (the player who loses life, discards, sacrifices or is dealt
+//! the damage), each member of a quantified subject, or the triggering
+//! event's player when the clause names no other player. Alternative
+//! payments (`unless they sacrifice a permanent or discard a card`) let the
+//! payer choose one of them (CR 118.12); paying none leaves the actions.
 //!
 //! The sequence parent owns the frame: the guarded actions (those of the
 //! sentence after its last `then`), the sentence end and the scope of a
@@ -20,14 +29,16 @@
 use super::super::{MachineResult, OracleTokenCursor};
 use super::source_sacrifice::atomic_action::ActingSubject;
 use super::{
-    ConditionContext, ConditionNode, ConditionScope, CostListGrammar, ObjectPlayerRelation,
-    ObjectSubjectAntecedent, PaymentActionNode, PaymentObjectFilter, PaymentObjectsNode,
-    PerformerContext, PerformerNode, PermanentEffectReference, PlayerBinding, PlayerEffectSubject,
-    PlayerQuantifier, PlayerTargetBinding, ResolutionCostNode, TargetBinding,
-    conjugated_payment_action_starts, extend_scaled_mana_payment,
-    object_related_player_head_length, project_resolution_cost_sequence, quantified_player_head,
+    BoundPlayerReference, ConditionContext, ConditionNode, ConditionScope, CostListGrammar,
+    CostSequenceNode, DamageRecipientNode, LocalEffectNode, LocalPlayerReference,
+    ObjectPlayerRelation, ObjectSubjectAntecedent, PaymentActionNode, PaymentObjectFilter,
+    PaymentObjectsNode, PerformerContext, PerformerNode, PermanentEffectReference, PlayerBinding,
+    PlayerEffectSubject, PlayerQuantifier, PlayerTargetBinding, ResolutionCostNode, TargetBinding,
+    TargetSelector, TypedObservedEventObject, conjugated_payment_action_starts,
+    extend_scaled_mana_payment, object_related_player_head_length,
+    project_resolution_cost_sequence, quantified_player_head,
     recognize_boolean_condition_list_before_separator, recognize_condition_atom,
-    recognize_conjugated_cost_sequence, recognize_performer,
+    recognize_conjugated_cost_sequence, recognize_gapped_alternative_payment, recognize_performer,
 };
 
 /// The player who may pay. Each variant is a binding the guarded actions
@@ -49,14 +60,30 @@ pub(in crate::oracle::canonical) enum UnlessPayerNode {
     /// `its controller sacrifices a permanent unless they pay {1}`). The
     /// lowering reads the performer the guarded steps share.
     Performer,
+    /// `they` / `that player`: the one player the guarded action's own
+    /// player slot names (`that player loses 5 life unless they discard a
+    /// card`, `this enchantment deals 2 damage to that player unless they
+    /// pay {2}`). The lowering reads the player every guarded primitive acts
+    /// on and refuses steps that disagree.
+    ActingPlayer,
+    /// A player the binding environment names without the guarded actions
+    /// declaring it: the triggering event's player (`Whenever a player casts
+    /// a spell, counter it unless that player pays {3}`) or the controller of
+    /// the event's object or of the permanent the source is attached to
+    /// (`destroy that creature unless its controller pays {2}`).
+    Bound(BoundPlayerReference),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum UnlessClauseNode {
-    /// The guarded actions happen unless the payer pays the whole cost.
+    /// The guarded actions happen unless the payer pays the whole cost, or
+    /// the whole of one of the `alternatives` the payer chooses instead.
     Payment {
         payer: UnlessPayerNode,
         cost: ResolutionCostNode,
+        /// `or COST` payments the payer may choose instead (CR 118.12), in
+        /// written order. Empty for one payment.
+        alternatives: Vec<ResolutionCostNode>,
     },
     /// The guarded actions happen unless the condition holds at resolution.
     Condition(ConditionNode),
@@ -79,7 +106,11 @@ impl UnlessFrameNode {
             ..binding
         };
         let clause = match self.clause {
-            UnlessClauseNode::Payment { payer, cost } => UnlessClauseNode::Payment {
+            UnlessClauseNode::Payment {
+                payer,
+                cost,
+                alternatives,
+            } => UnlessClauseNode::Payment {
                 payer: match payer {
                     UnlessPayerNode::Controller => UnlessPayerNode::Controller,
                     UnlessPayerNode::ControllerOf(binding) => {
@@ -92,8 +123,13 @@ impl UnlessFrameNode {
                     }
                     UnlessPayerNode::QuantifiedPlayer => UnlessPayerNode::QuantifiedPlayer,
                     UnlessPayerNode::Performer => UnlessPayerNode::Performer,
+                    UnlessPayerNode::ActingPlayer => UnlessPayerNode::ActingPlayer,
+                    UnlessPayerNode::Bound(reference) => {
+                        UnlessPayerNode::Bound(shift_bound_player(reference, offset))
+                    }
                 },
                 cost,
+                alternatives,
             },
             condition @ UnlessClauseNode::Condition(_) => condition,
         };
@@ -102,6 +138,101 @@ impl UnlessFrameNode {
             end_effect: self.end_effect + offset,
             clause,
         }
+    }
+}
+
+/// A player reference whose program bindings move with the sequence.
+fn shift_bound_player(reference: BoundPlayerReference, offset: usize) -> BoundPlayerReference {
+    let shift_object = |object: PermanentEffectReference| match object {
+        PermanentEffectReference::Target(binding) => {
+            PermanentEffectReference::Target(TargetBinding {
+                effect_index: binding.effect_index + offset,
+                ..binding
+            })
+        }
+        other => other,
+    };
+    match reference {
+        BoundPlayerReference::Bound(PlayerBinding(index)) => {
+            BoundPlayerReference::Bound(PlayerBinding(index + offset))
+        }
+        BoundPlayerReference::ObjectRelation { relation, object } => {
+            BoundPlayerReference::ObjectRelation {
+                relation,
+                object: shift_object(object),
+            }
+        }
+        other => other,
+    }
+}
+
+/// What the guarded actions of an `unless` frame name, as the sequence
+/// parent proved it: the antecedents a payer may name (CR 118.12).
+#[derive(Clone, Debug, Default)]
+pub(in crate::oracle::canonical) struct UnlessGuardedActions {
+    /// The singular object target the guarded actions declared.
+    pub target: Option<TargetBinding>,
+    /// The player target the guarded actions declared.
+    pub player: Option<PlayerTargetBinding>,
+    /// The guarded action is one quantified player action whose population
+    /// `they` names.
+    pub quantified_subject: bool,
+    /// The guarded action is one action performed by a single player other
+    /// than the controller.
+    pub performed_subject: bool,
+    /// The guarded action is one action whose own player slot names one
+    /// player other than the controller (the player who loses life, draws,
+    /// discards, sacrifices, or is dealt the damage).
+    pub acting_player: bool,
+    /// The triggering event records exactly one player (CR 603.2).
+    pub event_player: bool,
+    /// The singular object of the guarded clause that is no declared target
+    /// (the event's object, the permanent the source is attached to): the
+    /// antecedent of `its controller` / `that creature's controller`.
+    pub event_object: Option<ObjectSubjectAntecedent>,
+    /// The one spell the guarded counter declared: `they` names its
+    /// controller, the clause's only player (`counter target spell an
+    /// opponent controls unless they pay {1}`).
+    pub countered_spell: Option<TargetBinding>,
+}
+
+/// True when the action's own player slot names one player other than the
+/// controller: the player who loses or gains life, performs a player action,
+/// or is dealt the damage. That player is the antecedent of an `unless`
+/// payer `they` / `that player`; the lowering reads the slot itself.
+pub(in crate::oracle::canonical) fn names_one_acting_player(effect: &LocalEffectNode) -> bool {
+    let single_player = |player: &LocalPlayerReference| match player {
+        LocalPlayerReference::Controller => false,
+        LocalPlayerReference::Bound(reference) => !matches!(
+            reference,
+            BoundPlayerReference::DefendingPlayer | BoundPlayerReference::ActingPlayer
+        ),
+        _ => true,
+    };
+    match effect {
+        LocalEffectNode::PlayerAction(action) => match &action.player {
+            PlayerEffectSubject::Controller => false,
+            PlayerEffectSubject::ObjectRelation { object, .. } => {
+                !matches!(object, PermanentEffectReference::TargetSet(_))
+            }
+            _ => true,
+        },
+        LocalEffectNode::LoseLife(life) => single_player(&life.player),
+        LocalEffectNode::TargetPlayerLife(_) => true,
+        LocalEffectNode::DealDamage(damage) => match &damage.recipient {
+            DamageRecipientNode::Player(player) => single_player(player),
+            DamageRecipientNode::BoundPlayer(reference) => !matches!(
+                reference,
+                BoundPlayerReference::DefendingPlayer | BoundPlayerReference::ActingPlayer
+            ),
+            DamageRecipientNode::Targets(targets) => matches!(
+                targets.slots.as_slice(),
+                [slot] if slot.cardinality.maximum == 1
+                    && matches!(slot.selector, TargetSelector::Player(_))
+            ),
+            _ => false,
+        },
+        _ => false,
     }
 }
 
@@ -119,6 +250,27 @@ pub(in crate::oracle::canonical) fn recognize_unless_clause(
     quantified_subject: bool,
     performed_subject: bool,
 ) -> MachineResult<UnlessClauseNode> {
+    recognize_guarded_unless_clause(
+        cursor,
+        &UnlessGuardedActions {
+            target,
+            player,
+            quantified_subject,
+            performed_subject,
+            ..UnlessGuardedActions::default()
+        },
+    )
+}
+
+/// [`recognize_unless_clause`] over every antecedent the guarded actions
+/// proved (`UnlessGuardedActions`).
+pub(in crate::oracle::canonical) fn recognize_guarded_unless_clause(
+    cursor: &mut OracleTokenCursor<'_>,
+    guarded: &UnlessGuardedActions,
+) -> MachineResult<UnlessClauseNode> {
+    let player = guarded.player;
+    let quantified_subject = guarded.quantified_subject;
+    let performed_subject = guarded.performed_subject;
     cursor.enter("sequence.unless.introducer");
     cursor.consume("unless")?;
     cursor.enter("sequence.unless.payer");
@@ -167,19 +319,35 @@ pub(in crate::oracle::canonical) fn recognize_unless_clause(
     } else if word(cursor, 0, "you") {
         cursor.consume("you")?;
         (UnlessPayerNode::Controller, ActingSubject::CONTROLLER)
-    } else if word(cursor, 0, "that") && word(cursor, 1, "player") {
+    } else if word(cursor, 0, "that") && word(cursor, 1, "player") && player.is_some() {
         cursor.enter("sequence.unless.payer.bound-player");
-        cursor.require(
-            player.is_some(),
-            "a player target declared by the guarded action",
-        )?;
         (
-            recognize_performed_payer(cursor, target, player)?,
+            recognize_performed_payer(cursor, guarded)?,
             ActingSubject::THIRD_SINGULAR,
         )
+    } else if word(cursor, 0, "that") && word(cursor, 1, "player") {
+        // `that player` names the one player of the guarded clause: each
+        // member of its quantified subject, the player its own player slot
+        // names, or the triggering event's player (CR 603.2).
+        cursor.enter("sequence.unless.payer.bound-player");
+        let payer = if quantified_subject {
+            UnlessPayerNode::QuantifiedPlayer
+        } else if guarded.acting_player {
+            UnlessPayerNode::ActingPlayer
+        } else {
+            cursor.require(
+                guarded.event_player,
+                "a player target declared by the guarded action",
+            )?;
+            recognize_performed_payer(cursor, guarded)?
+        };
+        if payer == UnlessPayerNode::QuantifiedPlayer || payer == UnlessPayerNode::ActingPlayer {
+            cursor.consume_phrase(&["that", "player"])?;
+        }
+        (payer, ActingSubject::THIRD_SINGULAR)
     } else if object_related_player_head_length(cursor).is_some() {
         (
-            recognize_performed_payer(cursor, target, player)?,
+            recognize_performed_payer(cursor, guarded)?,
             ActingSubject::THIRD_SINGULAR,
         )
     } else if word(cursor, 0, "they") && !quantified_subject && player.is_some() {
@@ -198,6 +366,25 @@ pub(in crate::oracle::canonical) fn recognize_unless_clause(
         cursor.enter("sequence.unless.payer.performer");
         cursor.consume("they")?;
         (UnlessPayerNode::Performer, ActingSubject::THIRD_PLURAL)
+    } else if word(cursor, 0, "they") && !quantified_subject && guarded.acting_player {
+        // `that player loses 5 life unless they discard a card`, `Mogis
+        // deals 2 damage to that player unless they sacrifice a creature`:
+        // `they` names the player the guarded action acts on.
+        cursor.enter("sequence.unless.payer.acting-player");
+        cursor.consume("they")?;
+        (UnlessPayerNode::ActingPlayer, ActingSubject::THIRD_PLURAL)
+    } else if word(cursor, 0, "they")
+        && !quantified_subject
+        && let Some(spell) = guarded.countered_spell
+    {
+        // `counter target spell an opponent controls unless they pay {1}`:
+        // the countered spell's controller is the clause's only player.
+        cursor.enter("sequence.unless.payer.spell-controller");
+        cursor.consume("they")?;
+        (
+            UnlessPayerNode::ControllerOf(spell),
+            ActingSubject::THIRD_PLURAL,
+        )
     } else if word(cursor, 0, "they") {
         cursor.enter("sequence.unless.payer.quantified-player");
         cursor.require(
@@ -226,6 +413,49 @@ pub(in crate::oracle::canonical) fn recognize_unless_clause(
             "an `unless` payer (`you`, `its controller`, a bound `that player`) or a state condition",
         ));
     };
+    let verb_start = cursor.position();
+    let cost = recognize_unless_payment(cursor, payer, form)?;
+    // `unless they sacrifice a permanent or discard a card`: each written
+    // alternative is a whole payment of the same payer (CR 118.12). One
+    // action's alternative may elide its verb (`pays {1} or 1 life`).
+    let single_action = !matches!(cost, ResolutionCostNode::Sequence(_));
+    let mut alternatives = Vec::new();
+    while word(cursor, 0, "or") {
+        cursor.enter("sequence.unless.alternative-payment");
+        let slot = cursor.checkpoint();
+        cursor.consume("or")?;
+        let gapped = if single_action {
+            recognize_gapped_alternative_payment(cursor, form, verb_start, slot)?
+        } else {
+            None
+        };
+        alternatives.push(match gapped {
+            Some(action) => project_unless_payment(
+                cursor,
+                payer,
+                CostSequenceNode {
+                    costs: vec![action],
+                    connectors: Vec::new(),
+                },
+            )?,
+            None => recognize_unless_payment(cursor, payer, form)?,
+        });
+    }
+    cursor.enter("sequence.unless.complete");
+    Ok(UnlessClauseNode::Payment {
+        payer,
+        cost,
+        alternatives,
+    })
+}
+
+/// One payment of the payer: payment actions conjugated for it, joined by
+/// `and`, projected onto the resolution cost program.
+fn recognize_unless_payment(
+    cursor: &mut OracleTokenCursor<'_>,
+    payer: UnlessPayerNode,
+    form: ActingSubject,
+) -> MachineResult<ResolutionCostNode> {
     cursor.enter("sequence.unless.payment-action");
     cursor.require(
         conjugated_payment_action_starts(cursor, form),
@@ -239,6 +469,16 @@ pub(in crate::oracle::canonical) fn recognize_unless_clause(
         },
         form,
     )?;
+    project_unless_payment(cursor, payer, sequence)
+}
+
+/// Checks the payer's own objects and projects the payment actions onto the
+/// resolution cost program.
+fn project_unless_payment(
+    cursor: &mut OracleTokenCursor<'_>,
+    payer: UnlessPayerNode,
+    sequence: CostSequenceNode<PaymentActionNode>,
+) -> MachineResult<ResolutionCostNode> {
     if payer != UnlessPayerNode::Controller {
         cursor.enter("sequence.unless.payer-relative-objects");
         cursor.require(
@@ -248,9 +488,7 @@ pub(in crate::oracle::canonical) fn recognize_unless_clause(
     }
     let cost = project_resolution_cost_sequence(cursor, sequence)?;
     // `pays {1} for each ...`, `pays {2} plus an additional {1} for each ...`.
-    let cost = extend_scaled_mana_payment(cursor, cost)?;
-    cursor.enter("sequence.unless.complete");
-    Ok(UnlessClauseNode::Payment { payer, cost })
+    extend_scaled_mana_payment(cursor, cost)
 }
 
 /// A payer named by the shared performer subject (`its controller`, `that
@@ -260,17 +498,22 @@ pub(in crate::oracle::canonical) fn recognize_unless_clause(
 /// explicitly instead of approximating.
 fn recognize_performed_payer(
     cursor: &mut OracleTokenCursor<'_>,
-    target: Option<TargetBinding>,
-    player: Option<PlayerTargetBinding>,
+    guarded: &UnlessGuardedActions,
 ) -> MachineResult<UnlessPayerNode> {
     let context = PerformerContext {
-        player_antecedent: player.map(|binding| PlayerBinding(binding.effect_index)),
-        event_player: false,
+        player_antecedent: guarded
+            .player
+            .map(|binding| PlayerBinding(binding.effect_index)),
+        // Without a declared player, `that player` is the event's (CR 603.2).
+        event_player: guarded.event_player && guarded.player.is_none(),
         defending_player: false,
-        object_antecedent: target.map(|binding| ObjectSubjectAntecedent {
-            reference: PermanentEffectReference::Target(binding),
-            selector: None,
-        }),
+        object_antecedent: guarded
+            .target
+            .map(|binding| ObjectSubjectAntecedent {
+                reference: PermanentEffectReference::Target(binding),
+                selector: None,
+            })
+            .or_else(|| guarded.event_object.clone()),
         object_player_antecedent: None,
         player_set_antecedent: None,
         performance_producer: None,
@@ -288,6 +531,21 @@ fn recognize_performed_payer(
             relation: ObjectPlayerRelation::Controller,
             object: PermanentEffectReference::Target(binding),
         }) => Ok(UnlessPayerNode::ControllerOf(binding)),
+        // The triggering event's player (CR 603.2).
+        PerformerNode::Player(PlayerEffectSubject::EventPlayer) => {
+            Ok(UnlessPayerNode::Bound(BoundPlayerReference::EventPlayer))
+        }
+        // The controller of the event's object or of the permanent the
+        // source is attached to (CR 109.4), read on resolution.
+        PerformerNode::Player(PlayerEffectSubject::ObjectRelation {
+            relation: ObjectPlayerRelation::Controller,
+            object:
+                object @ (PermanentEffectReference::Observed(TypedObservedEventObject::EventPermanent)
+                | PermanentEffectReference::Attached(_)),
+        }) => Ok(UnlessPayerNode::Bound(BoundPlayerReference::ObjectRelation {
+            relation: ObjectPlayerRelation::Controller,
+            object,
+        })),
         _ => Err(cursor.fail(
             "an `unless` payer with a lowering (the controller of a declared target, or a declared player)",
         )),
