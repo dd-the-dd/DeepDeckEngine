@@ -3584,12 +3584,25 @@ fn recognize_effect_sequence_attempt_scoped(
                                 Some(LocalEffectNode::Performed(node))
                                     if node.performer.single_player()
                             );
+                        // `counter that spell or ability unless its controller
+                        // pays`: the guarded counter's object is the stack
+                        // object the triggering event records.
+                        let event_stack_object = matches!(
+                            memory.effects.last(),
+                            Some(LocalEffectNode::CounterSpell(counter))
+                                if counter.event_spell
+                                    || matches!(
+                                        counter.bound,
+                                        Some(super::BoundStackObjectNode::TargetingStackObject { .. })
+                                    )
+                        );
                         let clause = super::recognize_unless_clause(
                             cursor,
                             target,
                             player,
                             quantified_subject,
                             performed_subject,
+                            event_stack_object,
                         )?;
                         memory.unless.push(super::UnlessFrameNode {
                             first_effect,
@@ -3792,6 +3805,11 @@ fn alternative_chooser_is_explicit(effect: &LocalEffectNode) -> bool {
 fn guarded_singular_target(memory: &SequenceMemory, first_effect: usize) -> Option<TargetBinding> {
     let effect_index = memory.effects.len().checked_sub(1)?;
     if let Some(LocalEffectNode::CounterSpell(counter)) = memory.effects.last() {
+        // `counter that spell unless its controller pays`: the earlier
+        // declaration the counter restates.
+        if let Some(super::BoundStackObjectNode::DeclaredTarget { binding, .. }) = &counter.bound {
+            return Some(*binding);
+        }
         return (counter.target.slots.len() == 1
             && counter.target.slots[0].cardinality.maximum == 1)
             .then_some(TargetBinding {

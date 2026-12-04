@@ -49,6 +49,16 @@ pub(in crate::oracle::canonical) enum UnlessPayerNode {
     /// `its controller sacrifices a permanent unless they pay {1}`). The
     /// lowering reads the performer the guarded steps share.
     Performer,
+    /// `its controller` after a guarded counter of the stack object the
+    /// triggering event records (`Whenever this creature becomes the target
+    /// of a spell or ability an opponent controls, counter that spell or
+    /// ability unless its controller pays {2}`, CR 110.2, 603.2): the
+    /// controller of that event stack object.
+    EventStackObjectController,
+    /// `that player` naming the one player the triggering event records
+    /// when the program declared no player (`Whenever a player casts a
+    /// spell, counter it unless that player pays {X}`, CR 603.2).
+    EventPlayer,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,6 +102,10 @@ impl UnlessFrameNode {
                     }
                     UnlessPayerNode::QuantifiedPlayer => UnlessPayerNode::QuantifiedPlayer,
                     UnlessPayerNode::Performer => UnlessPayerNode::Performer,
+                    UnlessPayerNode::EventStackObjectController => {
+                        UnlessPayerNode::EventStackObjectController
+                    }
+                    UnlessPayerNode::EventPlayer => UnlessPayerNode::EventPlayer,
                 },
                 cost,
             },
@@ -111,13 +125,16 @@ impl UnlessFrameNode {
 /// `quantified_subject` is true when the guarded action is one quantified
 /// player action whose population `they` names; `performed_subject` is true
 /// when the guarded action is one action performed by a single player other
-/// than the controller, whom `they` names.
+/// than the controller, whom `they` names. `event_stack_object` is true when
+/// the last guarded action counters the stack object the triggering event
+/// records, which `its` then names.
 pub(in crate::oracle::canonical) fn recognize_unless_clause(
     cursor: &mut OracleTokenCursor<'_>,
     target: Option<TargetBinding>,
     player: Option<PlayerTargetBinding>,
     quantified_subject: bool,
     performed_subject: bool,
+    event_stack_object: bool,
 ) -> MachineResult<UnlessClauseNode> {
     cursor.enter("sequence.unless.introducer");
     cursor.consume("unless")?;
@@ -167,6 +184,27 @@ pub(in crate::oracle::canonical) fn recognize_unless_clause(
     } else if word(cursor, 0, "you") {
         cursor.consume("you")?;
         (UnlessPayerNode::Controller, ActingSubject::CONTROLLER)
+    } else if word(cursor, 0, "its")
+        && word(cursor, 1, "controller")
+        && target.is_none()
+        && event_stack_object
+    {
+        // The guarded counter's object is the event's stack object; no
+        // declared object competes for `its` (CR 608.2c).
+        cursor.enter("sequence.unless.payer.event-stack-controller");
+        cursor.consume_phrase(&["its", "controller"])?;
+        (
+            UnlessPayerNode::EventStackObjectController,
+            ActingSubject::THIRD_SINGULAR,
+        )
+    } else if word(cursor, 0, "that")
+        && word(cursor, 1, "player")
+        && player.is_none()
+        && event_player_names_payer(cursor)
+    {
+        cursor.enter("sequence.unless.payer.event-player");
+        cursor.consume_phrase(&["that", "player"])?;
+        (UnlessPayerNode::EventPlayer, ActingSubject::THIRD_SINGULAR)
     } else if word(cursor, 0, "that") && word(cursor, 1, "player") {
         cursor.enter("sequence.unless.payer.bound-player");
         cursor.require(
@@ -251,6 +289,18 @@ pub(in crate::oracle::canonical) fn recognize_unless_clause(
     let cost = extend_scaled_mana_payment(cursor, cost)?;
     cursor.enter("sequence.unless.complete");
     Ok(UnlessClauseNode::Payment { payer, cost })
+}
+
+/// `that player` names the event's player: the triggering event records
+/// exactly one player and no player of the program or of the clause is a
+/// nearer antecedent (CR 603.2, 608.2c).
+fn event_player_names_payer(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor.binding_environment().is_some_and(|environment| {
+        environment.frame.event_player
+            && environment.player.is_none()
+            && environment.player_target.is_none()
+            && environment.players.is_none()
+    })
 }
 
 /// A payer named by the shared performer subject (`its controller`, `that
