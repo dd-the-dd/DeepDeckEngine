@@ -1210,11 +1210,7 @@ fn read_object_predicates(
                         KeywordAtomNode::Ward { cost } => json!({
                             "kind": "grantWard",
                             "objects": objects.clone(),
-                            "cost": lower_payable_resource_payment(
-                                cursor,
-                                &cost,
-                                ResourcePaymentPayer::WardTargetingPlayer,
-                            )?,
+                            "cost": lower_ward_cost(cursor, &cost)?,
                         }),
                         KeywordAtomNode::Protection { qualities } => json!({
                             "kind": "grantProtection",

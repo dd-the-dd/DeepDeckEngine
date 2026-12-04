@@ -61,11 +61,7 @@ pub(in crate::oracle::canonical) fn parse_promoted_simple_keyword(
                 }
                 KeywordAtomNode::Ward { cost } => json!({
                     "kind": "ward",
-                    "cost": lower_payable_resource_payment(
-                        &cursor,
-                        &cost,
-                        ResourcePaymentPayer::WardTargetingPlayer,
-                    )?,
+                    "cost": lower_ward_cost(&cursor, &cost)?,
                 }),
                 KeywordAtomNode::Protection { qualities } => json!({
                     "kind": "protection",

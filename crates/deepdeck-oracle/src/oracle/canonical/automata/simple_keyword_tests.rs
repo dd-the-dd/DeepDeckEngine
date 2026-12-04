@@ -1,6 +1,8 @@
 use crate::oracle::syntax::recognize_entities;
 
-use super::super::{GrantedKeyword, KeywordAtomNode, ResourcePaymentNode};
+use super::super::{
+    GrantedKeyword, KeywordAtomNode, ResolutionCostNode, ResourcePaymentNode, WardCostNode,
+};
 use super::{OracleTokenCursor, recognize_standalone_keyword_ability};
 
 fn recognize(text: &str) -> super::super::super::MachineResult<Vec<KeywordAtomNode>> {
@@ -132,7 +134,8 @@ fn ward_reminder_validates_its_typed_subject_and_printed_cost() {
     assert_eq!(keywords.len(), 2);
     match &keywords[1] {
         KeywordAtomNode::Ward {
-            cost: ResourcePaymentNode::Mana(cost),
+            cost:
+                WardCostNode::Program(ResolutionCostNode::Payment(ResourcePaymentNode::Mana(cost))),
         } => assert_eq!(cost.as_oracle_cost(), "{2}"),
         actual => panic!("expected typed Ward atom, got {actual:?}"),
     }
@@ -201,7 +204,8 @@ fn mana_ward_is_a_typed_atom_inside_the_shared_list() {
     );
     match &keywords[3] {
         KeywordAtomNode::Ward {
-            cost: ResourcePaymentNode::Mana(cost),
+            cost:
+                WardCostNode::Program(ResolutionCostNode::Payment(ResourcePaymentNode::Mana(cost))),
         } => assert_eq!(cost.as_oracle_cost(), "{2}"),
         actual => panic!("expected typed Ward atom, got {actual:?}"),
     }

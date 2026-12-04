@@ -708,11 +708,7 @@ pub(in crate::oracle::canonical) fn parse_loyalty_effect_program(
     if draft.rule.get("declaration").is_none() {
         draft.rule["declaration"] = json!({ "kind": "castingDeclaration", "decisions": [] });
     }
-    draft.rule["costs"] = json!([{
-        "kind": "payLoyalty",
-        "object": self_ref(),
-        "amount": integer(cost.delta),
-    }]);
+    draft.rule["costs"] = json!([lower_loyalty_cost(cost)]);
     draft.rule["activationCondition"] = json!({ "kind": "sorceryTiming" });
     draft.rule["activationLimit"] = json!({ "kind": "oncePerTurn", "id": "loyaltyAbility" });
     draft

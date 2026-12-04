@@ -78,8 +78,13 @@ pub(in crate::engine) fn protection_ability_supported(value: &Value) -> bool {
     value_kind(value) == Some("protection") && protection_qualities_supported(&value["from"])
 }
 
+/// CR 702.21a: the targeting player pays the Ward cost as the trigger
+/// resolves, so a written cost sequence (`Ward—Sacrifice a creature and pay
+/// 2 life.`) is the one resolution `CostProgram` an `unless` payment uses.
 pub(in crate::engine) fn ward_ability_supported(value: &Value) -> bool {
-    value_kind(value) == Some("ward") && cost_supported(&value["cost"])
+    value_kind(value) == Some("ward")
+        && (cost_supported(&value["cost"])
+            || super::super::resolution_costs::cost_program_supported(&value["cost"]))
 }
 
 pub(in crate::engine) fn conditional_flash_ability_supported(value: &Value) -> bool {

@@ -292,6 +292,7 @@ mod typecycling;
 mod typed_target_reference;
 mod unless_clause;
 mod verb_lexicon;
+mod ward_cost;
 mod where_x_definition;
 mod zone_change_until;
 mod zone_list;
@@ -580,6 +581,7 @@ pub(super) use typecycling::*;
 pub(super) use typed_target_reference::*;
 pub(super) use unless_clause::*;
 pub(super) use verb_lexicon::*;
+pub(super) use ward_cost::*;
 pub(super) use where_x_definition::*;
 pub(super) use zone_change_until::*;
 pub(super) use zone_list::*;
@@ -2032,9 +2034,13 @@ impl PayLifeCostNode {
     }
 }
 
+/// The signed loyalty change of a loyalty ability (CR 606.4): a literal, or
+/// `−X`, whose X the activating player announces (CR 107.3a, 602.2b) and
+/// the engine bounds by the loyalty counters the permanent can lose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::oracle::canonical) struct LoyaltyCostNode {
-    pub delta: i64,
+pub(in crate::oracle::canonical) enum LoyaltyCostNode {
+    Literal(i64),
+    MinusX,
 }
 
 pub(super) use crate::oracle::characteristic_vocabulary::CardColor;

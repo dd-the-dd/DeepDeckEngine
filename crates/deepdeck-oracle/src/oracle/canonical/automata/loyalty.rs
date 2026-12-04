@@ -27,14 +27,22 @@ pub(in crate::oracle::canonical) fn recognize_loyalty_cost(
         .peek_token()
         .cloned()
         .ok_or_else(|| cursor.fail("a literal loyalty magnitude"))?;
+    if token.raw == "X" {
+        // CR 107.3a, 602.2b: `-X` removes the number of loyalty counters the
+        // activating player announces. A gained variable loyalty has no
+        // printed form and no announcement bound, so it fails here.
+        cursor.enter("cost.loyalty.variable");
+        cursor.require(sign < 0, "`-X` (a variable loyalty cost removes counters)")?;
+        cursor.advance_to(token_index + 1)?;
+        cursor.enter("cost.loyalty.complete");
+        return Ok(LoyaltyCostNode::MinusX);
+    }
     let magnitude = parse_number_word(&token.raw)
         .filter(|value| *value >= 0)
         .ok_or_else(|| cursor.fail("a nonnegative literal loyalty magnitude"))?;
     cursor.advance_to(token_index + 1)?;
     cursor.enter("cost.loyalty.complete");
-    Ok(LoyaltyCostNode {
-        delta: sign * magnitude,
-    })
+    Ok(LoyaltyCostNode::Literal(sign * magnitude))
 }
 
 #[cfg(test)]
