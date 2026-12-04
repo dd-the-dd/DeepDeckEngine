@@ -522,6 +522,7 @@ fn recognize_counted_collection(
             return Ok(NumericExpression::CountQuery(Box::new(departed)));
         }
     };
+    let mut query = query;
     let exclude_source = query.exclude_source;
     // CR 110.1: `on the battlefield` names every permanent there, whoever
     // controls it. The explicit zone anchors a nominal head such as `Elves`.
@@ -536,7 +537,29 @@ fn recognize_counted_collection(
             });
     if explicit_battlefield {
         cursor.enter("numeric.for-each.battlefield");
+        // The number of the counted noun, read on the word before the zone
+        // (`creature on the battlefield`): a relative clause after the zone
+        // agrees with it.
+        let plural_head = cursor.position().checked_sub(1).is_some_and(|previous| {
+            cursor
+                .token_slice(previous, previous + 1)
+                .first()
+                .is_some_and(|token| {
+                    super::atom_surface_number(&token.raw, Some("on"))
+                        == Some(super::GrammaticalNumber::Plural)
+                })
+        });
         cursor.consume_phrase(&["on", "the", "battlefield"])?;
+        // `for each other creature on the battlefield with flying` / `named
+        // NAME`: the postnominal list of the counted noun continues after the
+        // zone item its parent read (the shared continuation, CR 400.1).
+        cursor.enter("numeric.for-each.battlefield.postnominal");
+        query.predicate = continue_unrelated_predicate(
+            cursor,
+            ObjectQueryContext::ORDINARY,
+            query.predicate,
+            plural_head,
+        )?;
     }
     cursor.require(
         query.denotes_battlefield_permanents()

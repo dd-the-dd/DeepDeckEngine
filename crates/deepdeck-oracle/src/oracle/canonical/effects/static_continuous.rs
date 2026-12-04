@@ -1018,6 +1018,9 @@ fn read_object_predicates(
     let mut modifiers = Vec::new();
     let mut granted = Vec::new();
     let mut changes_types = false;
+    // A color-setting predicate (CR 105.3): its reminder (`It's still an
+    // artifact.`) restates the object's other characteristics.
+    let mut changes_colors = false;
     let mut goaded = false;
     // `This effect doesn't remove this Aura|Auras.` after a protection grant.
     let mut spared_auras: Option<&'static str> = None;
@@ -1030,13 +1033,28 @@ fn read_object_predicates(
     // read without a pronoun; `It's a Dragon …`: the copula is contracted.
     let mut possessed_start = subject.possessive;
     let mut contracted_copula = subject.contracted_copula;
+    // `has vigilance if it's white, hexproof if it's blue, …`: a series of
+    // conditional predicates, each its own sentence gated by its own
+    // condition (CR 611.3a). A gapped member reuses the previous verb.
+    let continuation = ContinuationSubject {
+        number: subject_number,
+        source_subject,
+        attached_subject,
+        distributed_subject,
+    };
+    let mut previous_head: Option<StaticPredicateHead> = None;
+    let mut gapped_head: Option<StaticPredicateHead> = None;
+    let mut conditional_series: Vec<usize> = Vec::new();
     loop {
         cursor.enter("static.continuous.predicate");
         let verb = cursor
             .peek()
             .map(str::to_ascii_lowercase)
             .ok_or_else(|| cursor.fail("a continuous predicate"))?;
-        let head = if possessed_start {
+        let gapped = gapped_head.is_some();
+        let head = if let Some(head) = gapped_head.take() {
+            Some(head)
+        } else if possessed_start {
             possessed_start = false;
             Some(StaticPredicateHead::PossessedAbilities)
         } else if contracted_copula {
@@ -1049,6 +1067,7 @@ fn read_object_predicates(
             !subject.source_bound_amounts || matches!(head, Some(StaticPredicateHead::Combat)),
             "a combat restriction, the one predicate that binds the subject's source-relative amount",
         )?;
+        previous_head = head;
         match head {
             Some(StaticPredicateHead::Combat) => {
                 // The shared combat clause (CR 508.1c-d, 509.1b-c) lowers on
@@ -1072,7 +1091,9 @@ fn read_object_predicates(
                 }
             }
             Some(StaticPredicateHead::ModifyStats) => {
-                cursor.consume(&verb)?;
+                if !gapped {
+                    cursor.consume(&verb)?;
+                }
                 *committed = true;
                 if word_in(cursor.peek(), &["an"]) && word_in(cursor.peek_ahead(1), &["additional"])
                 {
@@ -1153,7 +1174,9 @@ fn read_object_predicates(
                     }
                 }
             }
-            Some(StaticPredicateHead::Grant) if word_in(cursor.peek_ahead(1), &["base"]) => {
+            Some(StaticPredicateHead::Grant)
+                if !gapped && word_in(cursor.peek_ahead(1), &["base"]) =>
+            {
                 // `have base power and [base] toughness (P/T | each equal to
                 // POSS PROPERTY)` (CR 613.4b, layer 7b).
                 cursor.consume(&verb)?;
@@ -1167,7 +1190,9 @@ fn read_object_predicates(
                 modifiers.push(read_base_stats_value(cursor, objects, subject_number)?);
             }
             Some(StaticPredicateHead::Grant) => {
-                cursor.consume(&verb)?;
+                if !gapped {
+                    cursor.consume(&verb)?;
+                }
                 *committed = true;
                 cursor.enter("static.continuous.keywords");
                 let grantee = granted_type_line(subject_predicate.as_ref());
@@ -1243,6 +1268,23 @@ fn read_object_predicates(
                     modifiers
                         .push(json!({ "kind": "goadAttachedPermanent", "attachment": self_ref() }));
                     goaded = true;
+                } else if word_in(cursor.peek(), &["also"]) {
+                    // `is also a Cleric, Rogue, Warrior, and Wizard` (CR
+                    // 205.1b): `also` retains every prior type; the series
+                    // of type nouns is one additive change.
+                    cursor.enter("static.continuous.also-type");
+                    *committed = true;
+                    cursor.consume("also")?;
+                    let change = read_additive_type_series(cursor, number)?;
+                    let lands = subject_predicate.as_ref().is_some_and(|predicate| {
+                        predicate.guarantees_card_type(ObjectCardType::Land)
+                    });
+                    cursor.enter("static.continuous.also-type.lowering");
+                    modifiers.extend(
+                        lower_continuous_type_change(objects, lands, &change)
+                            .map_err(|expected| cursor.fail(expected))?,
+                    );
+                    changes_types = true;
                 } else if all_creature_types_follow(cursor) {
                     // CR 205.3m: every creature type, in the creature
                     // subtype class (layer 4); the objects keep their card
@@ -1264,13 +1306,17 @@ fn read_object_predicates(
                 } else if word_in(cursor.peek(), &["the"])
                     && word_in(cursor.peek_ahead(1), &["chosen"])
                 {
-                    modifiers.push(read_chosen_type_addition(
-                        cursor, objects, number, committed,
-                    )?);
-                    changes_types = true;
+                    let modifier = read_chosen_type_addition(cursor, objects, number, committed)?;
+                    if modifier["kind"] == "setStoredColor" {
+                        changes_colors = true;
+                    } else {
+                        changes_types = true;
+                    }
+                    modifiers.push(modifier);
                 } else if let Some(modifier) =
                     read_optional_color_predicate(cursor, objects, committed)?
                 {
+                    changes_colors = true;
                     modifiers.push(modifier);
                 } else if let Some(statistics) = read_bare_power_toughness_copula(cursor) {
                     // `Enchanted creature is 1/1.`: a power and toughness
@@ -1522,7 +1568,8 @@ fn read_object_predicates(
             break;
         }
         if quoted_sentence_just_closed(cursor) {
-            match read_continuation_start(cursor, &mut sentences, &modifiers, subject_number)? {
+            match read_continuation_start(cursor, &mut sentences, &modifiers, input, continuation)?
+            {
                 Some(contracted) => {
                     contracted_copula = contracted;
                     continue;
@@ -1561,9 +1608,34 @@ fn read_object_predicates(
                     attached_subject,
                     distributed_subject,
                 )?);
+                if let Some((width, gapped_member)) =
+                    conditional_series_member_at(cursor, previous_head, subject_predicate)
+                {
+                    // `, [and] MEMBER CONDITION`: the next member of a
+                    // series of conditional predicates opens its own
+                    // sentence; it must state its own condition.
+                    cursor.enter("static.continuous.conditional-series");
+                    cursor.advance_to(cursor.position() + width)?;
+                    sentences.push(StaticSentence {
+                        first_modifier: modifiers.len(),
+                        condition: None,
+                        kind: ContinuationKind::Plain,
+                    });
+                    conditional_series.push(sentences.len() - 1);
+                    if gapped_member {
+                        gapped_head = previous_head;
+                    }
+                    continue;
+                }
                 cursor.enter("static.continuous.trailing-condition.terminator");
                 cursor.consume(".")?;
-                match read_continuation_start(cursor, &mut sentences, &modifiers, subject_number)? {
+                match read_continuation_start(
+                    cursor,
+                    &mut sentences,
+                    &modifiers,
+                    input,
+                    continuation,
+                )? {
                     Some(contracted) => contracted_copula = contracted,
                     None => break,
                 }
@@ -1574,7 +1646,13 @@ fn read_object_predicates(
                     cursor.require(spared_auras.is_none(), "one Aura exception")?;
                     spared_auras = Some(read_protection_aura_exception(cursor)?);
                 }
-                match read_continuation_start(cursor, &mut sentences, &modifiers, subject_number)? {
+                match read_continuation_start(
+                    cursor,
+                    &mut sentences,
+                    &modifiers,
+                    input,
+                    continuation,
+                )? {
                     Some(contracted) => contracted_copula = contracted,
                     None => break,
                 }
@@ -1605,10 +1683,27 @@ fn read_object_predicates(
     let conditioned = sentences
         .iter()
         .any(|sentence| sentence.condition.is_some());
+    // `loses all abilities (Mutating onto the creature won't give it new
+    // abilities. …)` restates CR 613.1f; `modified creatures (Equipment,
+    // Auras you control, and counters are modifications.)` restates the
+    // term's definition (CR 700.9). Neither reminder has rules meaning.
+    let loses_abilities = modifiers.iter().any(|modifier| {
+        matches!(
+            modifier["kind"].as_str(),
+            Some("loseAllAbilities" | "loseAllAbilitiesExcept")
+        )
+    });
+    let defines_modified = cursor
+        .token_slice(0, cursor.position())
+        .iter()
+        .any(|token| token.raw.eq_ignore_ascii_case("modified"));
     if (!granted.is_empty()
         || changes_types
+        || changes_colors
         || goaded
         || conditioned
+        || loses_abilities
+        || defines_modified
         || reads_mana_value_parity(&modifiers))
         && cursor.peek() == Some("(")
     {
@@ -1620,6 +1715,13 @@ fn read_object_predicates(
         // wordings (136 abilities).
         read_closing_reminder(cursor)?;
     }
+    cursor.enter("static.continuous.conditional-series.condition");
+    cursor.require(
+        conditional_series
+            .iter()
+            .all(|index| sentences[*index].condition.is_some()),
+        "a condition of its own for each member of a series of conditional predicates",
+    )?;
     cursor.enter("static.continuous.complete");
     cursor.finish()?;
     fold_distributed_conditions(cursor, &mut modifiers, &mut sentences)?;
@@ -1734,16 +1836,32 @@ fn fold_distributed_conditions(
     Ok(())
 }
 
-/// After a sentence's period: `Otherwise, PREDICATES`, or a pronoun of the
-/// same subject followed by a predicate (`It has flying.`, `Its activated
-/// abilities …`, `It's a Dragon …`). Returns whether the copula was
-/// contracted into the pronoun, or `None` when no continuation follows.
+/// What a continuation sentence needs to know about its subject: the
+/// subject's number, whether the subject is the source (restated by name),
+/// and the subject roles a leading condition's `it` may denote.
+#[derive(Clone, Copy)]
+struct ContinuationSubject {
+    number: TypeChangeNumber,
+    source_subject: bool,
+    attached_subject: bool,
+    distributed_subject: bool,
+}
+
+/// After a sentence's period: `Otherwise, PREDICATES`, or the same subject
+/// followed by a predicate (`It has flying.`, `Its activated abilities …`,
+/// `It's a Dragon …`, `They also have vigilance`, the source restated by its
+/// name), optionally after a leading gate of that sentence (`As long as it's
+/// red, it has trample.`, `If it's a Warrior, it gets +2/+1 instead.`, CR
+/// 611.3a). Returns whether the copula was contracted into the pronoun, or
+/// `None` when no continuation follows.
 fn read_continuation_start(
     cursor: &mut OracleTokenCursor<'_>,
     sentences: &mut Vec<StaticSentence>,
     modifiers: &[Value],
-    number: TypeChangeNumber,
+    input: &AbilityInput<'_>,
+    subject: ContinuationSubject,
 ) -> MachineResult<Option<bool>> {
+    let number = subject.number;
     let first_modifier = modifiers.len();
     if word_in(cursor.peek(), &["otherwise"]) && cursor.peek_ahead(1) == Some(",") {
         cursor.enter("static.continuous.otherwise");
@@ -1754,23 +1872,41 @@ fn read_continuation_start(
             condition: None,
             kind: ContinuationKind::Otherwise,
         });
-        let contracted = read_continuation_pronoun(cursor, number)?;
+        let contracted = read_continuation_pronoun(cursor, input, subject)?;
         return Ok(Some(contracted));
     }
-    let (pronoun, possessive, contraction) = match number {
-        TypeChangeNumber::Singular => ("it", "its", "it's"),
-        TypeChangeNumber::Plural => ("they", "their", "they're"),
-    };
-    let mut ahead = cursor.clone();
-    let continues = if word_in(ahead.peek(), &[pronoun]) {
-        ahead.advance_to(ahead.position() + 1).is_ok() && static_predicate_head(&ahead).is_some()
-    } else if word_in(ahead.peek(), &[contraction]) {
-        true
-    } else {
-        word_in(ahead.peek(), &[possessive])
-            && static_predicate_head(&ahead) == Some(StaticPredicateHead::PossessiveAbilities)
-    };
-    if !continues {
+    if as_long_as_starts(cursor)
+        || (word_in(cursor.peek(), &["if"]) && !word_in(cursor.peek_ahead(1), &["able"]))
+    {
+        // `As long as C, SUBJECT PREDICATES.`: the sentence's own gate, read
+        // by the same condition reader as a trailing gate. The sentence is
+        // this subject's only when its subject follows the comma.
+        let mut trial = cursor.clone();
+        trial.enter("static.continuous.continuation.leading-condition");
+        let condition = read_trailing_condition(
+            &mut trial,
+            input,
+            subject.source_subject,
+            subject.attached_subject,
+            subject.distributed_subject,
+        )?;
+        if trial.peek() != Some(",") {
+            return Ok(None);
+        }
+        trial.advance_to(trial.position() + 1)?;
+        if !continuation_subject_follows(&trial, input, subject) {
+            return Ok(None);
+        }
+        *cursor = trial;
+        cursor.enter("static.continuous.continuation");
+        sentences.push(StaticSentence {
+            first_modifier,
+            condition: Some(condition),
+            kind: ContinuationKind::Plain,
+        });
+        return read_continuation_pronoun(cursor, input, subject).map(Some);
+    }
+    if !continuation_subject_follows(cursor, input, subject) {
         return Ok(None);
     }
     cursor.enter("static.continuous.continuation");
@@ -1779,16 +1915,66 @@ fn read_continuation_start(
         condition: None,
         kind: ContinuationKind::Plain,
     });
-    read_continuation_pronoun(cursor, number).map(Some)
+    read_continuation_pronoun(cursor, input, subject).map(Some)
 }
 
-/// The subject pronoun of a continuation (`it`, `they`, `it's`); a
-/// possessive pronoun stays for the predicate it introduces.
+/// Whether the subject of a continuation sentence starts at the cursor and a
+/// predicate follows it: the subject pronoun (`it`, `they`, optionally
+/// `also`), its contraction with the copula, its possessive before
+/// `activated abilities`, or the source restated by its name or `this NOUN`
+/// when the source is the subject. Lexical and trial lookahead only.
+fn continuation_subject_follows(
+    cursor: &OracleTokenCursor<'_>,
+    input: &AbilityInput<'_>,
+    subject: ContinuationSubject,
+) -> bool {
+    let (pronoun, possessive, contraction) = match subject.number {
+        TypeChangeNumber::Singular => ("it", "its", "it's"),
+        TypeChangeNumber::Plural => ("they", "their", "they're"),
+    };
+    let head_at = |offset: usize| {
+        let mut ahead = cursor.clone();
+        ahead.advance_to(ahead.position() + offset).is_ok()
+            && static_predicate_head(&ahead).is_some()
+    };
+    if word_in(cursor.peek(), &[pronoun]) {
+        return head_at(1) || (word_in(cursor.peek_ahead(1), &["also"]) && head_at(2));
+    }
+    if word_in(cursor.peek(), &[contraction]) {
+        return true;
+    }
+    if word_in(cursor.peek(), &[possessive]) {
+        return static_predicate_head(cursor) == Some(StaticPredicateHead::PossessiveAbilities);
+    }
+    if subject.source_subject
+        && source_reference_starts_at(
+            cursor.position(),
+            cursor.peek(),
+            input.name_links,
+            input.name_resolution_failure,
+        )
+    {
+        let mut trial = cursor.clone();
+        return recognize_source_reference(
+            &mut trial,
+            input.name_links,
+            input.name_resolution_failure,
+        )
+        .is_ok()
+            && static_predicate_head(&trial).is_some();
+    }
+    false
+}
+
+/// The subject of a continuation (`it`, `they`, `it's`, `they also`, or the
+/// source restated); a possessive pronoun stays for the predicate it
+/// introduces.
 fn read_continuation_pronoun(
     cursor: &mut OracleTokenCursor<'_>,
-    number: TypeChangeNumber,
+    input: &AbilityInput<'_>,
+    subject: ContinuationSubject,
 ) -> MachineResult<bool> {
-    let (pronoun, possessive, contraction) = match number {
+    let (pronoun, possessive, contraction) = match subject.number {
         TypeChangeNumber::Singular => ("it", "its", "it's"),
         TypeChangeNumber::Plural => ("they", "their", "they're"),
     };
@@ -1800,12 +1986,26 @@ fn read_continuation_pronoun(
         cursor.consume(&raw)?;
         return Ok(true);
     }
+    if word_in(cursor.peek(), &[pronoun]) {
+        let raw = cursor.peek().unwrap_or_default().to_string();
+        cursor.consume(&raw)?;
+        if word_in(cursor.peek(), &["also"]) && {
+            let mut ahead = cursor.clone();
+            ahead.advance_to(ahead.position() + 1).is_ok()
+                && static_predicate_head(&ahead).is_some()
+        } {
+            // `they also have vigilance`: `also` restates that the
+            // predicate adds to the subject's earlier ones.
+            cursor.consume("also")?;
+        }
+        return Ok(false);
+    }
     cursor.require(
-        word_in(cursor.peek(), &[pronoun]),
+        subject.source_subject,
         "the subject pronoun of a continuation sentence",
     )?;
-    let raw = cursor.peek().unwrap_or_default().to_string();
-    cursor.consume(&raw)?;
+    cursor.enter("static.continuous.continuation.source");
+    recognize_source_reference(cursor, input.name_links, input.name_resolution_failure)?;
     Ok(false)
 }
 
@@ -1945,6 +2145,23 @@ fn read_chosen_type_addition(
     cursor.enter("static.continuous.chosen-type");
     cursor.consume_phrase(&["the", "chosen"])?;
     *committed = true;
+    if word_in(cursor.peek(), &["color"]) {
+        // `is|are the chosen color` (CR 105.3, layer 5): the color the
+        // source stored as it entered sets the color of every object of the
+        // subject. Card composition binds the decision to the face's unique
+        // `As ... enters, choose a color` producer, or rejects the rule.
+        cursor.enter("static.continuous.chosen-color");
+        cursor.consume("color")?;
+        cursor.require(
+            !word_in(cursor.peek(), &["in"]),
+            "a chosen color that replaces the objects' colors (adding it to their other colors has no static layer-5 primitive)",
+        )?;
+        return Ok(json!({
+            "kind": "setStoredColor",
+            "objects": objects.clone(),
+            "decisionId": crate::oracle::contextual_binding::RESOLUTION_COLOR_DECISION,
+        }));
+    }
     if word_in(cursor.peek(), &["creature"]) {
         cursor.consume("creature")?;
     }
@@ -2025,6 +2242,54 @@ fn read_other_characteristic_loss(
         }
     }
     Ok(())
+}
+
+/// `[a | an] TYPES (("," | "and" | ", and") TYPES)*` after `is also` (CR
+/// 205.1b): one additive type change naming every listed type. Each item is
+/// the shared type-noun child; a connector belongs to the series only when a
+/// type noun follows it, so a later predicate keeps its own connector.
+fn read_additive_type_series(
+    cursor: &mut OracleTokenCursor<'_>,
+    number: TypeChangeNumber,
+) -> MachineResult<TypeChangeCharacteristicsNode> {
+    cursor.enter("static.continuous.also-type.series");
+    if number == TypeChangeNumber::Singular {
+        cursor.require(
+            word_in(cursor.peek(), &["a", "an"]),
+            "`a` or `an` before the types a singular subject also has",
+        )?;
+        let article = cursor.peek().unwrap_or_default().to_string();
+        cursor.consume(&article)?;
+    }
+    let mut node = recognize_type_change_nouns(cursor, number)?;
+    loop {
+        let width = match cursor.peek() {
+            Some(",") if word_in(cursor.peek_ahead(1), &["and"]) => 2,
+            Some(",") => 1,
+            Some(raw) if raw.eq_ignore_ascii_case("and") => 1,
+            _ => break,
+        };
+        if !type_change_noun_at(cursor, width, number) {
+            break;
+        }
+        cursor.enter("static.continuous.also-type.series.item");
+        cursor.advance_to(cursor.position() + width)?;
+        let item = recognize_type_change_nouns(cursor, number)?;
+        cursor.require(
+            item.subtypes
+                .iter()
+                .all(|subtype| !node.subtypes.contains(subtype))
+                && item
+                    .card_types
+                    .iter()
+                    .all(|card_type| !node.card_types.contains(card_type)),
+            "distinct types in the series",
+        )?;
+        node.subtypes.extend(item.subtypes);
+        node.card_types.extend(item.card_types);
+    }
+    node.retention = TypeChangeRetention::InAdditionToOtherTypes;
+    Ok(node)
 }
 
 /// `every creature type` / `all creature types` after a copula (CR 205.3m).
@@ -3125,6 +3390,48 @@ fn predicate_starts_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
     let mut ahead = cursor.clone();
     ahead.advance_to(ahead.position() + offset).is_ok()
         && static_predicate_head(&ahead).is_some_and(StaticPredicateHead::continues_serial_list)
+}
+
+/// After a trailing condition, `, [and] MEMBER CONDITION` continues a series
+/// of conditional predicates of the same subject (`has trample as long as you
+/// control a Beast, haste as long as you control a Goblin, …`): the width of
+/// the connector and whether the member is gapped (it reuses the previous
+/// verb: a keyword list after `have`, a signed P/T delta after `get`). An
+/// explicit member starts with its own predicate verb. Lexical and trial
+/// lookahead only; the member's own condition is required by the frame.
+fn conditional_series_member_at(
+    cursor: &OracleTokenCursor<'_>,
+    previous: Option<StaticPredicateHead>,
+    subject_predicate: &Option<ObjectPredicate>,
+) -> Option<(usize, bool)> {
+    if cursor.peek() != Some(",") {
+        return None;
+    }
+    let width = if word_in(cursor.peek_ahead(1), &["and"]) {
+        2
+    } else {
+        1
+    };
+    if predicate_starts_at(cursor, width) {
+        return Some((width, false));
+    }
+    let mut trial = cursor.clone();
+    trial.advance_to(trial.position() + width).ok()?;
+    let gapped = match previous? {
+        StaticPredicateHead::Grant => recognize_granted_list_before_connector(
+            &mut trial,
+            granted_type_line(subject_predicate.as_ref()),
+        )
+        .is_ok(),
+        StaticPredicateHead::ModifyStats => {
+            trial
+                .peek_token()
+                .is_some_and(|token| token.token_type == "counterValue")
+                && recognize_signed_power_toughness_delta(&mut trial).is_ok()
+        }
+        _ => false,
+    };
+    (gapped && trailing_condition_starts(&trial)).then_some((width, true))
 }
 
 /// `, VERB` or `, and VERB` continues the predicate list of the same subject.
