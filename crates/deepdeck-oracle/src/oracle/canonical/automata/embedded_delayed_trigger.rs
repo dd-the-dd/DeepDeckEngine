@@ -145,6 +145,10 @@ pub(in crate::oracle::canonical) enum CreatedRuleLifetime {
     /// A preposed `Until your next turn,`: until the controller's next turn
     /// begins (CR 611.2b).
     UntilYourNextTurn,
+    /// A preposed `For the rest|remainder of the game,`: the rule never ends
+    /// while the game lasts (CR 611.2a). Only consumers whose runtime keeps
+    /// such a rule accept it; every other one fails explicitly.
+    RestOfGame,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -237,6 +241,16 @@ fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, word: &str) -> bool {
 pub(in crate::oracle::canonical) fn preposed_lifetime_width(
     cursor: &OracleTokenCursor<'_>,
 ) -> Option<usize> {
+    // `This turn,`: the preposed form of the closing `this turn`.
+    if super::preposed_this_turn_starts(cursor) {
+        return Some(3);
+    }
+    // `For the rest of the game,` (CR 611.2a): a lifetime without end.
+    if let Some(width) = super::rest_of_game_width(cursor)
+        && cursor.peek_ahead(width) == Some(",")
+    {
+        return Some(width + 1);
+    }
     if !word_at(cursor, 0, "until") {
         return None;
     }
@@ -251,6 +265,10 @@ pub(in crate::oracle::canonical) fn preposed_lifetime_width(
 pub(in crate::oracle::canonical) fn recognize_created_rule_lifetime(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<CreatedRuleLifetime> {
+    if super::rest_of_game_width(cursor).is_some() {
+        super::recognize_rest_of_game(cursor)?;
+        return Ok(CreatedRuleLifetime::RestOfGame);
+    }
     let duration = super::duration::recognize_effect_duration(cursor)?;
     cursor.enter("created-rule.lifetime");
     match duration {
@@ -259,7 +277,7 @@ pub(in crate::oracle::canonical) fn recognize_created_rule_lifetime(
             player: super::LocalPlayerReference::Controller,
         } => Ok(CreatedRuleLifetime::UntilYourNextTurn),
         _ => Err(cursor.fail(
-            "a created-rule lifetime: `this turn`, `until end of turn` or `until your next turn`",
+            "a created-rule lifetime: `this turn`, `until end of turn`, `until your next turn` or `for the rest of the game`",
         )),
     }
 }

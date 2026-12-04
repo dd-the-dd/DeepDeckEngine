@@ -154,6 +154,9 @@ mod effect_created_rules_runtime;
 #[path = "tests/created_delayed_triggers_b16_runtime.rs"]
 mod created_delayed_triggers_b16_runtime;
 
+#[path = "tests/created_rules_lifetimes_b19_runtime.rs"]
+mod created_rules_lifetimes_b19_runtime;
+
 #[path = "tests/emblems_b17_runtime.rs"]
 mod emblems_b17_runtime;
 

@@ -38,6 +38,11 @@ pub(in crate::oracle::canonical) struct DelayedFrameNode {
     pub first_effect: usize,
     pub end_effect: usize,
     pub rule: super::EffectCreatedRuleNode,
+    /// The sequence's conditional instruction whose `if` intervenes in this
+    /// delayed trigger (CR 603.4): its range is exactly this frame's, and
+    /// the lowering checks its condition when the trigger would trigger and
+    /// as it resolves, never when the creating ability resolves.
+    pub intervening: Option<usize>,
 }
 
 impl DelayedFrameNode {

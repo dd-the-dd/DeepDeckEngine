@@ -100,6 +100,78 @@ pub(in crate::oracle::canonical) fn recognize_effect_duration(
     }
 }
 
+/// Whether the preposed current-turn window `This turn,` stands at the
+/// cursor (CR 611.2a): the sentence-initial form of a trailing `this turn`.
+/// Lexical only; `this turn's`, `this turn` without its comma and `This
+/// NOUN` (a source reference) are not it.
+pub(in crate::oracle::canonical) fn preposed_this_turn_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("this"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("turn"))
+        && cursor.peek_ahead(2) == Some(",")
+}
+
+/// Reads the preposed `This turn,` window and its comma: the duration that
+/// ends with the cleanup step of the current turn (CR 514.2, 611.2a), the
+/// same node a trailing `this turn` or `until end of turn` produces.
+pub(in crate::oracle::canonical) fn recognize_preposed_this_turn(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<EffectDurationNode> {
+    cursor.enter("duration.preposed-this-turn");
+    cursor.require(
+        preposed_this_turn_starts(cursor),
+        "the preposed window `This turn,`",
+    )?;
+    cursor.consume_phrase(&["this", "turn", ","])?;
+    Ok(EffectDurationNode::UntilEndOfCurrentTurn)
+}
+
+/// The token width of `for the rest|remainder of the game` at the cursor
+/// (CR 611.2a), without consuming. Lexical only.
+pub(in crate::oracle::canonical) fn rest_of_game_width(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<usize> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    (word(0, "for")
+        && word(1, "the")
+        && (word(2, "rest") || word(2, "remainder"))
+        && word(3, "of")
+        && word(4, "the")
+        && word(5, "game"))
+    .then_some(6)
+}
+
+/// Reads `for the rest|remainder of the game`: a lifetime that lasts as long
+/// as the game (CR 611.2a). The consumer decides whether its rule can last
+/// that long; the node it maps to is its own.
+pub(in crate::oracle::canonical) fn recognize_rest_of_game(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<()> {
+    cursor.enter("duration.rest-of-game");
+    cursor.require(
+        rest_of_game_width(cursor).is_some(),
+        "`for the rest of the game` or `for the remainder of the game`",
+    )?;
+    let noun = if cursor
+        .peek_ahead(2)
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("remainder"))
+    {
+        "remainder"
+    } else {
+        "rest"
+    };
+    cursor.consume_phrase(&["for", "the", noun, "of", "the", "game"])
+}
+
 /// The lifetime adverbs of a continuous change, written between the subject
 /// and its verb. `perpetually` (Alchemy digital rules) is the one such
 /// adverb: the change belongs to the card and follows it across zone

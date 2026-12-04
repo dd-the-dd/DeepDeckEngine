@@ -127,6 +127,14 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect.get("captureReferences").is_none_or(
                     super::super::captured_binding::captured_references_supported,
                 )
+                // An intervening `if`, checked as it triggers and as it
+                // resolves (CR 603.4).
+                && effect.get("condition").is_none_or(|condition| {
+                    condition_supported(&super::super::captured_binding::bind_captured_operands(
+                        condition,
+                        effect.get("captureReferences"),
+                    ))
+                })
                 && super::super::captured_binding::captured_program(effect)
                     .as_array()
                     .is_some_and(|effects| {
@@ -546,6 +554,18 @@ impl GameEngine {
                 );
                 let delayed_effects =
                     self.materialize_runtime_object_bindings(&delayed_effects, bindings);
+                // The intervening `if` names the objects the program bound
+                // now; its quantities are read only when it is checked
+                // (CR 603.4), so no numeric expression is fixed here.
+                let intervening = effect.get("condition").map(|condition| {
+                    self.materialize_runtime_object_bindings(
+                        &super::super::captured_binding::bind_captured_operands(
+                            condition,
+                            effect.get("captureReferences"),
+                        ),
+                        bindings,
+                    )
+                });
                 let mut captured_bindings = serde_json::Map::new();
                 for binding_id in effect["captureBindings"]
                     .as_array()
@@ -639,6 +659,9 @@ impl GameEngine {
                 let mut modifier = modifier;
                 if effect["thisTurnOnly"].as_bool() == Some(true) {
                     modifier["expiresAfterTurn"] = json!(self.state.turn_number);
+                }
+                if let Some(condition) = intervening {
+                    modifier["condition"] = condition;
                 }
                 self.state.rule_modifiers.push(modifier.clone());
                 self.record_event(

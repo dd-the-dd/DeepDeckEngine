@@ -300,6 +300,9 @@ struct SequenceMemory {
     /// this turn,`, `If OBJECT would die this turn,`) scoping the sentence
     /// being read, with the index of its first action.
     sentence_delay: Option<(usize, super::EffectCreatedRuleNode)>,
+    /// The conditional instruction whose `if` intervenes in the preposed
+    /// delayed timing of the sentence being read (CR 603.4).
+    sentence_delay_intervening: Option<usize>,
     /// The last action read after a causative `have`. A verb coordinated with
     /// it (`have it get +2/+0 and gain haste`) keeps the bare agreement.
     causative_effect: Option<usize>,
@@ -440,11 +443,13 @@ impl SequenceMemory {
 
     /// Closes a preposed delayed timing at the end of its sentence.
     fn close_sentence_delay(&mut self) {
+        let intervening = self.sentence_delay_intervening.take();
         if let Some((first_effect, rule)) = self.sentence_delay.take() {
             self.delayed.push(super::DelayedFrameNode {
                 first_effect,
                 end_effect: self.effects.len(),
                 rule,
+                intervening,
             });
         }
     }
@@ -1162,6 +1167,42 @@ fn recognize_effect_sequence_attempt_scoped(
                         break LocalEffectNode::DealDamage(
                             super::recognize_distributive_member_damage(cursor, member)?,
                         );
+                    }
+                    // `This turn, EFFECTS.` / `This turn, whenever EVENT,
+                    // EFFECTS.` (CR 611.2a): the preposed current-turn window
+                    // of the sentence, read before the ordinary readers so
+                    // that its `This` is never read as a source reference.
+                    // A created trigger keeps it as its preposed lifetime;
+                    // any other sentence supplies it to each of its actions
+                    // like a preposed `Until end of turn,`.
+                    if preposed_duration.is_none()
+                        && preposed_for_each.is_none()
+                        && memory.sentence_delay.is_none()
+                        && memory.effects.len() == memory.sentence_start
+                        && super::preposed_this_turn_starts(cursor)
+                    {
+                        if memory.open_branch.is_none() && super::effect_created_rule_starts(cursor)
+                        {
+                            let mut trial = cursor.clone();
+                            let rule = super::recognize_effect_created_rule(
+                                &mut trial,
+                                name_links,
+                                name_failure,
+                            )?;
+                            trial.enter("sequence.created-rule.separator");
+                            trial.consume(",")?;
+                            *cursor = trial;
+                            super::enter_created_rule_body(cursor, &rule);
+                            memory.sentence_delay = Some((memory.effects.len(), rule));
+                            attempt_frame.clear();
+                            effect_start = cursor.position();
+                            continue;
+                        }
+                        preposed_duration = Some(super::recognize_preposed_this_turn(cursor)?);
+                        opened_preposed_duration = true;
+                        attempt_frame.clear();
+                        effect_start = cursor.position();
+                        continue;
                     }
                     let mut action_context = base_action_context.clone();
                     action_context.preposed_duration = preposed_duration.clone();
@@ -2337,6 +2378,51 @@ fn recognize_effect_sequence_attempt_scoped(
                                 trial.consume(",")?;
                                 *cursor = trial;
                                 memory.sentence_delay = Some((memory.effects.len(), timing.into()));
+                                // `At the beginning of the next end step, if
+                                // CONDITION, ACTIONS.` (CR 603.4): the
+                                // intervening `if` of the delayed trigger,
+                                // checked when it triggers and again as it
+                                // resolves. The shared sentence-condition
+                                // grammar reads it over the antecedents of
+                                // the program; the lowering moves it from the
+                                // conditional instruction onto the trigger.
+                                if super::sentence_condition_starts(cursor) {
+                                    attempt_frame.commit();
+                                    cursor.enter("sequence.delayed.intervening-if");
+                                    cursor.require(
+                                        context.sentence_conditionals
+                                            && memory.open_branch.is_none(),
+                                        "a program parent that lowers the intervening `if` of a delayed trigger",
+                                    )?;
+                                    let departed = memory.departed_permanent_targets();
+                                    let condition_context = super::SentenceConditionContext {
+                                        name_links,
+                                        name_failure,
+                                        effects: &base_action_context,
+                                        card_target: memory.card_target_antecedent(),
+                                        card_focus: memory.card_focus_available(),
+                                        departed_targets: &departed,
+                                    };
+                                    let condition = super::recognize_sentence_condition(
+                                        cursor,
+                                        &condition_context,
+                                    )?;
+                                    super::publish_preposed_condition_antecedent(
+                                        cursor, &condition,
+                                    );
+                                    let snapshot = memory.anaphor_snapshot();
+                                    memory.branch_snapshots.push(snapshot);
+                                    memory.conditionals.push(super::SentenceConditionalNode {
+                                        condition,
+                                        then_first: memory.effects.len(),
+                                        then_end: memory.effects.len(),
+                                        else_end: None,
+                                    });
+                                    let index = memory.conditionals.len() - 1;
+                                    memory.open_branch = Some(ConditionalBranch::Then(index));
+                                    memory.else_candidate = None;
+                                    memory.sentence_delay_intervening = Some(index);
+                                }
                                 attempt_frame.clear();
                                 effect_start = cursor.position();
                                 continue;
@@ -3287,6 +3373,16 @@ fn recognize_effect_sequence_attempt_scoped(
                             cursor.enter("sequence.granted-keyword-cost.terminator");
                             cursor.consume(".")?;
                         }
+                        if super::mana_retention_amendment_starts(cursor) {
+                            // CR 106.4: the sentence keeps `this mana`, the
+                            // one production of the program, past step ends.
+                            attempt_frame.commit();
+                            super::recognize_mana_retention_amendment(cursor, &mut memory.effects)?;
+                            cursor.enter("sequence.mana-retention.terminator");
+                            if cursor.peek() == Some(".") {
+                                cursor.consume(".")?;
+                            }
+                        }
                         // The look an action of the program performs, also as
                         // the body of a permission or of another performer
                         // (`each player may scry 1. (To scry 1, ...)`).
@@ -3562,6 +3658,7 @@ fn recognize_effect_sequence_attempt_scoped(
                             first_effect: end_effect - 1,
                             end_effect,
                             rule: timing.into(),
+                            intervening: None,
                         });
                         SequenceState::ConnectorOrEnd
                     }

@@ -3896,6 +3896,8 @@ fn lower_local_effect_sequence_with_collections(
     apply_delayed_frames(
         cursor,
         &sequence.delayed,
+        &sequence.conditionals,
+        &mut conditional_scopes.conditions,
         &target_bindings,
         &inherited_bindings,
         &mut action_starts,
@@ -4305,9 +4307,11 @@ impl ConditionalScopes {
             let (then_from, _) = action_starts[conditional.then_first];
             let (then_to, _) = action_starts[conditional.then_end];
             let (else_to, decisions_to) = action_starts[conditional.end()];
-            let condition = self.conditions[index]
-                .take()
-                .expect("every conditional is lowered at its first action");
+            // The intervening `if` of a delayed trigger moved onto that
+            // trigger (CR 603.4); it wraps no immediate action.
+            let Some(condition) = self.conditions[index].take() else {
+                continue;
+            };
             let (then, otherwise) = if conditional.replaced_first().is_some() {
                 // `instead`: the replaced sentence is the other branch.
                 let then = effects.drain(then_from..then_to).collect::<Vec<_>>();
