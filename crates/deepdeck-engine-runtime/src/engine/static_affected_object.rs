@@ -6,6 +6,12 @@
 //! count with `excludeAffectedObject`; the count is the ordinary count minus
 //! the affected object when the count includes it. Every other expression
 //! keeps the source-only static evaluation.
+//!
+//! A pronoun of the amount names the affected object itself (`Each creature
+//! you control gets +1/+1 for each +1/+1 counter on it`, `Equipped creature
+//! gets +X/+X, where X is its mana value`, `+1/+0 for each of its colors`):
+//! the parser lowers it to the `affectedObject` reference, whose mana value,
+//! counters and colors are read from the object the modifier is applied to.
 
 use super::*;
 
@@ -29,9 +35,15 @@ pub(in crate::engine) fn reads_affected_object(expression: &Value) -> bool {
     }
 }
 
+/// Whether the reference names the object a static modifier is applied to.
+fn is_affected_object(reference: &Value) -> bool {
+    value_kind(reference) == Some(AFFECTED_OBJECT)
+}
+
 /// Whether every affected-object read of an expression is one the evaluator
 /// below computes: a battlefield permanent count without a source exclusion,
-/// nested only in arithmetic.
+/// or one counter, mana value or color count of the affected object, nested
+/// only in arithmetic.
 pub(in crate::engine) fn affected_object_amount_supported(expression: &Value) -> bool {
     if !reads_affected_object(expression) {
         return numeric_expression_supported(expression);
@@ -58,9 +70,26 @@ pub(in crate::engine) fn affected_object_amount_supported(expression: &Value) ->
                 && numeric_expression_supported(&without_affected_object(expression))
         }
         // CR 202.3: the affected object's own mana value.
-        Some("manaValueOf") => value_kind(&expression["object"]) == Some(AFFECTED_OBJECT),
+        Some("manaValueOf") => is_affected_object(&expression["object"]),
+        // CR 122.1: the counters (of one kind, or of every kind) on the
+        // affected object.
+        Some("countObjectCounters") => {
+            is_affected_object(&expression["object"])
+                && expression.get("counter").is_none_or(Value::is_string)
+        }
+        // CR 105.2: the number of colors of the affected object.
+        Some("aggregateObjects") => affected_object_color_count(expression),
         _ => false,
     }
+}
+
+/// `{ kind: aggregateObjects, function: distinct, property: colors, object:
+/// affectedObject }`: `for each of its colors`.
+fn affected_object_color_count(expression: &Value) -> bool {
+    is_affected_object(&expression["object"])
+        && expression["function"].as_str() == Some("distinct")
+        && expression["property"].as_str() == Some("colors")
+        && expression.get("requireMembers").is_none()
 }
 
 fn without_affected_object(expression: &Value) -> Value {
@@ -92,8 +121,17 @@ impl GameEngine {
             Some("divide") => {
                 divide_integer(side("left"), side("right"), &expression["round"]).unwrap_or(0)
             }
-            Some("manaValueOf") if value_kind(&expression["object"]) == Some(AFFECTED_OBJECT) => {
+            Some("manaValueOf") if is_affected_object(&expression["object"]) => {
                 mana_value(&object.definition)
+            }
+            Some("countObjectCounters") if is_affected_object(&expression["object"]) => {
+                super::numeric_quantities::counter_total(
+                    &object.counters,
+                    expression["counter"].as_str(),
+                )
+            }
+            Some("aggregateObjects") if affected_object_color_count(expression) => {
+                i32::try_from(self.permanent_color_symbols(object).len()).unwrap_or(i32::MAX)
             }
             Some("countPermanents") => {
                 let count =

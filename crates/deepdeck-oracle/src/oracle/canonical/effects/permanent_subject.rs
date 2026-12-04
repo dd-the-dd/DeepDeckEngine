@@ -201,6 +201,14 @@ pub(in crate::oracle::canonical) fn bound_permanent_reference_value(
         {
             Some(json!({"kind":"boundObjects","binding":MOVED_ONTO_BATTLEFIELD_BINDING}))
         }
+        // The object a static modifier is applied to (`Each creature you
+        // control gets +1/+1 for each +1/+1 counter on it`, CR 611.3a): the
+        // engine evaluates the amount once for each affected object.
+        PermanentEffectReference::ActionResult(result)
+            if result.effect_index == AFFECTED_OBJECT_MEMBER =>
+        {
+            Some(json!({"kind":"affectedObject"}))
+        }
         // Every object the triggering batch event matched (`Whenever one or
         // more creatures attack, ... those creatures`): the trigger records
         // them when it triggers (`event_object_set`, CR 603.2c).
