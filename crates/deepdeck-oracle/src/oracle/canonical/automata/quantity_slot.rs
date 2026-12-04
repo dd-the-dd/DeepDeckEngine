@@ -272,10 +272,8 @@ pub(in crate::oracle::canonical) fn recognize_cost_quantity(
 }
 
 /// Reads the quantity of a counter-removal cost: the universal determiner
-/// `all` before the counter kind, or any [`recognize_cost_quantity`]. `all`
-/// is admitted only here: every counter of one kind on a holder is a count
-/// the holder fixes, while `all` objects of a query have no payable-count
-/// declaration of their own and are left to their own grammar.
+/// `all` before the counter kind, or any [`recognize_cost_quantity`]. Every
+/// counter of one kind on a holder is a count the holder fixes.
 pub(in crate::oracle::canonical) fn recognize_counter_cost_quantity(
     cursor: &mut OracleTokenCursor<'_>,
     expected: &str,
@@ -283,6 +281,18 @@ pub(in crate::oracle::canonical) fn recognize_counter_cost_quantity(
     if !word_at(cursor, 0, "all") {
         return recognize_cost_quantity(cursor, expected);
     }
+    recognize_universal_cost_quantity(cursor)
+}
+
+/// The universal determiner `all` of a cost operand (`remove all storage
+/// counters`, `sacrifice all lands you control`): the number is fixed when
+/// the cost is paid, never chosen. Both bounds are the payable count, which
+/// the cost parent reads from its own operand (CR 601.2h, 602.2b); a parent
+/// with no payable-count declaration fails on the chosen quantity instead
+/// of reading `all` as `any number of`.
+pub(in crate::oracle::canonical) fn recognize_universal_cost_quantity(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<CostQuantity> {
     cursor.enter("quantity-slot.cost-all");
     cursor.consume("all")?;
     Ok(CostQuantity::Chosen(ChosenAmountBounds {

@@ -172,13 +172,23 @@ pub(in crate::oracle::canonical) fn recognize_graveyard_count_atom(
         )?;
         cursor.consume(&copula)?;
     }
-    // `no` (none, CR 609.3-style absence) and `exactly N` read through the
-    // shared threshold; `a`, `N or more|fewer` keep the original reader.
-    let (threshold, singular) = if word_is(cursor, 0, "no") || word_is(cursor, 0, "exactly") {
+    // `no` (none, CR 609.3-style absence), `exactly N`, `fewer|more than N`
+    // and `at least|most N` read through the shared operand threshold (an
+    // integer count: `fewer than six` is at most five); `a`, `N or
+    // more|fewer` keep the original reader. The counted noun agrees with
+    // the written number (`exactly one`, `more than one creature card`).
+    if shared_threshold_determiner_starts(cursor) {
         let threshold = recognize_count_threshold(cursor, false)?;
-        let singular = threshold.value == 1 && threshold.operator == ThresholdOperator::Exactly;
-        (threshold, singular)
-    } else {
+        let position = cursor.position();
+        let singular = position.checked_sub(1).is_some_and(|previous| {
+            cursor
+                .token_slice(previous, position)
+                .first()
+                .is_some_and(|token| token.raw.eq_ignore_ascii_case("one") || token.raw == "1")
+        });
+        return recognize_player_zone_count_tail(cursor, threshold, singular);
+    }
+    let (threshold, singular) = {
         let (value, direction, singular) = recognize_count_comparison(cursor)?;
         let operator = match direction {
             ControlledCountDirection::OrMore => ThresholdOperator::AtLeast,
@@ -186,6 +196,29 @@ pub(in crate::oracle::canonical) fn recognize_graveyard_count_atom(
         };
         (CountThreshold { operator, value }, singular)
     };
+    recognize_player_zone_count_tail(cursor, threshold, singular)
+}
+
+/// The determiners the shared operand threshold owns at a graveyard or hand
+/// count: `no`, `exactly`, `fewer|less|more|greater than` and `at
+/// least|most`.
+fn shared_threshold_determiner_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_is(cursor, 0, "no")
+        || word_is(cursor, 0, "exactly")
+        || ((word_is(cursor, 0, "fewer")
+            || word_is(cursor, 0, "less")
+            || word_is(cursor, 0, "more")
+            || word_is(cursor, 0, "greater"))
+            && word_is(cursor, 1, "than"))
+        || (word_is(cursor, 0, "at") && (word_is(cursor, 1, "least") || word_is(cursor, 1, "most")))
+}
+
+/// `CARDS in your graveyard|hand` after a count threshold.
+fn recognize_player_zone_count_tail(
+    cursor: &mut OracleTokenCursor<'_>,
+    threshold: CountThreshold,
+    singular: bool,
+) -> MachineResult<ConditionAtom> {
     cursor.enter("condition.static.graveyard-count.cards");
     let predicate = recognize_search_card_selector(cursor, !singular)?;
     cursor.enter("condition.static.graveyard-count.zone");
