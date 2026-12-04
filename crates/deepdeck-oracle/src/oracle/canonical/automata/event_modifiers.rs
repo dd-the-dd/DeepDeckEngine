@@ -352,6 +352,17 @@ pub(in crate::oracle::canonical) fn recognize_while_condition(
     if let Some(condition) = recognize_elided_while_status(cursor, event)? {
         return Ok(condition);
     }
+    // `dies while this card is in your graveyard` (CR 113.6): the source's
+    // zone of function, which the triggered parent lifts from this event
+    // condition (`SourceZoneOfFunction`); it stays the event's condition.
+    if let Some((zone, width)) =
+        super::source_zone_of_function_declaration_at(cursor, name_links, name_failure)
+        && cursor.peek_ahead(width) == Some(",")
+    {
+        cursor.enter("event.modifier.while.zone-of-function");
+        cursor.advance_to(cursor.position() + width)?;
+        return Ok(super::BooleanConditionNode::Atom(zone.atom()));
+    }
     let effects =
         super::EffectRecognitionContext::for_source(super::LocalObjectReference::SourceSelf);
     let program = super::SentenceConditionContext {

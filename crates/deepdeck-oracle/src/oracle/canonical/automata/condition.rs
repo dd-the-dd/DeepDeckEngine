@@ -1047,11 +1047,25 @@ pub(in crate::oracle::canonical) fn restated_result_at(
 fn action_result_copula_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
     (1..10)
         .take_while(|offset| {
-            cursor
-                .peek_ahead(offset - 1)
-                .is_some_and(|raw| !matches!(raw, "." | "," | ";" | ":"))
+            cursor.peek_ahead(offset - 1).is_some_and(|raw| {
+                !matches!(raw, "." | ";" | ":")
+                    && (raw != "," || coordinated_characteristic_comma(cursor, offset - 1))
+            })
         })
         .find(|offset| restated_result_at(cursor, *offset).is_some())
+}
+
+/// A comma inside the counted noun phrase between two negated
+/// characteristics (`a noncreature, nonland card`, CR 205.4b), which the
+/// shared object query reads; any other comma closes the condition.
+fn coordinated_characteristic_comma(cursor: &OracleTokenCursor<'_>, comma: usize) -> bool {
+    let negated = |offset: usize| {
+        cursor.peek_ahead(offset).is_some_and(|raw| {
+            let lower = raw.to_ascii_lowercase();
+            lower.len() > 3 && lower.starts_with("non") && !lower.starts_with("none")
+        })
+    };
+    comma > 0 && negated(comma - 1) && negated(comma + 1)
 }
 
 /// The committed refusal of a restated death (`RestatedResult::Death`).

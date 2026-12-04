@@ -23,8 +23,9 @@
 //! only the clause list, its connectors and the merge of the parts.
 use super::super::{MachineResult, OracleTokenCursor, parse_number_word};
 use super::{
-    StaticConditionContext, StaticConditionNode, TurnWindowNode, WindowSubject,
-    recognize_static_condition, recognize_turn_window, turn_window_starts,
+    SourceZoneOfFunction, StaticConditionContext, StaticConditionNode, TurnWindowNode,
+    WindowSubject, recognize_static_condition, recognize_turn_window,
+    source_zone_of_function_declaration_at, turn_window_starts,
 };
 use crate::oracle::ability_catalog::match_catalog_mechanic;
 
@@ -112,6 +113,9 @@ pub(in crate::oracle::canonical) enum RestrictionCondition {
     /// `you've been attacked this step` (CR 506.2): a creature attacks the
     /// player who would activate or cast.
     AbilityPlayerAttacked,
+    /// `this card is in your graveyard` (CR 113.6, 602.5b): the source's
+    /// zone of function, read by the shared `SourceZoneOfFunction`.
+    SourceZone(SourceZoneOfFunction),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -500,6 +504,14 @@ fn recognize_restriction_local_condition(
     end: usize,
 ) -> Option<RestrictionCondition> {
     let width = end - cursor.position();
+    if let Some((zone, zone_width)) = source_zone_of_function_declaration_at(cursor, &[], None)
+        && zone_width == width
+        && zone.activation_zone().is_some()
+    {
+        cursor.enter("activation.restriction.condition.zone-of-function");
+        cursor.advance_to(end).ok()?;
+        return Some(RestrictionCondition::SourceZone(zone));
+    }
     let words = (0..width)
         .map(|offset| {
             cursor

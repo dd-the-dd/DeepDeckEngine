@@ -142,37 +142,9 @@ pub(in crate::oracle::canonical) fn try_parse_static_continuous_effect(
 #[derive(Clone, Debug, Default)]
 pub(in crate::oracle::canonical) struct LeadingStaticCondition {
     pub condition: Option<StaticConditionNode>,
-    /// The static zone of function (`graveyard`) the condition declares.
+    /// The static zone of function (`graveyard`, `commandZoneOrBattlefield`)
+    /// the condition declares.
     pub zone_of_function: Option<&'static str>,
-}
-
-/// `as long as this card is in your graveyard [and …]` (CR 113.6, 604.3): the
-/// width of the source reference and its zone phrase at the cursor, when the
-/// atom closes the clause or is followed by `and`.
-fn source_graveyard_declaration_width(
-    cursor: &OracleTokenCursor<'_>,
-    input: &AbilityInput<'_>,
-) -> Option<usize> {
-    if !source_reference_starts_at(
-        cursor.position(),
-        cursor.peek(),
-        input.name_links,
-        input.name_resolution_failure,
-    ) {
-        return None;
-    }
-    let mut trial = cursor.clone();
-    recognize_source_reference(&mut trial, input.name_links, input.name_resolution_failure).ok()?;
-    let reference_width = trial.position() - cursor.position();
-    let zone_phrase = ["is", "in", "your", "graveyard"];
-    let zone_matches = zone_phrase
-        .iter()
-        .enumerate()
-        .all(|(offset, word)| word_in(trial.peek_ahead(offset), &[*word]));
-    let closes = trial
-        .peek_ahead(zone_phrase.len())
-        .is_some_and(|raw| raw == "," || raw.eq_ignore_ascii_case("and"));
-    (zone_matches && closes).then_some(reference_width + zone_phrase.len())
 }
 
 /// Reads every leading gate of a static ability with its comma. A failure
@@ -200,17 +172,28 @@ pub(in crate::oracle::canonical) fn read_leading_static_conditions(
             cursor.enter("static.continuous.leading-condition");
             cursor.consume_phrase(&["as", "long", "as"])?;
             *committed = true;
-            if let Some(width) = source_graveyard_declaration_width(cursor, input) {
+            if let Some((zone, width)) = source_zone_of_function_declaration_at(
+                cursor,
+                input.name_links,
+                input.name_resolution_failure,
+            )
+            .and_then(|(zone, width)| Some((zone.static_zone()?, width)))
+            .filter(|(_, width)| {
+                cursor
+                    .peek_ahead(*width)
+                    .is_some_and(|raw| raw == "," || raw.eq_ignore_ascii_case("and"))
+            }) {
                 // CR 113.6: the parent declares the source's zone of
-                // function; the engine reads the static ability only while
-                // the card is in that zone.
+                // function (`this card is in your graveyard`, `NAME is in
+                // the command zone or on the battlefield`); the engine reads
+                // the static ability only while the card is in that zone.
                 cursor.enter("static.continuous.leading-condition.zone-of-function");
                 cursor.require(
                     zone_of_function.is_none(),
                     "one zone of function for the static ability",
                 )?;
                 cursor.advance_to(cursor.position() + width)?;
-                zone_of_function = Some("graveyard");
+                zone_of_function = Some(zone);
                 if word_in(cursor.peek(), &["and"]) {
                     cursor.consume("and")?;
                 } else {

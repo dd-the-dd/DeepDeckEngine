@@ -203,6 +203,7 @@ fn compile_recognized_trigger_program(
     let trigger_zone = declared_trigger_zone(
         cursor,
         node.guard.as_ref().map(|guard| &guard.value),
+        envelope.event_condition.as_ref(),
         &lowered.effects,
         &node.event.value,
     )?;
@@ -240,7 +241,11 @@ fn compile_recognized_trigger_program(
         }
         None => trigger_zone,
     };
-    if trigger_zone == TriggerZone::Battlefield && !battlefield_face {
+    if matches!(
+        trigger_zone,
+        TriggerZone::Battlefield | TriggerZone::CommandZoneOrBattlefield
+    ) && !battlefield_face
+    {
         return Err(
             face_cursor.fail("a permanent source face for this battlefield triggered ability")
         );
@@ -299,6 +304,9 @@ pub(in crate::oracle::canonical) enum TriggerZone {
     Exile,
     /// A face-up plane, phenomenon or scheme (CR 311.4, 312.4, 314.4).
     Command,
+    /// A commander's own `if NAME is in the command zone [or on the
+    /// battlefield]` (CR 113.6, 903.3d), declared by the guard atom.
+    CommandZoneOrBattlefield,
 }
 
 /// Lowered event kinds a card in a graveyard observes through the shared
@@ -356,6 +364,7 @@ impl TriggerZone {
             Self::Hand => Some("hand"),
             Self::Exile => Some("exile"),
             Self::Command => Some("command"),
+            Self::CommandZoneOrBattlefield => Some("commandZoneOrBattlefield"),
         }
     }
 
@@ -369,6 +378,10 @@ impl TriggerZone {
             Self::Graveyard => graveyard_observes(event),
             Self::Hand | Self::Exile => false,
             Self::Command => command_zone_observes(event),
+            // The command zone publishes only step beginnings to such a
+            // source (`enqueue_step_triggers`); any other event would be
+            // observed on the battlefield alone.
+            Self::CommandZoneOrBattlefield => step_observed(event),
         }
     }
 }
@@ -523,31 +536,27 @@ fn event_binds_scheme(event: &Value) -> bool {
     }
 }
 
-/// The card zone a guard's zone-of-function atom names, when it is a card
-/// zone outside the battlefield.
-fn card_zone_of_function(zone: ConditionZone) -> Option<TriggerZone> {
-    match zone {
-        ConditionZone::Graveyard => Some(TriggerZone::Graveyard),
-        ConditionZone::Exile => Some(TriggerZone::Exile),
-        ConditionZone::Hand => Some(TriggerZone::Hand),
-        _ => None,
+/// Whether every alternative of a lowered event is a step beginning.
+fn step_observed(event: &Value) -> bool {
+    match event["kind"].as_str() {
+        Some("oneOf") => event["events"]
+            .as_array()
+            .is_some_and(|events| !events.is_empty() && events.iter().all(step_observed)),
+        Some(kind) => kind == "stepBegan",
+        None => false,
     }
 }
 
-/// The card zone a source atom of the guard names (`if this card is in your
-/// graveyard`), or `None`.
+/// The zone of function a source atom of the guard declares (`if this card
+/// is in your graveyard`, `if NAME is in the command zone or on the
+/// battlefield`), read through the shared `SourceZoneOfFunction`, or `None`.
 fn guard_zone_atom(atom: &ConditionAtom) -> Option<TriggerZone> {
-    match atom {
-        ConditionAtom::ObjectZone(ObjectZoneConditionNode {
-            object,
-            zones,
-            negated: false,
-        }) if *object == ConditionObjectReference::SOURCE => match zones.as_slice() {
-            [zone] => card_zone_of_function(*zone),
-            _ => None,
-        },
-        _ => None,
-    }
+    SourceZoneOfFunction::of_atom(atom).map(|zone| match zone {
+        SourceZoneOfFunction::Graveyard => TriggerZone::Graveyard,
+        SourceZoneOfFunction::Exile => TriggerZone::Exile,
+        SourceZoneOfFunction::Hand => TriggerZone::Hand,
+        SourceZoneOfFunction::CommandZoneOrBattlefield => TriggerZone::CommandZoneOrBattlefield,
+    })
 }
 
 /// Whether the event's trigger condition names the ability's own source,
@@ -659,6 +668,7 @@ fn event_puts_source_into_graveyard(event: &Value) -> bool {
 fn declared_trigger_zone(
     cursor: &mut OracleTokenCursor<'_>,
     guard: Option<&SentenceConditionNode>,
+    event_condition: Option<&EventTimeConditionNode>,
     effects: &[Value],
     event: &GenericTriggerEventNode,
 ) -> MachineResult<TriggerZone> {
@@ -675,6 +685,16 @@ fn declared_trigger_zone(
             _ => None,
         })
         .collect::<Vec<_>>();
+    // `dies while this card is in your graveyard`: the event's own
+    // condition declares the zone the same way (kept as its condition).
+    if let Some(EventTimeConditionNode {
+        condition: Some(BooleanConditionNode::Atom(atom)),
+        ..
+    }) = event_condition
+        && let Some(zone) = guard_zone_atom(atom)
+    {
+        zones.push(zone);
+    }
     zones.dedup();
     let total = guard.map_or(0, count_guard_zone_atoms);
     cursor.require(
