@@ -558,7 +558,9 @@ fn lower_local_effect_sequence_with_collections(
         .collect::<Vec<_>>();
     let mut decisions = Vec::new();
     let mut effects = Vec::new();
-    let mut target_bindings = Vec::<(TargetBinding, String)>::new();
+    // The permanent targets the enclosing sequence declared, when this is
+    // the `you may` sentence of its action (`OptionalSequence`).
+    let mut target_bindings = collections.inherited_permanent_targets();
     let mut used_target_base_ids = Vec::<&str>::new();
     let card_target_count = sequence
         .effects
@@ -1432,6 +1434,23 @@ fn lower_local_effect_sequence_with_collections(
                     &declared_player_targets,
                 ));
                 let before = collections.clone();
+                // A permanent pronoun of the `you may` sentence names a
+                // target this sequence declared (`Tap target creature. You
+                // may put a stun counter on it.`, CR 601.2c, 608.2c): those
+                // bindings are read by the sentence, which declares none of
+                // its own (its own slots would share their keys).
+                let outer_permanent_targets = collections.inherited_permanent_targets();
+                collections.set_inherited_permanent_targets(
+                    if body
+                        .effects
+                        .iter()
+                        .all(|effect| declared_target_list(effect).is_none())
+                    {
+                        target_bindings.clone()
+                    } else {
+                        Vec::new()
+                    },
+                );
                 // A card pronoun of the `you may` sentence may name a slot
                 // this sequence declared (CR 608.2c).
                 let enclosing_objects = collections.enter_nested_object_scope(
@@ -1456,6 +1475,7 @@ fn lower_local_effect_sequence_with_collections(
                 );
                 collections.set_later_step_shuffles_library(outer_later_shuffles);
                 collections.leave_nested_object_scope(enclosing_objects);
+                collections.set_inherited_permanent_targets(outer_permanent_targets);
                 let mut lowered = lowered?;
                 // `you may choose a card type. If you do, ...`: the type the
                 // optional sentence chose is the one later sentences read.

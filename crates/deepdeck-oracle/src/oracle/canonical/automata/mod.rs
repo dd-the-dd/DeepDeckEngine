@@ -2962,5 +2962,6 @@ pub(in crate::oracle::canonical) use permanent_action::{
 };
 pub(in crate::oracle::canonical) use permanent_subject::{
     ObservedSourceRelationship, PermanentSubjectScope, SourceAnaphorBinding, action_result_object,
-    outcome_producer_result, recognize_contextual_permanent_operand, selector_guarantees_permanent,
+    declared_target_list, outcome_producer_result, recognize_contextual_permanent_operand,
+    selector_guarantees_permanent,
 };
