@@ -79,8 +79,12 @@ pub(super) fn rule_supported(rule: &Value) -> bool {
                     && rule["modifiers"].as_array().is_some_and(|modifiers| {
                         !modifiers.is_empty()
                             && modifiers.iter().all(|modifier| {
-                                value_kind(modifier) == Some("cantBeCountered")
-                                    && value_kind(&modifier["object"]) == Some("self")
+                                // CR 701.6, 707.10: the spell's own counter
+                                // and copy prohibitions.
+                                matches!(
+                                    value_kind(modifier),
+                                    Some("cantBeCountered" | "cantBeCopied")
+                                ) && value_kind(&modifier["object"]) == Some("self")
                             })
                     }))
         }

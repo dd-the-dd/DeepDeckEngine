@@ -166,6 +166,12 @@ pub(in crate::oracle::canonical) fn damage_source_controller_performer() -> Valu
     json!({"kind": "damageSourceController"})
 }
 
+/// `the active player`, `the attacking player` (CR 102.1, 506.2): the
+/// player whose turn it is when the action resolves.
+pub(in crate::oracle::canonical) fn turn_player_performer() -> Value {
+    json!({"kind": "activePlayer"})
+}
+
 /// The player targets `declared` (one sequence's own declarations and the
 /// ones it inherited) keyed as a sequence of an enclosed scope names them:
 /// each binding `i` becomes the inherited binding `BASE + i`

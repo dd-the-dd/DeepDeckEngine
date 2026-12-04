@@ -76,6 +76,10 @@ pub(in crate::oracle::canonical) enum PerformerNode {
     /// dealt that damage, which the event's record keeps (its last known
     /// information once the source left its zone, CR 608.2h).
     DamageSourceController,
+    /// `the active player`, `the player whose turn it is`, `the attacking
+    /// player`: the one player whose turn it is when the action resolves
+    /// (CR 102.1); the attacking player is the active player (CR 506.2).
+    TurnPlayer,
 }
 
 /// A direction of the seating order (CR 101.4: turn order passes to the
@@ -111,6 +115,7 @@ impl PerformerNode {
                 | Self::Chosen { .. }
                 | Self::LinkedExileOwner
                 | Self::DamageSourceController
+                | Self::TurnPlayer
         )
     }
 
@@ -378,6 +383,17 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
             }));
         }
     }
+    // `the active player`, `the player whose turn it is`, `the attacking
+    // player` (CR 102.1, 506.2): the turn's player, read on resolution.
+    if let Some(width) = turn_player_width(cursor) {
+        cursor.enter("clause.performer.turn-player");
+        return Some(cursor.advance_to(cursor.position() + width).map(|()| {
+            (
+                PerformerNode::TurnPlayer,
+                VerbAgreement::ThirdPersonSingular,
+            )
+        }));
+    }
     // `the player with the most life gains control of ...`: the one player a
     // superlative singles out (none on a tie), CR 102.1.
     if super::definite_player_description_starts(cursor) {
@@ -566,6 +582,25 @@ fn recognize_damage_source_controller(
         PerformerNode::DamageSourceController,
         VerbAgreement::ThirdPersonSingular,
     ))
+}
+
+/// The width of a description of the turn's player at the cursor: `the
+/// active player`, `the attacking player` (CR 102.1, 506.2) or `the player
+/// whose turn it is`. Lexical lookahead only.
+fn turn_player_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if !word(0, "the") {
+        return None;
+    }
+    if (word(1, "active") || word(1, "attacking")) && word(2, "player") {
+        return Some(3);
+    }
+    (word(1, "player") && word(2, "whose") && word(3, "turn") && word(4, "it") && word(5, "is"))
+        .then_some(6)
 }
 
 /// `the VERBed NOUN's owner|controller` at the cursor: a definite
@@ -1214,6 +1249,7 @@ pub(in crate::oracle::canonical) fn performer_description(
         PerformerNode::DamageSourceController => {
             "the controller of the damage source (`that source's controller`)"
         }
+        PerformerNode::TurnPlayer => "the active player (`the player whose turn it is`)",
     }
 }
 

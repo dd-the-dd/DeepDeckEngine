@@ -134,7 +134,8 @@ impl GameEngine {
             trigger.decisions.get("triggeringStackSnapshot")?.clone(),
         )
         .ok()?;
-        if snapshot.id != original_stack_id {
+        if snapshot.id != original_stack_id || super::stack::stack_object_cant_be_copied(&snapshot)
+        {
             return None;
         }
         Some(self.copy_stack_object_value(&snapshot, original_stack_id))
