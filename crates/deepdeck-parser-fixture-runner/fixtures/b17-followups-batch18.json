@@ -251,7 +251,7 @@
       }
     },
     {
-      "id": "tellah-that-much-after-a-single-self-sacrifice-is-refused",
+      "id": "tellah-that-much-reads-the-mana-spent-threshold-not-the-sacrifice",
       "request": {
         "cardName": "Tellah, Great Sage",
         "typeLine": "Legendary Creature — Human Wizard",
@@ -261,13 +261,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "lower.action-result.quantity"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "manaSpentToCast"
+              }
+            ]
           }
         ]
       }

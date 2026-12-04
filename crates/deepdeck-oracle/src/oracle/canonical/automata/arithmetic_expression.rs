@@ -102,13 +102,43 @@ pub(in crate::oracle::canonical) fn recognize_equal_to_amount_expression(
     cursor: &mut OracleTokenCursor<'_>,
     subject: Option<LocalObjectReference>,
 ) -> MachineResult<NumericExpression> {
+    let context = NumericExpressionReadContext {
+        kind: NumericReadKind::Definition,
+        subject,
+    };
+    // A parent-supplied subject the environment does not yet hold (a
+    // characteristic-defining ability's own object, CR 604.3) is also the
+    // antecedent of `it` in the amount (`the number of fade counters on
+    // it`): it is registered as the clause subject, never guessed.
+    let installed = cursor
+        .binding_environment()
+        .and_then(|environment| environment.subject);
+    match subject {
+        Some(reference) if installed.is_none() => super::with_clause_subject(
+            cursor,
+            Some(super::PermanentEffectReference::Source(reference)),
+            |cursor| recognize_arithmetic_with_event_binding(cursor, None, None, context),
+        ),
+        _ => recognize_arithmetic_with_event_binding(cursor, None, None, context),
+    }
+}
+
+/// The numeric amount entry other slot owners (counter and quantity slots)
+/// read: one complete arithmetic expression of the definition grammar,
+/// with the parent's singular target as the antecedent of its possessives.
+/// The parent owns the words around the amount.
+#[allow(dead_code)]
+pub(in crate::oracle::canonical) fn read_numeric_amount(
+    cursor: &mut OracleTokenCursor<'_>,
+    antecedent: Option<TargetBinding>,
+) -> MachineResult<NumericExpression> {
     recognize_arithmetic_with_event_binding(
         cursor,
-        None,
+        antecedent,
         None,
         NumericExpressionReadContext {
             kind: NumericReadKind::Definition,
-            subject,
+            subject: None,
         },
     )
 }
@@ -132,6 +162,7 @@ pub(in crate::oracle::canonical) fn equal_to_quantity_family_starts(
         || super::difference_between_starts(cursor)
         || super::highest_commander_tax_starts(cursor)
         || super::player_numeric_fact_starts(cursor)
+        || super::bound_player_life_starts(cursor)
         || super::number_of_count_starts(cursor)
         || super::action_result_quantity_starts(cursor)
         || super::mana_spent_amount_starts(cursor)
@@ -292,7 +323,7 @@ fn recognize_primary(
     // `that NOUN's PROPERTY`: the genitive of a bound object.
     if super::bound_object_property_starts(cursor) {
         let environment = super::installed_binding_environment(cursor);
-        return super::recognize_bound_object_property(cursor, &environment);
+        return super::recognize_registry_genitive_property(cursor, &environment);
     }
     // `the spell's mana value`, `the artifact's mana value`: the definite
     // genitive names the same antecedent `that NOUN's` does.
@@ -305,6 +336,12 @@ fn recognize_primary(
     if super::of_genitive_property_starts(cursor) {
         let environment = super::installed_binding_environment(cursor);
         return super::recognize_of_genitive_property(cursor, &environment);
+    }
+    // `that player's life total`, `their life`: the life of the player the
+    // binding environment names, before `that` reads an event anaphor.
+    if query_context.kind != NumericReadKind::Comparison && super::bound_player_life_starts(cursor)
+    {
+        return super::recognize_bound_player_life(cursor);
     }
     // `that number`: a number the enclosing frame already read, resolved
     // by the binding environment like every other anaphor.
@@ -505,6 +542,9 @@ fn recognize_half(
         super::recognize_acting_player_zone(cursor)?
     } else if super::player_numeric_fact_starts(cursor) {
         super::recognize_player_numeric_fact(cursor)?
+    } else if super::bound_player_life_starts(cursor) {
+        // `half that player's life total`: a bound player's life fact.
+        super::recognize_bound_player_life(cursor)?
     } else {
         recognize_primary(cursor, antecedent, event_binding, query_context)?
     };

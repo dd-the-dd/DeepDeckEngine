@@ -20792,3 +20792,5 @@ mod clause_subject_verb_cells_b19_runtime;
 mod condition_atoms_batch19_runtime;
 #[path = "tests/condition_referenced_object_predicates_runtime.rs"]
 mod condition_referenced_object_predicates_runtime;
+#[path = "tests/numeric_genitive_that_many_b20_runtime.rs"]
+mod numeric_genitive_that_many_b20_runtime;

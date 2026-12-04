@@ -931,6 +931,9 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
         // CR 702.33d: the kick record of the spell a cast event names; the
         // cast trigger records it with the event's other spell facts.
         NumericQuantity::EventSpellKickCount => Some(json!({ "kind": "triggeringSpellKickCount" })),
+        // CR 208.1: the power the cast trigger recorded for the spell with
+        // its other cast facts, read back as a recorded decision.
+        NumericQuantity::EventSpellPower => Some(decision_result("triggeringSpellPower")),
         // CR 122.1: one player-counter kind summed over the opponents.
         NumericQuantity::OpponentCounters(counter) => Some(json!({
             "kind": "countOpponentCounters",
