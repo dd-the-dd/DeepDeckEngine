@@ -181,7 +181,7 @@ fn compile_recognized_trigger_program(
         && lowered.effects.iter().any(adds_mana)
         && !(condition.is_none()
             && event_condition.is_none()
-            && !node.once_each_turn
+            && node.limit.is_none()
             && lowered.decisions.is_empty()
             && attached_mana_trigger_is_folded(&lowered.effects))
     {
@@ -270,12 +270,22 @@ fn compile_recognized_trigger_program(
     if !lowered.decisions.is_empty() {
         rule["declaration"] = json!({"kind":"castingDeclaration", "decisions":lowered.decisions});
     }
-    if node.once_each_turn {
-        // Unique per ability on this face: the runtime counts per source and id.
-        rule["triggerLimit"] = json!({
-            "kind": "onceEachTurn",
-            "id": format!("onceEachTurn:{}", input.source.line_start),
-        });
+    // Unique per ability on this face: the runtime counts per source and id,
+    // within the turn or over the game object's lifetime (CR 400.7).
+    match node.limit {
+        Some(TriggerLimitNode::OnceEachTurn) => {
+            rule["triggerLimit"] = json!({
+                "kind": "onceEachTurn",
+                "id": format!("onceEachTurn:{}", input.source.line_start),
+            });
+        }
+        Some(TriggerLimitNode::OncePerGameObject) => {
+            rule["triggerLimit"] = json!({
+                "kind": "oncePerGameObject",
+                "id": format!("oncePerGameObject:{}", input.source.line_start),
+            });
+        }
+        None => {}
     }
     construction.push((
         "Lower the composed syntax into canonical primitive IR".into(),

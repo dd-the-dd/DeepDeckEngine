@@ -1401,6 +1401,7 @@ impl GameEngine {
         };
         let matched = attacker_ids
             .iter()
+            .filter(|attacker_id| !event_batch::excludes_source_member(event, source, attacker_id))
             .filter(|attacker_id| {
                 self.permanent_position(attacker_id)
                     .is_some_and(|(player_index, card_index)| {

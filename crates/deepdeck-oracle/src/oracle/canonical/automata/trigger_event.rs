@@ -286,7 +286,9 @@ fn attached_predicate_starts_at(cursor: &OracleTokenCursor<'_>, offset: usize) -
 }
 
 /// `equipped|enchanted NOUN` (CR 301.5a, 303.4a). The attachment fixes the
-/// object; the noun restates its card type.
+/// object; the noun restates its card type, or a basic land type whose
+/// card type it implies (`enchanted Forest`, CR 205.3d, 205.3i), as the
+/// Aura's enchant restriction does.
 fn recognize_attached_object_subject(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<(AttachedObjectRole, String)> {
@@ -300,13 +302,20 @@ fn recognize_attached_object_subject(
     cursor.enter("event.attached-object.noun");
     let noun = cursor
         .peek()
-        .map(str::to_ascii_lowercase)
         .filter(|raw| {
-            ["creature", "land", "artifact", "enchantment", "permanent"].contains(&raw.as_str())
+            ["creature", "land", "artifact", "enchantment", "permanent"]
+                .iter()
+                .any(|noun| raw.eq_ignore_ascii_case(noun))
+                || crate::oracle::characteristic_vocabulary::lookup_basic_land_subtype(
+                    raw,
+                    crate::oracle::characteristic_vocabulary::AcceptedForms::SingularOnly,
+                )
+                .is_some()
         })
+        .map(str::to_string)
         .ok_or_else(|| cursor.fail("an attached permanent noun"))?;
     cursor.consume(&noun)?;
-    Ok((role, noun))
+    Ok((role, noun.to_ascii_lowercase()))
 }
 
 /// Recognizes `equipped|enchanted NOUN VERB [or VERB]...` after the trigger
@@ -438,6 +447,18 @@ fn attached_nominal(
     use crate::oracle::characteristic_vocabulary::{
         CharacteristicLexeme, lookup_object_selector_lexeme,
     };
+    // A basic land type belongs to the land family only (CR 205.3i), so the
+    // noun restates the land card type (CR 205.3d).
+    if crate::oracle::characteristic_vocabulary::lookup_basic_land_subtype(
+        noun,
+        crate::oracle::characteristic_vocabulary::AcceptedForms::SingularOnly,
+    )
+    .is_some()
+    {
+        return Ok(super::TargetNominal::CardType(
+            crate::oracle::characteristic_vocabulary::CardType::Land,
+        ));
+    }
     match lookup_object_selector_lexeme(noun) {
         Some(CharacteristicLexeme::CardType(value)) => Ok(super::TargetNominal::CardType(value)),
         Some(CharacteristicLexeme::ObjectDomain(value)) => Ok(super::TargetNominal::Domain(value)),

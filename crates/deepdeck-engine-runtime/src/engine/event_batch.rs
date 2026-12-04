@@ -78,6 +78,16 @@ pub(super) fn batch_member_controller_matches(
     }
 }
 
+/// `excludeSource` of a battlefield batch event (`one or more other
+/// creatures attack`): the observing source is not one of its members.
+pub(super) fn excludes_source_member(
+    event: &Value,
+    source: &super::CardInstance,
+    member_id: &str,
+) -> bool {
+    event["excludeSource"].as_bool() == Some(true) && member_id == source.instance_id
+}
+
 impl GameEngine {
     /// The attack-declaration batch matcher (`controlledCreaturesAttacked`,
     /// CR 508.1, 603.2c): one declaration is one event for all attackers.
@@ -93,6 +103,9 @@ impl GameEngine {
     ) -> bool {
         let controlled_attackers = attacker_ids
             .iter()
+            // `one or more other creatures`: the observing source is never
+            // a counted member (CR 109.1).
+            .filter(|attacker_id| !excludes_source_member(event, source, attacker_id))
             .filter(|attacker_id| {
                 self.permanent_position(attacker_id)
                     .is_some_and(|(player_index, card_index)| {
