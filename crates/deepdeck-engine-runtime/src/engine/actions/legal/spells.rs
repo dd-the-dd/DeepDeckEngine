@@ -700,11 +700,14 @@ impl GameEngine {
                     .filter(|(decision_id, _)| decision_id.starts_with("replicateCount:"))
                     .filter_map(|(_, count)| count.as_u64())
                     .sum::<u64>();
+                let delve_count =
+                    declared_payment_count(&declaration.decisions, DELVE_CARDS).unwrap_or(0);
                 let label = if kicked
                     || !offspring_costs.is_empty()
                     || replicate_count > 0
                     || convoke_count > 0
                     || improvise_count > 0
+                    || delve_count > 0
                 {
                     let mut additional_costs = Vec::new();
                     if kicked {
@@ -723,6 +726,9 @@ impl GameEngine {
                     }
                     if improvise_count > 0 {
                         additional_costs.push(format!("improvise {improvise_count} artifact(s)"));
+                    }
+                    if delve_count > 0 {
+                        additional_costs.push(format!("delve {delve_count} card(s)"));
                     }
                     format!(
                         "Cast {} with {} from {source_zone}",

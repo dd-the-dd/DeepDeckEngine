@@ -289,10 +289,12 @@ impl GameEngine {
             })
             .collect::<Vec<_>>();
         for decision_id in request.declaration_decisions.keys() {
-            if !actions
-                .iter()
-                .any(|action| action.decisions.contains_key(decision_id))
-            {
+            if !actions.iter().any(|action| {
+                action.decisions.contains_key(decision_id)
+                    || action
+                        .decisions
+                        .contains_key(&payment_count_key(decision_id))
+            }) {
                 return Err(EngineError::new(format!(
                     "unknown declaration decision {decision_id} for spell definition {}",
                     request.source_definition_id
@@ -300,14 +302,28 @@ impl GameEngine {
             }
         }
         if !request.declaration_decisions.is_empty() {
-            actions.retain(|action| {
-                request
-                    .declaration_decisions
-                    .iter()
-                    .all(|(decision_id, requested)| {
-                        action.decisions.get(decision_id) == Some(requested)
-                    })
-            });
+            // Cards requested for a graveyard payment the legal cast declares
+            // by count are that payment's choice, named on the cast.
+            actions = actions
+                .into_iter()
+                .filter_map(|mut action| {
+                    for (decision_id, requested) in &request.declaration_decisions {
+                        if action.decisions.get(decision_id) == Some(requested) {
+                            continue;
+                        }
+                        if action.decisions.contains_key(decision_id) {
+                            return None;
+                        }
+                        action = self.name_deferred_graveyard_payment(
+                            &action,
+                            &source.definition,
+                            decision_id,
+                            requested,
+                        )?;
+                    }
+                    Some(action)
+                })
+                .collect();
             if actions.is_empty() {
                 return Ok(None);
             }
