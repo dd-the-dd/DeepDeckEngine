@@ -1171,6 +1171,50 @@ fn rebind_slot_readers(value: &mut Value, binding: &str, actual: &str) {
     }
 }
 
+/// `two cards that share a color were milled this way` (CR 105.2, 205.3,
+/// 608.2c): the largest group of restated objects that share one value of
+/// the characteristic, the shared `mostCommon` aggregate over the
+/// producer's recorded objects. The program lowering binds the pending
+/// result as for any restated aggregate. Only cards that keep their
+/// characteristics where the action put them are read: a departed
+/// permanent's last known characteristics are not what the aggregate
+/// reads. A characteristic the aggregate has no value set for (every land
+/// type, the permanent types only) fails explicitly.
+pub(in crate::oracle::canonical) fn lower_action_result_sharing_group(
+    reference: &ActionResultReferenceNode,
+    characteristic: SharedCharacteristic,
+) -> Result<Value, &'static str> {
+    let property = match characteristic {
+        SharedCharacteristic::Color => "colors",
+        SharedCharacteristic::CardType => "cardTypes",
+        SharedCharacteristic::CreatureType => "creatureTypes",
+        SharedCharacteristic::Name => "names",
+        SharedCharacteristic::ManaValue => "manaValue",
+        SharedCharacteristic::LandType | SharedCharacteristic::PermanentType => {
+            return Err(
+                "a shared color, card type, creature type, name or mana value among the restated objects",
+            );
+        }
+    };
+    if !reference.verb.preserves_card_characteristics() {
+        return Err("a restated result of cards that keep their characteristics");
+    }
+    let mut unshared = reference.clone();
+    unshared.sharing = None;
+    let mut pending = lower_action_result_objects(&unshared)?;
+    if pending["kind"].as_str() != Some(ACTION_RESULT_OBJECTS)
+        || pending.get("lastKnown").is_some()
+        || pending.get(ACTION_RESULT_AGGREGATE_FIELD).is_some()
+    {
+        return Err("a restated card result whose objects the program binds");
+    }
+    pending[ACTION_RESULT_AGGREGATE_FIELD] = json!({
+        "function": "mostCommon",
+        "property": property,
+    });
+    Ok(pending)
+}
+
 #[cfg(test)]
 #[path = "action_result_lowering_tests.rs"]
 mod tests;

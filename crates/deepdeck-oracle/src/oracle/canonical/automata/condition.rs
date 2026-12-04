@@ -653,6 +653,12 @@ pub(in crate::oracle::canonical) enum CastChoice {
     /// spell` (CR 601.2): facts fixed when the spell became cast, any one of
     /// which holds. The permanent the spell became keeps them.
     AsCast(Vec<CastTimeFact>),
+    /// `this spell's additional cost was paid`, `a Dragon was beheld`
+    /// (CR 601.2b, 601.2f, 701.4a): the spell's optional additional cost
+    /// was announced as paid. `beheld` is the quality the condition
+    /// restates; card composition binds it to the same face's optional
+    /// behold cost of that quality, never to another cost.
+    AdditionalCostPaid { beheld: Option<ObjectPredicate> },
 }
 
 /// One fact of the caster fixed as a spell became cast (CR 601.2i).
@@ -1134,13 +1140,33 @@ pub(in crate::oracle::canonical) fn recognize_action_result_condition_atom(
     let offset = action_result_copula_offset(cursor)
         .ok_or_else(|| cursor.fail("an object phrase followed by `is|was VERBed this way`"))?;
     let copula = cursor.position() + offset;
-    let threshold = super::recognize_count_threshold(cursor, true)?;
+    // `two cards that share a color`: a bare cardinal counts the members of
+    // a group the noun's sharing clause states (read below); any other
+    // count is the shared threshold grammar.
+    let bare_group = cursor
+        .peek()
+        .filter(|raw| !raw.eq_ignore_ascii_case("a") && !raw.eq_ignore_ascii_case("an"))
+        .and_then(super::super::parse_number_word)
+        .filter(|_| {
+            cursor
+                .peek_ahead(1)
+                .is_some_and(|next| !next.eq_ignore_ascii_case("or"))
+        });
+    let threshold = match bare_group {
+        Some(size) => {
+            let raw = cursor.peek().unwrap_or_default().to_owned();
+            cursor.consume(&raw)?;
+            CountThreshold::at_least(size)
+        }
+        None => super::recognize_count_threshold(cursor, true)?,
+    };
     cursor.enter("condition.action-result.objects");
     let query = cursor.bounded(copula, super::recognize_object_collection)?;
     cursor.require(
         !query.exclude_source && query.controller.is_none() && query.predicate.has_nominal_head(),
         "a nominal object phrase without a controller relation",
     )?;
+    let (predicate, sharing) = action_result_sharing_group(cursor, query.predicate, bare_group)?;
     cursor.enter("condition.action-result.verb");
     let (restated, width) = restated_result_at(cursor, 0)
         .ok_or_else(|| cursor.fail("`is|was VERBed this way` or `dies this way`"))?;
@@ -1155,16 +1181,51 @@ pub(in crate::oracle::canonical) fn recognize_action_result_condition_atom(
         let raw = cursor.peek().unwrap_or_default().to_owned();
         cursor.consume(&raw)?;
     }
+    // `no two cards that share a color`, `exactly two ...`: only a lower
+    // bound on the largest group is read.
+    cursor.require(
+        sharing.is_none() || matches!(threshold.operator, ThresholdOperator::AtLeast),
+        "`at least` a number of restated objects that share a characteristic",
+    )?;
     let (operator, value) = threshold_comparison(threshold);
+    let mut reference = super::ActionResultReferenceNode::new(predicate, verb);
+    reference.sharing = sharing;
     Ok(ConditionAtom::Compare(ConditionComparison {
         subject: ConditionPlayerSubject::Controller,
-        left: ConditionNumber::ActionResultObjects(super::ActionResultReferenceNode::new(
-            query.predicate,
-            verb,
-        )),
+        left: ConditionNumber::ActionResultObjects(reference),
         operator,
         right: ConditionNumber::Integer(value),
     }))
+}
+
+/// The sharing group of a restated result (`cards that share a color`, CR
+/// 105.2, 205.3): the noun without its set constraint and the shared
+/// characteristic, whose largest group of equal values the threshold
+/// counts. A bare cardinal (`two cards ...`) is read only with such a
+/// group, as at least that many members; a threshold other than `at least`
+/// over a group, or any other set constraint, fails explicitly.
+fn action_result_sharing_group(
+    cursor: &mut OracleTokenCursor<'_>,
+    predicate: ObjectPredicate,
+    bare_group: Option<i64>,
+) -> MachineResult<(ObjectPredicate, Option<super::SharedCharacteristic>)> {
+    if !predicate.contains_set_constraint() {
+        if bare_group.is_some() {
+            cursor.enter("condition.action-result.sharing-group.bare-count");
+            return Err(cursor.fail(
+                "`at least`, `or more` or an article before a restated result without a sharing group",
+            ));
+        }
+        return Ok((predicate, None));
+    }
+    cursor.enter("condition.action-result.sharing-group");
+    let Some((rest, constraints)) = predicate.split_set_constraints() else {
+        return Err(cursor.fail("a restated noun whose set constraint qualifies the whole noun"));
+    };
+    let [super::ObjectQualifier::SharedValue(characteristic)] = constraints.as_slice() else {
+        return Err(cursor.fail("one shared characteristic among the restated objects"));
+    };
+    Ok((rest, Some(*characteristic)))
 }
 
 /// Where a counted object phrase is stated to be, after its copula.

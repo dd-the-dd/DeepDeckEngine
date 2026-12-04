@@ -498,6 +498,10 @@ fn read_condition_atom(
     if let Some(atom) = try_recognize_as_cast_atom(cursor)? {
         return Ok(atom);
     }
+    // CastChoice: `a Dragon was beheld`, the spell's optional behold cost.
+    if let Some(copula) = beheld_copula_offset(cursor) {
+        return recognize_beheld_atom(cursor, copula);
+    }
     // ObjectControl: `you controlled it`, `you don't control that creature`.
     if let Some((width, negated)) = object_control_verb(cursor) {
         return recognize_object_control_atom(cursor, context, width, negated);
@@ -2776,6 +2780,55 @@ fn went_first_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<(usize
             0
         };
     Some((verb + game, negated))
+}
+
+/// The offset of `was beheld` after `a|an QUALITY` within the
+/// current clause (before `,`, `.` or `;`).
+fn beheld_copula_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    if !word_is(cursor, 0, "a") && !word_is(cursor, 0, "an") {
+        return None;
+    }
+    let mut offset = 1;
+    loop {
+        let raw = cursor.peek_ahead(offset)?;
+        if matches!(raw, "," | "." | ";") {
+            return None;
+        }
+        if word_is(cursor, offset, "was") && word_is(cursor, offset + 1, "beheld") {
+            return Some(offset);
+        }
+        offset += 1;
+    }
+}
+
+/// ```text
+/// Beheld := ("a" | "an") QUALITY "was" "beheld"
+/// ```
+///
+/// The spell's optional behold additional cost was paid (CR 701.4a,
+/// 601.2b). The quality is the shared object query without a controller,
+/// as the behold action reads it; card composition binds the atom to the
+/// face's behold cost of the same quality and rejects any other producer.
+fn recognize_beheld_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+    copula: usize,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.cast-choice.beheld.quality");
+    let copula = cursor.position() + copula;
+    consume_current(cursor)?;
+    let query = cursor.bounded(copula, |cursor| recognize_object_query(cursor))?;
+    cursor.require(
+        query.controller.is_none() && !query.exclude_source,
+        "a beheld quality without a controller or `other`",
+    )?;
+    cursor.enter("condition.cast-choice.beheld.verb");
+    cursor.consume_phrase(&["was", "beheld"])?;
+    Ok(ConditionAtom::CastChoice(CastChoiceNode {
+        choice: CastChoice::AdditionalCostPaid {
+            beheld: Some(query.predicate),
+        },
+        negated: false,
+    }))
 }
 
 /// The clause tail that fixes a fact at the time its spell became cast.

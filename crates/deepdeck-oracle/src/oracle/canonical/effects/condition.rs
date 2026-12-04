@@ -167,6 +167,17 @@ fn lower_cast_choice(node: &CastChoiceNode) -> Lowered {
                 Err(facts) => or(facts),
             };
         }
+        // The announcement of the spell's optional additional cost is a
+        // decision of another rule of the face (its casting declaration):
+        // card composition binds this reader to that unique cost, or
+        // rejects the ability (`contextual_binding.rs`).
+        CastChoice::AdditionalCostPaid { beheld } => {
+            atom =
+                json!({ "kind": crate::oracle::contextual_binding::ADDITIONAL_COST_PAID_READER });
+            if let Some(predicate) = beheld {
+                atom["beheld"] = lower_card_object_predicate(predicate);
+            }
+        }
     }
     Ok(if node.negated { not(atom) } else { atom })
 }
@@ -572,7 +583,10 @@ fn lower_condition_number(
             })
             .ok_or("a numeric expression without a target binding"),
         // Bound by the program lowering to the action before the condition.
-        ConditionNumber::ActionResultObjects(reference) => lower_action_result_objects(reference),
+        ConditionNumber::ActionResultObjects(reference) => match reference.sharing {
+            None => lower_action_result_objects(reference),
+            Some(characteristic) => lower_action_result_sharing_group(reference, characteristic),
+        },
         ConditionNumber::Player(measure) => Ok(lower_player_measure(measure, player)),
         ConditionNumber::ControllerMeasure(measure) => {
             Ok(lower_player_measure(measure, controller()))

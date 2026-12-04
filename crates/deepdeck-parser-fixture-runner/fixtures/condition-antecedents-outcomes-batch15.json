@@ -658,7 +658,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "condition.threshold.direction"
+            "state": "lower.card-action.copy"
           }
         ]
       }

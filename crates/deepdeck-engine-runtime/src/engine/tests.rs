@@ -250,6 +250,9 @@ mod counter_stack_object_runtime;
 #[path = "tests/requiting_hex_runtime.rs"]
 mod requiting_hex_runtime;
 
+#[path = "tests/shared_group_action_result_runtime.rs"]
+mod shared_group_action_result_runtime;
+
 #[path = "tests/fatal_push_runtime.rs"]
 mod fatal_push_runtime;
 

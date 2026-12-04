@@ -2235,8 +2235,9 @@ fn keyword_cost_subject_at(
 
 /// `its surge cost was paid`, `this spell's spectacle cost wasn't paid`
 /// (CR 118.9): the alternative cost of a casting keyword paid for the
-/// ability's own source. A cost the runtime does not record by its keyword
-/// (an additional, madness or prowl cost) fails here.
+/// ability's own source. `additional cost` is the announced optional
+/// additional cost; another cost the runtime does not record by its keyword
+/// (a madness or prowl cost) fails here.
 fn recognize_keyword_cost_atom(
     cursor: &mut OracleTokenCursor<'_>,
     context: &ConditionContext<'_>,
@@ -2258,6 +2259,19 @@ fn recognize_keyword_cost_atom(
                 consume_current(cursor)?;
             }
         }
+    }
+    // `this spell's additional cost was paid` (CR 601.2b): the announced
+    // optional additional cost, bound to its cost by card composition.
+    if word_is(cursor, 0, "additional") {
+        cursor.enter("condition.cast-choice.additional-cost");
+        cursor.consume_phrase(&["additional", "cost"])?;
+        let negated = recognize_past_copula(cursor)?;
+        cursor.enter("condition.cast-choice.additional-cost.verb");
+        cursor.consume("paid")?;
+        return Ok(cast_choice_atom(
+            CastChoice::AdditionalCostPaid { beheld: None },
+            negated,
+        ));
     }
     cursor.enter("condition.cast-choice.keyword-cost.keyword");
     let mode = cursor
