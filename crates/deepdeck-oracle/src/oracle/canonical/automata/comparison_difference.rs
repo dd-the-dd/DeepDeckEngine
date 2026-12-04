@@ -17,8 +17,9 @@
 //! refused; the difference is never guessed.
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
-    ConditionAtom, ConditionComparison, ConditionContext, ConditionNumber, ConditionPlayerSubject,
-    ConditionScope, NumericComparisonOperator, NumericExpression, NumericObjectProperty,
+    CastFact, CastFactNode, ConditionAtom, ConditionComparison, ConditionContext, ConditionNumber,
+    ConditionPlayerSubject, ConditionScope, EventHistoryCountNode, EventHistoryNode,
+    ManaSpentAmount, NumericComparisonOperator, NumericExpression, NumericObjectProperty,
     NumericQuantity, ObjectKind, ObjectPredicate, SelectorNumericProperty,
     recognize_condition_atom,
 };
@@ -42,6 +43,45 @@ pub(in crate::oracle::canonical) fn comparison_difference_starts(
 
 const NO_ANTECEDENT: &str = "a preceding condition of this ability comparing a measure of yours with a number stated after `than`";
 
+/// The one reader of the nearest preceding condition of the same ability
+/// (`if CONDITION,` before the cursor): the token index of its `if`, its
+/// closing comma, and the condition re-read with the shared atom grammar
+/// (CR 603.4, 608.2c). The condition is read in the frame the ability's
+/// event binds (its event object, its cast spell) and with the ability's
+/// name links, never against the program's later antecedents. `None` when
+/// no `if ... ,` precedes the cursor or the clause is not one complete
+/// condition atom of a state (an outcome `If you do` is no such atom).
+fn nearest_preceding_condition(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<(usize, usize, ConditionAtom)> {
+    let earlier = cursor.token_slice(0, cursor.position());
+    let start = earlier
+        .iter()
+        .rposition(|token| token.raw.eq_ignore_ascii_case("if"))?;
+    let end = earlier[start..]
+        .iter()
+        .position(|token| token.raw == ",")
+        .map(|offset| start + offset)?;
+    let mut reader = OracleTokenCursor::new("preceding-condition", &earlier[..end]);
+    if let Some(environment) = cursor.binding_environment() {
+        // Only the frame the event binds: the condition precedes every
+        // action of the program it gates.
+        let frame = super::BindingEnvironment {
+            frame: environment.frame.clone(),
+            ..super::BindingEnvironment::default()
+        };
+        reader.replace_binding_environment(Some(std::sync::Arc::new(frame)));
+    }
+    if !cursor.source_names().is_empty() {
+        reader.replace_source_names(Some(std::sync::Arc::from(cursor.source_names().to_vec())));
+    }
+    reader.set_event_numeric_binding(cursor.event_numeric_binding());
+    let context = ConditionContext::standalone(ConditionScope::TriggerGuard, &[], None, false);
+    reader.advance_to(start + 1).ok()?;
+    let atom = recognize_condition_atom(&mut reader, &context).ok()?;
+    (reader.position() == end).then_some((start, end, atom))
+}
+
 /// Reads `the difference` and resolves it against the nearest preceding
 /// condition of the same ability.
 pub(in crate::oracle::canonical) fn recognize_comparison_difference(
@@ -50,32 +90,13 @@ pub(in crate::oracle::canonical) fn recognize_comparison_difference(
     cursor.enter("numeric.difference.reference");
     cursor.consume_phrase(&["the", "difference"])?;
     cursor.enter("numeric.difference.antecedent");
-    let earlier = cursor.token_slice(0, cursor.position());
-    let start = earlier
-        .iter()
-        .rposition(|token| token.raw.eq_ignore_ascii_case("if"))
-        .ok_or_else(|| cursor.fail(NO_ANTECEDENT))?;
-    let end = earlier[start..]
-        .iter()
-        .position(|token| token.raw == ",")
-        .map(|offset| start + offset)
-        .ok_or_else(|| cursor.fail(NO_ANTECEDENT))?;
-    let stated_than = earlier[start..end]
+    let (start, end, atom) =
+        cursor.require_value(nearest_preceding_condition(cursor), NO_ANTECEDENT)?;
+    let stated_than = cursor
+        .token_slice(start, end)
         .iter()
         .any(|token| token.raw.eq_ignore_ascii_case("than"));
     cursor.require(stated_than, NO_ANTECEDENT)?;
-    // Re-read the condition with the shared atom grammar, as a state the
-    // ability's controller has (no program antecedent is involved).
-    let mut reader = OracleTokenCursor::new("comparison-difference", &earlier[..end]);
-    let context = ConditionContext::standalone(ConditionScope::TriggerGuard, &[], None, false);
-    let mut atom = None;
-    if reader.advance_to(start + 1).is_ok()
-        && let Ok(read) = recognize_condition_atom(&mut reader, &context)
-        && reader.position() == end
-    {
-        atom = Some(read);
-    }
-    let atom = cursor.require_value(atom, NO_ANTECEDENT)?;
     cursor.enter("numeric.difference.comparison");
     let ConditionAtom::Compare(ConditionComparison {
         subject: ConditionPlayerSubject::Controller,
@@ -100,6 +121,84 @@ pub(in crate::oracle::canonical) fn recognize_comparison_difference(
             NumericExpression::from(value - 1),
         )),
         _ => Err(cursor.fail(NO_ANTECEDENT)),
+    }
+}
+
+/// The quantity a preposed threshold condition measured (`if one or more
+/// creatures died this turn, you gain that much life`, `if you control five
+/// or more Deserts, create that many ...`, `If eight or more mana was spent
+/// to cast that spell, ... that much damage`): the measure the nearest
+/// preceding `if N or more MEASURE,` of the same sentence compares with a
+/// positive minimum (CR 603.4, 608.2c). The anaphor names that measure, not
+/// the threshold; it is evaluated again as the ability resolves, when an
+/// intervening `if` is checked again and must still hold. Any other
+/// preceding condition (an outcome, an upper bound, a comparison of two
+/// measures, a measure of another player) names no quantity and is `None`.
+pub(in crate::oracle::canonical) fn preposed_threshold_quantity(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<NumericExpression> {
+    let (_, end, atom) = nearest_preceding_condition(cursor)?;
+    // The anaphor is read in the clause the condition governs: no sentence
+    // ends between the condition and the reader.
+    let governed = !cursor
+        .token_slice(end, cursor.position())
+        .iter()
+        .any(|token| token.raw == "." || token.raw == ";");
+    if !governed {
+        return None;
+    }
+    threshold_measure(&atom)
+}
+
+/// The measure a threshold atom compares with a positive minimum (`N or
+/// more`, `N or greater`).
+fn threshold_measure(atom: &ConditionAtom) -> Option<NumericExpression> {
+    let minimum = |operator: NumericComparisonOperator, value: i64| {
+        operator == NumericComparisonOperator::GreaterThanOrEqual && value >= 1
+    };
+    match atom {
+        ConditionAtom::Compare(ConditionComparison {
+            subject,
+            left,
+            operator,
+            right: ConditionNumber::Integer(value),
+        }) if minimum(*operator, *value) => match (subject, left) {
+            (ConditionPlayerSubject::Controller, ConditionNumber::Player(measure))
+            | (_, ConditionNumber::ControllerMeasure(measure)) => {
+                Some(NumericExpression::Quantity(Box::new(
+                    NumericQuantity::ControllerMeasure(measure.clone()),
+                )))
+            }
+            (_, ConditionNumber::Expression(expression)) => Some(expression.clone()),
+            _ => None,
+        },
+        ConditionAtom::EventHistory(EventHistoryNode {
+            pattern,
+            scope,
+            aggregate,
+            operator,
+            threshold,
+        }) if minimum(*operator, *threshold) => Some(NumericExpression::EventHistoryCount(
+            Box::new(EventHistoryCountNode {
+                pattern: pattern.clone(),
+                scope: *scope,
+                aggregate: *aggregate,
+            }),
+        )),
+        ConditionAtom::CastFact(CastFactNode {
+            spell,
+            fact:
+                CastFact::ManaSpent {
+                    amount: ManaSpentAmount::Total { operator, value },
+                    negated: false,
+                },
+        }) if minimum(*operator, *value) => Some(NumericExpression::Quantity(Box::new(
+            NumericQuantity::ManaSpentToCast {
+                spell: *spell,
+                symbol: None,
+            },
+        ))),
+        _ => None,
     }
 }
 

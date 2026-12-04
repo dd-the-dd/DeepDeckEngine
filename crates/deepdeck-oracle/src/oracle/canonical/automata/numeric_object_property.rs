@@ -771,3 +771,50 @@ fn source_noun_on_battlefield(noun: &str) -> bool {
             .is_some_and(|subtype| subtype == noun),
     }
 }
+
+/// The genitive `that NOUN's PROPERTY` read through the one antecedent
+/// registry. A cast record publishes its spell's power (CR 208.1, 601.2i):
+/// `Whenever you cast a creature spell, ... equal to that spell's power`
+/// reads the recorded spell unless a lexical spell target of the program has
+/// that nominal. Every other genitive is resolved by the shared registry
+/// reader, which reports an absent antecedent as a committed diagnostic.
+pub(in crate::oracle::canonical) fn recognize_registry_genitive_property(
+    cursor: &mut OracleTokenCursor<'_>,
+    environment: &super::BindingEnvironment,
+) -> MachineResult<NumericExpression> {
+    if event_spell_power_starts(cursor, environment) {
+        cursor.enter("numeric.genitive.event-spell-power");
+        cursor.consume("that")?;
+        cursor.consume_type("possessiveTypeWord")?;
+        cursor.consume("power")?;
+        return Ok(NumericExpression::Quantity(Box::new(
+            super::NumericQuantity::EventSpellPower,
+        )));
+    }
+    super::recognize_bound_object_property(cursor, environment)
+}
+
+fn event_spell_power_starts(
+    cursor: &OracleTokenCursor<'_>,
+    environment: &super::BindingEnvironment,
+) -> bool {
+    let spell = super::TargetNominal::Domain(super::ObjectKind::Spell);
+    environment.frame.event_spell
+        && cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("that"))
+        && cursor
+            .token_slice(cursor.position() + 1, cursor.position() + 2)
+            .first()
+            .is_some_and(|token| {
+                token.token_type == "possessiveTypeWord"
+                    && super::possessive_nominal(&token.raw) == Some(spell)
+            })
+        && cursor
+            .peek_ahead(2)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("power"))
+        && !matches!(
+            super::resolve_condition_antecedent(environment, &[spell]),
+            Ok(super::PermanentEffectReference::Target(_))
+        )
+}
