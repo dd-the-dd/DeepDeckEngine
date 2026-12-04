@@ -431,6 +431,8 @@ mod temporary_continuous_rules_runtime;
 
 #[path = "tests/alternative_additional_cost_runtime.rs"]
 mod alternative_additional_cost_runtime;
+#[path = "tests/casting_payment_schema_runtime.rs"]
+mod casting_payment_schema_runtime;
 
 #[path = "tests/activated_rule_execution.rs"]
 mod activated_rule_execution;

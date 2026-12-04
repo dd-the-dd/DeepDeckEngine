@@ -294,7 +294,3 @@ impl GameEngine {
         Ok(())
     }
 }
-
-#[cfg(test)]
-#[path = "casting_payment_schema_tests.rs"]
-mod tests;
