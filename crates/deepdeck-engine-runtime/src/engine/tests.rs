@@ -20876,10 +20876,10 @@ mod lowering_scopes_durations_b19_runtime;
 #[path = "tests/stack_object_subjects_runtime.rs"]
 mod stack_object_subjects_runtime;
 
-#[path = "tests/choice_procedures_vote_b23_runtime.rs"]
-mod choice_procedures_vote_b23_runtime;
 #[path = "tests/choice_procedures_piles_villainous_b26_runtime.rs"]
 mod choice_procedures_piles_villainous_b26_runtime;
+#[path = "tests/choice_procedures_vote_b23_runtime.rs"]
+mod choice_procedures_vote_b23_runtime;
 #[path = "tests/clause_subject_verb_cells_b19_runtime.rs"]
 mod clause_subject_verb_cells_b19_runtime;
 #[path = "tests/condition_atoms_batch19_runtime.rs"]

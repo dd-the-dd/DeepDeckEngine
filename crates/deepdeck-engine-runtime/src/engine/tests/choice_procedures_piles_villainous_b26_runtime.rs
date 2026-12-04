@@ -36,7 +36,7 @@ impl DecisionProvider for Preferring {
             request
                 .options
                 .iter()
-                .position(|option| option.contains(wanted))
+                .position(|option| option.id.contains(wanted) || option.label.contains(wanted))
         });
         Ok(preferred.unwrap_or(0))
     }

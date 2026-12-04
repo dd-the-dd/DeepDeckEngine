@@ -187,7 +187,11 @@ impl GameEngine {
                 .get("roomDoor")
                 .and_then(Value::as_u64)
                 .and_then(|index| usize::try_from(index).ok());
-            let mut card = stack_object.card;
+            let sneak_defender = self.sneak_entry_defender(&stack_object);
+            let cast_with_sneak = attacking_entry::cast_with_sneak(&stack_object);
+            // The resolved stack object is borrowed whole below (sneak entry
+            // attacking), so the card is cloned instead of moved out of it.
+            let mut card = stack_object.card.clone();
             let permanent_spell_copy = is_spell_copy(&card);
             card.controller = stack_object.controller.clone();
             card.summoning_sick = true;
@@ -323,8 +327,7 @@ impl GameEngine {
             }
             // CR 702.190b: a permanent spell whose sneak cost was paid
             // enters tapped (and attacking, below).
-            let sneak_defender = self.sneak_entry_defender(&stack_object);
-            if attacking_entry::cast_with_sneak(&stack_object) {
+            if cast_with_sneak {
                 card.tapped = true;
             }
             self.apply_enter_replacements_with_decisions(

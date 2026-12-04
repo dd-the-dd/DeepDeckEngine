@@ -173,17 +173,22 @@ pub(in crate::oracle::canonical) fn moves_cards_to_or_from_library(
             source_is_library || destination_is_library
         }
         LocalEffectNode::MoveSource(movement) => match (movement.from, movement.to) {
+            // The source moves itself; a positioned library placement is the
+            // same boundary as the shuffled library zone and is not classified
+            // as a cross-zone library boundary here.
             (
                 SourceZone::Battlefield
                 | SourceZone::Exile
                 | SourceZone::Graveyard
                 | SourceZone::Hand
-                | SourceZone::Library,
+                | SourceZone::Library
+                | SourceZone::PositionedLibrary(_),
                 SourceZone::Battlefield
                 | SourceZone::Exile
                 | SourceZone::Graveyard
                 | SourceZone::Hand
-                | SourceZone::Library,
+                | SourceZone::Library
+                | SourceZone::PositionedLibrary(_),
             ) => false,
         },
         LocalEffectNode::OptionalCardDeployment(deployment) => {
