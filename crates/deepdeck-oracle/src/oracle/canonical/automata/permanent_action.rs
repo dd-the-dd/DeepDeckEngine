@@ -792,7 +792,7 @@ pub(in crate::oracle::canonical) fn recognize_switch_power_toughness_effect(
 /// creature's`, `target creature's`, `each creature's`): the same source,
 /// antecedent, declared target or collection the plain noun phrase names.
 /// The possessive nominal is the binding environment's shared reader.
-fn recognize_possessed_permanent(
+pub(in crate::oracle::canonical) fn recognize_possessed_permanent(
     cursor: &mut OracleTokenCursor<'_>,
     context: &EffectRecognitionContext,
 ) -> Result<PermanentOperandNode, MachineFailure> {

@@ -292,24 +292,103 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_candidate_machine_failure",
-            "automaton": "phase-trigger-sequence",
-            "state": "condition.sentence.atom-kind",
-            "found": "you"
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "action": {
+                    "kind": "transformPermanent",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "kind": "optionalAction",
+                  "onPerformed": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 4
+                      },
+                      "kind": "gainLife",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    },
+                    {
+                      "count": {
+                        "kind": "integer",
+                        "value": 4
+                      },
+                      "kind": "drawCards",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    },
+                    {
+                      "count": {
+                        "kind": "integer",
+                        "value": 4
+                      },
+                      "counter": "+1/+1",
+                      "kind": "putCounters",
+                      "permanent": {
+                        "kind": "self"
+                      }
+                    },
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 4
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "kind": "opponentsOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      },
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ],
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "stepBegan",
+                "player": {
+                  "kind": "eachPlayer"
+                },
+                "step": "upkeep"
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
           }
         ]
       }
@@ -6196,24 +6275,186 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_candidate_machine_failure",
-            "automaton": "source-trigger-program",
-            "state": "effect.start",
-            "found": "you"
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "action": {
+                    "bind": "lookedCards",
+                    "count": {
+                      "kind": "integer",
+                      "value": 5
+                    },
+                    "kind": "lookAtTopCards",
+                    "zone": {
+                      "kind": "library",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  },
+                  "kind": "optionalAction",
+                  "onPerformed": [
+                    {
+                      "from": {
+                        "binding": "lookedCards",
+                        "kind": "boundObjects"
+                      },
+                      "id": "cardsForHand",
+                      "kind": "chooseCards",
+                      "maximum": {
+                        "kind": "minimum",
+                        "operands": [
+                          {
+                            "kind": "integer",
+                            "value": 1
+                          },
+                          {
+                            "kind": "countObjects",
+                            "objects": {
+                              "kind": "filterObjects",
+                              "objects": {
+                                "binding": "lookedCards",
+                                "kind": "boundObjects"
+                              },
+                              "where": {
+                                "kind": "and",
+                                "operands": [
+                                  {
+                                    "kind": "typeLineContains",
+                                    "value": "Basic"
+                                  },
+                                  {
+                                    "kind": "cardTypeContains",
+                                    "value": "Land"
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "minimum": {
+                        "kind": "integer",
+                        "value": 0
+                      },
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "typeLineContains",
+                            "value": "Basic"
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Land"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "cards": {
+                        "decisionId": "cardsForHand",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "revealCards"
+                    },
+                    {
+                      "cards": {
+                        "decisionId": "cardsForHand",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "moveCards",
+                      "to": {
+                        "kind": "library",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "position": "top"
+                      }
+                    },
+                    {
+                      "id": "remainderOrder",
+                      "kind": "chooseOrder",
+                      "objects": {
+                        "kind": "setDifference",
+                        "left": {
+                          "binding": "lookedCards",
+                          "kind": "boundObjects"
+                        },
+                        "right": {
+                          "decisionId": "cardsForHand",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    },
+                    {
+                      "cards": {
+                        "decisionId": "remainderOrder",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "moveCards",
+                      "order": {
+                        "decisionId": "remainderOrder",
+                        "kind": "decisionOrder"
+                      },
+                      "to": {
+                        "kind": "library",
+                        "player": {
+                          "kind": "ownerOf",
+                          "object": {
+                            "kind": "candidate"
+                          }
+                        },
+                        "position": "bottom"
+                      }
+                    }
+                  ],
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
           }
         ]
       }
@@ -8343,24 +8584,62 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "effect.double.quantity",
-            "found": "target"
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "modifyPowerToughness",
+                  "object": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  },
+                  "power": {
+                    "kind": "powerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  },
+                  "toughness": {
+                    "kind": "integer",
+                    "value": 0
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
           }
         ]
       }
@@ -18717,23 +18996,25 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "engine.gap.measured-performance"
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "performAction"
+              },
+              {
+                "pointer": "/effects/0/actions/4/kind",
+                "equals": "emitAbilitySignal"
+              }
+            ]
           }
         ]
       }

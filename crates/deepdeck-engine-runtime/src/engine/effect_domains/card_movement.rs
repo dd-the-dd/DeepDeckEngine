@@ -61,6 +61,13 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect.get("linkToSource").is_none_or(|link| {
                     link.is_boolean() && value_kind(&effect["to"]) == Some("exile")
                 })
+                // CR 610.3: `exile CARDS until SOURCE leaves the battlefield`,
+                // face up; the cards return to the zones they came from.
+                && effect.get("until").is_none_or(|until| {
+                    value_kind(until) == Some("sourceLeavesBattlefield")
+                        && value_kind(&effect["to"]) == Some("exile")
+                        && effect["to"]["faceDown"].as_bool() != Some(true)
+                })
                 && effect.get("from").is_none_or(|from| {
                     matches!(
                         value_kind(from),
@@ -235,6 +242,17 @@ impl GameEngine {
                     .into_iter()
                     .filter(|id| self.nonbattlefield_card_can_change_zone(id))
                     .collect::<Vec<_>>();
+                // CR 610.3: an `until SOURCE leaves the battlefield` exile
+                // links each card to this source incarnation. If the source
+                // already left after the ability was put on the stack, the
+                // cards don't move at all (as for a permanent exile).
+                let until_source_leaves =
+                    value_kind(&effect["until"]) == Some("sourceLeavesBattlefield");
+                if until_source_leaves
+                    && !self.linked_source_is_same_battlefield_object(&stack_object.card)
+                {
+                    return Ok(());
+                }
                 // The exile counters are counted once, before the move.
                 let resolved_to = self.resolved_exile_counters_destination(
                     &effect["to"],
@@ -380,14 +398,14 @@ impl GameEngine {
                         self.place_exile_counters(object, &resolved_to);
                         // CR 607.2a: the exiled permanent is linked to the
                         // source like a card exiled from another zone.
-                        if Self::exile_links_to_source(effect)
+                        if (Self::exile_links_to_source(effect) || until_source_leaves)
                             && self.card_zone_owner_id(object, "exile").is_some()
                             && let Some(last_known_definition) = &last_known_definition
                         {
                             self.register_linked_exiled_permanent(
                                 &stack_object.card,
                                 object,
-                                false,
+                                until_source_leaves,
                                 last_known_definition,
                             )?;
                         }
@@ -657,7 +675,15 @@ impl GameEngine {
                                 *card.card.counters.entry(counter).or_default() += count;
                             }
                             self.state.players[destination_index].exile.push(card.card);
-                            if Self::exile_links_to_source(effect) {
+                            if until_source_leaves {
+                                // CR 610.3c: it returns to the zone it was
+                                // exiled from.
+                                self.register_linked_exiled_card_until_source_leaves(
+                                    &stack_object.card,
+                                    &exiled_id,
+                                    origin.zone,
+                                )?;
+                            } else if Self::exile_links_to_source(effect) {
                                 self.register_linked_exiled_card(&stack_object.card, &exiled_id)?;
                             }
                             // Shared event path: owner selection changes only
@@ -668,6 +694,7 @@ impl GameEngine {
                     "battlefield" => {
                         let tapped = effect["to"]["tapped"].as_bool().unwrap_or(false);
                         let mut prepared_entries = Vec::with_capacity(moved.len());
+                        let mut replaced_entries = Vec::new();
                         for mut moved_card in moved {
                             // The card becomes a new object with no memory of
                             // its previous existence, and counters on it are
@@ -675,6 +702,7 @@ impl GameEngine {
                             super::super::card_zone_transition::reset_owned_movement_card(
                                 &mut moved_card,
                             )?;
+                            let movement_source = moved_card.source.clone();
                             let mut card = moved_card.card;
                             card.controller = if destination_uses_each_owner {
                                 card.owner.clone()
@@ -767,7 +795,20 @@ impl GameEngine {
                                         count;
                                 }
                             }
-                            self.apply_enter_replacements(&mut card, provider)?;
+                            let instance_id = card.instance_id.clone();
+                            let Some(entering) = self.apply_enter_replacements_to_moving_card(
+                                super::super::card_zone_transition::OwnedMovementCard {
+                                    source: movement_source,
+                                    card,
+                                },
+                                provider,
+                            )?
+                            else {
+                                // Its owner's graveyard replaced the entry.
+                                replaced_entries.push(instance_id);
+                                continue;
+                            };
+                            let mut card = entering.card;
                             if tapped {
                                 card.tapped = true;
                             }
@@ -779,6 +820,7 @@ impl GameEngine {
                             prepared_entries.push((entry_player_index, card));
                         }
                         self.commit_identity_checked_battlefield_entries(prepared_entries)?;
+                        moved_ids.retain(|id| !replaced_entries.contains(id));
                         if let Some(policy) = effect["to"].get("attacking") {
                             let entered = moved_ids
                                 .iter()
@@ -1024,7 +1066,12 @@ impl GameEngine {
                                         "ability": { "kind": keyword },
                                     }));
                                 }
-                                self.apply_enter_replacements(&mut card, provider)?;
+                                let Some(mut card) =
+                                    self.apply_enter_replacements_to_moving_card(card, provider)?
+                                else {
+                                    // Its owner's graveyard replaced the entry.
+                                    return Ok(());
+                                };
                                 if effect["tapped"].as_bool().unwrap_or(false) {
                                     card.tapped = true;
                                 }

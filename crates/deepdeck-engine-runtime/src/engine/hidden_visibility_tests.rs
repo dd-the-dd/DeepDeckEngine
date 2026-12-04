@@ -1,6 +1,7 @@
 use super::super::*;
 use super::{
-    face_down_look_modifier_supported, grant_card_visibility_supported, look_at_face_down_supported,
+    face_down_look_modifier_supported, grant_card_visibility_supported, look_at_cards_supported,
+    look_at_face_down_supported,
 };
 
 fn definition(id: &str, type_line: &str) -> CardDefinition {
@@ -323,4 +324,105 @@ fn static_face_down_look_follows_its_source_controller() {
     assert!(!engine.face_down_permanent_visible_to("player-2", &hidden));
     engine.state.players[index].battlefield.pop();
     assert!(!engine.face_down_permanent_visible_to("player-0", &hidden));
+}
+
+fn put_in_hand(engine: &mut GameEngine, owner: &str, id: &str) -> String {
+    let card = card_instance(owner, &definition(id, "Creature - Bear"), 13);
+    let instance_id = card.instance_id.clone();
+    let index = engine.player_index(owner).expect("owner exists");
+    engine.state.players[index].hand.push(card);
+    instance_id
+}
+
+fn look_at_cards(engine: &mut GameEngine, viewer_controller: &str, cards: &[String]) {
+    let bindings = BTreeMap::from([(
+        "lookedHand".to_string(),
+        RuntimeBinding::Objects(cards.to_vec()),
+    )]);
+    engine
+        .look_at_cards(
+            &json!({
+                "kind": "lookAtCards",
+                "cards": {"kind": "boundObjects", "binding": "lookedHand"},
+                "viewer": {"kind": "abilityController"},
+            }),
+            &stack_object(viewer_controller),
+            &bindings,
+            &BTreeMap::new(),
+        )
+        .expect("the look resolves");
+}
+
+fn known_hand_cards(engine: &GameEngine, owner: &str, viewer: &str) -> Vec<String> {
+    engine
+        .state
+        .rule_modifiers
+        .iter()
+        .filter(|modifier| {
+            value_kind(modifier) == Some("knownHandCards")
+                && modifier["playerId"].as_str() == Some(owner)
+                && modifier["viewerId"].as_str() == Some(viewer)
+        })
+        .flat_map(|modifier| {
+            modifier["cardInstanceIds"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .filter_map(|value| value.as_str().map(ToOwned::to_owned))
+        .collect()
+}
+
+/// `Look at all creature cards in target player's hand` (CR 402.3): the
+/// viewer learns exactly the bound hand cards, never the rest of the hand,
+/// and no other player learns anything.
+#[test]
+fn hand_card_look_grants_knowledge_of_the_looked_cards_to_the_viewer_only() {
+    let mut engine = engine(3);
+    let creature = put_in_hand(&mut engine, "player-1", "looked-bear");
+    let other = put_in_hand(&mut engine, "player-1", "unlooked-bear");
+    look_at_cards(&mut engine, "player-0", std::slice::from_ref(&creature));
+    assert_eq!(
+        known_hand_cards(&engine, "player-1", "player-0"),
+        vec![creature.clone()]
+    );
+    assert!(!known_hand_cards(&engine, "player-1", "player-0").contains(&other));
+    assert!(known_hand_cards(&engine, "player-1", "player-2").is_empty());
+    assert!(engine.state.events.iter().any(|event| {
+        event.kind == "cardsLookedAt" && event.player_id.as_deref() == Some("player-0")
+    }));
+    // A second look records the same knowledge once.
+    look_at_cards(&mut engine, "player-0", std::slice::from_ref(&creature));
+    assert_eq!(known_hand_cards(&engine, "player-1", "player-0").len(), 1);
+}
+
+/// `Exile ... face down. Look at those cards.` (CR 406.3): the viewer sees
+/// the face-down exiled card while it stays exiled; a look at the viewer's
+/// own hand records nothing.
+#[test]
+fn exiled_card_look_grants_visibility_and_own_hand_look_records_nothing() {
+    let mut engine = engine(2);
+    let hidden = exile_face_down(&mut engine, "player-0");
+    let own = put_in_hand(&mut engine, "player-0", "own-bear");
+    look_at_cards(&mut engine, "player-0", &[hidden.clone(), own]);
+    let card = exiled(&engine, "player-0", &hidden).clone();
+    assert!(engine.exiled_card_visible_to("player-0", &card));
+    assert!(!engine.exiled_card_visible_to("player-1", &card));
+    assert!(known_hand_cards(&engine, "player-0", "player-0").is_empty());
+}
+
+#[test]
+fn card_look_validation_requires_a_viewer_and_cards() {
+    let valid = json!({
+        "kind": "lookAtCards",
+        "cards": {"kind": "boundObjects", "binding": "lookedHand"},
+        "viewer": {"kind": "abilityController"},
+    });
+    assert!(look_at_cards_supported(&valid));
+    let mut missing = valid.clone();
+    missing["viewer"] = Value::Null;
+    assert!(!look_at_cards_supported(&missing));
+    let mut unknown = valid;
+    unknown["cards"] = json!({"kind": "unknownObjects"});
+    assert!(!look_at_cards_supported(&unknown));
 }

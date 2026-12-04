@@ -364,6 +364,12 @@ fn read_effect_player(
             None => SubjectRead::Read(ClauseSubject::Imperative, VerbAgreement::Base),
         };
     }
+    // `that source's controller` (CR 120.1) is a performer the damage
+    // event records; the effect program's performer slot reads it and
+    // applies it to the whole action (`performer.rs`), never this subject.
+    if super::damage_source_controller_at(cursor) {
+        return SubjectRead::Absent;
+    }
     let start = cursor.checkpoint();
     if object_related_player_head_length(cursor).is_some() {
         // `its controller` / `that NOUN's owner`: the proven singular object,

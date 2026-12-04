@@ -335,7 +335,9 @@ fn queued_returns_and_zone_markers_participate_in_state_and_choice_rollback() {
 
 #[test]
 fn private_continuations_are_not_ir_and_historical_links_are_not_guessed() {
-    assert!(effect_supported(&GameEngine::linked_return_movement()));
+    for zone in ["battlefield", "hand", "graveyard"] {
+        assert!(effect_supported(&GameEngine::linked_return_movement(zone)));
+    }
     let pending = json!({"kind":PENDING_KIND,"payload":{"state":"ready","entries":[]}});
     assert!(!effect_supported(&pending));
     assert!(!battlefield_static_modifier_supported(&pending));

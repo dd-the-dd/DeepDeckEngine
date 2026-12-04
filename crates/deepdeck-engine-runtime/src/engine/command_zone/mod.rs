@@ -16,6 +16,8 @@ use super::*;
 use deepdeck_engine_state::VariantDeck;
 
 mod actions;
+pub(super) mod emblems;
+mod owned_cards;
 mod planar;
 mod schemes;
 
@@ -87,7 +89,7 @@ pub(super) fn variant_card_class(definition: &CardDefinition) -> Option<VariantC
 /// A planar or scheme card belongs to its variant deck, never to the
 /// library (CR 901.3, 904.3).
 pub(in crate::engine) fn is_variant_deck_card(definition: &CardDefinition) -> bool {
-    variant_card_class(definition).is_some()
+    variant_card_class(definition).is_some() || owned_cards::is_owned_command_card(definition)
 }
 
 /// `controllerOf(self)`: the ability's controller, the only acting player
@@ -199,13 +201,15 @@ impl GameEngine {
         }
         self.state.command_zone_variants.planar_decks = planar_decks;
         self.state.command_zone_variants.scheme_decks = scheme_decks;
+        self.setup_owned_command_cards(players);
         self.turn_up_starting_plane();
     }
 
-    /// The face-up planar cards and schemes that observe events, each with
-    /// the controller of its abilities: the planar controller for a planar
-    /// card (the active player, CR 901.6), the owner for a scheme (CR
-    /// 314.5).
+    /// The face-up planar cards, schemes, vanguards, conspiracies and
+    /// emblems that observe events, each with the controller of its
+    /// abilities: the planar controller for a planar card (the active
+    /// player, CR 901.6), the owner for a scheme (CR 314.5), a vanguard or a
+    /// conspiracy (CR 902.6), and the emblem's owner (CR 114.2).
     pub(super) fn command_zone_trigger_sources(&self) -> Vec<(CardInstance, &'static str)> {
         let planar_controller = self.planar_controller_id();
         let variants = &self.state.command_zone_variants;
@@ -224,6 +228,11 @@ impl GameEngine {
                 source.controller = source.owner.clone();
                 source
             }))
+            // So do vanguards and conspiracies, under their owner (CR 902.6).
+            .chain(self.owned_command_cards_in_game())
+            // Emblems observe the same families from the command zone
+            // (CR 114.4); `emblems.rs` keeps only their rules of this route.
+            .chain(self.emblem_command_trigger_sources())
             .filter(|source| {
                 source
                     .definition

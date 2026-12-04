@@ -1,5 +1,8 @@
 //! Atomic actions over a previously observed card collection. No sentence recipes.
 use super::super::{MachineResult, OracleTokenCursor};
+use super::source_sacrifice::atomic_action::selection_method::{
+    CollectionSelectionMethod, recognize_postfix_selection_method,
+};
 use super::*;
 use crate::oracle::canonical::automata::{VerbForm, VerbLemma, is_verb_form};
 
@@ -1042,25 +1045,80 @@ fn recognize_look(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<CardActio
             },
         )));
     }
-    let zone = match try_recognize_card_zone_collection(cursor) {
-        CollectionOperandAttempt::Recognized(fragment) => fragment.node,
-        CollectionOperandAttempt::NotClaimed => {
-            return Err(cursor.fail("the top cards of a library or a targeted player's hand"));
+    // `[all] QUERY cards in target player's hand`, or the definite plural
+    // `the QUERY cards in ...` naming the same cards: the shared zone
+    // collection. Anything else is the shared card operand (`those cards`,
+    // `the exiled cards`, `it`): cards the program already bound.
+    let cards = match try_recognize_definite_zone_query(cursor) {
+        CollectionOperandAttempt::Recognized(fragment) => {
+            CardOperandNode::ZoneCollection(fragment.node)
         }
-        CollectionOperandAttempt::RejectedCandidate(failure)
-        | CollectionOperandAttempt::FailedCommitted(failure) => return Err(failure),
+        CollectionOperandAttempt::FailedCommitted(failure) => return Err(failure),
+        CollectionOperandAttempt::NotClaimed | CollectionOperandAttempt::RejectedCandidate(_) => {
+            cursor.enter("card-action.look.bound-cards");
+            operand(cursor)?
+        }
     };
-    cursor.require(
-        zone.zone == CardZoneName::Hand
-            && zone.additional_zones.is_empty()
-            && zone.predicate.is_none()
-            && zone.quantity.is_none()
-            && matches!(zone.owner, CardZoneOwnerNode::TargetPlayer(_)),
-        "a targeted player's whole hand (a filtered look reveals only part of it)",
-    )?;
-    Ok(CardActionNode::LookAt(CardOperandNode::ZoneCollection(
-        zone,
-    )))
+    cursor.enter("card-action.look.cards");
+    match &cards {
+        // A hand is hidden to every other player (CR 402.3): the look names
+        // another player's whole hand or the cards of it matching a query.
+        CardOperandNode::ZoneCollection(zone) => cursor.require(
+            zone.zone == CardZoneName::Hand
+                && zone.additional_zones.is_empty()
+                && zone.quantity.is_none()
+                && (matches!(zone.owner, CardZoneOwnerNode::TargetPlayer(_))
+                    || (zone.predicate.is_some()
+                        && matches!(
+                            zone.owner,
+                            CardZoneOwnerNode::Player(LocalPlayerReference::Bound(_))
+                        ))),
+            "a targeted or bound player's hand, whole or filtered by a card query",
+        )?,
+        // Cards an earlier action of the program bound (CR 608.2c).
+        CardOperandNode::Reference(reference) => cursor.require(
+            *reference != CardCollectionReferenceNode::Zone,
+            "bound cards to look at, not a zone",
+        )?,
+        CardOperandNode::ObjectAntecedent { .. }
+        | CardOperandNode::Selection(_)
+        | CardOperandNode::RestatedAntecedent { .. } => {}
+        _ => {
+            return Err(cursor
+                .fail("the top cards of a library, a player's hand, or cards the program bound"));
+        }
+    }
+    Ok(CardActionNode::LookAt(cards))
+}
+
+/// The shared zone collection, also under the definite article (`the
+/// creature cards in target opponent's hand`): the definite plural of a
+/// zone query names every matching card, the same collection as `all
+/// QUERY cards in ZONE`, read over a view of the same tokens whose article
+/// is the universal determiner (equal length, indices and spans).
+fn try_recognize_definite_zone_query(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> CollectionOperandAttempt<CardZoneCollectionNode> {
+    if !peek_word(cursor, 0, "the") || peek_word(cursor, 1, "top") {
+        return try_recognize_card_zone_collection(cursor);
+    }
+    let start = cursor.position();
+    let mut view = cursor.token_slice(0, usize::MAX).to_vec();
+    view[start].raw = "all".to_string();
+    let mut trial = cursor.with_tokens(&view);
+    match try_recognize_card_zone_collection(&mut trial) {
+        CollectionOperandAttempt::Recognized(fragment) => {
+            if let Err(failure) = cursor.advance_to(fragment.end_position) {
+                return CollectionOperandAttempt::FailedCommitted(failure);
+            }
+            CollectionOperandAttempt::Recognized(fragment)
+        }
+        CollectionOperandAttempt::FailedCommitted(failure)
+        | CollectionOperandAttempt::RejectedCandidate(failure) => {
+            CollectionOperandAttempt::RejectedCandidate(failure)
+        }
+        CollectionOperandAttempt::NotClaimed => CollectionOperandAttempt::NotClaimed,
+    }
 }
 
 /// Whether every object a predicate admits is face down: the face-down
@@ -1403,6 +1461,32 @@ fn try_recognize_hidden_card_choice(
             !phrase.exclude_source && phrase.domain == Some(ObjectKind::Card),
             "a card-domain query without a source exclusion",
         )?;
+        // `a permanent card from your graveyard at random` (CR 608.2d): the
+        // zone first, then the shared postfix selection method. The same
+        // random pick among one zone as `at random from ZONE`.
+        if postfix_random_zone_choice_starts(&trial) {
+            trial.enter("card-action.hidden-choice.postfix-random");
+            trial.require(
+                phrase.query.relations().is_empty(),
+                "no player relation on cards chosen at random from a zone",
+            )?;
+            let predicate = phrase.query.predicate().clone();
+            let relation = trial.peek().unwrap_or("from").to_owned();
+            trial.consume(&relation)?;
+            committed = true;
+            let (zone, owner) = random_choice_zone(&mut trial)?;
+            let method = recognize_postfix_selection_method(&mut trial)?;
+            trial.require(
+                method == CollectionSelectionMethod::Random,
+                "`at random` after the zone of a random card choice",
+            )?;
+            return Ok(HiddenCardChoiceNode {
+                quantity,
+                predicate,
+                source: HiddenCardSourceNode::Zone { zone, owner },
+                random: true,
+            });
+        }
         if peek_word(&trial, 0, "at") && peek_word(&trial, 1, "random") {
             trial.enter("card-action.hidden-choice.random");
             trial.consume_phrase(&["at", "random"])?;
@@ -1442,25 +1526,7 @@ fn try_recognize_hidden_card_choice(
                 })?;
             trial.consume(&relation)?;
             committed = true;
-            let (zone, owner) = match recognize_permitted_card_origin(&mut trial)? {
-                PermittedCardOrigin::Zone {
-                    zone,
-                    owner,
-                    additional,
-                } if additional.is_empty() => (zone, owner),
-                _ => {
-                    return Err(
-                        trial.fail("one hand, graveyard or library to choose from at random")
-                    );
-                }
-            };
-            trial.require(
-                matches!(
-                    zone,
-                    CardZoneName::Hand | CardZoneName::Graveyard | CardZoneName::Library
-                ),
-                "a hand, graveyard or library to choose from at random",
-            )?;
+            let (zone, owner) = random_choice_zone(&mut trial)?;
             return Ok(HiddenCardChoiceNode {
                 quantity,
                 predicate,
@@ -1497,6 +1563,46 @@ fn try_recognize_hidden_card_choice(
         Err(failure) if committed => CollectionOperandAttempt::FailedCommitted(failure),
         Err(failure) => CollectionOperandAttempt::RejectedCandidate(failure),
     }
+}
+
+/// `from|in ZONE at random` right after a card query: the zone of a random
+/// pick written before its selection method. Pure lookahead through the
+/// shared origin reader, so a `from` it does not read stays unclaimed.
+fn postfix_random_zone_choice_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    if !(peek_word(cursor, 0, "from") || peek_word(cursor, 0, "in")) {
+        return false;
+    }
+    let mut probe = cursor.clone();
+    let relation = probe.peek().unwrap_or("from").to_owned();
+    probe.consume(&relation).is_ok()
+        && random_choice_zone(&mut probe).is_ok()
+        && peek_word(&probe, 0, "at")
+        && peek_word(&probe, 1, "random")
+}
+
+/// The one zone of one owner a random card choice picks from (CR 400.1):
+/// a hand, graveyard or library, read by the shared card-origin reader.
+fn random_choice_zone(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<(CardZoneName, CardZoneOwnerNode)> {
+    let (zone, owner) = match recognize_permitted_card_origin(cursor)? {
+        PermittedCardOrigin::Zone {
+            zone,
+            owner,
+            additional,
+        } if additional.is_empty() => (zone, owner),
+        _ => {
+            return Err(cursor.fail("one hand, graveyard or library to choose from at random"));
+        }
+    };
+    cursor.require(
+        matches!(
+            zone,
+            CardZoneName::Hand | CardZoneName::Graveyard | CardZoneName::Library
+        ),
+        "a hand, graveyard or library to choose from at random",
+    )?;
+    Ok((zone, owner))
 }
 
 /// A preposed `WINDOW,` followed by a permission head, on a trial cursor.
@@ -3078,6 +3184,8 @@ pub(in crate::oracle::canonical) fn recognize_card_action_destination(
             attached_to: None,
             origin_library: false,
             attacking: None,
+            origin: modifiers.origin,
+            until: None,
         });
     }
     cursor.enter("card-action.move.destination");

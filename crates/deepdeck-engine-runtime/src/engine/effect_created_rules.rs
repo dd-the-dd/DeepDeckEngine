@@ -30,6 +30,14 @@ use super::zone_change_events::{ZoneChangeGroup, ZoneChangeRecord};
 
 /// A created triggered ability waiting for its event.
 const CREATED_TRIGGER: &str = "effectCreatedTrigger";
+
+/// The rule object a created-trigger site matched: a created trigger, or
+/// the triggered rule of an emblem in the command zone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CreatedTriggerKey {
+    Created(u64),
+    Emblem(u64),
+}
 /// A created continuous effect made of static rule modifiers.
 const CREATED_STATIC_MODIFIERS: &str = "effectCreatedStaticModifiers";
 /// The rule field holding what the created trigger captured when it was
@@ -98,7 +106,7 @@ fn cast_variant_published(event: &Value) -> bool {
 /// Every alternative of a created trigger's event must reach a publication
 /// site that offers it to created triggers; another event is unsupported,
 /// never silently inert.
-fn created_trigger_event_published(event: &Value) -> bool {
+pub(super) fn created_trigger_event_published(event: &Value) -> bool {
     triggered_event_variants(event).iter().all(|variant| {
         zone_change_variant_published(variant)
             || combat_variant_published(variant)
@@ -399,11 +407,15 @@ impl GameEngine {
                 )
             })
             .flatten()
+            // The static rules of emblems function from the command zone
+            // for the rest of the game (CR 114.4).
+            .chain(self.emblem_static_modifier_sites())
             .collect()
     }
 
-    /// The created triggers in force, with their source and rule.
-    fn active_created_triggers(&self) -> Vec<(u64, CardInstance, Value, bool)> {
+    /// The created triggers in force, with their source and rule, then the
+    /// triggered rules of emblems that these sites publish (CR 114.4).
+    fn active_created_triggers(&self) -> Vec<(CreatedTriggerKey, CardInstance, Value, bool)> {
         self.state
             .rule_modifiers
             .iter()
@@ -414,12 +426,17 @@ impl GameEngine {
                 let source =
                     serde_json::from_value::<CardInstance>(modifier["sourceCard"].clone()).ok()?;
                 Some((
-                    modifier["createdRuleId"].as_u64()?,
+                    CreatedTriggerKey::Created(modifier["createdRuleId"].as_u64()?),
                     source,
                     modifier["rule"].clone(),
                     modifier["oneShot"].as_bool().unwrap_or(true),
                 ))
             })
+            .chain(
+                self.emblem_created_triggers()
+                    .into_iter()
+                    .map(|(id, emblem, rule)| (CreatedTriggerKey::Emblem(id), emblem, rule, false)),
+            )
             .collect()
     }
 
@@ -451,9 +468,21 @@ impl GameEngine {
         let consumed = matched
             .iter()
             .filter(|(_, _, _, one_shot)| *one_shot)
-            .map(|(id, ..)| *id)
+            .filter_map(|(key, ..)| match key {
+                CreatedTriggerKey::Created(id) => Some(*id),
+                CreatedTriggerKey::Emblem(_) => None,
+            })
             .collect::<Vec<_>>();
         self.consume_created_triggers(&consumed);
+        // Each trigger of an emblem counts one use of a counted boon.
+        let emblem_triggers = matched
+            .iter()
+            .filter_map(|(key, ..)| match key {
+                CreatedTriggerKey::Emblem(id) => Some(*id),
+                CreatedTriggerKey::Created(_) => None,
+            })
+            .collect::<Vec<_>>();
+        self.record_emblem_triggers(&emblem_triggers);
         matched
             .into_iter()
             .map(|(_, source, rule, _)| (source, rule))

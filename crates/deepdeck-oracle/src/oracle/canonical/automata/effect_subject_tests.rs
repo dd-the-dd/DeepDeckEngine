@@ -103,7 +103,8 @@ fn the_controller_subject_is_not_the_inherited_player() {
 fn an_unread_verb_of_the_controller_fails_at_the_clause() {
     let (status, _, states) = parse(
         CREATURE,
-        "When this creature enters, you get an emblem with \"Creatures you control get +1/+1.\"",
+        // `get an emblem` is a player action now; a sticker is not.
+        "When this creature enters, you get a sticker.",
     );
     assert_ne!(status, "canonical");
     assert!(
@@ -482,11 +483,11 @@ fn a_spell_sentence_opens_a_reflexive_frame() {
 }
 
 /// Near miss: an instruction the runtime cannot measure as one performance
-/// fails as the explicit measured-performance engine gap (scry looks at and
-/// orders cards; CR 701.22) instead of being approximated.
+/// fails as the explicit measured-performance engine gap (goad marks a
+/// creature; CR 701.15) instead of being approximated.
 #[test]
 fn a_reflexive_frame_needs_one_measured_instruction() {
-    let (status, _, states) = parse(SORCERY, "Scry 1. When you do, draw a card.");
+    let (status, _, states) = parse(SORCERY, "Goad target creature. When you do, draw a card.");
     assert_ne!(status, "canonical");
     assert!(
         states

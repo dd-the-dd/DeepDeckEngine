@@ -126,7 +126,7 @@
       }
     },
     {
-      "id": "llanowar-exact-chaos-trigger-parses-static-grant-stays-unsupported",
+      "id": "llanowar-exact-chaos-trigger-and-command-zone-static-grant",
       "request": {
         "cardName": "Llanowar",
         "typeLine": "Plane — Dominaria",
@@ -136,15 +136,28 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
-          }
-        ],
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
         "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/activeWhile",
+                "equals": {
+                  "kind": "inZone",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "zone": {
+                    "kind": "command"
+                  }
+                }
+              }
+            ]
+          },
           {
             "index": 1,
             "status": "canonical",

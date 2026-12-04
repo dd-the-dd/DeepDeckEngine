@@ -560,33 +560,21 @@ impl GameEngine {
         }
         self.force_end_turn = false;
         self.clear_combat_state();
-        let abandoned_stack = std::mem::take(&mut self.state.stack);
-        for object in abandoned_stack {
-            if !stack_object_is_spell(&object) || is_spell_copy(&object.card) {
-                continue;
-            }
-            let owner_index = self.player_index(&object.card.owner)?;
-            let card_id = object.card.instance_id.clone();
-            let movement_source = self.detached_spell_movement_source(&object)?;
-            let mut card = object.card;
-            self.commit_card_zone_transition(
-                &mut card,
-                &movement_source,
-                &card_zone_transition::ObjectZone::Exile,
-                card_zone_transition::ObjectTransitionReason::Move,
-            )?;
-            self.state.players[owner_index].exile.push(card);
-            self.record_event(
-                "stackObjectExiledForDecisionLoop",
-                Some(self.state.players[owner_index].id.clone()),
-                Some(card_id),
-                json!({ "reason": "forcedTurnEnd" }),
-            );
+        let ended_by_effect = std::mem::take(&mut self.turn_ended_by_effect);
+        if ended_by_effect {
+            // CR 723.1b: anything put on the stack after the effect.
+            self.exile_stack_for_turn_end("stackObjectExiledByTurnEnd", "endTurnEffect")?;
+        } else {
+            self.exile_stack_for_turn_end("stackObjectExiledForDecisionLoop", "forcedTurnEnd")?;
         }
         self.resolve_commander_zone_choices(provider)?;
         self.cleanup(provider)?;
         self.record_event(
-            "decisionLoopTurnEnded",
+            if ended_by_effect {
+                "turnEndedByEffect"
+            } else {
+                "decisionLoopTurnEnded"
+            },
             self.state
                 .players
                 .get(self.state.active_player)

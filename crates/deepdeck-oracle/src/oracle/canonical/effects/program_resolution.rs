@@ -150,6 +150,7 @@ fn in_slice(sequence: &EffectSequenceNode, nested: bool) -> bool {
             | SingularPlayerAction::Prohibition(_)
             | SingularPlayerAction::Status(_)
             | SingularPlayerAction::Pay(_)
+            | SingularPlayerAction::RuleObject(_)
             | SingularPlayerAction::ReferencedCards { .. } => false,
         },
         LocalEffectNode::TargetPlayerLife(node) => independent_number(&node.amount),

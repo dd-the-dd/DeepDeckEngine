@@ -263,13 +263,14 @@ pub(in crate::oracle::canonical) fn lower_effect_sequence_modal(
     cursor: &mut OracleTokenCursor<'_>,
     modal: &EffectSequenceModalNode,
 ) -> MachineResult<LoweredEffectSequence> {
-    if modal.cardinality.minimum == 0 {
-        cursor.enter("modal.lower.cardinality");
-        return Err(cursor.engine_gap(
-            crate::oracle::canonical::engine_gap::EngineGap::ZeroModeChoice,
-            "a mode count of at least one (`up to N` and `any number` allow zero modes)",
-        ));
-    }
+    // CR 700.2: `choose up to N` / `any number` allow zero modes; the
+    // runtime declaration enumerates the empty selection, under which no
+    // mode's conditional runs and no mode declares its targets.
+    cursor.enter("modal.lower.cardinality");
+    cursor.require(
+        modal.cardinality.maximum >= 1,
+        "a mode count whose maximum is at least one",
+    )?;
     let mode_ids = (1..=modal.modes.len())
         .map(|index| format!("mode{index}"))
         .collect::<Vec<_>>();

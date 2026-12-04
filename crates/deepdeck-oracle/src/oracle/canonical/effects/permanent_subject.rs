@@ -93,6 +93,14 @@ pub(in crate::oracle::canonical) fn bound_permanent_reference_value(
         {
             Some(json!({"kind":"boundObjects","binding":MOVED_ONTO_BATTLEFIELD_BINDING}))
         }
+        // Every object the triggering batch event matched (`Whenever one or
+        // more creatures attack, ... those creatures`): the trigger records
+        // them when it triggers (`event_object_set`, CR 603.2c).
+        PermanentEffectReference::ActionResult(result)
+            if result.effect_index == EVENT_OBJECT_SET =>
+        {
+            Some(json!({"kind":"decisionResult","decisionId":EVENT_OBJECT_SET_DECISION}))
+        }
         // The one object an earlier action of the program selected or moved;
         // the program lowering binds that action's result under this id
         // (`resolve_action_result_objects`).

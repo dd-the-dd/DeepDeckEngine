@@ -155,6 +155,48 @@ fn bargain_record_follows_the_paid_additional_cost() {
     );
 }
 
+/// CR 702.166b: the bargain record reads the bargain rule's own cost
+/// announcement. A paid optional cost announced by another decision is not
+/// the bargain cost, and the bargain decision's other option is no bargain.
+#[test]
+fn bargain_record_reads_the_bargain_rules_own_announcement() {
+    let engine = test_engine(2);
+    let ouphe = compiled(
+        "Troublemaker Ouphe",
+        "Creature - Ouphe",
+        "{1}{G}",
+        TROUBLEMAKER_OUPHE,
+    );
+    let mut renamed = ouphe.clone();
+    let mut retargeted = false;
+    for rule in renamed.printed_rules_mut().iter_mut() {
+        if rule["keywordProvenance"]["keyword"] != "bargain" {
+            continue;
+        }
+        for cost in rule["declaration"]["additionalCosts"]
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+        {
+            cost["condition"]["selection"]["decisionId"] = json!("bargainMode");
+            retargeted = true;
+        }
+    }
+    assert!(retargeted, "the compiled bargain rule declares its cost");
+    let bargained = |definition: &CardDefinition, decisions: &BTreeMap<String, Value>| {
+        engine
+            .cast_choice_flags(definition, decisions)
+            .contains(&"castChoice:bargain".to_string())
+    };
+    let other_cost_paid = BTreeMap::from([("additionalCostMode".to_string(), json!(["pay"]))]);
+    let bargain_paid = BTreeMap::from([("bargainMode".to_string(), json!("pay"))]);
+    let bargain_declined = BTreeMap::from([("bargainMode".to_string(), json!(["decline"]))]);
+    assert!(!bargained(&renamed, &other_cost_paid));
+    assert!(bargained(&renamed, &bargain_paid));
+    assert!(!bargained(&renamed, &bargain_declined));
+    assert!(bargained(&ouphe, &other_cost_paid), "its own announcement");
+}
+
 /// CR 702.143: a spell cast from exile for its foretell cost was foretold.
 #[test]
 fn foretell_record_follows_the_foretell_cast() {

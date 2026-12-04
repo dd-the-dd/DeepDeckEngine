@@ -190,7 +190,12 @@ impl GameEngine {
                 card.summoning_sick = true;
                 card.flags
                     .insert(format!("enteredFrom:{source_zone}"), true);
-                self.apply_enter_replacements(&mut card, provider)?;
+                let Some(mut card) =
+                    self.apply_enter_replacements_to_moving_card(card, provider)?
+                else {
+                    // Its owner's graveyard replaced the entry.
+                    return Ok(true);
+                };
                 if effect["tapped"].as_bool() == Some(true) {
                     card.tapped = true;
                 }

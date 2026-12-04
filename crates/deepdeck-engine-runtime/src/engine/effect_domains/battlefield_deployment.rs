@@ -122,7 +122,12 @@ impl GameEngine {
                             *card.counters.entry(counter_name.to_string()).or_default() += count;
                         }
                     }
-                    self.apply_enter_replacements(&mut card, provider)?;
+                    let Some(mut card) =
+                        self.apply_enter_replacements_to_moving_card(card, provider)?
+                    else {
+                        // Its owner's graveyard replaced the entry.
+                        return Ok(());
+                    };
                     if effect["tapped"].as_bool().unwrap_or(false) {
                         card.tapped = true;
                     }
@@ -215,7 +220,12 @@ impl GameEngine {
                     card.flags.insert("enteredFrom:hand".to_string(), true);
                     card.controller = player_id.clone();
                     card.summoning_sick = true;
-                    self.apply_enter_replacements(&mut card, provider)?;
+                    let Some(mut card) =
+                        self.apply_enter_replacements_to_moving_card(card, provider)?
+                    else {
+                        // Its owner's graveyard replaced the entry.
+                        continue;
+                    };
                     self.commit_movement_identity(
                         &mut card,
                         &ObjectZone::Battlefield,

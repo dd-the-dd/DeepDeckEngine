@@ -413,10 +413,23 @@ impl GameEngine {
         for mut card in creatures {
             card.controller = player_id.to_string();
             card.summoning_sick = true;
-            self.apply_enter_replacements(&mut card, provider)?;
             let movement_source = movement_sources
                 .remove(&card.instance_id)
                 .ok_or_else(|| EngineError::new("revealed entrant source identity is missing"))?;
+            let Some(card_zone_transition::OwnedMovementCard {
+                source: movement_source,
+                card: mut card,
+            }) = self.apply_enter_replacements_to_moving_card(
+                card_zone_transition::OwnedMovementCard {
+                    source: movement_source,
+                    card,
+                },
+                provider,
+            )?
+            else {
+                // Its owner's graveyard replaced the entry.
+                continue;
+            };
             self.commit_card_zone_transition(
                 &mut card,
                 &movement_source,

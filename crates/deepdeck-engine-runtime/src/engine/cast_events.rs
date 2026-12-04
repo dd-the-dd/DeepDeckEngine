@@ -94,6 +94,15 @@ pub(super) fn cast_spell_filter_supported(filter: &Value) -> bool {
         }),
         Some("not") => cast_spell_filter_supported(&filter["operand"]),
         Some("hasDesignation") => filter["designation"].as_str() == Some("kicked"),
+        // `a spell you don't own` (CR 108.3): the owner the cast record
+        // keeps, compared with a player the observer names.
+        Some(OWNED_BY_ATOM) => {
+            filter.as_object().is_some_and(|fields| {
+                fields
+                    .keys()
+                    .all(|key| matches!(key.as_str(), "kind" | "player"))
+            }) && cast_owner_reference_supported(&filter["player"])
+        }
         // `a spell that shares a creature type with it` (CR 205.3): a share
         // with an anchor the observing source binds, prepared each time the
         // event is matched.
@@ -110,6 +119,25 @@ pub(super) fn cast_spell_filter_supported(filter: &Value) -> bool {
             )
         }
         _ => card_filter_supported(filter),
+    }
+}
+
+/// The ownership atom of a spell predicate.
+const OWNED_BY_ATOM: &str = "ownedBy";
+/// An ownership atom already decided for one cast record and observer.
+const CAST_OWNER_MATCH: &str = "castOwnerMatch";
+
+/// The players an ownership atom of a cast event may name: players the
+/// observer relates to (`you`, `an opponent`, any player).
+fn cast_owner_reference_supported(reference: &Value) -> bool {
+    match value_kind(reference) {
+        Some("abilityController" | "eachPlayer") => true,
+        Some("controllerOf") => matches!(
+            value_kind(&reference["object"]),
+            Some("self" | "abilitySource")
+        ),
+        Some("opponentsOf") => cast_owner_reference_supported(&reference["player"]),
+        _ => false,
     }
 }
 
@@ -258,6 +286,10 @@ impl GameEngine {
             Some("hasDesignation") if filter["designation"].as_str() == Some("kicked") => {
                 cast_decisions_kicked(record.decisions)
             }
+            // An ownership atom decided against the record's owner
+            // (`bind_cast_owner_atoms`); an undecided one matches nothing.
+            Some(CAST_OWNER_MATCH) => filter["matches"].as_bool() == Some(true),
+            Some(OWNED_BY_ATOM) => false,
             // A share prepared on the observer (`cast_event_filter`); an
             // unprepared relation matches no spell.
             Some(kind) if object_relation_eval::is_relation_kind(kind) => self
@@ -287,6 +319,43 @@ impl GameEngine {
                 }
             }
             _ => matches_card_filter(record.spell, filter),
+        }
+    }
+
+    /// Decides each ownership atom of a spell predicate for one cast record
+    /// as `source` observes it (CR 108.3): the spell's owner is the player
+    /// whose zone it was cast from. A record without an owner owns nothing.
+    fn bind_cast_owner_atoms(
+        &self,
+        filter: &Value,
+        source: &CardInstance,
+        owner: Option<&str>,
+    ) -> Value {
+        match filter {
+            Value::Object(_) if value_kind(filter) == Some(OWNED_BY_ATOM) => {
+                let matches = owner.is_some_and(|owner| {
+                    self.event_player_reference_matches(&filter["player"], source, owner)
+                });
+                json!({ "kind": CAST_OWNER_MATCH, "matches": matches })
+            }
+            Value::Object(fields) => Value::Object(
+                fields
+                    .iter()
+                    .map(|(key, value)| {
+                        (
+                            key.clone(),
+                            self.bind_cast_owner_atoms(value, source, owner),
+                        )
+                    })
+                    .collect(),
+            ),
+            Value::Array(items) => Value::Array(
+                items
+                    .iter()
+                    .map(|item| self.bind_cast_owner_atoms(item, source, owner))
+                    .collect(),
+            ),
+            _ => filter.clone(),
         }
     }
 
@@ -442,9 +511,11 @@ impl GameEngine {
             && caster_matches
             // A comparison amount and a relation anchor relative to the
             // source are read now.
-            && self
-                .cast_event_filter(&event["where"], source)
-                .is_some_and(|filter| self.cast_spell_matches(&filter, record))
+            && {
+                let owned = self.bind_cast_owner_atoms(&event["where"], source, record.owner);
+                self.cast_event_filter(&owned, source)
+                    .is_some_and(|filter| self.cast_spell_matches(&filter, record))
+            }
     }
 }
 
@@ -467,17 +538,43 @@ pub(super) fn bargain_declared(
     definition: &CardDefinition,
     decisions: &BTreeMap<String, Value>,
 ) -> bool {
-    let has_bargain = definition
+    // The bargain cost is the conditional additional cost of the bargain
+    // rule itself: its own announcement decision must select its own
+    // option. Another optional additional cost of the same spell (a paid
+    // `you may pay 2 life`) is not the bargain cost.
+    definition
         .printed_rules()
         .iter()
-        .any(|rule| rule["keywordProvenance"]["keyword"].as_str() == Some("bargain"));
-    has_bargain
-        && decisions.get("additionalCostMode").is_some_and(|mode| {
-            mode.as_str() == Some("pay")
-                || mode
-                    .as_array()
-                    .is_some_and(|modes| modes.iter().any(|mode| mode.as_str() == Some("pay")))
+        .filter(|rule| rule["keywordProvenance"]["keyword"].as_str() == Some("bargain"))
+        .flat_map(|rule| {
+            rule["declaration"]["additionalCosts"]
+                .as_array()
+                .into_iter()
+                .flatten()
         })
+        .any(|cost| optional_cost_announced(&cost["condition"], decisions))
+}
+
+/// `selectionContains { selection: decisionResult(ID), value }`: the
+/// announcement decision `ID` chose `value` (one mode or one of several).
+fn optional_cost_announced(condition: &Value, decisions: &BTreeMap<String, Value>) -> bool {
+    if value_kind(condition) != Some("selectionContains")
+        || value_kind(&condition["selection"]) != Some("decisionResult")
+    {
+        return false;
+    }
+    let (Some(id), Some(option)) = (
+        condition["selection"]["decisionId"].as_str(),
+        condition["value"].as_str(),
+    ) else {
+        return false;
+    };
+    decisions.get(id).is_some_and(|chosen| {
+        chosen.as_str() == Some(option)
+            || chosen
+                .as_array()
+                .is_some_and(|modes| modes.iter().any(|mode| mode.as_str() == Some(option)))
+    })
 }
 
 /// `castChoiceMade { spell: self, choice, mode?, manaCost? }`: `gift`,

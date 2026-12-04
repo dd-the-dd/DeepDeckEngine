@@ -51,6 +51,12 @@ impl GameEngine {
             if self.state.outcome.is_some() {
                 return Ok(());
             }
+            // CR 723.1: an `end the turn` effect resolved; no player receives
+            // priority until the turn runner reaches the cleanup step.
+            if self.force_end_turn {
+                self.state.priority_player = None;
+                return Ok(());
+            }
             self.resolve_commander_zone_choices(provider)?;
             self.commit_pending_triggered_targets(provider)?;
             self.state.priority_player = Some(priority_player);

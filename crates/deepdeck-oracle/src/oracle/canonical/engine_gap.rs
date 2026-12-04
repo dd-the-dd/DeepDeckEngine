@@ -38,14 +38,11 @@ pub(crate) enum EngineGap {
     /// tapped, a designation or counters): the event log records the
     /// object's definition, not its state.
     EventHistoryState,
-    /// A modal choice that allows zero modes (`choose up to N`, `any
-    /// number`): the runtime declares at least one mode.
-    ZeroModeChoice,
 }
 
 impl EngineGap {
     #[cfg(test)]
-    pub(crate) const ALL: [Self; 10] = [
+    pub(crate) const ALL: [Self; 9] = [
         Self::EventMatcher,
         Self::GrantedNonActivatedAbility,
         Self::MeasuredPerformance,
@@ -55,7 +52,6 @@ impl EngineGap {
         Self::ActivationCostAction,
         Self::AdditionalCostAction,
         Self::EventHistoryState,
-        Self::ZeroModeChoice,
     ];
 
     /// The reported failure state, always `engine.gap.<kind>`.
@@ -70,7 +66,6 @@ impl EngineGap {
             Self::ActivationCostAction => "engine.gap.activation-cost-action",
             Self::AdditionalCostAction => "engine.gap.additional-cost-action",
             Self::EventHistoryState => "engine.gap.event-history-state",
-            Self::ZeroModeChoice => "engine.gap.zero-mode-choice",
         }
     }
 }

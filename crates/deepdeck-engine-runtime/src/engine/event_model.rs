@@ -1367,21 +1367,33 @@ impl GameEngine {
         else {
             return;
         };
-        let count = attacker_ids
+        let matched = attacker_ids
             .iter()
-            .filter_map(|attacker_id| self.permanent_position(attacker_id))
-            .filter(|(player_index, card_index)| {
-                let permanent = &self.state.players[*player_index].battlefield[*card_index];
-                event_batch::batch_member_controller_matches(
-                    event,
-                    &source.controller,
-                    &permanent.controller,
-                ) && event
-                    .get("where")
-                    .is_none_or(|filter| self.permanent_matches_effective_filter(permanent, filter))
+            .filter(|attacker_id| {
+                self.permanent_position(attacker_id)
+                    .is_some_and(|(player_index, card_index)| {
+                        let permanent = &self.state.players[player_index].battlefield[card_index];
+                        event_batch::batch_member_controller_matches(
+                            event,
+                            &source.controller,
+                            &permanent.controller,
+                        ) && event.get("where").is_none_or(|filter| {
+                            self.permanent_matches_effective_filter(permanent, filter)
+                        })
+                    })
             })
-            .count();
-        decisions.insert("eventObjectCount".to_string(), Value::from(count as u64));
+            .map(|attacker_id| Value::String(attacker_id.clone()))
+            .collect::<Vec<_>>();
+        decisions.insert(
+            "eventObjectCount".to_string(),
+            Value::from(matched.len() as u64),
+        );
+        // The matched attackers themselves, in declaration order: `those
+        // creatures` of the body names exactly them (CR 508.1, 603.2c).
+        decisions.insert(
+            super::references::EVENT_OBJECT_SET_DECISION.to_string(),
+            Value::Array(matched),
+        );
     }
 
     /// Bindings of a generic block pattern: both combatants, and the other
@@ -1923,6 +1935,19 @@ impl GameEngine {
         source: &CardInstance,
         attackers: &[CardInstance],
     ) -> usize {
+        self.attackers_attacked_player_members(event, source, attackers)
+            .len()
+    }
+
+    /// The instance ids of the attackers the pattern selects, in
+    /// declaration order: the objects the occurrence records (`those
+    /// creatures`, CR 603.2c).
+    fn attackers_attacked_player_members(
+        &self,
+        event: &Value,
+        source: &CardInstance,
+        attackers: &[CardInstance],
+    ) -> Vec<String> {
         let pattern = &event["attackers"];
         attackers
             .iter()
@@ -1933,7 +1958,8 @@ impl GameEngine {
                     .get("where")
                     .is_none_or(|filter| self.permanent_matches_effective_filter(attacker, filter))
             })
-            .count()
+            .map(|attacker| attacker.instance_id.clone())
+            .collect()
     }
 
     /// Whether `event` of `source` observes the attackers of one declaration
@@ -2040,8 +2066,8 @@ impl GameEngine {
                             unblocked,
                         )
                     });
-                let count = matched.map_or(0, |event| {
-                    self.attackers_attacked_player_count(event, &source, &attackers)
+                let members = matched.map_or_else(Vec::new, |event| {
+                    self.attackers_attacked_player_members(event, &source, &attackers)
                 });
                 let event_player = matched.map_or_else(
                     || defending_player_id.clone(),
@@ -2052,7 +2078,15 @@ impl GameEngine {
                         "triggeringPlayerId".to_string(),
                         Value::String(event_player),
                     ),
-                    ("eventObjectCount".to_string(), Value::from(count as u64)),
+                    (
+                        "eventObjectCount".to_string(),
+                        Value::from(members.len() as u64),
+                    ),
+                    // The matched attackers (`those creatures`, CR 603.2c).
+                    (
+                        super::references::EVENT_OBJECT_SET_DECISION.to_string(),
+                        Value::Array(members.into_iter().map(Value::String).collect()),
+                    ),
                 ]);
                 self.put_triggered_ability_on_stack_with_decisions(&source, rule, decisions);
                 if self.check_quantity_failure().is_err() {

@@ -485,12 +485,26 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "engine.gap.measured-performance"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "performAction"
+              },
+              {
+                "pointer": "/effects/0/actions/1/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/0/onPerformed/0/kind",
+                "equals": "createReflexiveTrigger"
+              }
+            ]
           }
         ]
       }
@@ -506,12 +520,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "engine.gap.measured-performance"
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "performAction"
+              }
+            ]
           }
         ]
       }

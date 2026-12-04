@@ -600,3 +600,85 @@ fn evoke_casts_for_its_alternative_cost_then_sacrifices_on_entry() {
             .any(|card| card.instance_id == "keyword-spell")
     );
 }
+
+#[test]
+fn evoke_with_an_em_dash_cost_sequence_exiles_a_red_card_from_hand() {
+    // Fury's `Evoke—Exile a red card from your hand.`: the cost is read by
+    // the shared activation cost sequence and paid without any mana.
+    let incarnation = card(
+        "fury",
+        "Creature - Elemental Incarnation",
+        "{3}{R}{R}",
+        parsed_rules(
+            "Fury",
+            "Creature \u{2014} Elemental Incarnation",
+            "{3}{R}{R}",
+            "Evoke\u{2014}Exile a red card from your hand.",
+        ),
+    );
+    let mut engine = evoke_engine(
+        incarnation,
+        card("bolt", "Instant", "{R}", Vec::new()),
+        "red-card",
+    );
+    let cast = cast_actions(&engine)
+        .into_iter()
+        .find(|action| action.decisions["alternativeCostMode"] == json!("evoke"))
+        .expect("the evoke cost is castable by exiling the red card");
+    engine
+        .apply_priority_action(&cast, &mut Payer(true))
+        .expect("the evoke cast exiles the red card");
+    assert!(
+        engine.state.players[0]
+            .exile
+            .iter()
+            .any(|card| card.instance_id == "red-card")
+    );
+    while !engine.state.stack.is_empty() {
+        engine
+            .resolve_top_stack(&mut Payer(true))
+            .expect("the spell and its evoke sacrifice resolve");
+    }
+    assert!(!on_battlefield(&engine, "keyword-spell"));
+}
+
+#[test]
+fn evoke_with_an_em_dash_cost_sequence_is_not_castable_without_a_red_card() {
+    let incarnation = card(
+        "fury",
+        "Creature - Elemental Incarnation",
+        "{3}{R}{R}",
+        parsed_rules(
+            "Fury",
+            "Creature \u{2014} Elemental Incarnation",
+            "{3}{R}{R}",
+            "Evoke\u{2014}Exile a red card from your hand.",
+        ),
+    );
+    let engine = evoke_engine(
+        incarnation,
+        card("brainstorm", "Instant", "{U}", Vec::new()),
+        "blue-card",
+    );
+    assert!(
+        cast_actions(&engine)
+            .into_iter()
+            .all(|action| action.decisions["alternativeCostMode"] != json!("evoke"))
+    );
+}
+
+/// `casting_engine` with a second hand card the evoke cost may exile.
+fn evoke_engine(spell: CardDefinition, other: CardDefinition, other_id: &str) -> GameEngine {
+    let mut engine = test_engine(2);
+    engine.state.active_player = 0;
+    engine.state.priority_player = Some(0);
+    engine.state.step = GameStep::PrecombatMain;
+    engine.state.players[0].hand = vec![
+        test_instance("keyword-spell", spell, "player-0"),
+        test_instance(other_id, other, "player-0"),
+    ];
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    engine
+}

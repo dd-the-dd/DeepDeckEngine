@@ -384,9 +384,22 @@ fn evoke_is_an_alternative_cost_in_the_engines_evoke_mode() {
             "costs": [{ "kind": "payMana", "manaCost": "{2}{U}" }],
         })
     );
-    // Nonmana evoke costs (Solitude) are not claimed by this mana family.
-    assert!(!claimed(
+    // A nonmana evoke cost (Solitude) is read by the shared activation-cost
+    // sequence and lowered as the same alternative cost's payment.
+    let solitude = lowered(
         "Evoke\u{2014}Exile a white card from your hand.",
-        "Creature \u{2014} Elemental Incarnation"
-    ));
+        "Creature \u{2014} Elemental Incarnation",
+    )
+    .expect("dash evoke");
+    assert_eq!(solitude["ability"]["kind"], "alternativeCost");
+    assert_eq!(solitude["ability"]["mode"], "evoke");
+    assert_eq!(solitude["ability"]["costs"][0]["kind"], "exileCard");
+    assert_eq!(solitude["ability"]["costs"][0]["zone"]["kind"], "hand");
+    // A dash cost that is no payment fails explicitly at the payment verb.
+    let failure = lowered(
+        "Evoke\u{2014}Celebrate an opponent.",
+        "Creature \u{2014} Elemental Incarnation",
+    )
+    .expect_err("no payment action");
+    assert_eq!(failure.state, "cost.payment.verb");
 }

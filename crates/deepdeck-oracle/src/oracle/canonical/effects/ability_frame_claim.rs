@@ -27,7 +27,7 @@
 //! outcome is always an explicit failure.
 use super::super::*;
 use crate::oracle::ability_catalog::match_catalog_mechanic;
-use crate::oracle::characteristic_vocabulary::type_line_has_permanent_card_type;
+use crate::oracle::card_structure::static_ability_source_face;
 use crate::oracle::model::RecognizedEntity;
 use crate::oracle::syntax::AbilityInput;
 
@@ -50,7 +50,8 @@ pub(in crate::oracle::canonical) enum AbilityFrame {
     ConditionalStatic,
     StaticContinuous,
     SpellEffect,
-    /// Rules text of a face that has neither a permanent nor a spell type.
+    /// Rules text of a face that has neither a permanent, a spell nor a
+    /// command-zone face type (a rules hint, a sticker sheet).
     RulesText,
 }
 
@@ -258,15 +259,20 @@ fn keyword_line_items(tokens: &[RecognizedEntity], start: usize) -> Vec<(usize, 
 /// alone, the separator joining them is what the list grammar lacks.
 fn keyword_line_failure(tokens: &[RecognizedEntity], start: usize) -> MachineFailure {
     let items = keyword_line_items(tokens, start);
+    // An item reads alone through the reader of its own keyword: the
+    // shared parameterless/ward/protection list, or the parameterized
+    // keyword reader (`toxic 1`, `annihilator 2`).
     let failing = items.iter().position(|(item_start, item_end)| {
-        let mut cursor = OracleTokenCursor::new(
-            "ability-frame-keyword-item",
-            &tokens[*item_start..*item_end],
-        );
-        !matches!(
-            try_recognize_standalone_keyword_ability(&mut cursor),
-            StandaloneKeywordRecognition::Parsed(_)
-        )
+        let item = &tokens[*item_start..*item_end];
+        let mut cursor = OracleTokenCursor::new("ability-frame-keyword-item", item);
+        let parameterized = parameterized_keyword_starts(item).is_some()
+            && recognize_parameterized_keyword(&mut cursor).is_ok();
+        let mut cursor = OracleTokenCursor::new("ability-frame-keyword-item", item);
+        !parameterized
+            && !matches!(
+                try_recognize_standalone_keyword_ability(&mut cursor),
+                StandaloneKeywordRecognition::Parsed(_)
+            )
     });
     let mut cursor = OracleTokenCursor::new("ability-frame", tokens);
     match failing {
@@ -398,7 +404,10 @@ pub(in crate::oracle::canonical) fn recognize_ability_frame(
     if spell_face(input.face_type_line) {
         return AbilityFrame::SpellEffect;
     }
-    if type_line_has_permanent_card_type(input.face_type_line) {
+    // A permanent face, or a plane, phenomenon, scheme, vanguard or
+    // conspiracy: their static abilities share the static frame and
+    // function from the command zone (CR 113.6, 311.4, 314.4, 902.6).
+    if static_ability_source_face(input.face_type_line) {
         return AbilityFrame::StaticContinuous;
     }
     AbilityFrame::RulesText

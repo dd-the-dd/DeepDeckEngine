@@ -151,6 +151,20 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// (`read_member_step_action`); its lowering binds the reader to the
     /// preceding member action or fails (`bind_member_step_quantities`).
     pub member_step_amount: bool,
+    /// The objects a batch event records as one occurrence (`Whenever one
+    /// or more creatures attack`, `Whenever you attack with two or more
+    /// creatures`, CR 508.1, 603.2c): the antecedent of a plural `those
+    /// creatures`, `they` or `each of them` of the body when no action of
+    /// the program produced a nearer set (`event_object_set`). Only the
+    /// trigger parent sets it, from the typed event; the runtime records
+    /// the matched objects under `EVENT_OBJECT_SET_DECISION`.
+    pub event_objects: Option<ObjectSetAntecedent>,
+    /// The event is one source dealing damage (`Whenever a source deals
+    /// damage to this creature`, CR 120.1, 603.2): its record keeps that
+    /// source's controller when it dealt the damage, the player `that
+    /// source's controller` names (`performer.rs`). Only the trigger parent
+    /// sets it.
+    pub damage_source: bool,
 }
 
 /// The index space of a producer result read across an outcome connector:
@@ -488,6 +502,29 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// does. The program parent publishes it (`publish_program_antecedents`);
     /// only the damage-source reader consumes it.
     pub damage_source: Option<PermanentEffectReference>,
+    /// A later slot of a target list is being read (`target permanent you
+    /// control and target permanent an opponent controls that shares a card
+    /// type with it`). Its object anaphor names an earlier slot of the same
+    /// declaration (CR 115.1, 601.2c), and the legality of a slot relative
+    /// to another chosen target is not modeled while targets are chosen, so
+    /// the anaphor is refused (`SIBLING_TARGET_ANCHOR`) rather than read
+    /// against the source. Installed only by [`with_sibling_target_slot`].
+    pub sibling_target_slot: bool,
+}
+
+/// The diagnostic of an object anaphor inside a later target slot of the
+/// same target list (`with_sibling_target_slot`).
+pub(in crate::oracle::canonical) const SIBLING_TARGET_ANCHOR: &str = "an object anaphor outside a later slot of the same target list; a slot relative to an earlier chosen target of the declaration is not supported (CR 601.2c)";
+
+/// Reads a later slot of a target list with the sibling-slot marker
+/// installed (`BindingEnvironment::sibling_target_slot`).
+pub(in crate::oracle::canonical) fn with_sibling_target_slot<T>(
+    cursor: &mut OracleTokenCursor<'_>,
+    read: impl FnOnce(&mut OracleTokenCursor<'_>) -> T,
+) -> T {
+    let mut environment = installed_binding_environment(cursor);
+    environment.sibling_target_slot = true;
+    with_installed_environment(cursor, environment, read)
 }
 
 /// The structural producer that published the singular object antecedent
@@ -743,7 +780,9 @@ fn unless_payer_antecedent(frame: &super::UnlessFrameNode) -> Option<UnlessPayer
         super::UnlessPayerNode::BoundPlayer(binding) => {
             BoundPlayerReference::Bound(PlayerBinding(binding.effect_index))
         }
-        super::UnlessPayerNode::Controller | super::UnlessPayerNode::QuantifiedPlayer => {
+        super::UnlessPayerNode::Controller
+        | super::UnlessPayerNode::QuantifiedPlayer
+        | super::UnlessPayerNode::Performer => {
             return None;
         }
     };
@@ -1111,6 +1150,14 @@ fn program_declared_target(effects: &[super::LocalEffectNode]) -> Option<Declare
             }
             super::LocalEffectNode::PreventDamage(node) => match &node.recipient {
                 Some(super::DamagePartyNode::Targets(targets)) => Some(targets),
+                _ => None,
+            },
+            // `Choose any target.` / `Choose target spell.`: the slot the
+            // instruction declared outside a permanent or player operand
+            // (CR 115.1, 601.2c), named later by `that permanent or player`
+            // or read by a condition.
+            super::LocalEffectNode::Choose(node) => match &node.domain {
+                super::ChoiceDomainNode::DeclaredTargets(targets) => Some(targets),
                 _ => None,
             },
             _ => None,
@@ -1659,6 +1706,172 @@ impl ObjectSetDenotation {
     }
 }
 
+/// The index space of the objects a batch event recorded (`Whenever one or
+/// more creatures attack, ... those creatures`, CR 603.2c): one reserved
+/// action-result key, disjoint from every action index, from the outcome
+/// producer space (`PRIOR_STEP_RESULT_OFFSET`), from the moved-onto-
+/// battlefield set (`MOVED_ONTO_BATTLEFIELD_SET`) and from loop variables
+/// (`ITERATION_MEMBER_OFFSET`). It is lowered directly to the trigger's
+/// recorded objects (`EVENT_OBJECT_SET_DECISION`), never to an action's
+/// result binding.
+pub(in crate::oracle::canonical) const EVENT_OBJECT_SET: usize = (1 << 21) + 1;
+
+/// The trigger decision under which the runtime records every object a
+/// batch event matched, in event order (`triggeringPermanentIds`). The
+/// attack batches and the tapped-permanent batch write it.
+pub(in crate::oracle::canonical) const EVENT_OBJECT_SET_DECISION: &str = "triggeringPermanentIds";
+
+/// The plural reference to every object the triggering batch event matched.
+pub(in crate::oracle::canonical) fn event_object_set_reference() -> PermanentEffectReference {
+    PermanentEffectReference::ActionResult(super::ActionResultReference {
+        effect_index: EVENT_OBJECT_SET,
+        permanent: true,
+    })
+}
+
+/// The object set a batch event records, as the frame's plural antecedent
+/// (`FrameBindings::event_objects`): the attackers of one attack
+/// declaration a `one or more` / `N or more` subject matched (`Whenever one
+/// or more creatures you control attack`, `Whenever one or more creatures
+/// attack you`, `Whenever you attack with two or more non-Gideon
+/// creatures`, CR 508.1, 603.2c). The set is the event's own predicate, so
+/// `those creatures` must follow from it. The source coordinated into the
+/// attackers (`SOURCE and at least two other creatures attack`), a source
+/// exclusion, `alone`, and an attacked recipient other than one player
+/// relation are not one recorded set here and publish nothing; any other
+/// event records no object set.
+pub(in crate::oracle::canonical) fn event_object_set(
+    event: &super::GenericTriggerEventNode,
+) -> Option<ObjectSetAntecedent> {
+    let set = |predicate: &ObjectPredicate| ObjectSetAntecedent {
+        denotes: ObjectSetDenotation::Bound(event_object_set_reference()),
+        selector: Some(TargetSelector::Object(predicate.clone())),
+        number: GrammaticalNumber::Plural,
+        tokens: false,
+    };
+    match event {
+        super::GenericTriggerEventNode::Object(node)
+            if node.verb == super::ObjectEventVerb::Attack
+                && matches!(
+                    node.subject.multiplicity,
+                    super::EventMultiplicity::PerEvent { .. }
+                )
+                && !node.subject.exclude_source
+                && !node.subject.query.exclude_source
+                && !node.alone
+                && matches!(
+                    node.attacked.as_slice(),
+                    [] | [super::AttackedRecipientNode::Player(_)]
+                ) =>
+        {
+            Some(set(&node.subject.query.predicate))
+        }
+        super::GenericTriggerEventNode::Local(super::LocalTriggerEventNode::AttackDeclaration(
+            node,
+        )) if node.source.is_none()
+            && node.attacker == super::EventActorScope::Controller
+            && matches!(
+                node.attackers.multiplicity,
+                super::EventMultiplicity::PerEvent { .. }
+            )
+            && !node.attackers.exclude_source
+            && !node.attackers.query.exclude_source =>
+        {
+            Some(set(&node.attackers.query.predicate))
+        }
+        _ => None,
+    }
+}
+
+/// Lexical lookahead for the any-target union anaphor `that permanent or
+/// player` / `that player or permanent` (CR 115.4, 608.2c): its token width
+/// after `that`. It proves no binding.
+fn any_target_union_width(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize> {
+    let word = |index: usize| cursor.peek_ahead(offset + index);
+    let is = |index: usize, expected: &str| {
+        word(index).is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    ((is(0, "permanent") && is(1, "or") && is(2, "player"))
+        || (is(0, "player") && is(1, "or") && is(2, "permanent")))
+    .then_some(3)
+}
+
+/// Lexical lookahead for `that permanent or player` at the cursor.
+pub(in crate::oracle::canonical) fn any_target_union_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("that"))
+        && any_target_union_width(cursor, 1).is_some()
+}
+
+/// True when `selector` admits both a player and a battlefield permanent:
+/// `any target`, or a union with a player branch and an object branch
+/// (`target creature or player`, CR 115.4).
+fn selector_admits_permanent_and_player(selector: &TargetSelector) -> bool {
+    fn admits_object(selector: &TargetSelector) -> bool {
+        match selector {
+            TargetSelector::Any
+            | TargetSelector::Object(_)
+            | TargetSelector::ControlledObject { .. } => true,
+            TargetSelector::Union(branches) => branches.iter().any(admits_object),
+            TargetSelector::Player(_) | TargetSelector::StackItem(_) => false,
+        }
+    }
+    *selector == TargetSelector::Any
+        || (selector_admits_player(selector) && admits_object(selector))
+}
+
+/// The diagnostic of an any-target union anaphor without its declaration.
+pub(in crate::oracle::canonical) const ANY_TARGET_UNION_MISSING: &str = "a singular target this program declared that may be a permanent or a player (`any target`, `target creature or player`) for `that permanent or player`";
+
+/// The one singular target the program declared whose selector admits a
+/// permanent and a player (`Choose any target. ... deals damage to that
+/// permanent or player`, `deals 2 damage to any target. ... that permanent
+/// or player`, CR 115.4, 608.2c). It is the declared slot itself: the
+/// runtime reads the declared object or player, whichever it is. A target
+/// declared only among permanents or only among players is not named by
+/// the union and keeps the diagnostic.
+pub(in crate::oracle::canonical) fn resolve_any_target_union_antecedent(
+    environment: &BindingEnvironment,
+) -> Result<PermanentEffectReference, &'static str> {
+    if let Some(target) = environment
+        .declared_target
+        .as_ref()
+        .filter(|target| selector_admits_permanent_and_player(&target.selector))
+    {
+        return Ok(PermanentEffectReference::Target(target.binding));
+    }
+    if let Some(target) = environment
+        .player_target
+        .as_ref()
+        .filter(|target| selector_admits_permanent_and_player(&target.selector))
+    {
+        return Ok(PermanentEffectReference::Target(target.binding));
+    }
+    Err(ANY_TARGET_UNION_MISSING)
+}
+
+/// `that permanent or player` as an operand that may be a player: the
+/// declared any-target slot (`resolve_any_target_union_antecedent`). Only a
+/// consumer that accepts a player as well as a permanent (a damage
+/// recipient, CR 120.1) calls it; a permanent operand never does.
+pub(in crate::oracle::canonical) fn recognize_any_target_union_reference(
+    cursor: &mut OracleTokenCursor<'_>,
+    environment: &BindingEnvironment,
+) -> MachineResult<PermanentEffectReference> {
+    cursor.enter("reference.any-target-anaphor");
+    cursor.consume("that")?;
+    let width = any_target_union_width(cursor, 0)
+        .ok_or_else(|| cursor.fail("`permanent or player` after `that`"))?;
+    cursor.enter("reference.any-target-anaphor.antecedent");
+    let reference = resolve_any_target_union_antecedent(environment)
+        .map_err(|expected| cursor.fail(expected))?;
+    cursor.advance_to(cursor.position() + width)?;
+    Ok(reference)
+}
+
 impl BindingEnvironment {
     /// The environment of a reference read directly by a context parent: its
     /// frame bindings and its proven permanent antecedent.
@@ -1701,6 +1914,7 @@ impl BindingEnvironment {
             acting_player: false,
             object_producer: None,
             damage_source: None,
+            sibling_target_slot: false,
         }
     }
 }
@@ -3100,6 +3314,7 @@ fn recognize_determined_object_reference(
     departed_readable: bool,
 ) -> MachineResult<PermanentEffectReference> {
     cursor.enter("permanent.subject.nominal-anaphor");
+    cursor.require(!environment.sibling_target_slot, SIBLING_TARGET_ANCHOR)?;
     cursor.consume(determiner)?;
     cursor.enter("permanent.subject.nominal-anaphor.nominal");
     let Some((nominals, width)) = nominal_disjunction_at(cursor, 0) else {
@@ -3259,7 +3474,7 @@ fn singular_reference(reference: PermanentEffectReference) -> bool {
         reference,
         PermanentEffectReference::TargetSet(_)
             | PermanentEffectReference::Observed(TypedObservedEventObject::CreatedTokens)
-    )
+    ) && reference != event_object_set_reference()
 }
 
 const PLURAL_SET_FOR_SINGULAR: &str =
@@ -3289,6 +3504,9 @@ pub(in crate::oracle::canonical) fn nominal_anaphor_environment(
 pub(in crate::oracle::canonical) fn resolve_pronoun_antecedent(
     environment: &BindingEnvironment,
 ) -> Result<PermanentEffectReference, &'static str> {
+    if environment.sibling_target_slot {
+        return Err(SIBLING_TARGET_ANCHOR);
+    }
     // The resolving spell a preposed cast fact just named is the nearest
     // antecedent of a bare pronoun (`If this spell was kicked, it deals`).
     if let Some(ObjectProducer::CastFactSpell(source)) = environment.object_producer {
@@ -4269,9 +4487,13 @@ pub(in crate::oracle::canonical) fn recognize_object_set_reference(
     let head = object_set_head(cursor)
         .ok_or_else(|| cursor.fail("`they`, `those NOUNs`, `each of them` or `that token`"))?;
     cursor.enter("permanent.subject.object-set-anaphor.antecedent");
+    // The set the preceding action produced is the nearest antecedent; the
+    // objects a batch event recorded answer only when no action produced
+    // one (CR 603.2c, 608.2c).
     let set = environment
         .objects
         .as_ref()
+        .or(environment.frame.event_objects.as_ref())
         .ok_or_else(|| cursor.fail("an object set the preceding action declared or produced"))?;
     cursor.require(
         set.number == head.number,

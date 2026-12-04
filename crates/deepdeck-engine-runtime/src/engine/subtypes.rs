@@ -68,6 +68,10 @@ pub(super) fn registered_subtype_class(subtype: &str) -> Option<&'static str> {
 }
 
 pub(super) fn effect_supported(effect: &Value) -> Option<bool> {
+    // A perpetual subtype change is certified by `perpetual_modifications.rs`.
+    if super::perpetual_modifications::routes_effect(effect) {
+        return None;
+    }
     (value_kind(effect) == Some("modifySubtypeSet")).then(|| {
         effect_domains::characteristic_object_supported(&effect["object"])
             && match effect["subtypeClass"].as_str() {

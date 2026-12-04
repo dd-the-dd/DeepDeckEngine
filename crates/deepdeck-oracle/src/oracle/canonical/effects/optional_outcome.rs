@@ -59,6 +59,15 @@ const GROUP_MEMBER_KINDS: &[&str] = &[
     "attachPermanent",
     "modifyPowerToughness",
     "grantKeyword",
+    "payCost",
+    "transformPermanent",
+    "addPlayerCounters",
+    "lookAtTopCards",
+    "lookAtHand",
+    "revealFromTopUntilCount",
+    "addCardType",
+    "setBasePowerToughness",
+    "becomeCreature",
 ];
 
 /// Runtime kinds whose performance is measured (a group needs one).
@@ -88,6 +97,15 @@ const MEASURED_KINDS: &[&str] = &[
     "attachPermanent",
     "modifyPowerToughness",
     "grantKeyword",
+    "payCost",
+    "transformPermanent",
+    "addPlayerCounters",
+    "lookAtTopCards",
+    "lookAtHand",
+    "revealFromTopUntilCount",
+    "addCardType",
+    "setBasePowerToughness",
+    "becomeCreature",
 ];
 
 fn is_pending_outcome(value: &Value) -> bool {
@@ -155,19 +173,22 @@ fn conditional(condition: Value, then: Vec<Value>, otherwise: Vec<Value>) -> Val
     })
 }
 
-/// Whether the instructions of an optional form a measured group.
+/// Whether the instructions of an optional form a measured group: listed
+/// members with one measured primitive, or a keyword action that publishes
+/// its completion signal (`effect_program.rs`).
 fn measured_group(effects: &[Value]) -> bool {
-    !effects.is_empty()
-        && effects.iter().all(|effect| {
-            effect["kind"]
-                .as_str()
-                .is_some_and(|kind| GROUP_MEMBER_KINDS.contains(&kind))
-        })
-        && effects.iter().any(|effect| {
-            effect["kind"]
-                .as_str()
-                .is_some_and(|kind| MEASURED_KINDS.contains(&kind))
-        })
+    crate::oracle::canonical::effects::signalled_keyword_group(effects)
+        || !effects.is_empty()
+            && effects.iter().all(|effect| {
+                effect["kind"]
+                    .as_str()
+                    .is_some_and(|kind| GROUP_MEMBER_KINDS.contains(&kind))
+            })
+            && effects.iter().any(|effect| {
+                effect["kind"]
+                    .as_str()
+                    .is_some_and(|kind| MEASURED_KINDS.contains(&kind))
+            })
 }
 
 /// Rewrites `optionalEffects{player, effects}` into the measured

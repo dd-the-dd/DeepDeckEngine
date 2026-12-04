@@ -222,16 +222,18 @@ fn repeatable_modes_lower_one_occurrence_per_possible_choice() {
 }
 
 #[test]
-fn an_up_to_header_reads_zero_modes_and_reports_the_runtime_gap() {
-    // `up to two` / `any number` read a zero minimum; the runtime declares at
-    // least one mode, so the complete reading is an engine gap, never a rule
-    // the engine would refuse after a canonical parse.
+fn an_up_to_header_reads_zero_modes_as_an_executable_minimum() {
+    // `up to two` / `any number` read a zero minimum (CR 700.2); the runtime
+    // declaration enumerates the empty selection too.
     for text in [
         "Choose up to two \u{2014} \u{2022} Destroy all artifacts. \u{2022} Destroy all creatures. \u{2022} Destroy all lands.",
         "Choose any number \u{2014} \u{2022} Destroy all artifacts. \u{2022} Destroy all creatures.",
     ] {
-        let failure = modal_rule(text).expect_err(text);
-        assert_eq!(failure.state, "engine.gap.zero-mode-choice", "{text}");
+        let rule = modal_rule(text).expect(text);
+        let modes = &rule["declaration"]["decisions"][0];
+        assert_eq!(modes["kind"], "chooseModes", "{text}");
+        assert_eq!(modes["minimum"], 0, "{text}");
+        assert_eq!(modes["maximum"]["value"], 2, "{text}");
     }
 }
 

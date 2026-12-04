@@ -332,6 +332,13 @@ impl GameEngine {
                 .get("triggeringPlayerId")
                 .and_then(Value::as_str)
                 .map(ToOwned::to_owned),
+            // `that source's controller` (CR 120.1, 608.2h): the controller
+            // the damage record kept for its source as it dealt the damage.
+            Some("damageSourceController") => stack_object
+                .decisions
+                .get(super::super::damage_events::DAMAGE_SOURCE_CONTROLLER)
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned),
             Some("seatNeighbor") => self.seat_neighbor(reference, stack_object, bindings),
             Some("controllerOfAttachedPermanent") => stack_object
                 .card

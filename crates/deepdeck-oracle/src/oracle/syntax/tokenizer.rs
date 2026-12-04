@@ -239,7 +239,30 @@ fn classify_ability_catalog_lexemes(tokens: &mut [RecognizedEntity]) {
 /// lexicon has no grammar for it yet (CR 702), and Saga chapter numerals
 /// number chapter abilities (CR 714.2b): neither is ever a flavor word, so a
 /// mechanic with rules is never silently dropped.
+///
+/// A Saga chapter ability (CR 714.2b) is the one place where the same label
+/// follows another dash: `I, II — Rising Flames — BODY`. The chapter
+/// numerals keep their own role and the label after them is read by the
+/// same grammar, in the chapter context below.
 fn classify_flavor_word_label(tokens: &mut [RecognizedEntity]) {
+    classify_flavor_word_label_in(tokens, LabelContext::AbilityStart);
+}
+
+/// Where a candidate flavor label stands.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LabelContext {
+    /// At the start of an ability, where a label of lexicon words may also
+    /// be a cost or a mode header.
+    AbilityStart,
+    /// Right after a Saga chapter list and its dash (CR 714.2b). A chapter
+    /// ability has no cost and no activation, so a well-formed label there
+    /// (its own `!`, `?` or comma included) is a flavor word unless it is a
+    /// catalog mechanic, names one, or opens a modal header (`Choose one
+    /// —`, CR 700.2).
+    SagaChapter,
+}
+
+fn classify_flavor_word_label_in(tokens: &mut [RecognizedEntity], context: LabelContext) {
     const MAX_LABEL_TOKENS: usize = 8;
     let Some(dash) = tokens
         .iter()
@@ -276,16 +299,17 @@ fn classify_flavor_word_label(tokens: &mut [RecognizedEntity]) {
         // A label may end with `!` or `?`, never with a comma.
         && label[dash - 1].raw != ",";
     // `I, II —`: the Roman numerals of a Saga chapter list (CR 714.2b).
-    let chapter_numerals = label.iter().all(|token| {
-        token.raw == ","
-            || (!token.raw.is_empty() && token.raw.chars().all(|ch| matches!(ch, 'I' | 'V' | 'X')))
-    });
+    let chapter_numerals = chapter_numeral_list(label);
     let exact_mechanic =
         match_catalog_mechanic(tokens, 0).is_some_and(|mechanic| mechanic.end_token == dash);
     // A trigger word opens an ability's own event clause, never its label.
     let opens_with_trigger_word = ["at", "when", "whenever"]
         .iter()
         .any(|word| label[0].raw.eq_ignore_ascii_case(word));
+    if chapter_numerals && context == LabelContext::AbilityStart {
+        classify_flavor_word_label_in(&mut tokens[dash + 1..], LabelContext::SagaChapter);
+        return;
+    }
     if !well_formed || chapter_numerals || exact_mechanic || opens_with_trigger_word {
         return;
     }
@@ -306,6 +330,18 @@ fn classify_flavor_word_label(tokens: &mut [RecognizedEntity]) {
         )
     });
     let lexically_plain = plain_words && !catalogue_lexeme && !typed_mechanic;
+    if context == LabelContext::SagaChapter {
+        // `Choose one —` heads the chapter's modes (CR 700.2).
+        let modal_header = label[0].raw.eq_ignore_ascii_case("choose");
+        if catalogue_lexeme || typed_mechanic || modal_header {
+            return;
+        }
+        for token in &mut tokens[..dash] {
+            token.category = "magicVocabulary".to_string();
+            token.token_type = "abilityWord".to_string();
+        }
+        return;
+    }
     let before_trigger_word = tokens.get(dash + 1).is_some_and(|token| {
         ["at", "when", "whenever"]
             .iter()
@@ -357,11 +393,30 @@ fn keyword_action_position(tokens: &[RecognizedEntity], matched: AbilityLexemeMa
     )
 }
 
+/// An ability word labels an ability (CR 207.2c): at the ability's start,
+/// or right after the chapter list of a Saga chapter ability (CR 714.2b,
+/// `III — Domain — ...`), and always before an em dash.
 fn ability_word_position(tokens: &[RecognizedEntity], matched: AbilityLexemeMatch) -> bool {
-    matched.start_token == 0
+    (matched.start_token == 0 || follows_saga_chapter_list(tokens, matched.start_token))
         && tokens
             .get(matched.end_token)
             .is_some_and(|token| token.raw == "\u{2014}")
+}
+
+/// Whether `start` directly follows a Saga chapter list and its dash
+/// (`I, II —`): Roman numerals separated by commas (CR 714.2b).
+fn follows_saga_chapter_list(tokens: &[RecognizedEntity], start: usize) -> bool {
+    start >= 2 && tokens[start - 1].raw == "\u{2014}" && chapter_numeral_list(&tokens[..start - 1])
+}
+
+/// Roman chapter numerals separated by commas (CR 714.2b).
+fn chapter_numeral_list(tokens: &[RecognizedEntity]) -> bool {
+    !tokens.is_empty()
+        && tokens.iter().all(|token| {
+            token.raw == ","
+                || (!token.raw.is_empty()
+                    && token.raw.chars().all(|ch| matches!(ch, 'I' | 'V' | 'X')))
+        })
 }
 
 fn keyword_ability_position(tokens: &[RecognizedEntity], matched: AbilityLexemeMatch) -> bool {

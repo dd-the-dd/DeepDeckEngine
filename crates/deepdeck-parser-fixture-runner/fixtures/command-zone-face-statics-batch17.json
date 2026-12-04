@@ -1,0 +1,461 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "command-zone-face-statics-batch17",
+  "cases": [
+    {
+      "id": "llanowar-exact-plane-static-mana-grant-functions-from-command-zone",
+      "request": {
+        "cardName": "Llanowar",
+        "typeLine": "Plane — Dominaria",
+        "manaCost": "",
+        "oracleText": "All creatures have \"{T}: Add {G}{G}.\"\nWhenever chaos ensues, untap all creatures you control.",
+        "layout": "planar",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/activeWhile",
+                "equals": {
+                  "kind": "inZone",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "zone": {
+                    "kind": "command"
+                  }
+                }
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantActivatedAbility"
+              },
+              {
+                "pointer": "/modifiers/0/ability",
+                "contains": "{G}{G}"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "command"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "krosa-exact-plane-static-pt-bonus-from-command-zone",
+      "request": {
+        "cardName": "Krosa",
+        "typeLine": "Plane — Dominaria",
+        "manaCost": "",
+        "oracleText": "All creatures get +2/+2.\nWhenever chaos ensues, you may add {W}{U}{B}{R}{G}.",
+        "layout": "planar",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/activeWhile",
+                "equals": {
+                  "kind": "inZone",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "zone": {
+                    "kind": "command"
+                  }
+                }
+              },
+              {
+                "pointer": "/modifiers",
+                "contains": "\"power\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "oni-of-wild-places-avatar-exact-vanguard-static-and-upkeep-trigger",
+      "request": {
+        "cardName": "Oni of Wild Places Avatar",
+        "typeLine": "Vanguard",
+        "manaCost": "",
+        "oracleText": "Creatures you control have haste.\nAt the beginning of your upkeep, return a creature you control to its owner's hand.",
+        "layout": "vanguard",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/activeWhile",
+                "equals": {
+                  "kind": "inZone",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "zone": {
+                    "kind": "command"
+                  }
+                }
+              },
+              {
+                "pointer": "/modifiers",
+                "contains": "haste"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "command"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "selenia-exact-vanguard-static-keyword-grant",
+      "request": {
+        "cardName": "Selenia",
+        "typeLine": "Vanguard",
+        "manaCost": "",
+        "oracleText": "Creatures you control have vigilance.",
+        "layout": "vanguard",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/activeWhile",
+                "equals": {
+                  "kind": "inZone",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "zone": {
+                    "kind": "command"
+                  }
+                }
+              },
+              {
+                "pointer": "/modifiers",
+                "contains": "vigilance"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sidar-kondo-exact-vanguard-activated-from-command-zone",
+      "request": {
+        "cardName": "Sidar Kondo",
+        "typeLine": "Vanguard",
+        "manaCost": "",
+        "oracleText": "{3}: Target creature gets +3/+3 until end of turn.",
+        "layout": "vanguard",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/activationZone",
+                "equals": "command"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "megaflora-jungle-exact-plane-static-with-filter",
+      "request": {
+        "cardName": "Megaflora Jungle",
+        "typeLine": "Plane — Gargantikar",
+        "manaCost": "",
+        "oracleText": "Each creature with mana value 2 or less gets +2/+2.\nWhenever chaos ensues, create a 1/1 green Insect creature token with flying named Butterfly.",
+        "layout": "planar",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/activeWhile",
+                "equals": {
+                  "kind": "inZone",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "zone": {
+                    "kind": "command"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "probe-plane-static-grants-quoted-mana-ability-of-another-color-unused-combination",
+      "request": {
+        "cardName": "Probe Plane",
+        "typeLine": "Plane — Probe",
+        "manaCost": "",
+        "oracleText": "Lands you control have \"{T}: Add {R}.\"",
+        "layout": "planar",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/activeWhile",
+                "equals": {
+                  "kind": "inZone",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "zone": {
+                    "kind": "command"
+                  }
+                }
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantActivatedAbility"
+              },
+              {
+                "pointer": "/modifiers/0/ability",
+                "contains": "{R}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "probe-scheme-static-keyword-grant-sibling",
+      "request": {
+        "cardName": "Probe Scheme",
+        "typeLine": "Ongoing Scheme",
+        "manaCost": "",
+        "oracleText": "Creatures you control have trample.",
+        "layout": "scheme",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/activeWhile",
+                "equals": {
+                  "kind": "inZone",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "zone": {
+                    "kind": "command"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "probe-vanguard-spell-cost-reduction-sibling",
+      "request": {
+        "cardName": "Probe Avatar",
+        "typeLine": "Vanguard",
+        "manaCost": "",
+        "oracleText": "Creature spells you cast cost {1} less to cast.",
+        "layout": "vanguard",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/activeWhile",
+                "equals": {
+                  "kind": "inZone",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "zone": {
+                    "kind": "command"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-plane-static-naming-the-source-itself",
+      "request": {
+        "cardName": "Probe Plane",
+        "typeLine": "Plane — Probe",
+        "manaCost": "",
+        "oracleText": "This plane gets +2/+2.",
+        "layout": "planar",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "reference.source.this-object",
+            "found": "plane"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-plane-line-with-unsupported-grammar-stays-refused",
+      "request": {
+        "cardName": "Probe Plane",
+        "typeLine": "Plane — Probe",
+        "manaCost": "",
+        "oracleText": "All creatures frobnicate wildly.",
+        "layout": "planar",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "static.continuous.predicate",
+            "found": "frobnicate"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-rules-hint-card-stays-rules-text",
+      "request": {
+        "cardName": "Counters",
+        "typeLine": "Card",
+        "manaCost": "",
+        "oracleText": "Buff your team",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "ability-frame.rules-text"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-vanguard-type-line-required-for-vanguard-layout",
+      "request": {
+        "cardName": "Probe Avatar",
+        "typeLine": "Creature — Avatar",
+        "manaCost": "",
+        "oracleText": "Creatures you control have haste.",
+        "layout": "vanguard",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "card_face_structure_invalid",
+            "state": "structure.command-zone-face"
+          }
+        ]
+      }
+    }
+  ]
+}

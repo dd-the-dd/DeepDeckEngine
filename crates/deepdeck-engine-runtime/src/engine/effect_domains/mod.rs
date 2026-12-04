@@ -47,6 +47,7 @@ pub(super) use characteristic_layers::{
     marker_base_power_toughness, marker_card_types, marker_colors,
 };
 pub(super) use face_status::TURNED_FACE_DOWN_BY_EFFECT;
+pub(super) use keyword_modification::{chosen_keyword, chosen_keyword_operand_supported};
 
 pub(super) fn node_requires_checkpoint(value: &Value) -> bool {
     super::card_zone_transition::node_requires_checkpoint(value)
@@ -144,7 +145,8 @@ fn domain(effect: &Value) -> Option<Domain> {
             | "mill"
             | "recordLibrarySearch"
             | "shuffleZone"
-            | "exileFromTopUntil",
+            | "exileFromTopUntil"
+            | "lookAtCards",
         ) => Some(Domain::Library),
         Some("lookAtTopCards" | "revealFromTopUntilCount") => Some(Domain::LibraryObservation),
         Some(
@@ -324,7 +326,8 @@ fn domain(effect: &Value) -> Option<Domain> {
             | "winGame"
             | "grantExtraTurn"
             | "ventureDungeon"
-            | "restrictPlayerActions",
+            | "restrictPlayerActions"
+            | "endTurn",
         ) => Some(Domain::PlayerStatus),
         Some("becomeMonarch" | "takeInitiative" | "temptWithRing" | "skipTurnPart") => {
             Some(Domain::PlayerDesignations)

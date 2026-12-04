@@ -1,0 +1,126 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "b17-review-fixes",
+  "cases": [
+    {
+      "id": "exact-daring-thief-refuses-the-sibling-slot-anchor",
+      "request": {
+        "cardName": "Daring Thief",
+        "typeLine": "Creature — Human Rogue",
+        "manaCost": "{2}{U}",
+        "oracleText": "Inspired — Whenever this creature becomes untapped, you may exchange control of target nonland permanent you control and target permanent an opponent controls that shares a card type with it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "a later slot of the same target list"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-a-nominal-sibling-slot-anchor-is-refused",
+      "request": {
+        "cardName": "Sibling Nominal Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Exchange control of target artifact you control and target creature an opponent controls that shares a color with that artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "a later slot of the same target list"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-a-sibling-slot-anchor-of-another-verb-is-refused",
+      "request": {
+        "cardName": "Sibling Destroy Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy target creature and target artifact that shares a color with it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "a later slot of the same target list"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-a-two-slot-exchange-without-an-anchor-still-parses",
+      "request": {
+        "cardName": "Two Slot Exchange Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Exchange control of target artifact you control and target artifact an opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-a-saga-chapter-choice-head-is-not-a-chapter-name",
+      "request": {
+        "cardName": "Chapter Choice Probe",
+        "typeLine": "Enchantment — Saga",
+        "manaCost": "{2}{B}",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after II.)\nI — Each opponent chooses one — Draw a card.\nII — Draw a card.",
+        "layout": "saga",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-secret-summoning-hidden-agenda-is-refused",
+      "request": {
+        "cardName": "Secret Summoning",
+        "typeLine": "Conspiracy",
+        "manaCost": "",
+        "oracleText": "Hidden agenda (Start the game with this conspiracy face down in the command zone and secretly choose a card name. You may turn this conspiracy face up any time and reveal that name.)\nWhenever a creature you control with the chosen name enters, you may search your library for any number of cards with that name, reveal them, put them into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "ability-frame.keyword.expansion"
+          }
+        ]
+      }
+    }
+  ]
+}

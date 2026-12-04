@@ -1244,7 +1244,7 @@
       }
     },
     {
-      "id": "near-miss-this-way-reflexive-without-a-typed-action-result",
+      "id": "sibling-signalled-connive-this-way-reflexive",
       "request": {
         "cardName": "Event Residual Near Miss",
         "typeLine": "Creature — Rogue",
@@ -1254,13 +1254,30 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "engine.gap.measured-performance"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "performAction"
+              },
+              {
+                "pointer": "/effects/0/actions/4/kind",
+                "equals": "emitAbilitySignal"
+              },
+              {
+                "pointer": "/effects/0/actions/4/abilityId",
+                "equals": "connive"
+              },
+              {
+                "pointer": "/effects/0/onPerformed/0/kind",
+                "equals": "createReflexiveTrigger"
+              }
+            ]
           }
         ]
       }
