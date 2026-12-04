@@ -12,6 +12,7 @@ impl GameEngine {
         card: &CardDefinition,
         controller_id: &str,
         casting_source: Option<&CardInstance>,
+        staging: Option<TargetStaging<'_>>,
         resolve_budget: &mut B,
     ) -> Result<Vec<CastingDeclaration>, declaration_result::DeclarationReadFailure<E>>
     where
@@ -71,6 +72,7 @@ impl GameEngine {
             card,
             controller_id,
             assignments,
+            staging,
             resolve_budget,
         )?;
         assignments = self.expand_escalate_declarations(card, controller_id, assignments)?;
@@ -80,43 +82,9 @@ impl GameEngine {
                 controller_id,
                 &assignment.decisions,
             ) && assignment.target_order.iter().all(|target_id| {
-                let Some(target) = assignment.targets.get(target_id) else {
-                    return false;
-                };
-                match target {
-                    TargetRef::Permanent { instance_id } => self
-                        .permanent_position(instance_id)
-                        .map(|(player_index, card_index)| {
-                            let permanent =
-                                &self.state.players[player_index].battlefield[card_index];
-                            !self.permanent_is_protected_from_card(permanent, card)
-                                && !self.static_targeting_prohibited(
-                                    permanent,
-                                    controller_id,
-                                    card,
-                                    true,
-                                )
-                                && !(permanent.controller != controller_id
-                                    && self.permanent_has_hexproof_from_own_colors_against(
-                                        permanent, card,
-                                    ))
-                                && !(permanent.controller != controller_id
-                                    && self.permanent_has_keyword(
-                                        permanent,
-                                        "protectionFromOpponents",
-                                    ))
-                                && (permanent.controller == controller_id
-                                    || !self.temporary_hexproof_from_card_for_permanent(
-                                        permanent, card,
-                                    ))
-                        })
-                        .unwrap_or(true),
-                    TargetRef::Player { player_id } => {
-                        player_id == controller_id
-                            || !self.temporary_hexproof_from_card_for_player(player_id, card)
-                    }
-                    TargetRef::Card { .. } | TargetRef::StackObject { .. } => true,
-                }
+                assignment.targets.get(target_id).is_some_and(|target| {
+                    self.declared_target_is_legal(card, controller_id, target)
+                })
             })
         });
         for assignment in &mut assignments {

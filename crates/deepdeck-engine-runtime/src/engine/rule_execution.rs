@@ -294,6 +294,10 @@ impl GameEngine {
                     || action
                         .decisions
                         .contains_key(&payment_count_key(decision_id))
+                    || action
+                        .decisions
+                        .get(STAGED_TARGETS)
+                        .is_some_and(|staged| staged.get(decision_id).is_some())
             }) {
                 return Err(EngineError::new(format!(
                     "unknown declaration decision {decision_id} for spell definition {}",
@@ -303,7 +307,8 @@ impl GameEngine {
         }
         if !request.declaration_decisions.is_empty() {
             // Cards requested for a graveyard payment the legal cast declares
-            // by count are that payment's choice, named on the cast.
+            // by count, or targets requested for a slot it stages, are that
+            // choice, named on the cast.
             actions = actions
                 .into_iter()
                 .filter_map(|mut action| {
@@ -314,12 +319,21 @@ impl GameEngine {
                         if action.decisions.contains_key(decision_id) {
                             return None;
                         }
-                        action = self.name_deferred_graveyard_payment(
-                            &action,
-                            &source.definition,
-                            decision_id,
-                            requested,
-                        )?;
+                        action = self
+                            .name_staged_target_slot(
+                                &action,
+                                &source.definition,
+                                decision_id,
+                                requested,
+                            )
+                            .or_else(|| {
+                                self.name_deferred_graveyard_payment(
+                                    &action,
+                                    &source.definition,
+                                    decision_id,
+                                    requested,
+                                )
+                            })?;
                     }
                     Some(action)
                 })
