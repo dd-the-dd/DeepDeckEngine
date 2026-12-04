@@ -12,9 +12,11 @@
 //! (`if you have fewer than seven cards in hand, draw cards equal to the
 //! difference`). Because the difference is read where that condition holds,
 //! its sign is the comparison's: `fewer than N` is `N - measure`, `more
-//! than N` is `measure - N`. A comparison of two players, a threshold
-//! stated without `than` (`N or fewer`), or no preceding condition is
-//! refused; the difference is never guessed.
+//! than N` is `measure - N`, and a strict comparison of two expressions
+//! (`if the amount of mana spent to cast it was less than its mana value`)
+//! is `B - A` or `A - B`. A measure of another player or of an opponent
+//! aggregate, a threshold stated without `than` (`N or fewer`), or no
+//! preceding condition is refused; the difference is never guessed.
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     CastFact, CastFactNode, ConditionAtom, ConditionComparison, ConditionContext, ConditionNumber,
@@ -99,28 +101,65 @@ pub(in crate::oracle::canonical) fn recognize_comparison_difference(
     cursor.require(stated_than, NO_ANTECEDENT)?;
     cursor.enter("numeric.difference.comparison");
     let ConditionAtom::Compare(ConditionComparison {
-        subject: ConditionPlayerSubject::Controller,
-        left: ConditionNumber::Player(measure),
+        subject,
+        left,
         operator,
-        right: ConditionNumber::Integer(value),
+        right,
     }) = atom
     else {
         return Err(cursor.fail(NO_ANTECEDENT));
     };
-    let measured =
-        NumericExpression::Quantity(Box::new(NumericQuantity::ControllerMeasure(measure)));
-    match operator {
-        // `fewer than N` is `at most N - 1`: the difference is `N - measure`.
-        NumericComparisonOperator::LessThanOrEqual => Ok(NumericExpression::subtract(
-            NumericExpression::from(value + 1),
+    let measured = cursor.require_value(comparison_operand(&subject, &left), NO_ANTECEDENT)?;
+    match (operator, &right) {
+        // `fewer than N` is read as `at most N - 1`: the difference is
+        // `N - measure`.
+        (NumericComparisonOperator::LessThanOrEqual, ConditionNumber::Integer(value)) => Ok(
+            NumericExpression::subtract(NumericExpression::from(value + 1), measured),
+        ),
+        // `more than N` is read as `at least N + 1`: the difference is
+        // `measure - N`.
+        (NumericComparisonOperator::GreaterThanOrEqual, ConditionNumber::Integer(value)) => Ok(
+            NumericExpression::subtract(measured, NumericExpression::from(value - 1)),
+        ),
+        // `less than B` with a strict operator: `B - A` (`if the amount of
+        // mana spent to cast it was less than its mana value`).
+        (NumericComparisonOperator::LessThan, _) => Ok(NumericExpression::subtract(
+            cursor.require_value(comparison_operand(&subject, &right), NO_ANTECEDENT)?,
             measured,
         )),
-        // `more than N` is `at least N + 1`: the difference is `measure - N`.
-        NumericComparisonOperator::GreaterThanOrEqual => Ok(NumericExpression::subtract(
+        // `greater than B`: `A - B`.
+        (NumericComparisonOperator::GreaterThan, _) => Ok(NumericExpression::subtract(
             measured,
-            NumericExpression::from(value - 1),
+            cursor.require_value(comparison_operand(&subject, &right), NO_ANTECEDENT)?,
         )),
         _ => Err(cursor.fail(NO_ANTECEDENT)),
+    }
+}
+
+/// One operand of a preceding comparison as the numeric expression the
+/// difference reads again: a stated number, a measure of the ability's
+/// controller, or an expression of the shared grammar. A measure of
+/// another player subject or an aggregate over opponents has no single
+/// value here and is `None`.
+fn comparison_operand(
+    subject: &ConditionPlayerSubject,
+    number: &ConditionNumber,
+) -> Option<NumericExpression> {
+    match number {
+        ConditionNumber::Integer(value) => Some(NumericExpression::from(*value)),
+        ConditionNumber::Expression(expression) => Some(expression.clone()),
+        ConditionNumber::ControllerMeasure(measure) => Some(NumericExpression::Quantity(Box::new(
+            NumericQuantity::ControllerMeasure(measure.clone()),
+        ))),
+        ConditionNumber::Player(measure) if *subject == ConditionPlayerSubject::Controller => {
+            Some(NumericExpression::Quantity(Box::new(
+                NumericQuantity::ControllerMeasure(measure.clone()),
+            )))
+        }
+        ConditionNumber::Player(_)
+        | ConditionNumber::GreatestOpponent(_)
+        | ConditionNumber::LeastOpponent(_)
+        | ConditionNumber::ActionResultObjects(_) => None,
     }
 }
 

@@ -185,6 +185,8 @@ pub(in crate::oracle::canonical) fn declare_embedded_player_targets(
             _ => {}
         }
     }
+    // Object targets numeric operands declare share this program pass.
+    super::declare_embedded_object_targets(effects, decisions)?;
     let mut found = Vec::new();
     effects
         .iter()
