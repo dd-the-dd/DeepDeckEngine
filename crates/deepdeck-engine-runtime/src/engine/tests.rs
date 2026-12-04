@@ -252,6 +252,8 @@ mod counter_stack_object_runtime;
 #[path = "tests/requiting_hex_runtime.rs"]
 mod requiting_hex_runtime;
 
+#[path = "tests/antecedent_registry_residuals_b24_runtime.rs"]
+mod antecedent_registry_residuals_b24_runtime;
 #[path = "tests/condition_action_outcomes_b23_runtime.rs"]
 mod condition_action_outcomes_b23_runtime;
 #[path = "tests/shared_group_action_result_runtime.rs"]

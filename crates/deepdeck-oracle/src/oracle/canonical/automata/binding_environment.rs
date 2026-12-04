@@ -1829,6 +1829,12 @@ pub(in crate::oracle::canonical) fn publish_performer_possessor(
 /// counters are put on this creature` (CR 122.6). A trigger condition list
 /// names it when every member names the source as its object or subject
 /// (`When you cycle this card and when this creature dies`).
+///
+/// A cast whose every target alternative is the source (`Whenever you cast a
+/// spell that targets this creature`, CR 115.1) records two objects of
+/// different kinds: the spell (`that spell`) and the targeted source. A
+/// permanent operand's `it` takes the one kind-compatible antecedent, the
+/// source; spell readers keep the cast record (`event_spell`).
 pub(in crate::oracle::canonical) fn event_names_source_object(
     event: &super::GenericTriggerEventNode,
 ) -> bool {
@@ -1855,6 +1861,13 @@ pub(in crate::oracle::canonical) fn event_names_source_object(
             ..
         }) => card.is_source_card(),
         Event::Sacrificed(node) => node.source && node.object.is_none() && !node.one_or_more,
+        Event::SpellCast(node) => node.targets.as_ref().is_some_and(|targets| {
+            !targets.alternatives.is_empty()
+                && targets
+                    .alternatives
+                    .iter()
+                    .all(|target| matches!(target, super::SpellTargetNode::Source))
+        }),
         Event::CounterPlacement(node) => {
             matches!(node.recipient, super::CounterRecipient::Source(_))
         }
