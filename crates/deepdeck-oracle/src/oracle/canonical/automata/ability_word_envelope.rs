@@ -66,11 +66,41 @@ pub(in crate::oracle::canonical) fn spell_paragraph_continuation(
     tokens: &[RecognizedEntity],
     failure_state: &str,
 ) -> Option<usize> {
+    // A paragraph of a spell that opens with a delayed step timing (`At the
+    // beginning of your next upkeep, ...`) is no printed trigger: a step
+    // anchored on `next` or `this turn` exists only once an effect creates
+    // the delayed triggered ability (CR 603.7a). It continues the spell's
+    // instructions, labeled or not.
+    if let Some(start) = delayed_step_paragraph_start(tokens) {
+        return tokens.get(start).map(|token| token.span_start);
+    }
     if !super::unresolved_antecedent_state(failure_state) {
         return None;
     }
     let start = rules_free_label_body_start(tokens)?;
     tokens.get(start).map(|token| token.span_start)
+}
+
+/// The body start of a paragraph whose first clause is a complete delayed
+/// step timing followed by its comma (`at the beginning of the next end
+/// step,`, `at the beginning of your next upkeep,`), read by the shared
+/// delayed-step reader of the effect program. A rules-free label is skipped
+/// (CR 207.2c); a chapter or other label is not. `None` when the timing does
+/// not read completely (a printed `at the beginning of your upkeep` never
+/// does: it has no `next` or `this turn` anchor).
+fn delayed_step_paragraph_start(tokens: &[RecognizedEntity]) -> Option<usize> {
+    let start = match rules_free_label_body_start(tokens) {
+        Some(start) => start,
+        None if ability_word_body_start(tokens) == Some(0) => 0,
+        None => return None,
+    };
+    let body = tokens.get(start..)?;
+    let mut cursor = OracleTokenCursor::new("spell-paragraph-delayed-step", body);
+    if !super::delayed_step_timing_starts(&cursor) {
+        return None;
+    }
+    super::recognize_delayed_step_timing(&mut cursor).ok()?;
+    (cursor.peek() == Some(",")).then_some(start)
 }
 
 /// The label of an activated ability, read before its costs. An ability or
