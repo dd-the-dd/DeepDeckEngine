@@ -916,6 +916,32 @@ pub(in crate::oracle::canonical) fn event_frame(
         // The objects a batch event records (`those creatures`, CR 603.2c).
         event_objects: super::event_object_set(event),
         damage_source: event_records_damage_source(event),
+        // Only an outcome body names the performer of its producer.
+        prior_step_performer: None,
+        damage_source_other_player: event_damage_source_names_other_player(event),
+    }
+}
+
+/// `a source an opponent controls deals damage to ...`, `a source you don't
+/// control ...` (CR 109.4, 120.1): the damage source event wrote a
+/// controller relation naming a player other than the ability's
+/// controller, the player `that player` names (`performer.rs`).
+fn event_damage_source_names_other_player(event: &GenericTriggerEventNode) -> bool {
+    match event {
+        GenericTriggerEventNode::Local(LocalTriggerEventNode::DamageDealt {
+            subject: DamageDealer::Sources(subject),
+            ..
+        }) => matches!(
+            subject.controller,
+            Some(
+                super::ObjectControllerScope::NotAbilityController
+                    | super::ObjectControllerScope::OpponentOfAbilityController
+            )
+        ),
+        GenericTriggerEventNode::Conditioned { event, .. } => {
+            event_damage_source_names_other_player(event)
+        }
+        _ => false,
     }
 }
 

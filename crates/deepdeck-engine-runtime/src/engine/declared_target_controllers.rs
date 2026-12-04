@@ -86,4 +86,46 @@ impl GameEngine {
         bound["resolvedControllerIds"] = json!(players);
         Some(Cow::Owned(bound))
     }
+
+    /// `Choose two target creatures controlled by the same player. That
+    /// player ...` (CR 108.4, 608.2c): the one controller every declared
+    /// permanent of the slot `id` has, read live or as last known
+    /// information once a permanent left the battlefield (CR 608.2h). The
+    /// slot's `samePermanentController` constraint guarantees one player at
+    /// declaration; when the declared permanents no longer share one
+    /// controller (or none is left), the set names no player and `None` is
+    /// returned instead of guessing.
+    pub(in crate::engine) fn declared_set_controller(
+        &self,
+        id: &str,
+        stack_object: &StackObject,
+    ) -> Option<String> {
+        let prefix = format!("{id}:");
+        let mut controllers = Vec::<String>::new();
+        for (target_id, target) in &stack_object.targets {
+            if target_id != id && !target_id.starts_with(&prefix) {
+                continue;
+            }
+            let TargetRef::Permanent { instance_id } = target else {
+                return None;
+            };
+            let controller = match self.permanent_position(instance_id) {
+                Some((player_index, card_index)) => self.state.players[player_index].battlefield
+                    [card_index]
+                    .controller
+                    .clone(),
+                None => self.departed_permanent_player(
+                    object_relation_lki::ObjectPlayerRelation::Controller,
+                    instance_id,
+                )?,
+            };
+            if !controllers.contains(&controller) {
+                controllers.push(controller);
+            }
+        }
+        match controllers.as_slice() {
+            [controller] => Some(controller.clone()),
+            _ => None,
+        }
+    }
 }
