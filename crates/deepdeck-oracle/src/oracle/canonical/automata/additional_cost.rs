@@ -396,6 +396,11 @@ fn project_payment_action(
             Ok(AdditionalCostActionNode::PayMana(mana))
         }
         PaymentActionNode::Pay(ResourcePaymentNode::Life(life)) => {
+            cursor.enter("additional-cost.action.pay-life");
+            cursor.require(
+                life.share.is_none(),
+                "a fixed life additional cost (a share of life has no casting route here)",
+            )?;
             Ok(AdditionalCostActionNode::PayLife(life))
         }
         PaymentActionNode::Sacrifice(objects) => {

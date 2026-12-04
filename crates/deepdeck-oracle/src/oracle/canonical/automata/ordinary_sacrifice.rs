@@ -420,6 +420,16 @@ fn every_sacrifice_operand(
 /// (CR 608.2c). A reference to the source is the source sacrifice. Nothing is claimed when
 /// no reference head starts here; a head without its antecedent keeps the
 /// resolver's committed diagnostic.
+/// The operand of a named player's sacrifice that restates one object the
+/// program bound (`that player sacrifices that creature`, `its controller
+/// sacrifices it`): the same binding-environment reader as the ability
+/// controller's `sacrifice it`. `Ok(None)` when no bound reference starts.
+pub(in crate::oracle::canonical) fn recognize_referenced_sacrifice_operand(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<SacrificeEffectNode>> {
+    recognize_bound_sacrifice_operand(cursor)
+}
+
 fn recognize_bound_sacrifice_operand(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<Option<SacrificeEffectNode>> {

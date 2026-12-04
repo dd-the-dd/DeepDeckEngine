@@ -1118,6 +1118,26 @@ fn lower_local_effect_sequence_with_collections(
                         effects.push(effect);
                         continue;
                     }
+                    // `that player sacrifices that creature` (CR 701.21a):
+                    // the bound object, sacrificed only if that player
+                    // controls it as the instruction resolves.
+                    SingularPlayerAction::Sacrifice(PlayerSacrificeActionNode {
+                        selection: PlayerSacrificeSelection::Referenced(reference),
+                        ..
+                    }) => {
+                        cursor.enter("lower.player-sacrifice.referenced");
+                        let mut permanent =
+                            lower_bound_permanent_reference(cursor, *reference, &target_bindings)?;
+                        if permanent["kind"] == "boundObjects" {
+                            permanent["kind"] = json!("singleBoundObject");
+                        }
+                        effects.push(json!({
+                            "kind": "sacrificePermanent",
+                            "permanent": permanent,
+                            "player": lowered.player,
+                        }));
+                        continue;
+                    }
                     SingularPlayerAction::Sacrifice(sacrifice) => {
                         effects.extend(
                             lower_player_sacrifice_effects(

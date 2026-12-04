@@ -752,6 +752,11 @@ pub(in crate::oracle::canonical) struct EffectRecognitionContext {
     /// writes. Set only by those parents; the sequence starts with it as its
     /// `that player` antecedent and never declares it.
     pub inherited_player_target: Option<PlayerBinding>,
+    /// The counter set the open `If` branch's condition restates (`If it has
+    /// seven or more quest counters on it, remove those counters`). Set only
+    /// by the sequence, from `put_counters::restated_counter_set`; a counter-set
+    /// anaphor without it fails explicitly.
+    pub restated_counter_set: Option<RestatedCounterSet>,
 }
 
 /// Surface agreement of an action verb with its explicit grammatical subject.
@@ -1979,6 +1984,11 @@ pub(super) struct TapSelfCostNode;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct PayLifeCostNode {
     pub amount: i64,
+    /// `pay half your life, rounded up|down` (CR 107.1a, 119.4): the payer's
+    /// life total, halved with the stated rounding as the cost is paid
+    /// (`quantity_slot::recognize_life_share`). `amount` is then 0 and never
+    /// read; a parent without a share route refuses it explicitly.
+    pub share: Option<NumericRounding>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

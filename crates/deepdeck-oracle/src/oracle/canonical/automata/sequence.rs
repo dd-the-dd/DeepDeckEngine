@@ -831,6 +831,14 @@ fn recognize_effect_sequence_attempt_scoped(
                 );
                 action_context.permanent_subject_scope = memory.permanent_subject_scope;
                 action_context.current_effect_index = Some(effect_index);
+                if let Some(ConditionalBranch::Then(index)) = memory.open_branch
+                    && let Some(set) = memory
+                        .conditionals
+                        .get(index)
+                        .and_then(|conditional| super::restated_counter_set(&conditional.condition))
+                {
+                    action_context.restated_counter_set = Some(set);
+                }
                 action_context.frame.event_player |= memory.event_player_named;
                 // Inside `For each PLAYER, ...` the iterated member is the
                 // nearest player antecedent: the event's player is not.

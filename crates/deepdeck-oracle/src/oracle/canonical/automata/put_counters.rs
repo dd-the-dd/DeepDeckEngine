@@ -633,11 +633,14 @@ pub(in crate::oracle::canonical) fn claims_remove_counters_effect(
     {
         return false;
     }
-    (0..4).any(|offset| {
-        probe.peek_ahead(offset).is_some_and(|raw| {
-            raw.eq_ignore_ascii_case("counter") || raw.eq_ignore_ascii_case("counters")
+    // `remove them`, `remove all of them`: a restated counter set, claimed
+    // so that a missing antecedent fails at the removal's own state.
+    counter_set_anaphor_width(&probe, 0).is_some()
+        || (0..4).any(|offset| {
+            probe.peek_ahead(offset).is_some_and(|raw| {
+                raw.eq_ignore_ascii_case("counter") || raw.eq_ignore_ascii_case("counters")
+            })
         })
-    })
 }
 
 /// True at `put its counters`, `put those counters` or `put this NOUN's
@@ -720,6 +723,147 @@ pub(in crate::oracle::canonical) enum UnnamedCounterRemoval {
     AnyNumber,
 }
 
+/// The counters of one kind on one permanent that a preposed sentence
+/// condition restates (`if there are seven or more time counters on it`,
+/// `if it has eight or more night counters on it`, CR 122.1): the
+/// antecedent of `those counters`, `them`, `all of them` and `them all` in
+/// the actions that condition gates (CR 608.2c). The condition proves the
+/// set is nonempty when the gated actions resolve; the actions act on every
+/// counter of that kind the holder then has (CR 122.8).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct RestatedCounterSet {
+    pub holder: super::PermanentEffectReference,
+    pub counter: crate::oracle::counter_name::CounterName,
+}
+
+/// The one counter set a preposed sentence condition restates: exactly one
+/// positive atom of the condition tests that a referenced permanent has at
+/// least one counter of a named kind. A negated or disjunctive test proves
+/// no set; two such atoms compete and publish none, so a later `those
+/// counters` fails at its own state instead of choosing one.
+pub(in crate::oracle::canonical) fn restated_counter_set(
+    condition: &super::ConditionNode,
+) -> Option<RestatedCounterSet> {
+    fn collect(condition: &super::ConditionNode, found: &mut Vec<RestatedCounterSet>) {
+        match condition {
+            super::BooleanConditionNode::Atom(super::ConditionAtom::ObjectSatisfies(node)) => {
+                let super::ConditionObjectReference::Permanent(holder) = node.object else {
+                    return;
+                };
+                if let super::ObjectPredicate::HasCounter(super::CounterPresence {
+                    counter: Some(counter),
+                    minimum,
+                    ..
+                }) = &node.predicate
+                    && *minimum >= 1
+                {
+                    found.push(RestatedCounterSet {
+                        holder,
+                        counter: counter.clone(),
+                    });
+                }
+            }
+            super::BooleanConditionNode::And(operands) => {
+                operands.iter().for_each(|operand| collect(operand, found));
+            }
+            // A negation or an alternative proves no counter on the holder.
+            super::BooleanConditionNode::Atom(_)
+            | super::BooleanConditionNode::Or(_)
+            | super::BooleanConditionNode::Not(_) => {}
+        }
+    }
+    let mut found = Vec::new();
+    collect(condition, &mut found);
+    match found.as_slice() {
+        [set] => Some(set.clone()),
+        _ => None,
+    }
+}
+
+/// The width of a counter-set anaphor at `offset`: `those counters`, `them
+/// all`, `all of them` or `them`, closed by a clause boundary. Lexical
+/// lookahead only.
+fn counter_set_anaphor_width(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize> {
+    let word = |at: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset + at)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    let width = if word(0, "those") && word(1, "counters") {
+        2
+    } else if word(0, "all") && word(1, "of") && word(2, "them") {
+        3
+    } else if word(0, "them") && word(1, "all") {
+        2
+    } else if word(0, "them") {
+        1
+    } else {
+        return None;
+    };
+    // The anaphor is the whole operand: `remove them from combat` names
+    // objects, not counters, and is never claimed here.
+    let closes = cursor.peek_ahead(offset + width).is_none_or(|raw| {
+        [",", ".", ";", "and", "then"]
+            .iter()
+            .any(|boundary| raw.eq_ignore_ascii_case(boundary))
+    });
+    closes.then_some(width)
+}
+
+/// True at `remove those counters|them|all of them|them all`: the shared
+/// `remove` verb whose operand restates a counter set.
+fn restated_counter_removal_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let mut probe = cursor.clone();
+    crate::oracle::canonical::automata::consume_lemma(
+        &mut probe,
+        crate::oracle::canonical::automata::VerbLemma::Remove,
+        crate::oracle::canonical::automata::VerbAgreement::Base,
+    )
+    .is_ok()
+        && counter_set_anaphor_width(&probe, 0).is_some()
+}
+
+/// `remove those counters|them|all of them|them all` (CR 122.8): every
+/// counter of the restated kind its holder has is removed, the same removal
+/// as `remove all KIND counters from HOLDER`. The antecedent is the counter
+/// set the enclosing program published from the preposed condition of the
+/// gated sentence (`EffectRecognitionContext::restated_counter_set`);
+/// without it the anaphor fails here, never guessing a kind or a holder.
+fn recognize_restated_counter_removal(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &EffectRecognitionContext,
+) -> MachineResult<PutCountersOnObjectEffectNode> {
+    cursor.enter("effect.remove-counters.restated-set.action");
+    crate::oracle::canonical::automata::consume_lemma(
+        cursor,
+        crate::oracle::canonical::automata::VerbLemma::Remove,
+        crate::oracle::canonical::automata::VerbAgreement::Base,
+    )?;
+    cursor.enter("effect.remove-counters.restated-set");
+    let set = cursor.require_value(
+        context.restated_counter_set.clone(),
+        "a counter set a preposed condition restates (`if there are N or more KIND counters on it`)",
+    )?;
+    let width = counter_set_anaphor_width(cursor, 0)
+        .ok_or_else(|| cursor.fail("`those counters`, `them`, `all of them` or `them all`"))?;
+    cursor.advance_to(cursor.position() + width)?;
+    let permanent = match set.holder {
+        super::PermanentEffectReference::Source(source) => {
+            super::PermanentOperandNode::Reference(source)
+        }
+        holder => super::PermanentOperandNode::BoundReference(holder),
+    };
+    Ok(PutCountersOnObjectEffectNode {
+        permanent,
+        count: NumericExpression::CountersOnRecipient {
+            counter: set.counter.clone(),
+        },
+        counter: set.counter,
+        direction: CounterChangeDirection::Remove,
+        kinds: CounterKindsNode::Single,
+    })
+}
+
 /// The unnamed quantity after `remove` (`all counters`, `up to N counters`,
 /// `any number of counters`) when no counter kind follows it. Pure.
 fn unnamed_counter_removal_at(cursor: &OracleTokenCursor<'_>) -> Option<UnnamedCounterRemoval> {
@@ -751,6 +895,11 @@ pub(in crate::oracle::canonical) fn recognize_remove_counters_frame(
     name_failure: Option<&NameResolutionFailure>,
     context: &EffectRecognitionContext,
 ) -> MachineResult<super::LocalEffectNode> {
+    // `remove those counters`, `remove them`: the restated counter set.
+    if restated_counter_removal_starts(cursor) {
+        return recognize_restated_counter_removal(cursor, context)
+            .map(super::LocalEffectNode::PutCounters);
+    }
     let Some(removal) = unnamed_counter_removal_at(cursor) else {
         return recognize_remove_counters_effect(cursor, name_links, name_failure, context)
             .map(super::LocalEffectNode::PutCounters);

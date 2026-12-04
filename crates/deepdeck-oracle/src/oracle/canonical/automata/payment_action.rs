@@ -452,6 +452,17 @@ fn recognize_listed_payment_action(
                 recognize_player_counter_payment(cursor).map(|counters| {
                     PaymentActionNode::Pay(ResourcePaymentNode::PlayerCounters(counters))
                 })
+            } else if !form.third_person && super::life_share_starts(cursor) {
+                // `pay half your life, rounded up` (CR 107.1a, 119.4): the
+                // shared partitive share of the payer's own life total.
+                cursor.enter("cost.payment.pay.life-share");
+                let rounding = super::recognize_life_share(cursor)?;
+                Ok(PaymentActionNode::Pay(ResourcePaymentNode::Life(
+                    super::PayLifeCostNode {
+                        amount: 0,
+                        share: Some(rounding),
+                    },
+                )))
             } else {
                 // The life child reads its own verb in the payer's agreement.
                 cursor.rollback(verb_start);

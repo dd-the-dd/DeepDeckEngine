@@ -551,3 +551,47 @@ impl DecisionProvider for FirstOptionProvider {
         Ok(0)
     }
 }
+
+/// `Pay half your life, rounded up:` (CR 107.1a, 119.4): the payment is
+/// the activating controller's life total as the cost is paid, halved and
+/// rounded up. An odd total proves the rounding: 13 life pays 7.
+#[test]
+fn activated_half_life_payment_rounds_an_odd_total_up() {
+    let mut engine = engine();
+    let rule = json!({
+        "kind": "activatedAbility",
+        "source": { "kind": "self" },
+        "costs": [{
+            "kind": "payLife",
+            "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+            "amount": {
+                "kind": "divide",
+                "left": {
+                    "kind": "lifeTotal",
+                    "player": { "kind": "controllerOf", "object": { "kind": "self" } }
+                },
+                "right": { "kind": "integer", "value": 2 },
+                "round": "up"
+            }
+        }],
+        "effects": []
+    });
+    let mut source_definition = definition("half-life-source", "Creature");
+    source_definition.rules = vec![rule.clone()];
+    let source = instance("half-life-source", source_definition, "player-0");
+    engine.state.players[0].battlefield = vec![source];
+    engine.state.players[0].life = 13;
+    // A declaration of the rounded-down half no longer matches the rule.
+    assert!(
+        engine
+            .prepare_activated_cost_payment(&action("half-life-source", 6), &rule)
+            .is_err()
+    );
+    let payment = engine
+        .prepare_activated_cost_payment(&action("half-life-source", 7), &rule)
+        .expect("half of 13 life, rounded up, is a payable 7");
+    engine
+        .commit_activated_cost_payment(&payment)
+        .expect("validated half-life payment commits");
+    assert_eq!(engine.state.players[0].life, 6);
+}
