@@ -140,16 +140,22 @@ pub(in crate::oracle::canonical) fn recognize_double_characteristic_effect(
     cursor.enter("effect.double-characteristic.action");
     cursor.consume("double")?;
     cursor.enter("effect.double-characteristic.operand");
-    if word_at(cursor, 0, "your") && word_at(cursor, 1, "life") && word_at(cursor, 2, "total") {
-        // CR 701.10d: the player gains life equal to their life total.
+    // CR 701.10d: the player gains life equal to their life total. The
+    // life total is the shared player numeric fact; only the controller's
+    // current life total is doubled here.
+    let mut trial = cursor.clone();
+    if let Ok(
+        amount @ NumericExpression::PlayerFact {
+            player: LocalPlayerReference::Controller,
+            fact: PlayerNumericFact::LifeTotal,
+        },
+    ) = super::recognize_player_numeric_fact(&mut trial)
+    {
+        *cursor = trial;
         cursor.enter("effect.double-characteristic.life-total");
-        cursor.consume_phrase(&["your", "life", "total"])?;
         return Ok(LocalEffectNode::GainLife(GainLifeEffectNode {
             player: LocalPlayerReference::Controller,
-            amount: NumericExpression::PlayerFact {
-                player: LocalPlayerReference::Controller,
-                fact: PlayerNumericFact::LifeTotal,
-            },
+            amount,
         }));
     }
     let (operand, stats) = if word_at(cursor, 0, "the")

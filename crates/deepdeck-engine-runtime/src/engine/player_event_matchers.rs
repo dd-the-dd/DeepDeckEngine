@@ -449,7 +449,9 @@ impl GameEngine {
                         triggered_rule_supported(rule) && self.rule_active_for_source(source, rule)
                     })
                     .filter_map(|rule| {
-                        let count = triggered_event_variants(&rule["event"])
+                        // The matching cards of the variant that matches the
+                        // most: the event's objects (`them`, `that many`).
+                        let matched = triggered_event_variants(&rule["event"])
                             .into_iter()
                             .filter(|event| {
                                 value_kind(event) == Some("cardsDiscarded")
@@ -470,22 +472,34 @@ impl GameEngine {
                                             Some(*card),
                                         )
                                     })
-                                    .count()
+                                    .map(|card| card.instance_id.clone())
+                                    .collect::<Vec<_>>()
                             })
-                            .max()
-                            .unwrap_or(0);
-                        (count > 0).then(|| (source.clone(), rule.clone(), count))
+                            .max_by_key(Vec::len)
+                            .unwrap_or_default();
+                        (!matched.is_empty()).then(|| (source.clone(), rule.clone(), matched))
                     })
                     .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
-        for (source, rule, count) in triggers {
+        for (source, rule, matched) in triggers {
+            // CR 603.2c: the discarded cards the event names, as the card
+            // batch `triggeringCard` reads where the discard put them
+            // (graveyard, or exile for madness) while each is still that
+            // object (`capture_event_card_batch`, CR 400.7).
             let decisions = BTreeMap::from([
                 (
                     "triggeringPlayerId".to_string(),
                     Value::String(player_id.to_string()),
                 ),
-                ("eventObjectCount".to_string(), Value::from(count as u64)),
+                (
+                    "eventObjectCount".to_string(),
+                    Value::from(matched.len() as u64),
+                ),
+                (
+                    "triggeringCardIds".to_string(),
+                    Value::Array(matched.into_iter().map(Value::String).collect()),
+                ),
             ]);
             self.put_triggered_ability_on_stack_with_decisions(&source, rule, decisions);
             if self.check_quantity_failure().is_err() {

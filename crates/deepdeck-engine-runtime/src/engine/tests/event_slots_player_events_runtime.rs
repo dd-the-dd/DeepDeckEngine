@@ -530,3 +530,61 @@ fn a_discard_trigger_exiles_the_discarded_card_from_the_graveyard() {
         "another graveyard card is not the event's card"
     );
 }
+
+/// A batch discard event (`one or more cards`, CR 603.2c) names every card
+/// the one discard action put into the graveyard: Toluz, Clever Conductor
+/// exiles both cards of a two-card discard, links them (CR 607.2a), and
+/// returns both when it dies. An older card of the graveyard is not an
+/// object of the event.
+#[test]
+fn a_batch_discard_trigger_exiles_and_links_every_discarded_card() {
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield = vec![parsed_card(
+        "toluz",
+        "player-0",
+        "Toluz, Clever Conductor",
+        "Legendary Creature — Human Rogue",
+        "Whenever you discard one or more cards, exile them from your graveyard.\nWhen Toluz dies, put the cards exiled with it into their owner's hand.",
+    )];
+    engine.state.players[0].hand = vec![
+        plain_card("first", "player-0", "Instant"),
+        plain_card("second", "player-0", "Sorcery"),
+    ];
+    engine.state.players[0].graveyard = vec![plain_card("old", "player-0", "Sorcery")];
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    resolve_spell_effects(&mut engine, "player-0", "Discard two cards.");
+    assert_eq!(triggers_from(&engine, "toluz"), 1, "one batch, one trigger");
+    resolve_stack(&mut engine);
+    let player = &engine.state.players[0];
+    for card in ["first", "second"] {
+        assert!(
+            player.exile.iter().any(|exiled| exiled.instance_id == card),
+            "{card} is exiled"
+        );
+    }
+    assert!(
+        player
+            .graveyard
+            .iter()
+            .any(|card| card.instance_id == "old"),
+        "an older graveyard card is not an object of the event"
+    );
+    resolve_spell_effects(&mut engine, "player-1", "Destroy all creatures.");
+    resolve_stack(&mut engine);
+    let player = &engine.state.players[0];
+    assert!(
+        player
+            .graveyard
+            .iter()
+            .any(|card| card.instance_id == "toluz"),
+        "Toluz died"
+    );
+    for card in ["first", "second"] {
+        assert!(
+            player.hand.iter().any(|held| held.instance_id == card),
+            "{card} returned to its owner's hand"
+        );
+    }
+}
