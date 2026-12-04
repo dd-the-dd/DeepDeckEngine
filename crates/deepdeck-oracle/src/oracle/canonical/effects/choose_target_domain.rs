@@ -28,7 +28,7 @@ fn declared_selector_candidates(selector: &TargetSelector) -> Option<Value> {
     match selector {
         TargetSelector::StackItem(predicate) => Some(json!({
             "kind": "stackItems",
-            "where": lower_stack_item_filter(predicate),
+            "where": lower_stack_item_filter(predicate)?,
         })),
         TargetSelector::Object(predicate)
             if predicate.is_declarable_target_in(ObjectKind::Spell) =>

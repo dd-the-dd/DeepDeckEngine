@@ -344,6 +344,58 @@
           }
         ]
       }
+    },
+    {
+      "id": "near-miss-counter-and-exile-singular-anaphor-after-plural-targets",
+      "request": {
+        "cardName": "Probe Dissolution",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Counter up to two target spells. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-counter-and-exile-one-target",
+      "request": {
+        "cardName": "Probe Dissipate",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Counter target spell. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0",
+                "equals": {
+                  "kind": "counterSpell",
+                  "spell": {"kind": "chosenTarget", "id": "targetSpell"},
+                  "exileInstead": true
+                }
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

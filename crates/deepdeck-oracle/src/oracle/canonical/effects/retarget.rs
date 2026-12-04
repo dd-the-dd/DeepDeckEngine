@@ -23,7 +23,9 @@ pub(in crate::oracle::canonical) fn lower_retarget_action(
     )?;
     let mut candidates = match &slot.selector {
         TargetSelector::StackItem(predicate) => {
-            json!({"kind":"stackItems","where":lower_stack_item_filter(predicate)})
+            let filter = lower_stack_item_filter(predicate)
+                .ok_or_else(|| cursor.fail("a stack-item filter the IR represents"))?;
+            json!({"kind":"stackItems","where":filter})
         }
         TargetSelector::Object(predicate) => lower_spell_target_candidates(predicate, None),
         TargetSelector::ControlledObject {

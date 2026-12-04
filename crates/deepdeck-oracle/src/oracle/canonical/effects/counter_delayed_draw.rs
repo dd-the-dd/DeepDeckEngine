@@ -33,7 +33,9 @@ pub(in crate::oracle::canonical) fn parse_promoted_counter_delayed_draw(
         effect_index: 0,
         slot_index: 0,
     };
-    let mut draft = lower_counter_effect(&sequence.counter, cursor.transitions(), false);
+    cursor.enter("lower.counter.target");
+    let mut draft = lower_counter_effect(&sequence.counter, cursor.transitions(), false)
+        .ok_or_else(|| cursor.fail("a counter target slot the stack-object IR represents"))?;
     let target_id = draft.rule["declaration"]["decisions"][0]["id"]
         .as_str()
         .ok_or_else(|| cursor.fail("a lowered counter target decision"))?

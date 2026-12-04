@@ -1483,7 +1483,12 @@ fn lower_local_effect_sequence_with_collections(
                         cursor.fail("one stack-object target slot for the counter action"),
                     ));
                 };
-                let (target_id, candidates, action) = lower_counter_action(slot, false);
+                let Some((target_id, candidates, action)) = lower_counter_action(slot, false)
+                else {
+                    return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                        cursor.fail("a counter target slot the stack-object IR represents"),
+                    ));
+                };
                 if decisions
                     .iter()
                     .any(|decision| decision["id"].as_str() == Some(target_id))
@@ -2453,7 +2458,11 @@ fn lower_local_effect_sequence_with_collections(
                 };
                 // The stack-object target slot (id and candidates) is the one
                 // the counter action declares; only the action differs.
-                let (target_id, mut candidates, _) = lower_counter_action(slot, false);
+                let Some((target_id, mut candidates, _)) = lower_counter_action(slot, false) else {
+                    return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                        cursor.fail("a copy target slot the stack-object IR represents"),
+                    ));
+                };
                 if let Some(scope) = copy.controller {
                     candidates["controller"] = lower_object_controller_scope(scope);
                 }
