@@ -563,7 +563,7 @@
           {
             "code": "oracle_machine_failure",
             "state": "rule-object.zone-of-function",
-            "expectedContains": "command zone"
+            "expectedContains": "does not name its own object"
           }
         ]
       }

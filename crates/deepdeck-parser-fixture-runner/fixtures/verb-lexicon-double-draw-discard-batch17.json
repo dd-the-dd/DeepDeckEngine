@@ -556,7 +556,8 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "effect.control-change.exchange-pair.second"
+            "state": "permanent.operand.complete",
+            "expectedContains": "second member of the exchanged pair"
           }
         ]
       }

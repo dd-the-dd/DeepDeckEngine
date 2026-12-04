@@ -434,6 +434,19 @@ pub(in crate::oracle::canonical) fn event_card_zone(
     {
         return Some(CardZoneName::Graveyard);
     }
+    // `whenever you discard a card`: one record per discarded card, which
+    // a discard puts into its owner's graveyard (CR 701.9a). The runtime
+    // binds it only while it is the card the discard put there (CR 400.7);
+    // a madness discard into exile (CR 702.35a) is found in exile instead.
+    if let GenericTriggerEventNode::Local(LocalTriggerEventNode::PlayerEvent {
+        actions,
+        one_or_more: false,
+        ..
+    }) = event
+        && actions.as_slice() == [super::PlayerEventAction::DiscardCard]
+    {
+        return Some(CardZoneName::Graveyard);
+    }
     // `a creature an opponent controls is put into exile`: the card the
     // departed permanent became in exile (CR 400.7).
     if let GenericTriggerEventNode::Object(
@@ -863,6 +876,16 @@ fn event_records_damage_source(event: &GenericTriggerEventNode) -> bool {
                     .as_ref()
                     .is_none_or(|bound| !bound.recipient_total)
         }
+        // `a source [CONTROLLER] deals damage to ...` (`damage_event.rs`):
+        // the source subject of the shared damage-source reader, one record
+        // per source unless the event bounds a recipient's total.
+        GenericTriggerEventNode::Local(LocalTriggerEventNode::DamageDealt {
+            subject: DamageDealer::Sources(_),
+            complement,
+        }) => complement
+            .amount
+            .as_ref()
+            .is_none_or(|bound| !bound.recipient_total),
         GenericTriggerEventNode::Conditioned { event, .. } => event_records_damage_source(event),
         _ => false,
     }

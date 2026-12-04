@@ -1,16 +1,16 @@
 {
   "schemaVersion": "deepdeck-runtime-fixture/v1",
-  "id": "clause-subject-cells/fade-away-each-controller-sacrifices",
+  "id": "clause-subject-cells/each-member-controller-sacrifices-a-permanent",
   "seed": 1717,
-  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/clause-subject-cells-performers-batch17.json", "case": "exact-fade-away-member-controller-sacrifices-unless", "ability": 0},
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/clause-subject-cells-performers-batch17.json", "case": "sibling-member-controller-sacrifices-a-permanent", "ability": 0},
   "initialState": {
     "activePlayerId": "player-0",
     "players": [
       {
         "id": "player-0",
-        "name": "Fade Away caster",
+        "name": "Member sacrifice caster",
         "hand": [
-          {"id": "fade-away", "name": "Fade Away", "typeLine": "Sorcery", "manaCost": "{2}{U}", "rules": []}
+          {"id": "member-sacrifice", "name": "Member Sacrifice Probe", "typeLine": "Sorcery", "manaCost": "{2}{U}", "rules": []}
         ],
         "battlefield": [
           {"id": "caster-creature", "name": "caster-creature", "typeLine": "Creature", "manaCost": "{0}", "rules": [], "power": "1", "toughness": "1"}
@@ -27,7 +27,7 @@
   },
   "execution": {
     "controllerId": "player-0",
-    "sourceDefinitionId": "fade-away"
+    "sourceDefinitionId": "member-sacrifice"
   },
   "assertions": [
     {"kind": "zoneContains", "playerId": "player-0", "zone": "graveyard", "definitionId": "caster-creature", "equals": true},

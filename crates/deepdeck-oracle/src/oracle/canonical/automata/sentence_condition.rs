@@ -683,13 +683,17 @@ fn read_condition_atom(
     if super::attached_object_reference_starts(cursor) {
         return recognize_attached_object_atom(cursor, context).map(ConditionAtom::ObjectSatisfies);
     }
-    // ObjectSatisfies / CastFact with the source as subject.
-    if source_reference_starts_at(
-        cursor.position(),
-        cursor.peek(),
-        context.name_links,
-        context.name_failure,
-    ) {
+    // ObjectSatisfies / CastFact with the source as subject. A gendered
+    // pronoun (`he's`, `her power`) is a referenced-object subject below,
+    // never an unresolved source name.
+    if gendered_pronoun_width(cursor).is_none()
+        && source_reference_starts_at(
+            cursor.position(),
+            cursor.peek(),
+            context.name_links,
+            context.name_failure,
+        )
+    {
         return recognize_source_condition_atom(cursor, context);
     }
     // ObjectSatisfies with an object an action or a cost VERBed as subject

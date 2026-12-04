@@ -2,6 +2,53 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "verb-lexicon-batch17/exchange-control-does-nothing-when-the-target-left",
   "seed": 17004,
+  "rule": {
+    "kind": "activatedAbility",
+    "source": {
+      "kind": "self"
+    },
+    "costs": [
+      {
+        "kind": "payMana",
+        "manaCost": "{0}"
+      }
+    ],
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": [
+        {
+          "kind": "chooseTargets",
+          "id": "targetPermanent",
+          "minimum": 1,
+          "maximum": 1,
+          "candidates": {
+            "kind": "permanents",
+            "where": {
+              "kind": "cardTypeContains",
+              "value": "Creature"
+            }
+          }
+        }
+      ]
+    },
+    "effects": [
+      {
+        "kind": "exchangeControl",
+        "objects": {
+          "kind": "union",
+          "sets": [
+            {
+              "kind": "self"
+            },
+            {
+              "kind": "chosenTargets",
+              "id": "targetPermanent"
+            }
+          ]
+        }
+      }
+    ]
+  },
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 2,
@@ -17,56 +64,7 @@
             "typeLine": "Creature — Shapeshifter",
             "manaCost": "{2}{U}{U}",
             "power": "2",
-            "toughness": "2",
-            "rules": [
-              {
-                "kind": "activatedAbility",
-                "source": {
-                  "kind": "self"
-                },
-                "costs": [
-                  {
-                    "kind": "payMana",
-                    "manaCost": "{0}"
-                  }
-                ],
-                "declaration": {
-                  "kind": "castingDeclaration",
-                  "decisions": [
-                    {
-                      "kind": "chooseTargets",
-                      "id": "targetPermanent",
-                      "minimum": 1,
-                      "maximum": 1,
-                      "candidates": {
-                        "kind": "permanents",
-                        "where": {
-                          "kind": "cardTypeContains",
-                          "value": "Creature"
-                        }
-                      }
-                    }
-                  ]
-                },
-                "effects": [
-                  {
-                    "kind": "exchangeControl",
-                    "objects": {
-                      "kind": "union",
-                      "sets": [
-                        {
-                          "kind": "self"
-                        },
-                        {
-                          "kind": "chosenTargets",
-                          "id": "targetPermanent"
-                        }
-                      ]
-                    }
-                  }
-                ]
-              }
-            ]
+            "toughness": "2"
           },
           {
             "id": "bounce-helper",

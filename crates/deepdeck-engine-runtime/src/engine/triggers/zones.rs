@@ -62,6 +62,15 @@ impl GameEngine {
                         "discardedCardInstanceId".to_string(),
                         Value::String(instance_id.clone()),
                     );
+                    // The discarded card as the event's card (`exile that
+                    // card from your graveyard`): `capture_event_object`
+                    // records the zone and incarnation it was put into, so
+                    // `triggeringCard` finds it only while it stays there
+                    // (CR 400.7).
+                    decisions.insert(
+                        "triggeringPermanentId".to_string(),
+                        Value::String(instance_id.clone()),
+                    );
                 }
                 self.put_triggered_ability_on_stack_with_decisions(&source, rule, decisions);
                 if self.check_quantity_failure().is_err() {

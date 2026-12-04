@@ -262,12 +262,51 @@
       }
     },
     {
-      "id": "near-miss-unmeasured-scry-stays-a-gap",
+      "id": "sibling-signalled-scry-is-a-measured-group",
       "request": {
         "cardName": "Outcome Probe",
         "typeLine": "Creature — Wizard",
         "manaCost": "{2}",
         "oracleText": "When this creature enters, you may scry 2. If you do, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalAction"
+              },
+              {
+                "pointer": "/effects/0/actions/6/kind",
+                "equals": "emitAbilitySignal"
+              },
+              {
+                "pointer": "/effects/0/actions/6/abilityId",
+                "equals": "scry"
+              },
+              {
+                "pointer": "/effects/0/onPerformed/0/kind",
+                "equals": "drawCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-unmeasured-goad-stays-a-gap",
+      "request": {
+        "cardName": "Outcome Probe",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, you may goad target creature. If you do, draw a card.",
         "layout": "normal",
         "faces": []
       },

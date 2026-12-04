@@ -811,7 +811,7 @@
       }
     },
     {
-      "id": "known-gap-exact-wand-of-denial-sentence-condition",
+      "id": "exact-wand-of-denial-sentence-condition",
       "request": {
         "cardName": "Wand of Denial",
         "typeLine": "Artifact",
@@ -821,11 +821,34 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "lookAtTopCards"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/1/then/0/kind",
+                "equals": "optionalAction"
+              },
+              {
+                "pointer": "/effects/1/then/0/actions/0/kind",
+                "equals": "payCost"
+              },
+              {
+                "pointer": "/effects/1/then/0/onPerformed/0/to/kind",
+                "equals": "graveyard"
+              }
+            ]
           }
         ]
       }

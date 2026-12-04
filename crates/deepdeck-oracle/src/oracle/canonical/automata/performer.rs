@@ -100,6 +100,20 @@ impl PerformerNode {
         }
     }
 
+    /// Whether exactly one player performs the action, so that a later
+    /// `they` of the same sentence (`... unless they pay {1}`) names that
+    /// player. Populations and declared player lists are several players.
+    pub(in crate::oracle::canonical) fn single_player(&self) -> bool {
+        matches!(
+            self,
+            Self::Player(_)
+                | Self::SeatNeighbor(_)
+                | Self::Chosen { .. }
+                | Self::LinkedExileOwner
+                | Self::DamageSourceController
+        )
+    }
+
     /// The player binding a later `that player` names after this performer:
     /// only a declared target is a program-level player antecedent.
     pub(in crate::oracle::canonical) fn declared_player(&self) -> Option<PlayerBinding> {

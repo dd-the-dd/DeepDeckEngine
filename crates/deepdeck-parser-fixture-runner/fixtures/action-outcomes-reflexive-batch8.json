@@ -704,12 +704,12 @@
       }
     },
     {
-      "id": "near-miss-unmeasured-scry-group",
+      "id": "near-miss-unmeasured-goad-group",
       "request": {
         "cardName": "Outcome Probe",
         "typeLine": "Creature — Wizard",
         "manaCost": "{2}",
-        "oracleText": "When this creature enters, you may scry 2. If you do, draw a card.",
+        "oracleText": "When this creature enters, you may goad target creature. If you do, draw a card.",
         "layout": "normal",
         "faces": []
       },

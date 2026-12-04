@@ -157,3 +157,54 @@ fn a_plane_static_granting_another_quoted_mana_ability_is_an_executable_grant() 
             && engine.static_modifier_site_is_active(site)
     }));
 }
+
+/// A vanguard's limited activated ability (CR 602.5b, 902.6) records its use
+/// on the vanguard, which stays the same object in the command zone for the
+/// whole game: `only once each turn` is spent for the turn and available
+/// again on the next one.
+#[test]
+fn a_vanguard_activation_limit_is_recorded_on_the_command_card() {
+    let parsed = parse_oracle_card(OracleCardParseRequest {
+        card_name: "Chronatog Avatar".to_string(),
+        type_line: "Vanguard".to_string(),
+        mana_cost: None,
+        oracle_text: Some(
+            "You have no maximum hand size.\n{0}: Draw three cards. You skip your next turn. Activate only once each turn."
+                .to_string(),
+        ),
+        layout: Some("vanguard".to_string()),
+        faces: Vec::new(),
+    });
+    assert_eq!(parsed.status, "canonical", "{:#?}", parsed.abilities);
+    let rules = parsed
+        .abilities
+        .iter()
+        .map(|ability| ability.rule.clone().expect("canonical rule"))
+        .collect::<Vec<_>>();
+    let (rule_index, activated) = rules
+        .iter()
+        .enumerate()
+        .find(|(_, rule)| rule["kind"] == "activatedAbility")
+        .map(|(index, rule)| (index, rule.clone()))
+        .expect("the vanguard's activated ability");
+    assert_eq!(activated["activationZone"], "command", "{activated:#}");
+    assert!(rule_is_executable(&activated), "{activated:#}");
+    assert!(super::super::zone_of_function::command_activation_limit_supported(&activated));
+    let mut engine = engine_with(vec![definition(
+        "Chronatog Avatar",
+        "Vanguard",
+        None,
+        rules,
+    )]);
+    let vanguard = engine.owned_command_cards_of("player-0").remove(0);
+    assert!(!engine.activation_limit_reached(&vanguard, &activated, rule_index));
+    engine.record_hand_activation_use(0, "command", &vanguard.instance_id, &activated, rule_index);
+    let vanguard = engine.owned_command_cards_of("player-0").remove(0);
+    assert!(engine.activation_limit_reached(&vanguard, &activated, rule_index));
+    engine.state.turn_number += 1;
+    assert!(!engine.activation_limit_reached(&vanguard, &activated, rule_index));
+    // A graveyard activation keeps no use record: its limit stays refused.
+    let mut graveyard = activated.clone();
+    graveyard["activationZone"] = json!("graveyard");
+    assert!(!super::super::zone_of_function::command_activation_limit_supported(&graveyard));
+}

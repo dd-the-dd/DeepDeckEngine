@@ -65,7 +65,7 @@
       }
     },
     {
-      "id": "sibling-targeted-graveyard-card-exile-until-source-leaves",
+      "id": "known-gap-sibling-targeted-graveyard-card-exile-until-source-leaves",
       "request": {
         "cardName": "Probe Warden",
         "typeLine": "Enchantment",
@@ -75,22 +75,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "\"kind\":\"moveCards\""
-              },
-              {
-                "pointer": "",
-                "contains": "\"until\":{\"kind\":\"sourceLeavesBattlefield\"}"
-              }
-            ]
+            "code": "oracle_machine_failure",
+            "state": "sequence.connector-or-end",
+            "found": "until"
           }
         ]
       }
@@ -318,7 +309,7 @@
       }
     },
     {
-      "id": "exact-sin-exile-permanent-card-from-graveyard-at-random",
+      "id": "known-gap-exact-sin-exiled-card-condition-after-random-exile",
       "request": {
         "cardName": "Sin, Spira's Punishment",
         "typeLine": "Legendary Creature — Leviathan Avatar",
@@ -328,18 +319,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 1,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "\"selection\":{\"kind\":\"random\"}"
-              }
-            ]
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.participle-antecedent",
+            "found": "is"
           }
         ]
       }

@@ -185,6 +185,20 @@ pub(super) fn hand_activation_limit_supported(rule: &Value) -> bool {
         && rule["activationLimit"]["id"].is_string()
 }
 
+/// An activation limit of an ability activated from the command zone (a
+/// vanguard's or conspiracy's ability, CR 902.6, 602.5b). Such a card stays
+/// the same object in the command zone for the whole game (CR 902.5), so the
+/// use is recorded on it exactly as on a permanent; the limit kinds are the
+/// ones `activated_rule_limit_supported` reads.
+pub(super) fn command_activation_limit_supported(rule: &Value) -> bool {
+    rule["activationZone"].as_str() == Some("command")
+        && rule["activationLimit"]["id"].is_string()
+        && matches!(
+            value_kind(&rule["activationLimit"]),
+            Some("oncePerGameObject" | "oncePerGameObjectAbility" | "oncePerTurn" | "timesPerTurn")
+        )
+}
+
 impl GameEngine {
     /// Cards in the graveyards of players still in the game whose printed
     /// triggered rules function there (CR 113.6), as trigger sources. Each
@@ -470,9 +484,10 @@ impl GameEngine {
         observers
     }
 
-    /// Records one use of a hand-activated ability's limit on the card in
-    /// hand (see [`hand_activation_limit_supported`]). A source that left the
-    /// hand while its costs were paid keeps no record: it is a new object.
+    /// Records one use of an off-battlefield ability's limit on its card:
+    /// in hand (see [`hand_activation_limit_supported`]) or in the command
+    /// zone (see [`command_activation_limit_supported`]). A source that left
+    /// the hand while its costs were paid keeps no record: it is a new object.
     pub(super) fn record_hand_activation_use(
         &mut self,
         player_index: usize,
@@ -481,6 +496,35 @@ impl GameEngine {
         rule: &Value,
         rule_index: usize,
     ) {
+        if zone_name == "command" && command_activation_limit_supported(rule) {
+            let limit = &rule["activationLimit"];
+            let turn_number = self.state.turn_number;
+            let Some(card) = self
+                .state
+                .command_zone_variants
+                .owned_command_cards
+                .iter_mut()
+                .find(|card| card.instance_id == instance_id)
+            else {
+                return;
+            };
+            if let Some(prefix) = super::activated_rule_execution::activation_limit_use_prefix(
+                limit,
+                turn_number,
+                rule_index,
+            ) {
+                let uses = super::activated_rule_execution::activation_limit_use_count(
+                    card,
+                    limit,
+                    turn_number,
+                    rule_index,
+                );
+                card.flags.insert(format!("{prefix}{}", uses + 1), true);
+            } else if let Some(flag) = activation_limit_flag(limit, turn_number, rule_index) {
+                card.flags.insert(flag, true);
+            }
+            return;
+        }
         if zone_name != "hand" || !hand_activation_limit_supported(rule) {
             return;
         }

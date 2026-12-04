@@ -491,3 +491,42 @@ fn a_labelled_activation_is_observed_by_its_ability_class() {
         assert_eq!(triggers_from(&engine, "refueler"), triggers, "{stack_id}");
     }
 }
+
+/// The card a discard event discarded (Necropotence, CR 701.9a): the
+/// trigger binds the card the discard put into the graveyard, and `exile
+/// that card from your graveyard` moves exactly that card (CR 400.7), not
+/// another card of the graveyard.
+#[test]
+fn a_discard_trigger_exiles_the_discarded_card_from_the_graveyard() {
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield = vec![parsed_card(
+        "necropotence",
+        "player-0",
+        "Necropotence",
+        "Enchantment",
+        "Whenever you discard a card, exile that card from your graveyard.",
+    )];
+    engine.state.players[0].hand = vec![plain_card("bolt", "player-0", "Instant")];
+    engine.state.players[0].graveyard = vec![plain_card("old", "player-0", "Sorcery")];
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    resolve_spell_effects(&mut engine, "player-0", "Discard a card.");
+    assert_eq!(triggers_from(&engine, "necropotence"), 1);
+    resolve_stack(&mut engine);
+    let player = &engine.state.players[0];
+    assert!(player.exile.iter().any(|card| card.instance_id == "bolt"));
+    assert!(
+        !player
+            .graveyard
+            .iter()
+            .any(|card| card.instance_id == "bolt")
+    );
+    assert!(
+        player
+            .graveyard
+            .iter()
+            .any(|card| card.instance_id == "old"),
+        "another graveyard card is not the event's card"
+    );
+}

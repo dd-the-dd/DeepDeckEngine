@@ -124,7 +124,7 @@
           },
           {
             "index": 4,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
           }
@@ -959,7 +959,7 @@
           },
           {
             "index": 4,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
           }
@@ -2265,8 +2265,8 @@
         ]
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 4,
         "abilities": [
           {
@@ -2289,18 +2289,9 @@
           },
           {
             "index": 3,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 3,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "reference.source.unresolved-name",
-            "found": "he's"
           }
         ]
       }

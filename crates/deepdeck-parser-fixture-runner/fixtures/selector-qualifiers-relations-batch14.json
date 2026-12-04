@@ -1309,7 +1309,7 @@
       }
     },
     {
-      "id": "exact-phyrexian-obliterator-known-gap-source-controller",
+      "id": "exact-phyrexian-obliterator-source-controller",
       "request": {
         "cardName": "Phyrexian Obliterator",
         "typeLine": "Creature — Phyrexian Horror",
@@ -1319,12 +1319,26 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "abilityIndex": 1
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "sacrificePermanents"
+              },
+              {
+                "pointer": "/effects/0/performer/kind",
+                "equals": "damageSourceController"
+              },
+              {
+                "pointer": "/effects/0/count/decisionId",
+                "equals": "damageAmount"
+              }
+            ]
           }
         ]
       }

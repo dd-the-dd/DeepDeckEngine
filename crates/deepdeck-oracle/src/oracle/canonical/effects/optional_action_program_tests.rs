@@ -152,15 +152,24 @@ fn a_typed_resolution_cost_keeps_the_cost_program() {
 
 #[test]
 fn unmeasured_instructions_fail_explicitly() {
-    // Scry looks at and orders cards: its members have no measured
-    // performance, so the group is an explicit engine gap.
+    // Goading marks a creature without a measured performance, so the
+    // instruction is an explicit engine gap.
     let failure = parse(
-        "When this creature enters, you may scry 2. If you do, draw a card.",
+        "When this creature enters, you may goad target creature. If you do, draw a card.",
         "Creature — Wall",
         "triggeredAbility",
     )
     .unwrap_err();
     assert_eq!(failure.state, "engine.gap.measured-performance");
+    // Scry publishes its completion signal only when a scry happened
+    // (no event for scry 0, CR 701.22b): its spelled-out steps followed by
+    // that signal are one measured group, like connive.
+    parse(
+        "When this creature enters, you may scry 2. If you do, draw a card.",
+        "Creature — Wall",
+        "triggeredAbility",
+    )
+    .expect("signalled scry group");
 }
 
 #[test]

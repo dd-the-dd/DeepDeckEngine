@@ -384,7 +384,10 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "reference.source.this-object",
+            "found": "plane"
           }
         ]
       }
@@ -404,7 +407,10 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "static.continuous.predicate",
+            "found": "frobnicate"
           }
         ]
       }

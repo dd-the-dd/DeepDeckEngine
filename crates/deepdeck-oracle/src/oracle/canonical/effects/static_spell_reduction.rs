@@ -1,7 +1,5 @@
 use super::super::*;
-use crate::oracle::{
-    characteristic_vocabulary::type_line_has_permanent_card_type, syntax::AbilityInput,
-};
+use crate::oracle::{card_structure::static_ability_source_face, syntax::AbilityInput};
 
 pub(in crate::oracle::canonical) enum StaticSpellReductionParseAttempt {
     NotClaimed,
@@ -12,7 +10,9 @@ pub(in crate::oracle::canonical) enum StaticSpellReductionParseAttempt {
 pub(in crate::oracle::canonical) fn try_parse_promoted_static_spell_reduction(
     input: &AbilityInput<'_>,
 ) -> StaticSpellReductionParseAttempt {
-    if !type_line_has_permanent_card_type(input.face_type_line) {
+    // A permanent's or a command-zone face's static ability (CR 113.6,
+    // 902.6): the same gate as the reduction's own source-zone check.
+    if !static_ability_source_face(input.face_type_line) {
         return StaticSpellReductionParseAttempt::NotClaimed;
     }
     let mut cursor = OracleTokenCursor::new("static-spell-reduction", input.tokens);

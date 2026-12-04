@@ -44,6 +44,11 @@ pub(in crate::oracle::canonical) enum UnlessPayerNode {
     /// loses 2 life unless they ...`). The frame distributes over that
     /// population; each player pays or suffers the action (CR 101.4).
     QuantifiedPlayer,
+    /// `they`: the one player who performs the guarded action (`that
+    /// source's controller loses that much life unless they sacrifice ...`,
+    /// `its controller sacrifices a permanent unless they pay {1}`). The
+    /// lowering reads the performer the guarded steps share.
+    Performer,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,6 +91,7 @@ impl UnlessFrameNode {
                         })
                     }
                     UnlessPayerNode::QuantifiedPlayer => UnlessPayerNode::QuantifiedPlayer,
+                    UnlessPayerNode::Performer => UnlessPayerNode::Performer,
                 },
                 cost,
             },
@@ -103,12 +109,15 @@ impl UnlessFrameNode {
 /// sentence end owned by the parent. `target` and `player` are the singular
 /// object and player bindings the guarded actions declared, if any;
 /// `quantified_subject` is true when the guarded action is one quantified
-/// player action whose population `they` names.
+/// player action whose population `they` names; `performed_subject` is true
+/// when the guarded action is one action performed by a single player other
+/// than the controller, whom `they` names.
 pub(in crate::oracle::canonical) fn recognize_unless_clause(
     cursor: &mut OracleTokenCursor<'_>,
     target: Option<TargetBinding>,
     player: Option<PlayerTargetBinding>,
     quantified_subject: bool,
+    performed_subject: bool,
 ) -> MachineResult<UnlessClauseNode> {
     cursor.enter("sequence.unless.introducer");
     cursor.consume("unless")?;
@@ -183,6 +192,12 @@ pub(in crate::oracle::canonical) fn recognize_unless_clause(
             UnlessPayerNode::BoundPlayer(player),
             ActingSubject::THIRD_PLURAL,
         )
+    } else if word(cursor, 0, "they") && !quantified_subject && performed_subject {
+        // `that source's controller loses that much life unless they
+        // sacrifice ...`: `they` names the guarded action's performer.
+        cursor.enter("sequence.unless.payer.performer");
+        cursor.consume("they")?;
+        (UnlessPayerNode::Performer, ActingSubject::THIRD_PLURAL)
     } else if word(cursor, 0, "they") {
         cursor.enter("sequence.unless.payer.quantified-player");
         cursor.require(

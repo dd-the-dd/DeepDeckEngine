@@ -30,7 +30,7 @@
               },
               {
                 "pointer": "/effects/1/viewer/kind",
-                "equals": "controller"
+                "equals": "controllerOf"
               }
             ]
           }
@@ -149,7 +149,8 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "card-action.look.cards"
+            "state": "effect.start",
+            "found": "Look"
           }
         ]
       }

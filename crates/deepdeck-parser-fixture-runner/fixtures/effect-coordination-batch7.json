@@ -448,7 +448,7 @@
       }
     },
     {
-      "id": "known-gap-exact-fertile-thicket-gapped-library-ellipsis",
+      "id": "exact-fertile-thicket-gapped-library-ellipsis",
       "request": {
         "cardName": "Fertile Thicket",
         "typeLine": "Land",
@@ -470,7 +470,7 @@
                 "equals": "optionalAction"
               },
               {
-                "pointer": "/effects/0/actions/0/kind",
+                "pointer": "/effects/0/action/kind",
                 "equals": "lookAtTopCards"
               }
             ]

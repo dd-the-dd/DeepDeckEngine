@@ -4881,6 +4881,27 @@ fn apply_unless_frames(
                     UnlessPayerNode::QuantifiedPlayer => {
                         unreachable!("the distributed payer is lowered above")
                     }
+                    // `they`: the one performer every guarded step names
+                    // (`apply_performer` ran before the frames).
+                    UnlessPayerNode::Performer => {
+                        cursor.enter("lower.unless.payer.performer");
+                        let performer = guarded
+                            .first()
+                            .map(|effect| effect["performer"].clone())
+                            .filter(Value::is_object)
+                            .filter(|performer| {
+                                guarded
+                                    .iter()
+                                    .all(|effect| &effect["performer"] == performer)
+                            });
+                        performer.ok_or_else(|| {
+                            EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                                cursor.fail(
+                                    "guarded steps that share the one performer `they` names",
+                                ),
+                            )
+                        })?
+                    }
                 };
                 cursor.enter("lower.unless.cost");
                 let cost = lower_unless_cost(cursor, cost)?;

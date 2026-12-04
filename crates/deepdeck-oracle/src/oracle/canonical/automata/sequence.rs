@@ -3389,11 +3389,20 @@ fn recognize_effect_sequence_attempt_scoped(
                                 memory.effects.get(first_effect),
                                 Some(LocalEffectNode::QuantifiedPlayerAction(_))
                             );
+                        // One action performed by a single player (`that
+                        // source's controller`, a member's controller).
+                        let performed_subject = end_effect == first_effect + 1
+                            && matches!(
+                                memory.effects.get(first_effect),
+                                Some(LocalEffectNode::Performed(node))
+                                    if node.performer.single_player()
+                            );
                         let clause = super::recognize_unless_clause(
                             cursor,
                             target,
                             player,
                             quantified_subject,
+                            performed_subject,
                         )?;
                         memory.unless.push(super::UnlessFrameNode {
                             first_effect,

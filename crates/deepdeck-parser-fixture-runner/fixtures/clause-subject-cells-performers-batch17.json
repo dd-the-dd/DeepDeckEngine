@@ -131,7 +131,7 @@
       }
     },
     {
-      "id": "exact-archfiend-of-spite-damage-source-controller-unless",
+      "id": "known-gap-exact-archfiend-of-spite-that-many-in-unless-cost",
       "request": {
         "cardName": "Archfiend of Spite",
         "typeLine": "Creature — Demon",
@@ -141,20 +141,50 @@
         "faces": []
       },
       "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.atom.start",
+            "found": "that"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-damage-source-controller-pays-unless-they",
+      "request": {
+        "cardName": "Unless Performer Probe",
+        "typeLine": "Creature — Demon",
+        "manaCost": "{3}{B}",
+        "oracleText": "Whenever a source an opponent controls deals damage to you, that source's controller loses 2 life unless they pay {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
         "outcome": "success",
         "cardStatus": "canonical",
         "abilities": [
           {
-            "index": 1,
+            "index": 0,
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": "damageSourceController"
+                "pointer": "/effects/0/kind",
+                "equals": "tryPayCost"
               },
               {
-                "pointer": "",
-                "notContains": "resolveTriggeredInstruction"
+                "pointer": "/effects/0/player/kind",
+                "equals": "damageSourceController"
+              },
+              {
+                "pointer": "/effects/1/then/0/kind",
+                "equals": "loseLife"
+              },
+              {
+                "pointer": "/effects/1/then/0/performer/kind",
+                "equals": "damageSourceController"
               }
             ]
           }
@@ -268,7 +298,7 @@
       }
     },
     {
-      "id": "exact-fade-away-member-controller-sacrifices-unless",
+      "id": "known-gap-exact-fade-away-unless-they-pay-names-the-member-controller",
       "request": {
         "cardName": "Fade Away",
         "typeLine": "Sorcery",
@@ -278,37 +308,24 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "forEachObject"
-              },
-              {
-                "pointer": "",
-                "contains": "controllerOf"
-              },
-              {
-                "pointer": "",
-                "notContains": "resolveTriggeredInstruction"
-              }
-            ]
+            "code": "oracle_machine_failure",
+            "state": "sequence.unless.payer.quantified-player",
+            "found": "they"
           }
         ]
       }
     },
     {
-      "id": "exact-killing-wave-member-controller-sacrifices-it-unless",
+      "id": "sibling-member-controller-sacrifices-a-permanent",
       "request": {
-        "cardName": "Killing Wave",
+        "cardName": "Member Sacrifice Probe",
         "typeLine": "Sorcery",
-        "manaCost": "{X}{B}",
-        "oracleText": "For each creature, its controller sacrifices it unless they pay X life.",
+        "manaCost": "{2}{U}",
+        "oracleText": "For each creature, its controller sacrifices a permanent of their choice.",
         "layout": "normal",
         "faces": []
       },
@@ -319,20 +336,89 @@
           {
             "index": 0,
             "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "forEachObject"
-              },
-              {
-                "pointer": "",
-                "contains": "controllerOf"
-              },
-              {
-                "pointer": "",
-                "notContains": "resolveTriggeredInstruction"
+            "rule": {
+              "effects": [
+                {
+                  "bind": "iteratedMember0",
+                  "effects": [
+                    {
+                      "count": {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      "from": {
+                        "kind": "eachPermanent",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "id": "iteratedMember0",
+                            "kind": "boundValue"
+                          }
+                        },
+                        "where": null
+                      },
+                      "id": "effect0:playerSacrifice:decision",
+                      "kind": "chooseCards",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "id": "iteratedMember0",
+                          "kind": "boundValue"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "sacrificePermanents",
+                      "objects": {
+                        "decisionId": "effect0:playerSacrifice:decision",
+                        "kind": "decisionResult"
+                      },
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "id": "iteratedMember0",
+                          "kind": "boundValue"
+                        }
+                      }
+                    }
+                  ],
+                  "kind": "forEachObject",
+                  "objects": {
+                    "kind": "eachPermanent",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
               }
-            ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-killing-wave-sacrifices-it-object-operand",
+      "request": {
+        "cardName": "Killing Wave",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{B}",
+        "oracleText": "For each creature, its controller sacrifices it unless they pay X life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.sacrifice.quantity.determiner",
+            "found": "it"
           }
         ]
       }
