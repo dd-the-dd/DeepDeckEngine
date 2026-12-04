@@ -146,7 +146,7 @@ fn bounded_x_spell(decision: Value) -> CardDefinition {
 
 fn announced_x_values(engine: &GameEngine, card: &CardDefinition, budget: usize) -> Vec<i64> {
     engine
-        .read_card_declarations_with_budget(card, "player-0", None, &mut |_, _| {
+        .read_card_declarations_with_budget(card, "player-0", None, None, &mut |_, _| {
             Ok::<usize, ()>(budget)
         })
         .ok()
