@@ -1,7 +1,8 @@
 use crate::oracle::ability_catalog::{AbilityGrammarRole, lookup_registry};
 use crate::oracle::characteristic_vocabulary::{
-    AcceptedForms, LandwalkWord, lookup_permanent_card_type,
+    AcceptedForms, LandwalkWord, lookup_noncreature_subtype, lookup_permanent_card_type,
 };
+use crate::oracle::model::RecognizedEntity;
 
 use super::super::super::{MachineFailure, MachineResult, OracleTokenCursor};
 use super::super::{
@@ -39,6 +40,18 @@ enum ParameterlessReminderSchema {
         predicate: &'static [&'static str],
     },
     Exact(&'static [&'static str]),
+    /// A sentence about any permanent that has the keyword (`This enchantment
+    /// can't be the target of spells or abilities.`): the keyword is not
+    /// restricted to creatures, so the subject noun is read from the printed
+    /// object rather than fixed to one card type.
+    PermanentPredicate {
+        predicate: &'static [&'static str],
+    },
+    /// CR 702.40a: the storm trigger, its optional retarget sentence and the
+    /// optional sentence stating that a permanent spell's copies are tokens.
+    Storm,
+    /// CR 702.85a: the cascade trigger in its printed renderings.
+    Cascade,
     /// An exact sentence with one object slot: `this creature` for the
     /// keyword's own holder, the agreeing pronoun for granted objects.
     ObjectSlot {
@@ -116,13 +129,7 @@ fn catalog_registers_reminder(canonical_id: &str) -> bool {
 
 fn parameterless_reminder_schema(keyword: GrantedKeyword) -> Option<ParameterlessReminderSchema> {
     Some(match keyword {
-        GrantedKeyword::Cascade => ParameterlessReminderSchema::Exact(&[
-            "When", "you", "cast", "this", "spell", ",", "exile", "cards", "from", "the", "top",
-            "of", "your", "library", "until", "you", "exile", "a", "nonland", "card", "that",
-            "costs", "less", ".", "You", "may", "cast", "it", "without", "paying", "its", "mana",
-            "cost", ".", "Put", "the", "exiled", "cards", "on", "the", "bottom", "in", "a",
-            "random", "order", ".",
-        ]),
+        GrantedKeyword::Cascade => ParameterlessReminderSchema::Cascade,
         GrantedKeyword::Changeling => ParameterlessReminderSchema::Exact(&[
             "This", "card", "is", "every", "creature", "type", ".",
         ]),
@@ -337,8 +344,7 @@ fn parameterless_reminder_schema(keyword: GrantedKeyword) -> Option<Parameterles
                 ".",
             ],
         },
-        GrantedKeyword::Shroud => ParameterlessReminderSchema::SubjectPredicate {
-            subject_type: ObjectCardType::Creature,
+        GrantedKeyword::Shroud => ParameterlessReminderSchema::PermanentPredicate {
             predicate: &[
                 "can't",
                 "be",
@@ -392,8 +398,7 @@ fn parameterless_reminder_schema(keyword: GrantedKeyword) -> Option<Parameterles
                 "control", ".",
             ],
         },
-        GrantedKeyword::Hexproof => ParameterlessReminderSchema::SubjectPredicate {
-            subject_type: ObjectCardType::Creature,
+        GrantedKeyword::Hexproof => ParameterlessReminderSchema::PermanentPredicate {
             predicate: &[
                 "can't",
                 "be",
@@ -472,11 +477,7 @@ fn parameterless_reminder_schema(keyword: GrantedKeyword) -> Option<Parameterles
                 ".",
             ],
         },
-        GrantedKeyword::Storm => ParameterlessReminderSchema::Exact(&[
-            "When", "you", "cast", "this", "spell", ",", "copy", "it", "for", "each", "spell",
-            "cast", "before", "it", "this", "turn", ".", "You", "may", "choose", "new", "targets",
-            "for", "the", "copies", ".",
-        ]),
+        GrantedKeyword::Storm => ParameterlessReminderSchema::Storm,
         // CR 702.61a; the printed reminder says "spells", the rule "other spells".
         GrantedKeyword::SplitSecond => ParameterlessReminderSchema::Exact(&[
             "As",
@@ -569,10 +570,43 @@ fn parameterless_reminder_variants(
         };
     }
     match keyword {
-        // CR 702.40a: printings of an untargeted spell omit the retarget clause.
-        GrantedKeyword::Storm => &[ParameterlessReminderSchema::Exact(&[
-            "When", "you", "cast", "this", "spell", ",", "copy", "it", "for", "each", "spell",
-            "cast", "before", "it", "this", "turn", ".",
+        // The printing that states only the payment sentence.
+        GrantedKeyword::Convoke => &[ParameterlessReminderSchema::Exact(&[
+            "Each",
+            "creature",
+            "you",
+            "tap",
+            "while",
+            "casting",
+            "this",
+            "spell",
+            "pays",
+            "for",
+            "{1}",
+            "or",
+            "one",
+            "mana",
+            "of",
+            "that",
+            "creature's",
+            "color",
+            ".",
+        ])],
+        GrantedKeyword::Improvise => &[ParameterlessReminderSchema::Exact(&[
+            "Each",
+            "artifact",
+            "you",
+            "tap",
+            "after",
+            "you're",
+            "done",
+            "activating",
+            "mana",
+            "abilities",
+            "pays",
+            "for",
+            "{1}",
+            ".",
         ])],
         GrantedKeyword::Flash => &[ParameterlessReminderSchema::Exact(&[
             "You", "may", "cast", "this", "card", "any", "time", "you", "could", "cast", "an",
@@ -592,6 +626,20 @@ fn parameterless_reminder_variants(
             trample_target!("he's"),
             trample_target!("she's"),
             trample_target!("they're"),
+            // CR 702.19e: trample on a spell.
+            ParameterlessReminderSchema::Exact(&[
+                "This",
+                "spell",
+                "can",
+                "deal",
+                "excess",
+                "damage",
+                "to",
+                "its",
+                "target's",
+                "controller",
+                ".",
+            ]),
         ],
         _ => &[],
     }
@@ -652,7 +700,7 @@ fn recognize_indestructible_reminder(
             cursor.fail("a singular permanent type in the Indestructible reminder")
         })?;
         cursor.require(
-            lookup_permanent_card_type(subject, AcceptedForms::SingularOnly).is_some(),
+            reminder_holder_noun(subject),
             "a singular permanent type in the Indestructible reminder",
         )?;
         cursor.advance_to(cursor.position() + 1)?;
@@ -921,7 +969,7 @@ fn recognize_myriad_reminder(
         }
         KeywordReminderSubjectContext::GrantedObjects { plural, keyword } => {
             if generic_holder {
-                recognize_generic_keyword_holder(cursor, ObjectCardType::Creature, keyword)?;
+                recognize_generic_keyword_holder(cursor, Some(ObjectCardType::Creature), keyword)?;
             } else {
                 cursor.require(
                     !plural,
@@ -998,6 +1046,206 @@ fn collection_implies_type(predicate: &ObjectPredicate, card_type: ObjectCardTyp
     }
 }
 
+/// A noun a keyword reminder uses for the object that has the keyword: a
+/// permanent card type (`creature`, `artifact`), a noncreature permanent
+/// subtype printed on the face (`Equipment`, `Aura`, CR 205.3) or the generic
+/// `permanent`. Reminder text states no rule, so the noun only has to name a
+/// permanent kind; the keyword's own sentence is validated word by word.
+fn reminder_holder_noun(raw: &str) -> bool {
+    lookup_permanent_card_type(raw, AcceptedForms::SingularOnly).is_some()
+        || lookup_noncreature_subtype(raw).is_some()
+        || raw.eq_ignore_ascii_case("permanent")
+}
+
+/// The subject of a keyword's reminder sentence: `This NOUN` (the noun is
+/// the card type fixed by a creature-only keyword, or any permanent kind when
+/// `subject_type` is `None`), the keyword's generic holder (`A creature with
+/// infect`), or a gendered personal pronoun naming the character the text
+/// names (CR 201.5). Granted and bound subjects keep their own forms.
+fn recognize_schema_subject(
+    cursor: &mut OracleTokenCursor<'_>,
+    subject_type: Option<ObjectCardType>,
+    context: KeywordReminderSubjectContext<'_>,
+    keyword: GrantedKeyword,
+) -> MachineResult<()> {
+    let Some(subject_type) = subject_type else {
+        return recognize_permanent_reminder_subject(cursor, context, keyword);
+    };
+    if matches!(context, KeywordReminderSubjectContext::SelfObject) {
+        cursor.enter("keyword.reminder.subject");
+        cursor.enter("keyword.reminder.body");
+        if cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("a"))
+        {
+            return recognize_generic_keyword_holder(cursor, Some(subject_type), keyword);
+        }
+        if cursor.peek().is_some_and(|raw| {
+            ["he", "she"]
+                .iter()
+                .any(|word| raw.eq_ignore_ascii_case(word))
+        }) {
+            return cursor.advance_to(cursor.position() + 1);
+        }
+    }
+    recognize_reminder_subject(cursor, subject_type, context)
+}
+
+/// The subject of a reminder sentence that holds for any permanent (shroud,
+/// hexproof): the printed noun names the object, the agreeing pronoun names
+/// granted objects, and a bound collection is named plurally.
+fn recognize_permanent_reminder_subject(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: KeywordReminderSubjectContext<'_>,
+    keyword: GrantedKeyword,
+) -> MachineResult<()> {
+    cursor.enter("keyword.reminder.subject");
+    match context {
+        KeywordReminderSubjectContext::SelfObject => {
+            cursor.enter("keyword.reminder.body");
+            if cursor
+                .peek()
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("a"))
+            {
+                return recognize_generic_keyword_holder(cursor, None, keyword);
+            }
+            cursor.consume("This")?;
+            let noun = cursor
+                .peek()
+                .ok_or_else(|| cursor.fail("a singular reminder subject"))?;
+            cursor.require(
+                reminder_holder_noun(noun),
+                "the registered singular keyword reminder subject",
+            )?;
+            cursor.advance_to(cursor.position() + 1)
+        }
+        KeywordReminderSubjectContext::BoundCollection(predicate) => {
+            cursor.consume_phrase(&["each", "of", "those"])?;
+            let noun = cursor
+                .peek()
+                .ok_or_else(|| cursor.fail("a plural reminder subject"))?;
+            if !noun.eq_ignore_ascii_case("permanents") {
+                let card_type = lookup_permanent_card_type(noun, AcceptedForms::SingularOrPlural)
+                    .filter(|_| {
+                        lookup_permanent_card_type(noun, AcceptedForms::SingularOnly).is_none()
+                    })
+                    .ok_or_else(|| cursor.fail("the registered plural keyword reminder subject"))?;
+                cursor.enter("keyword.reminder.subject.binding");
+                cursor.require(
+                    collection_implies_type(predicate, card_type),
+                    "a reminder subject implied by every object in the bound collection",
+                )?;
+            }
+            cursor.advance_to(cursor.position() + 1)
+        }
+        KeywordReminderSubjectContext::GrantedObjects { plural, keyword } => {
+            if cursor
+                .peek()
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("a"))
+            {
+                return recognize_generic_keyword_holder(cursor, None, keyword);
+            }
+            cursor.enter("keyword.reminder.subject.pronoun");
+            cursor.consume(if plural { "They" } else { "It" })
+        }
+    }
+}
+
+/// CR 702.40a: `When you cast this spell, copy it for each spell cast before
+/// it this turn. [You may choose new targets for the copies.] [Copies become
+/// tokens.]` The retarget sentence is printed only for a spell that has
+/// targets; the token sentence only for a permanent spell (CR 707.10f), in
+/// the wordings printed on cards. Every other word is the rule's own.
+fn recognize_storm_reminder(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+    cursor.enter("keyword.storm.reminder.trigger");
+    consume_exact_tokens(
+        cursor,
+        &[
+            "When", "you", "cast", "this", "spell", ",", "copy", "it", "for", "each", "spell",
+            "cast", "before", "it", "this", "turn", ".",
+        ],
+    )?;
+    cursor.enter("keyword.storm.reminder.targets");
+    if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("you"))
+    {
+        consume_exact_tokens(
+            cursor,
+            &[
+                "You", "may", "choose", "new", "targets", "for", "the", "copies", ".",
+            ],
+        )?;
+    }
+    cursor.enter("keyword.storm.reminder.tokens");
+    if cursor
+        .peek()
+        .is_some_and(|raw| matches!(raw.to_ascii_lowercase().as_str(), "copies" | "the"))
+    {
+        if cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("the"))
+        {
+            cursor.consume("the")?;
+        }
+        cursor.consume("copies")?;
+        if cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("enter"))
+        {
+            consume_exact_tokens(cursor, &["enter", "as"])?;
+        } else {
+            cursor.consume("become")?;
+        }
+        consume_exact_tokens(cursor, &["tokens", "."])?;
+    }
+    Ok(())
+}
+
+/// CR 702.85a: `When you cast this spell, exile cards from the top of your
+/// library until you exile a nonland card that costs less | with lesser mana
+/// value. You may cast it without paying its mana cost. Put the exiled cards
+/// on the bottom [of your library] in a random order.`
+fn recognize_cascade_reminder(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+    cursor.enter("keyword.cascade.reminder.exile");
+    consume_exact_tokens(
+        cursor,
+        &[
+            "When", "you", "cast", "this", "spell", ",", "exile", "cards", "from", "the", "top",
+            "of", "your", "library", "until", "you", "exile", "a", "nonland", "card",
+        ],
+    )?;
+    cursor.enter("keyword.cascade.reminder.condition");
+    if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("that"))
+    {
+        consume_exact_tokens(cursor, &["that", "costs", "less"])?;
+    } else {
+        consume_exact_tokens(cursor, &["with", "lesser", "mana", "value"])?;
+    }
+    cursor.consume(".")?;
+    cursor.enter("keyword.cascade.reminder.cast");
+    consume_exact_tokens(
+        cursor,
+        &[
+            "You", "may", "cast", "it", "without", "paying", "its", "mana", "cost", ".",
+        ],
+    )?;
+    cursor.enter("keyword.cascade.reminder.bottom");
+    consume_exact_tokens(
+        cursor,
+        &["Put", "the", "exiled", "cards", "on", "the", "bottom"],
+    )?;
+    if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("of"))
+    {
+        consume_exact_tokens(cursor, &["of", "your", "library"])?;
+    }
+    consume_exact_tokens(cursor, &["in", "a", "random", "order", "."])
+}
+
 /// Resolves a typed reminder subject against the parent's transient binding;
 /// the remainder is still consumed by the registered keyword predicate schema.
 fn recognize_reminder_subject(
@@ -1041,7 +1289,7 @@ fn recognize_reminder_subject(
                 .peek()
                 .is_some_and(|raw| raw.eq_ignore_ascii_case("a"))
             {
-                return recognize_generic_keyword_holder(cursor, subject_type, keyword);
+                return recognize_generic_keyword_holder(cursor, Some(subject_type), keyword);
             }
             cursor.enter("keyword.reminder.subject.pronoun");
             return cursor.consume(if plural { "They" } else { "It" });
@@ -1055,7 +1303,7 @@ fn recognize_reminder_subject(
 /// reminder explains (CR 702), whatever object the effect grants it to.
 fn recognize_generic_keyword_holder(
     cursor: &mut OracleTokenCursor<'_>,
-    subject_type: ObjectCardType,
+    subject_type: Option<ObjectCardType>,
     keyword: GrantedKeyword,
 ) -> MachineResult<()> {
     cursor.enter("keyword.reminder.subject.holder");
@@ -1064,7 +1312,12 @@ fn recognize_generic_keyword_holder(
         .peek()
         .ok_or_else(|| cursor.fail("a singular reminder subject"))?;
     cursor.require(
-        lookup_permanent_card_type(noun, AcceptedForms::SingularOnly) == Some(subject_type),
+        match subject_type {
+            Some(subject_type) => {
+                lookup_permanent_card_type(noun, AcceptedForms::SingularOnly) == Some(subject_type)
+            }
+            None => reminder_holder_noun(noun),
+        },
         "the registered singular keyword reminder subject",
     )?;
     cursor.advance_to(cursor.position() + 1)?;
@@ -1119,7 +1372,7 @@ fn recognize_parameterless_reminder(
         if index > 0 {
             cursor.rollback(checkpoint);
         }
-        match recognize_reminder_schema(cursor, schema, context) {
+        match recognize_reminder_schema(cursor, schema, context, keyword) {
             Ok(()) => return Ok(KeywordReminderNode::Parameterless),
             Err(failure) => {
                 if best_failure
@@ -1138,6 +1391,7 @@ fn recognize_reminder_schema(
     cursor: &mut OracleTokenCursor<'_>,
     schema: ParameterlessReminderSchema,
     context: KeywordReminderSubjectContext<'_>,
+    keyword: GrantedKeyword,
 ) -> MachineResult<()> {
     cursor.enter("keyword.reminder.body");
     match schema {
@@ -1145,9 +1399,28 @@ fn recognize_reminder_schema(
             subject_type,
             predicate,
         } => {
-            recognize_reminder_subject(cursor, subject_type, context)?;
+            recognize_schema_subject(cursor, Some(subject_type), context, keyword)?;
             cursor.enter("keyword.reminder.body");
             consume_exact_tokens(cursor, predicate)?;
+        }
+        ParameterlessReminderSchema::PermanentPredicate { predicate } => {
+            recognize_schema_subject(cursor, None, context, keyword)?;
+            cursor.enter("keyword.reminder.body");
+            consume_exact_tokens(cursor, predicate)?;
+        }
+        ParameterlessReminderSchema::Storm => {
+            cursor.require(
+                matches!(context, KeywordReminderSubjectContext::SelfObject),
+                "a registered reminder predicate with a bound collection subject",
+            )?;
+            recognize_storm_reminder(cursor)?;
+        }
+        ParameterlessReminderSchema::Cascade => {
+            cursor.require(
+                matches!(context, KeywordReminderSubjectContext::SelfObject),
+                "a registered reminder predicate with a bound collection subject",
+            )?;
+            recognize_cascade_reminder(cursor)?;
         }
         ParameterlessReminderSchema::Exact(expected) => {
             cursor.require(
@@ -1236,7 +1509,7 @@ fn recognize_ward_reminder(
         .peek()
         .ok_or_else(|| cursor.fail("a singular permanent type in the Ward reminder"))?;
     cursor.require(
-        lookup_permanent_card_type(subject, AcceptedForms::SingularOnly).is_some(),
+        reminder_holder_noun(subject),
         "a singular permanent type in the Ward reminder",
     )?;
     cursor.advance_to(cursor.position() + 1)?;
@@ -1277,7 +1550,7 @@ fn recognize_protection_reminder(
         .peek()
         .ok_or_else(|| cursor.fail("a singular permanent type in the Protection reminder"))?;
     cursor.require(
-        lookup_permanent_card_type(subject, AcceptedForms::SingularOnly).is_some(),
+        reminder_holder_noun(subject),
         "a singular permanent type in the Protection reminder",
     )?;
     cursor.advance_to(cursor.position() + 1)?;
@@ -1312,15 +1585,45 @@ fn recognize_protection_reminder(
 /// Consumes no tokens when an atom has no reminder. Once `(` is seen, this
 /// child commits and validates the registered reminder schema for that exact
 /// keyword atom. Parentheses are therefore never discarded as arbitrary text.
+///
+/// `preceding` are the atoms of the same keyword list read before this one. A
+/// printed reminder after the last atom may explain the whole list; it is read
+/// as the registered reminders of the list's keywords, in list order, in the
+/// wordings printed on cards (see [`recognize_group_keyword_reminder`]). The
+/// atom's own reminder is tried first, so single-keyword behavior and its
+/// diagnostics are unchanged.
 pub(super) fn recognize_optional_keyword_reminder(
     cursor: &mut OracleTokenCursor<'_>,
     keyword: &KeywordAtomNode,
+    preceding: &[KeywordAtomNode],
 ) -> MachineResult<Option<KeywordReminderNode>> {
-    recognize_optional_keyword_reminder_in_context(
+    if preceding.is_empty() || cursor.peek() != Some("(") {
+        return recognize_optional_keyword_reminder_in_context(
+            cursor,
+            keyword,
+            KeywordReminderSubjectContext::SelfObject,
+        );
+    }
+    let checkpoint = cursor.checkpoint();
+    match recognize_optional_keyword_reminder_in_context(
         cursor,
         keyword,
         KeywordReminderSubjectContext::SelfObject,
-    )
+    ) {
+        Ok(reminder) => Ok(reminder),
+        Err(failure) => {
+            cursor.rollback(checkpoint);
+            let group = preceding
+                .iter()
+                .chain(std::iter::once(keyword))
+                .collect::<Vec<_>>();
+            if recognize_group_keyword_reminder(cursor, &group).is_ok() {
+                return Ok(Some(KeywordReminderNode::Parameterless));
+            }
+            cursor.rollback(checkpoint);
+            Err(failure)
+        }
+    }
 }
 
 fn recognize_optional_keyword_reminder_in_context(
@@ -1334,7 +1637,19 @@ fn recognize_optional_keyword_reminder_in_context(
     }
     cursor.enter("keyword.reminder.open");
     cursor.consume("(")?;
-    let reminder = match keyword {
+    let reminder = recognize_atom_reminder_body(cursor, keyword, context)?;
+    cursor.enter("keyword.reminder.close");
+    cursor.consume(")")?;
+    Ok(Some(reminder))
+}
+
+/// The reminder text of one keyword atom, between the parentheses.
+fn recognize_atom_reminder_body(
+    cursor: &mut OracleTokenCursor<'_>,
+    keyword: &KeywordAtomNode,
+    context: KeywordReminderSubjectContext<'_>,
+) -> MachineResult<KeywordReminderNode> {
+    Ok(match keyword {
         KeywordAtomNode::Parameterless(keyword) => {
             recognize_parameterless_reminder(cursor, *keyword, context)?
         }
@@ -1359,10 +1674,304 @@ fn recognize_optional_keyword_reminder_in_context(
         KeywordAtomNode::ManaCost(_) | KeywordAtomNode::Quoted(_) => {
             return Err(cursor.fail("a keyword atom that carries reminder text"));
         }
+    })
+}
+
+/// A reminder printed once after a keyword list explains the keywords of the
+/// list together (CR 207.2c: reminder text is never rules text). It is the
+/// registered reminder of each keyword it explains, in list order, in one of
+/// the printed joinings:
+///
+/// ```text
+/// GroupReminder := "(" Segment+ ")"
+/// Segment       := KEYWORD-REMINDER                       (sentences)
+///                | KEYWORD-REMINDER RepeatNote            (a repeated keyword)
+///                | "Each instance of KEYWORD triggers separately."
+///                | LANDWALK-RUN-REMINDER   (`can't be blocked as long as
+///                  defending player controls a Swamp or a Forest.`)
+/// ```
+///
+/// Two adjacent sentences may be printed as one: `This creature P1, and it
+/// P2.` and `... , and attacking doesn't ...` are read as the sentences they
+/// join. A keyword of the list may be left unexplained (a reminder printed
+/// only for the repeated or the least known keyword) but the explained ones
+/// keep list order, and no word outside the registered reminders is accepted.
+fn recognize_group_keyword_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+    group: &[&KeywordAtomNode],
+) -> MachineResult<()> {
+    cursor.enter("keyword.reminder.group");
+    let open = cursor.position();
+    let mut length = 1;
+    while cursor
+        .peek_ahead(length)
+        .is_some_and(|raw| raw != ")" && raw != "(")
+    {
+        length += 1;
+    }
+    cursor.require(
+        cursor.peek_ahead(length) == Some(")") && length > 1,
+        "a reminder closed by a parenthesis",
+    )?;
+    let close = open + length;
+    let body = normalize_group_reminder_body(cursor.token_slice(open + 1, close));
+    let mut distinct: Vec<(&KeywordAtomNode, usize)> = Vec::new();
+    for atom in group {
+        match distinct.iter().position(|(known, _)| *known == *atom) {
+            Some(position) => distinct[position].1 += 1,
+            None => distinct.push((*atom, 1)),
+        }
+    }
+    let inner = OracleTokenCursor::new("keyword-reminder-group", &body);
+    cursor.require(
+        read_group_segments(&inner, &distinct, false),
+        "a reminder composed of the registered reminders of the keywords of this list",
+    )?;
+    cursor.advance_to(close + 1)
+}
+
+/// Rewrites the printed joinings of reminder sentences into the sentences
+/// they join, so each keyword's registered reminder is read as printed alone.
+/// A pronoun `it` naming the subject of the first sentence (`This creature`)
+/// stands for that subject, whether the sentences are joined by `, and`, by a
+/// comma or by a period; `, and` before another clause ends the sentence.
+fn normalize_group_reminder_body(body: &[RecognizedEntity]) -> Vec<RecognizedEntity> {
+    let noun = body
+        .first()
+        .filter(|token| token.raw.eq_ignore_ascii_case("this"))
+        .and_then(|_| body.get(1));
+    let synthetic = |token: &RecognizedEntity, raw: &str| RecognizedEntity {
+        raw: raw.to_string(),
+        ..token.clone()
     };
-    cursor.enter("keyword.reminder.close");
-    cursor.consume(")")?;
-    Ok(Some(reminder))
+    let is_it = |token: Option<&RecognizedEntity>| {
+        token.is_some_and(|token| token.raw.eq_ignore_ascii_case("it"))
+    };
+    let mut normalized = Vec::with_capacity(body.len() + 2);
+    let mut index = 0;
+    while index < body.len() {
+        let token = &body[index];
+        let joined_by_and = token.raw == ","
+            && body
+                .get(index + 1)
+                .is_some_and(|next| next.raw.eq_ignore_ascii_case("and"));
+        if joined_by_and {
+            normalized.push(synthetic(token, "."));
+            match noun {
+                Some(noun) if is_it(body.get(index + 2)) => {
+                    normalized.push(synthetic(&body[index + 2], "This"));
+                    normalized.push(noun.clone());
+                    index += 3;
+                }
+                _ => index += 2,
+            }
+        } else if token.raw == "," && is_it(body.get(index + 1)) && noun.is_some() {
+            let noun = noun.expect("checked above");
+            normalized.push(synthetic(token, "."));
+            normalized.push(synthetic(&body[index + 1], "This"));
+            normalized.push(noun.clone());
+            index += 2;
+        } else if index > 0 && body[index - 1].raw == "." && is_it(Some(token)) && noun.is_some() {
+            normalized.push(synthetic(token, "This"));
+            normalized.push(noun.expect("checked above").clone());
+            index += 1;
+        } else {
+            normalized.push(token.clone());
+            index += 1;
+        }
+    }
+    normalized
+}
+
+/// Reads the remaining reminder text as the reminders of `remaining`
+/// keywords, each at most once and in order, ending exactly at the end of the
+/// text. At least one keyword must be explained.
+fn read_group_segments(
+    inner: &OracleTokenCursor<'_>,
+    remaining: &[(&KeywordAtomNode, usize)],
+    explained_any: bool,
+) -> bool {
+    if inner.peek().is_none() {
+        return explained_any;
+    }
+    for (index, (atom, count)) in remaining.iter().enumerate() {
+        let run = landwalk_run(&remaining[index..]);
+        if run >= 2 {
+            let mut trial = inner.clone();
+            if recognize_landwalk_run_reminder(&mut trial, &remaining[index..index + run]).is_ok()
+                && read_group_segments(&trial, &remaining[index + run..], true)
+            {
+                return true;
+            }
+        }
+        let mut trial = inner.clone();
+        if recognize_keyword_segment(&mut trial, atom, *count).is_ok()
+            && read_group_segments(&trial, &remaining[index + 1..], true)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// The keyword printed as one word of a keyword's own reminder note
+/// (`first strike`), from its registry identifier.
+fn keyword_words(keyword: GrantedKeyword) -> Option<Vec<&'static str>> {
+    Some(keyword_registry_id(keyword)?.split('-').collect())
+}
+
+/// The number of consecutive plain landwalk keywords at the head of the
+/// list.
+fn landwalk_run(remaining: &[(&KeywordAtomNode, usize)]) -> usize {
+    remaining
+        .iter()
+        .take_while(|(atom, count)| {
+            *count == 1
+                && matches!(
+                    atom,
+                    KeywordAtomNode::Parameterless(GrantedKeyword::Landwalk(_))
+                )
+        })
+        .count()
+}
+
+/// CR 702.14c: several landwalk keywords print one sentence, `This creature
+/// can't be blocked as long as defending player controls a Swamp or a
+/// Forest.`, naming each land in list order.
+fn recognize_landwalk_run_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+    run: &[(&KeywordAtomNode, usize)],
+) -> MachineResult<()> {
+    cursor.enter("keyword.landwalk.reminder.run");
+    recognize_reminder_subject(
+        cursor,
+        ObjectCardType::Creature,
+        KeywordReminderSubjectContext::SelfObject,
+    )?;
+    consume_exact_tokens(
+        cursor,
+        &[
+            "can't",
+            "be",
+            "blocked",
+            "as",
+            "long",
+            "as",
+            "defending",
+            "player",
+            "controls",
+        ],
+    )?;
+    for (index, (atom, _)) in run.iter().enumerate() {
+        let KeywordAtomNode::Parameterless(GrantedKeyword::Landwalk(word)) = atom else {
+            return Err(cursor.fail("a plain landwalk keyword"));
+        };
+        if index > 0 {
+            cursor.consume("or")?;
+        }
+        let article = if word.subtype.starts_with(['A', 'E', 'I', 'O', 'U']) {
+            "an"
+        } else {
+            "a"
+        };
+        cursor.consume(article)?;
+        cursor.require(
+            cursor.peek() == Some(word.subtype),
+            "the land subtype named by the landwalk keyword",
+        )?;
+        cursor.advance_to(cursor.position() + 1)?;
+    }
+    cursor.consume(".")
+}
+
+/// The printed words that mark one keyword repeated in a list (CR 702.1b:
+/// every instance works separately): the registered reminder followed by a
+/// note on the repetition, or a reminder that states only the repetition.
+fn recognize_keyword_segment(
+    cursor: &mut OracleTokenCursor<'_>,
+    atom: &KeywordAtomNode,
+    count: usize,
+) -> MachineResult<()> {
+    let repeated = match atom {
+        KeywordAtomNode::Parameterless(keyword) if count >= 2 => Some(*keyword),
+        _ => None,
+    };
+    if let Some(keyword) = repeated {
+        let words = keyword_words(keyword)
+            .ok_or_else(|| cursor.fail("a registered reminder grammar for this keyword"))?;
+        // `Each instance of KEYWORD triggers separately.`
+        let mut trial = cursor.clone();
+        let note = (|| -> MachineResult<()> {
+            consume_exact_tokens(&mut trial, &["Each", "instance", "of"])?;
+            consume_exact_tokens(&mut trial, &words)?;
+            consume_exact_tokens(&mut trial, &["triggers", "separately", "."])
+        })();
+        if note.is_ok() {
+            *cursor = trial;
+            return Ok(());
+        }
+        // The reminder of the keyword worded for two instances (`... until
+        // end of turn twice.`).
+        if count == 2
+            && let Some(wording) = twice_reminder_wording(keyword)
+        {
+            let mut trial = cursor.clone();
+            if consume_exact_tokens(&mut trial, wording).is_ok() {
+                *cursor = trial;
+                return Ok(());
+            }
+        }
+    }
+    recognize_atom_reminder_body(cursor, atom, KeywordReminderSubjectContext::SelfObject)?;
+    let Some(keyword) = repeated else {
+        return Ok(());
+    };
+    if count == 2
+        && matches!(keyword, GrantedKeyword::Cascade | GrantedKeyword::Myriad)
+        && cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("then"))
+    {
+        return consume_exact_tokens(cursor, &["Then", "do", "it", "again", "."]);
+    }
+    if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("multiple"))
+    {
+        let words = keyword_words(keyword)
+            .ok_or_else(|| cursor.fail("a registered reminder grammar for this keyword"))?;
+        consume_exact_tokens(cursor, &["Multiple", "instances", "of"])?;
+        consume_exact_tokens(cursor, &words)?;
+        return consume_exact_tokens(cursor, &["each", "trigger", "separately", "."]);
+    }
+    Ok(())
+}
+
+/// The reminder of a keyword whose trigger happens once per instance, worded
+/// for exactly two instances in the list.
+fn twice_reminder_wording(keyword: GrantedKeyword) -> Option<&'static [&'static str]> {
+    match keyword {
+        GrantedKeyword::Prowess => Some(&[
+            "Whenever",
+            "you",
+            "cast",
+            "a",
+            "noncreature",
+            "spell",
+            ",",
+            "this",
+            "creature",
+            "gets",
+            "+1/+1",
+            "until",
+            "end",
+            "of",
+            "turn",
+            "twice",
+            ".",
+        ]),
+        _ => None,
+    }
 }
 
 /// A reminder after an effect that grants KEYWORDS (or creates tokens with

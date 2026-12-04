@@ -10,9 +10,18 @@ use super::*;
 pub(super) fn deck_construction_keyword_supported(ability: &Value) -> bool {
     ability["rulesScope"].as_str() == Some("deckConstruction")
         && match value_kind(ability) {
-            Some("partner") => ability
-                .get("variant")
-                .is_none_or(|variant| variant.as_str().is_some_and(|name| !name.trim().is_empty())),
+            // `partner with NAME` (CR 702.124j) names its pair; a variant
+            // and a named pair are different abilities, never both.
+            Some("partner") => {
+                let named = |field: &str| {
+                    ability.get(field).is_none_or(|name| {
+                        name.as_str().is_some_and(|name| !name.trim().is_empty())
+                    })
+                };
+                named("variant")
+                    && named("with")
+                    && !(ability.get("variant").is_some() && ability.get("with").is_some())
+            }
             Some("chooseABackground" | "doctorsCompanion" | "spellCommander") => {
                 ability.get("variant").is_none()
             }
