@@ -53,6 +53,39 @@ pub(in crate::oracle::canonical) fn try_parse_static_damage_prevention(
     if recognize_optional_ability_word_envelope(&mut cursor).is_err() {
         return StaticDamagePreventionAttempt::NotClaimed;
     }
+    // Damage as the subject of a static rule, after the shared leading
+    // gates (`If you control a creature,`, `As long as you have 7 or more
+    // life,`). A gate that does not open this subject leaves the sentence
+    // to the other frames.
+    let gate = cursor.checkpoint();
+    let mut gate_committed = false;
+    match read_leading_static_conditions(&mut cursor, input, &mut gate_committed, true) {
+        Ok(leading) if damage_subject_starts(&cursor) => {
+            return match read_damage_subject_static(&mut cursor, input) {
+                Ok(modifiers) => {
+                    let mut rule = json!({
+                        "kind": "staticAbility",
+                        "source": self_ref(),
+                        "activeWhile": active_while_static_zone(leading.zone_of_function),
+                        "modifiers": modifiers,
+                    });
+                    if let Some(condition) = &leading.condition {
+                        rule["condition"] = lower_condition(condition);
+                    }
+                    StaticDamagePreventionAttempt::Parsed(draft(
+                        rule,
+                        &[
+                            "Read the shared leading static gates",
+                            "Read damage as the subject of an unpreventable, life-floor or cleanup-retention rule",
+                            "Lower the damage kind, its sources or recipients and the bound as independent slots",
+                        ],
+                    ))
+                }
+                Err(failure) => StaticDamagePreventionAttempt::Failed(failure),
+            };
+        }
+        _ => cursor.rollback(gate),
+    }
     // `All damage that would be dealt to RECIPIENTS is dealt to SUBJECT
     // instead.` (CR 614.9): the same recipient slot, redirected.
     let redirection =
@@ -209,6 +242,114 @@ fn read_static_damage_redirection(
             })
         })
         .collect())
+}
+
+/// `[combat | noncombat] damage` opening a static rule. Lexical lookahead.
+fn damage_subject_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_is(cursor, 0, "damage")
+        || (word_is(cursor, 0, "combat") || word_is(cursor, 0, "noncombat"))
+            && word_is(cursor, 1, "damage")
+}
+
+/// Damage as the subject of a static rule:
+///
+/// ```text
+/// DamageRule  := [Kind] "damage" Predicate "." [reminder]
+/// Predicate   := ["that" "would" "be" "dealt" "by" Subject]
+///                "can't" "be" "prevented"                    CR 615.12
+///              | "that" "would" "reduce" "your" "life" "total" "to"
+///                "less" "than" N "reduces" "it" "to" N "instead"  CR 614.1a
+///              | "isn't" "removed" "from" Subject "during" "cleanup" "steps"
+///                                                            CR 514.2
+/// ```
+///
+/// The unpreventable rule is one filter over the damage kind and its
+/// sources (absent, every source). A life floor and the cleanup rule state
+/// no damage kind; a life floor names the same bound twice; the cleanup
+/// rule's subject is the shared static subject.
+fn read_damage_subject_static(
+    cursor: &mut OracleTokenCursor<'_>,
+    input: &AbilityInput<'_>,
+) -> MachineResult<Vec<Value>> {
+    cursor.enter("static.damage-subject.kind");
+    let kind = if word_is(cursor, 0, "combat") {
+        cursor.consume("combat")?;
+        PreventedDamageKind::Combat
+    } else if word_is(cursor, 0, "noncombat") {
+        cursor.consume("noncombat")?;
+        PreventedDamageKind::Noncombat
+    } else {
+        PreventedDamageKind::Any
+    };
+    cursor.consume("damage")?;
+    let modifier = if word_is(cursor, 0, "isn't") {
+        cursor.enter("static.damage-subject.cleanup-retention");
+        cursor.require(
+            kind == PreventedDamageKind::Any,
+            "marked damage without a damage kind (CR 514.2)",
+        )?;
+        cursor.consume_phrase(&["isn't", "removed", "from"])?;
+        let (objects, _, _) = read_static_subject(cursor, input)?;
+        cursor.enter("static.damage-subject.cleanup-step");
+        cursor.consume_phrase(&["during", "cleanup", "steps"])?;
+        json!({ "kind": "retainDamageDuringCleanup", "objects": objects })
+    } else if word_is(cursor, 0, "that") && word_is(cursor, 2, "reduce") {
+        cursor.enter("static.damage-subject.life-floor");
+        cursor.require(
+            kind == PreventedDamageKind::Any,
+            "a life-total floor over every damage kind",
+        )?;
+        cursor.consume_phrase(&[
+            "that", "would", "reduce", "your", "life", "total", "to", "less", "than",
+        ])?;
+        let floor = recognize_literal_quantity(
+            cursor,
+            "static.damage-subject.life-floor.bound",
+            "a literal life-total floor",
+        )?;
+        cursor.enter("static.damage-subject.life-floor.result");
+        cursor.consume_phrase(&["reduces", "it", "to"])?;
+        let restated = recognize_literal_quantity(
+            cursor,
+            "static.damage-subject.life-floor.restated-bound",
+            "a literal life-total floor",
+        )?;
+        cursor.require(
+            restated == floor && floor >= 1,
+            "the same positive life total as the floor it restates",
+        )?;
+        cursor.consume("instead")?;
+        json!({ "kind": "damageLifeTotalFloor", "player": controller(), "floor": floor })
+    } else {
+        cursor.enter("static.damage-subject.unpreventable");
+        let sources = if word_is(cursor, 0, "that") {
+            cursor.consume_phrase(&["that", "would", "be", "dealt", "by"])?;
+            let (objects, _, _) = read_static_subject(cursor, input)?;
+            Some(objects)
+        } else {
+            None
+        };
+        cursor.enter("static.damage-subject.unpreventable.predicate");
+        cursor.consume_phrase(&["can't", "be", "prevented"])?;
+        let mut modifier = json!({
+            "kind": "unpreventableDamage",
+            "damage": match kind {
+                PreventedDamageKind::Any => "any",
+                PreventedDamageKind::Combat => "combat",
+                PreventedDamageKind::Noncombat => "noncombat",
+            },
+        });
+        if let Some(sources) = sources {
+            modifier["sources"] = sources;
+        }
+        modifier
+    };
+    cursor.enter("static.damage-subject.terminator");
+    cursor.consume(".")?;
+    recognize_optional_trailing_reminder(cursor)?;
+    cursor.enter("static.damage-subject.complete");
+    cursor.finish()?;
+    Ok(vec![modifier])
 }
 
 fn word_is(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
