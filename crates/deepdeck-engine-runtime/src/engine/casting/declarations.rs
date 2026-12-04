@@ -376,50 +376,35 @@ impl GameEngine {
                     .collect(),
             );
         }
-        let mut valid_selections = Vec::new();
-        for count in keyword_programs::escape_selection_sizes(exile_cost, candidates.len()) {
-            for selection in
-                Self::resolution_selections(&candidates, count, MAX_DECLARATION_OPTIONS)
-            {
-                let selected_definitions = selection.iter().filter_map(|instance_id| {
-                    self.state.players[player_index]
-                        .graveyard
-                        .iter()
-                        .find(|card| card.instance_id == *instance_id)
-                        .map(|card| &card.definition)
-                });
-                if keyword_programs::escape_selection_satisfies(exile_cost, selected_definitions) {
-                    valid_selections.push(selection);
-                    if valid_selections.len() >= MAX_DECLARATION_OPTIONS {
-                        break;
-                    }
-                }
-            }
-            if valid_selections.len() >= MAX_DECLARATION_OPTIONS {
-                break;
-            }
+        // An aggregate condition over the chosen set (CR 702.138a) only grows
+        // with more cards, so it is payable exactly when every candidate
+        // together meets it; which cards is chosen while paying.
+        let every_candidate = candidates.iter().filter_map(|instance_id| {
+            self.state.players[player_index]
+                .graveyard
+                .iter()
+                .find(|card| card.instance_id == *instance_id)
+                .map(|card| &card.definition)
+        });
+        if !keyword_programs::escape_selection_satisfies(exile_cost, every_candidate) {
+            return Some(Vec::new());
         }
-
-        let expanded = assignments
-            .into_iter()
-            .flat_map(|assignment| {
-                valid_selections.iter().map(move |selection| {
-                    let mut expanded = assignment.clone();
-                    expanded
+        Some(
+            assignments
+                .into_iter()
+                .map(|mut assignment| {
+                    assignment
                         .decisions
                         .insert("useEscape".to_string(), Value::Bool(true));
-                    expanded.decisions.insert(
-                        decision_id.to_string(),
-                        Value::Array(selection.iter().cloned().map(Value::String).collect()),
-                    );
-                    expanded
+                    assignment
+                        .decisions
+                        .insert(payment_deferred_key(decision_id), Value::Bool(true));
+                    assignment
                 })
-            })
-            .take(MAX_DECLARATION_OPTIONS)
-            .collect::<Vec<_>>();
-        Some(expanded)
+                .take(MAX_DECLARATION_OPTIONS)
+                .collect(),
+        )
     }
-
     pub(in crate::engine) fn expand_impending_declarations(
         &self,
         assignments: Vec<CastingDeclaration>,
@@ -468,7 +453,13 @@ impl GameEngine {
     where
         B: FnMut(&str, Option<&CardDefinition>) -> Result<usize, E>,
     {
-        self.try_declarations_for_card_source_with_budget(card, controller_id, None, resolve_budget)
+        self.try_declarations_for_card_source_with_budget(
+            card,
+            controller_id,
+            None,
+            false,
+            resolve_budget,
+        )
     }
 
     pub(in crate::engine) fn try_declarations_for_card_source_with_budget<E, B>(
@@ -476,16 +467,23 @@ impl GameEngine {
         card: &CardDefinition,
         controller_id: &str,
         casting_source: Option<&CardInstance>,
+        stage_targets: bool,
         resolve_budget: &mut B,
     ) -> Result<Option<Vec<CastingDeclaration>>, declaration_result::DeclarationDependencyFailure<E>>
     where
         B: FnMut(&str, Option<&CardDefinition>) -> Result<usize, E>,
     {
+        // A cast applied as a priority action may choose the objects of a
+        // multi-object target slot while it is cast (staged_targets).
+        let staging = stage_targets.then(|| TargetStaging {
+            casting_card_id: casting_source.map(|source| source.instance_id.as_str()),
+        });
         // A spell's distinct target slots name different objects.
         declaration_result::finish(self.read_card_declarations_with_budget(
             card,
             controller_id,
             casting_source,
+            staging,
             resolve_budget,
         ))
         .map(|declarations| {

@@ -46,6 +46,8 @@ mod card_zone_operands_runtime;
 mod graveyard_exile_payment_runtime;
 #[path = "tests/rebound_runtime.rs"]
 mod rebound_runtime;
+#[path = "tests/staged_spell_targets_runtime.rs"]
+mod staged_spell_targets_runtime;
 
 #[path = "tests/object_to_zone_frame_runtime.rs"]
 mod object_to_zone_frame_runtime;
@@ -3449,9 +3451,9 @@ fn escape_selects_an_aggregate_card_type_cost_and_casts_from_the_graveyard() {
                 && action.decisions.get("useEscape").and_then(Value::as_bool) == Some(true)
                 && action
                     .decisions
-                    .get("escapeExileCards")
-                    .and_then(Value::as_array)
-                    .is_some_and(|cards| cards.len() == 3)
+                    .get("escapeExileCardsDeferred")
+                    .and_then(Value::as_bool)
+                    == Some(true)
         })
         .expect("four card types produce a legal escape declaration");
     engine

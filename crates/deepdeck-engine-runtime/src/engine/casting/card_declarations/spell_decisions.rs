@@ -149,12 +149,16 @@ impl GameEngine {
     }
 
     /// Expands each declaration by every legal target or object choice.
+    #[allow(clippy::too_many_arguments)]
     fn choose_targets_declarations<E>(
         &self,
+        card: &CardDefinition,
         controller_id: &str,
+        rule: &Value,
         decision: &Value,
         id: &String,
         assignments: Vec<CastingDeclaration>,
+        staging: Option<TargetStaging<'_>>,
     ) -> Result<Vec<CastingDeclaration>, Failure<E>> {
         let is_target_choice = value_kind(decision) == Some("chooseTargets");
         let mut next = Vec::new();
@@ -204,6 +208,27 @@ impl GameEngine {
             });
             if !is_active {
                 next.push(assignment);
+                continue;
+            }
+            // CR 601.2c: a multi-object slot nothing else reads before
+            // resolution is chosen while the spell is cast.
+            if is_target_choice
+                && let Some(staging) = staging
+                && let Some(staged) = self.stage_target_slot(
+                    card,
+                    controller_id,
+                    rule,
+                    decision,
+                    &assignment,
+                    minimum,
+                    maximum,
+                    staging,
+                )
+            {
+                next.extend(staged);
+                if next.len() >= MAX_DECLARATION_OPTIONS {
+                    break;
+                }
                 continue;
             }
             if maximum < minimum {
@@ -320,6 +345,7 @@ impl GameEngine {
         card: &CardDefinition,
         controller_id: &str,
         mut assignments: Vec<CastingDeclaration>,
+        staging: Option<TargetStaging<'_>>,
         resolve_budget: &mut B,
     ) -> Result<Vec<CastingDeclaration>, Failure<E>>
     where
@@ -372,10 +398,13 @@ impl GameEngine {
                     }
                     Some("chooseTargets" | "chooseObjects") => {
                         assignments = self.choose_targets_declarations(
+                            card,
                             controller_id,
+                            rule,
                             decision,
                             &id,
                             assignments,
+                            staging,
                         )?;
                     }
                     Some("divideQuantityAmongTargets") => {

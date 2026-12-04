@@ -83,6 +83,11 @@ impl GameEngine {
                 "spell casting from its declared source zone is prohibited",
             ));
         }
+        // CR 601.2c: the targets of a slot the action stages are chosen now,
+        // after its modes and X and before its total cost is determined.
+        let named_targets =
+            self.choose_staged_spell_targets(action, &source_definition, provider)?;
+        let action = named_targets.as_ref().unwrap_or(action);
         // CR 601.2h: the cards a graveyard-exile payment declared by count
         // are chosen now, while paying, and named on the cast from here on.
         let named_payments =

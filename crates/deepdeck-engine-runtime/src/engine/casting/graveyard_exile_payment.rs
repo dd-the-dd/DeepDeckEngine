@@ -52,11 +52,21 @@ pub(in crate::engine) fn has_delve(card: &CardDefinition) -> bool {
     })
 }
 
-/// One graveyard-exile payment a cast action declares by count.
+/// The decision declaring that the selection selection_key, whose size an
+/// aggregate condition bounds instead of a count, is chosen while paying.
+pub(in crate::engine) fn payment_deferred_key(selection_key: &str) -> String {
+    format!("{selection_key}Deferred")
+}
+
+/// One graveyard-exile payment a cast action declares by count, or by an
+/// aggregate condition over the chosen set.
 struct DeferredGraveyardPayment {
     selection_key: String,
-    count: usize,
+    minimum: usize,
+    maximum: usize,
     candidates: Vec<String>,
+    /// The escape exile cost whose aggregate condition a selection meets.
+    aggregate: Option<Value>,
 }
 
 impl GameEngine {
@@ -121,30 +131,52 @@ impl GameEngine {
             }
             payments.push(DeferredGraveyardPayment {
                 selection_key: DELVE_CARDS.to_string(),
-                count,
+                minimum: count,
+                maximum: count,
                 candidates: self.delve_payment_candidates(&action.player_id, casting_card_id),
+                aggregate: None,
             });
         }
         if action.decisions.get("useEscape").and_then(Value::as_bool) == Some(true)
             && let Some(ability) = escape_ability(card)
             && let Some(decision_id) = ability["costs"][1]["decisionId"].as_str()
-            && let Some(count) = declared_payment_count(&action.decisions, decision_id)
         {
             let exile_cost = &ability["costs"][1];
-            if keyword_programs::escape_exact_exile_count(exile_cost) != Some(count) {
-                return Err(EngineError::new(
-                    "the declared escape exile count does not match the escape cost",
-                ));
+            let candidates =
+                self.escape_payment_candidates(exile_cost, &action.player_id, casting_card_id);
+            if let Some(count) = declared_payment_count(&action.decisions, decision_id) {
+                if keyword_programs::escape_exact_exile_count(exile_cost) != Some(count) {
+                    return Err(EngineError::new(
+                        "the declared escape exile count does not match the escape cost",
+                    ));
+                }
+                payments.push(DeferredGraveyardPayment {
+                    selection_key: decision_id.to_string(),
+                    minimum: count,
+                    maximum: count,
+                    candidates,
+                    aggregate: None,
+                });
+            } else if action
+                .decisions
+                .get(&payment_deferred_key(decision_id))
+                .and_then(Value::as_bool)
+                == Some(true)
+            {
+                if keyword_programs::escape_exact_exile_count(exile_cost).is_some() {
+                    return Err(EngineError::new(
+                        "an exact escape exile is declared by count, not deferred",
+                    ));
+                }
+                let sizes = keyword_programs::escape_selection_sizes(exile_cost, candidates.len());
+                payments.push(DeferredGraveyardPayment {
+                    selection_key: decision_id.to_string(),
+                    minimum: *sizes.start(),
+                    maximum: *sizes.end(),
+                    candidates,
+                    aggregate: Some(exile_cost.clone()),
+                });
             }
-            payments.push(DeferredGraveyardPayment {
-                selection_key: decision_id.to_string(),
-                count,
-                candidates: self.escape_payment_candidates(
-                    exile_cost,
-                    &action.player_id,
-                    casting_card_id,
-                ),
-            });
         }
         Ok(payments)
     }
@@ -169,19 +201,22 @@ impl GameEngine {
             let selected = if let Some(named) = action.decisions.get(&payment.selection_key) {
                 let named = named
                     .as_array()
-                    .filter(|cards| cards.len() == payment.count)
+                    .map(|cards| {
+                        cards
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(ToOwned::to_owned)
+                            .collect::<Vec<_>>()
+                    })
+                    .filter(|cards| self.payment_selection_is_legal(action, &payment, cards))
                     .ok_or_else(|| {
                         EngineError::new(format!(
-                            "{} must name exactly its declared {} card(s)",
-                            payment.selection_key, payment.count
+                            "{} must name {}..={} legal card(s) for its payment",
+                            payment.selection_key, payment.minimum, payment.maximum
                         ))
                     })?;
                 named
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(ToOwned::to_owned)
-                    .collect()
-            } else if payment.count == 0 {
+            } else if payment.maximum == 0 {
                 continue;
             } else {
                 let selected =
@@ -203,6 +238,46 @@ impl GameEngine {
         Ok(Some(resolved))
     }
 
+    /// Whether `selected` pays `payment`: distinct candidates, within its
+    /// bounds, meeting its aggregate condition (CR 702.138a).
+    fn payment_selection_is_legal(
+        &self,
+        action: &LegalAction,
+        payment: &DeferredGraveyardPayment,
+        selected: &[String],
+    ) -> bool {
+        (payment.minimum..=payment.maximum).contains(&selected.len())
+            && selected.iter().collect::<BTreeSet<_>>().len() == selected.len()
+            && selected
+                .iter()
+                .all(|id| payment.candidates.iter().any(|candidate| candidate == id))
+            && self.payment_aggregate_is_met(action, payment, selected)
+    }
+
+    fn payment_aggregate_is_met(
+        &self,
+        action: &LegalAction,
+        payment: &DeferredGraveyardPayment,
+        selected: &[String],
+    ) -> bool {
+        let Some(exile_cost) = &payment.aggregate else {
+            return true;
+        };
+        let Ok(player_index) = self.player_index(&action.player_id) else {
+            return false;
+        };
+        let graveyard = &self.state.players[player_index].graveyard;
+        keyword_programs::escape_selection_satisfies(
+            exile_cost,
+            selected.iter().filter_map(|instance_id| {
+                graveyard
+                    .iter()
+                    .find(|card| card.instance_id == *instance_id)
+                    .map(|card| &card.definition)
+            }),
+        )
+    }
+
     fn choose_graveyard_payment_cards(
         &mut self,
         action: &LegalAction,
@@ -217,17 +292,19 @@ impl GameEngine {
             .filter(|instance_id| !used.contains(*instance_id))
             .cloned()
             .collect::<Vec<_>>();
-        if candidates.len() < payment.count {
+        if candidates.len() < payment.minimum
+            || !self.payment_aggregate_is_met(action, payment, &candidates)
+        {
             return Err(EngineError::new(format!(
-                "{key}: only {} graveyard card(s) can pay for {}",
-                candidates.len(),
-                payment.count
+                "{key}: the {} remaining graveyard card(s) cannot pay for it",
+                candidates.len()
             )));
         }
         // CR 601.2h: with no alternative there is nothing to choose.
-        if candidates.len() == payment.count {
+        if candidates.len() == payment.minimum {
             return Ok(candidates);
         }
+        let maximum = payment.maximum.min(candidates.len());
         let source = action
             .card_instance_id
             .as_deref()
@@ -238,7 +315,20 @@ impl GameEngine {
             || "the spell".to_string(),
             |card| card.definition.name.clone(),
         );
-        let options = Self::resolution_selections(&candidates, payment.count, SELECTION_PREVIEWS)
+        // Previews: legal selections, smallest first.
+        let mut previews = Vec::new();
+        for size in payment.minimum..=maximum {
+            previews.extend(
+                Self::resolution_selections(&candidates, size, MAX_DECLARATION_OPTIONS)
+                    .into_iter()
+                    .filter(|selection| self.payment_aggregate_is_met(action, payment, selection))
+                    .take(SELECTION_PREVIEWS - previews.len()),
+            );
+            if previews.len() >= SELECTION_PREVIEWS {
+                break;
+            }
+        }
+        let options = previews
             .into_iter()
             .enumerate()
             .map(|(index, selection)| LegalAction {
@@ -265,6 +355,17 @@ impl GameEngine {
                 blocker_id: None,
             })
             .collect::<Vec<_>>();
+        let prompt = if payment.minimum == maximum {
+            format!(
+                "Choose {} card(s) to exile from your graveyard to pay for {source_name}",
+                payment.minimum
+            )
+        } else {
+            format!(
+                "Choose {}..={maximum} card(s) to exile from your graveyard to pay for {source_name}",
+                payment.minimum
+            )
+        };
         let request = EngineDecisionRequest {
             id: format!("castingCost:{source_id}:{key}"),
             kind: DecisionKind::ResolutionChoice,
@@ -274,12 +375,9 @@ impl GameEngine {
             choice: Some(DecisionChoice::CardSelection {
                 decision_id: key.clone(),
                 candidate_card_instance_ids: candidates,
-                minimum: payment.count,
-                maximum: payment.count,
-                prompt: format!(
-                    "Choose {} card(s) to exile from your graveyard to pay for {source_name}",
-                    payment.count
-                ),
+                minimum: payment.minimum,
+                maximum,
+                prompt,
             }),
             options,
         };
@@ -288,12 +386,17 @@ impl GameEngine {
         self.check_quantity_failure()?;
         let selected = provider.choose_card_instance_ids(&self.state, &request)?;
         validate_decision_card_instance_ids(&request, &selected)?;
+        if !self.payment_aggregate_is_met(action, payment, &selected) {
+            return Err(EngineError::new(format!(
+                "{key}: the chosen cards do not meet the cost's condition"
+            )));
+        }
         Ok(selected)
     }
 
     /// The cast `action` with `requested` naming the cards of a graveyard
-    /// payment it declares by count, when they are a legal choice for it:
-    /// the explicit-cards request shape of canonical casts.
+    /// payment it declares by count or defers, when they are a legal choice
+    /// for it: the explicit-cards request shape of canonical casts.
     pub(in crate::engine) fn name_deferred_graveyard_payment(
         &self,
         action: &LegalAction,
@@ -309,19 +412,15 @@ impl GameEngine {
         let ids = requested
             .as_array()?
             .iter()
-            .map(Value::as_str)
+            .map(|id| id.as_str().map(ToOwned::to_owned))
             .collect::<Option<Vec<_>>>()?;
-        (ids.len() == payment.count
-            && ids.iter().collect::<BTreeSet<_>>().len() == ids.len()
-            && ids
-                .iter()
-                .all(|id| payment.candidates.iter().any(|candidate| candidate == id)))
-        .then(|| {
-            let mut named = action.clone();
-            named
-                .decisions
-                .insert(selection_key.to_string(), requested.clone());
-            named
-        })
+        self.payment_selection_is_legal(action, &payment, &ids)
+            .then(|| {
+                let mut named = action.clone();
+                named
+                    .decisions
+                    .insert(selection_key.to_string(), requested.clone());
+                named
+            })
     }
 }
