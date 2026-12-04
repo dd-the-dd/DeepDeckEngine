@@ -445,6 +445,13 @@ pub(in crate::oracle::canonical) struct HistoryQualifiers {
     /// Whether recorded damage was combat damage (`dealt noncombat damage`,
     /// CR 510.2 combat damage).
     pub combat_damage: Option<bool>,
+    /// The control relation of the damage source as it dealt the damage
+    /// (`by a source that was under your control`, CR 702.76a): the
+    /// recorded `sourceControllerId`, never the damaged player.
+    pub source_controller: Option<HistoryPlayer>,
+    /// The damage source was a commander as it dealt the damage (CR
+    /// 702.173a); the record keeps that status.
+    pub source_commander: bool,
     /// The event object is the ability's own source (`damage was dealt to
     /// it this turn`, `a counter was put on CARDNAME this turn`).
     pub object_is_source: bool,
@@ -623,6 +630,10 @@ pub(in crate::oracle::canonical) enum AlternativeCastMode {
     Sneak,
     /// CR 702.188a.
     WebSlinging,
+    /// CR 702.76a.
+    Prowl,
+    /// CR 702.173a.
+    Freerunning,
 }
 
 impl AlternativeCastMode {
@@ -635,6 +646,8 @@ impl AlternativeCastMode {
             "emerge" => Self::Emerge,
             "sneak" => Self::Sneak,
             "web-slinging" => Self::WebSlinging,
+            "prowl" => Self::Prowl,
+            "freerunning" => Self::Freerunning,
             _ => return None,
         })
     }
@@ -647,6 +660,8 @@ impl AlternativeCastMode {
             Self::Emerge => "emerge",
             Self::Sneak => "sneak",
             Self::WebSlinging => "webSlinging",
+            Self::Prowl => "prowl",
+            Self::Freerunning => "freerunning",
         }
     }
 }

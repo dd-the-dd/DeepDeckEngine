@@ -1,0 +1,462 @@
+{
+ "schemaVersion": "deepdeck-parser-fixture/v1",
+ "id": "keyword/casting-keyword-rows-batch26",
+ "cases": [
+  {
+   "id": "exact-beam-me-up",
+   "request": {
+    "cardName": "Generic Beam Source",
+    "typeLine": "Instant",
+    "manaCost": "{2}{W}{W}",
+    "oracleText": "Beam me up {2}{W} (You may cast this card from your graveyard for {2}{W} if you also return a creature you control to its owner's hand. Then exile this spell.)\nDraw a card.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilityCount": 2,
+    "abilities": [
+     {
+      "index": 0,
+      "status": "canonical",
+      "recognizer": "native",
+      "ruleAssertions": [
+       {
+        "pointer": "/kind",
+        "equals": "keywordAbility"
+       },
+       {
+        "pointer": "/ability/kind",
+        "equals": "flashback"
+       },
+       {
+        "pointer": "/ability/keyword",
+        "equals": "beamMeUp"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "sibling-beam-me-up-sorcery",
+   "request": {
+    "cardName": "Generic Beam Sorcery",
+    "typeLine": "Sorcery",
+    "manaCost": "{3}{W}",
+    "oracleText": "Beam me up {1}{W} (You may cast this card from your graveyard for {1}{W} if you also return a creature you control to its owner's hand. Then exile this spell.)\nDraw a card.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilityCount": 2,
+    "abilities": [
+     {
+      "index": 0,
+      "status": "canonical",
+      "recognizer": "native",
+      "ruleAssertions": [
+       {
+        "pointer": "/kind",
+        "equals": "keywordAbility"
+       },
+       {
+        "pointer": "/ability/kind",
+        "equals": "flashback"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-miss-beam-me-up-no-return",
+   "request": {
+    "cardName": "Generic Beam Source",
+    "typeLine": "Instant",
+    "manaCost": "{2}{W}{W}",
+    "oracleText": "Beam me up {2}{W} (You may cast this card from your graveyard for {2}{W}. Then exile this spell.)\nDraw a card.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "failure",
+    "cardStatus": "unsupported",
+    "abilityCount": 2,
+    "diagnostics": [
+     {
+      "code": "oracle_machine_failure",
+      "state": "keyword.casting.reminder.body"
+     }
+    ]
+   }
+  },
+  {
+   "id": "exact-freerunning-sorcery",
+   "request": {
+    "cardName": "Generic Freerunning Spell",
+    "typeLine": "Sorcery",
+    "manaCost": "{3}{B}",
+    "oracleText": "Freerunning {1}{B} (You may cast this spell for its freerunning cost if you dealt combat damage to a player this turn with an Assassin or commander.)\nDraw a card.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilityCount": 2,
+    "abilities": [
+     {
+      "index": 0,
+      "status": "canonical",
+      "recognizer": "native",
+      "ruleAssertions": [
+       {
+        "pointer": "/kind",
+        "equals": "keywordAbility"
+       },
+       {
+        "pointer": "/ability/kind",
+        "equals": "alternativeCost"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "sibling-freerunning-creature",
+   "request": {
+    "cardName": "Generic Freerunning Creature",
+    "typeLine": "Creature \u2014 Assassin",
+    "manaCost": "{3}{B}",
+    "oracleText": "Freerunning {1}{B} (You may cast this spell for its freerunning cost if you dealt combat damage to a player this turn with an Assassin or commander.)\nFlying",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilityCount": 2,
+    "abilities": [
+     {
+      "index": 0,
+      "status": "canonical",
+      "recognizer": "native",
+      "ruleAssertions": [
+       {
+        "pointer": "/kind",
+        "equals": "keywordAbility"
+       },
+       {
+        "pointer": "/ability/kind",
+        "equals": "alternativeCost"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-miss-freerunning-foreign-reminder",
+   "request": {
+    "cardName": "Generic Freerunning Spell",
+    "typeLine": "Sorcery",
+    "manaCost": "{3}{B}",
+    "oracleText": "Freerunning {1}{B} (You may cast this spell for its freerunning cost if an opponent gained life this turn.)\nDraw a card.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "failure",
+    "cardStatus": "unsupported",
+    "abilityCount": 2,
+    "diagnostics": [
+     {
+      "code": "oracle_machine_failure",
+      "state": "keyword.casting.reminder.body"
+     }
+    ]
+   }
+  },
+  {
+   "id": "exact-prowl-creature",
+   "request": {
+    "cardName": "Generic Prowl Creature",
+    "typeLine": "Creature \u2014 Rogue",
+    "manaCost": "{2}{B}",
+    "oracleText": "Prowl {1}{B} (You may cast this for its prowl cost if you dealt combat damage to a player this turn with a Goblin or Rogue.)\nFlying",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilityCount": 2,
+    "abilities": [
+     {
+      "index": 0,
+      "status": "canonical",
+      "recognizer": "native",
+      "ruleAssertions": [
+       {
+        "pointer": "/kind",
+        "equals": "keywordAbility"
+       },
+       {
+        "pointer": "/ability/kind",
+        "equals": "alternativeCost"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "sibling-prowl-instant",
+   "request": {
+    "cardName": "Generic Prowl Instant",
+    "typeLine": "Instant",
+    "manaCost": "{2}{B}",
+    "oracleText": "Prowl {B} (You may cast this for its prowl cost if you dealt combat damage to a player this turn with a Rogue.)\nDraw a card.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilityCount": 2,
+    "abilities": [
+     {
+      "index": 0,
+      "status": "canonical",
+      "recognizer": "native",
+      "ruleAssertions": [
+       {
+        "pointer": "/kind",
+        "equals": "keywordAbility"
+       },
+       {
+        "pointer": "/ability/kind",
+        "equals": "alternativeCost"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-miss-prowl-foreign-reminder",
+   "request": {
+    "cardName": "Generic Prowl Creature",
+    "typeLine": "Creature \u2014 Rogue",
+    "manaCost": "{2}{B}",
+    "oracleText": "Prowl {1}{B} (You may cast this for its prowl cost if an opponent lost life this turn.)\nFlying",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "failure",
+    "cardStatus": "unsupported",
+    "abilityCount": 2,
+    "diagnostics": [
+     {
+      "code": "oracle_machine_failure",
+      "state": "keyword.casting.reminder.body"
+     }
+    ]
+   }
+  },
+  {
+   "id": "exact-harmonize",
+   "request": {
+    "cardName": "Generic Harmonize Sorcery",
+    "typeLine": "Sorcery",
+    "manaCost": "{4}{G}",
+    "oracleText": "Harmonize {4}{G} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)\nDraw a card.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilityCount": 2,
+    "abilities": [
+     {
+      "index": 0,
+      "status": "canonical",
+      "recognizer": "native",
+      "ruleAssertions": [
+       {
+        "pointer": "/kind",
+        "equals": "keywordAbility"
+       },
+       {
+        "pointer": "/ability/kind",
+        "equals": "flashback"
+       },
+       {
+        "pointer": "/ability/keyword",
+        "equals": "harmonize"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "sibling-harmonize-instant",
+   "request": {
+    "cardName": "Generic Harmonize Instant",
+    "typeLine": "Instant",
+    "manaCost": "{2}{G}",
+    "oracleText": "Harmonize {2}{G} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)\nDraw a card.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilityCount": 2,
+    "abilities": [
+     {
+      "index": 0,
+      "status": "canonical",
+      "recognizer": "native",
+      "ruleAssertions": [
+       {
+        "pointer": "/kind",
+        "equals": "keywordAbility"
+       },
+       {
+        "pointer": "/ability/kind",
+        "equals": "flashback"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-miss-harmonize-no-tap",
+   "request": {
+    "cardName": "Generic Harmonize Sorcery",
+    "typeLine": "Sorcery",
+    "manaCost": "{4}{G}",
+    "oracleText": "Harmonize {4}{G} (You may cast this card from your graveyard for its harmonize cost. Then exile this spell.)\nDraw a card.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "failure",
+    "cardStatus": "unsupported",
+    "abilityCount": 2,
+    "diagnostics": [
+     {
+      "code": "oracle_machine_failure",
+      "state": "keyword.casting.reminder.body"
+     }
+    ]
+   }
+  },
+  {
+   "id": "exact-sneak-sorcery",
+   "request": {
+    "cardName": "Generic Sneak Sorcery",
+    "typeLine": "Sorcery",
+    "manaCost": "{2}{B}",
+    "oracleText": "Sneak {B} (You may cast this spell for {B} if you also return an unblocked attacker you control to hand during the declare blockers step.)\nDraw a card.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilityCount": 2,
+    "abilities": [
+     {
+      "index": 0,
+      "status": "canonical",
+      "recognizer": "native",
+      "ruleAssertions": [
+       {
+        "pointer": "/kind",
+        "equals": "keywordAbility"
+       },
+       {
+        "pointer": "/ability/kind",
+        "equals": "alternativeCost"
+       },
+       {
+        "pointer": "/ability/timing",
+        "equals": "instant"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "sibling-sneak-creature",
+   "request": {
+    "cardName": "Generic Sneak Creature",
+    "typeLine": "Creature \u2014 Ninja",
+    "manaCost": "{2}{B}",
+    "oracleText": "Sneak {B} (You may cast this spell for {B} if you also return an unblocked attacker you control to hand during the declare blockers step. It enters tapped and attacking.)\nFlying",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilityCount": 2,
+    "abilities": [
+     {
+      "index": 0,
+      "status": "canonical",
+      "recognizer": "native",
+      "ruleAssertions": [
+       {
+        "pointer": "/kind",
+        "equals": "keywordAbility"
+       },
+       {
+        "pointer": "/ability/kind",
+        "equals": "alternativeCost"
+       },
+       {
+        "pointer": "/ability/timing",
+        "equals": "instant"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-miss-sneak-wrong-step",
+   "request": {
+    "cardName": "Generic Sneak Sorcery",
+    "typeLine": "Sorcery",
+    "manaCost": "{2}{B}",
+    "oracleText": "Sneak {B} (You may cast this spell for {B} if you also return an unblocked attacker you control to hand during the declare attackers step.)\nDraw a card.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "failure",
+    "cardStatus": "unsupported",
+    "abilityCount": 2,
+    "diagnostics": [
+     {
+      "code": "oracle_machine_failure",
+      "state": "keyword.casting.reminder.body"
+     }
+    ]
+   }
+  }
+ ]
+}

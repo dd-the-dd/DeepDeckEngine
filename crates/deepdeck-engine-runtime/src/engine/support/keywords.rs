@@ -311,8 +311,17 @@ pub(in crate::engine) fn prototype_ability_supported(value: &Value) -> bool {
         && integer_value(&value["toughness"]).is_some_and(|toughness| toughness > 0)
 }
 
+/// The `reduction` of a graveyard-cast cost that is lowered by the power of
+/// one untapped creature the caster taps (CR 702.180a).
+pub(in crate::engine) const HARMONIZE_REDUCTION: &str = "tappedCreaturePower";
+
 pub(in crate::engine) fn flashback_ability_supported(value: &Value) -> bool {
     value_kind(value) == Some("flashback")
+        // The one reduction a graveyard-cast cost states: the power of a
+        // creature tapped for it (harmonize, CR 702.180a).
+        && value
+            .get("reduction")
+            .is_none_or(|reduction| reduction.as_str() == Some(HARMONIZE_REDUCTION))
         && (matches!(
             value_kind(&value["cost"]),
             Some("payMana" | "payLife" | "sacrificePermanent" | "discardCard")
