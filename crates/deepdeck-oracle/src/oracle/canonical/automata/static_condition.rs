@@ -48,6 +48,10 @@ pub(in crate::oracle::canonical) struct StaticConditionSubject {
     /// `it` / `its` denote that permanent (`Enchanted creature gets +2/+2 as
     /// long as it's black`).
     pub attached_subject: bool,
+    /// The ability's subject distributes over a collection (`Each land
+    /// gets +2/+2 as long as it's a creature`, CR 611.3a): `it` denotes
+    /// each affected permanent in turn, never the source.
+    pub distributed_subject: bool,
 }
 
 /// Reads the Boolean program after `as long as`. The clause terminator (`,` or
@@ -78,6 +82,9 @@ pub(in crate::oracle::canonical) fn recognize_static_condition_for(
         (true, Some(role)) => Some(super::ConditionObjectReference::Permanent(
             super::PermanentEffectReference::Attached(role),
         )),
+        _ if subject.distributed_subject => {
+            Some(super::ConditionObjectReference::DistributedSubject)
+        }
         _ => None,
     };
     recognize_boolean_condition_list_before_separator(cursor, |cursor| {

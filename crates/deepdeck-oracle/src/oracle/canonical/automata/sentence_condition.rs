@@ -58,6 +58,13 @@ pub(in crate::oracle::canonical) enum ConditionObjectReference {
     /// paid (CR 608.2h); the producing cost is proven after card
     /// composition, a missing or ambiguous producer is a binding failure.
     CostPaid(CostPaidConditionObject),
+    /// The member a distributive static subject denotes, one at a time
+    /// (`Each land gets +2/+2 as long as it's a creature`, CR 611.3a): `it`
+    /// names each affected permanent in turn. Only the static parent that
+    /// read such a subject installs it; it composes the predicate with the
+    /// affected objects (`fold_distributed_conditions`), and every other
+    /// lowering refuses it explicitly.
+    DistributedSubject,
 }
 
 /// The cost-paid object a condition names by the participle of its cost
@@ -4188,9 +4195,9 @@ fn condition_object_domain(object: ConditionObjectReference) -> ObjectKind {
         {
             ObjectKind::Card
         }
-        ConditionObjectReference::Permanent(_) | ConditionObjectReference::DepartedTarget(_) => {
-            ObjectKind::Permanent
-        }
+        ConditionObjectReference::Permanent(_)
+        | ConditionObjectReference::DepartedTarget(_)
+        | ConditionObjectReference::DistributedSubject => ObjectKind::Permanent,
         ConditionObjectReference::CardTarget(_) | ConditionObjectReference::CardFocus => {
             ObjectKind::Card
         }
