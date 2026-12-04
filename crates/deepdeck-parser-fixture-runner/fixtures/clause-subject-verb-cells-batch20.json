@@ -430,6 +430,88 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-north-pole-research-base-upkeep",
+      "request": {
+        "cardName": "North Pole Research Base",
+        "typeLine": "Plane — Earth",
+        "manaCost": "",
+        "oracleText": "At the beginning of your upkeep, target opponent draws a card and creates a Treasure token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "createTokens"
+              },
+              {
+                "pointer": "/effects",
+                "contains": "performer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-target-player-draws-and-creates-food",
+      "request": {
+        "cardName": "Shared Supper",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Target player draws two cards and creates a Food token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "createTokens"
+              },
+              {
+                "pointer": "/effects",
+                "contains": "performer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-target-player-continued-unknown-verb",
+      "request": {
+        "cardName": "Odd Gift",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Target player draws a card and juggles a creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }

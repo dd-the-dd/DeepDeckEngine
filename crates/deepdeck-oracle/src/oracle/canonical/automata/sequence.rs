@@ -2913,16 +2913,22 @@ fn recognize_effect_sequence_attempt_scoped(
                         super::VerbAgreement::ThirdPersonSingular,
                         memory.sentence_start,
                     )),
+                    // A declared target player continues as the bound
+                    // player (`target opponent draws a card and creates a
+                    // Treasure token`, CR 608.2c).
                     LocalEffectNode::PlayerAction(node)
                         if matches!(
                             node.player,
                             super::PlayerEffectSubject::EventPlayer
                                 | super::PlayerEffectSubject::Bound(_)
                                 | super::PlayerEffectSubject::ObjectRelation { .. }
+                                | super::PlayerEffectSubject::DeclaredTarget { .. }
                         ) =>
                     {
                         Some((
-                            super::PerformerNode::Player(node.player.clone()),
+                            super::PerformerNode::Player(super::continuing_player_subject(
+                                &node.player,
+                            )),
                             performed_agreement_of_player(cursor, effect_start),
                             memory.sentence_start,
                         ))
