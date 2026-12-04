@@ -116,12 +116,20 @@ impl GameEngine {
     /// Expands each declaration by every option of a `chooseOption` decision.
     fn choose_option_declarations<E>(
         &self,
+        controller_id: &str,
         decision: &Value,
         id: &String,
         assignments: Vec<CastingDeclaration>,
     ) -> Result<Vec<CastingDeclaration>, Failure<E>> {
         let mut next = Vec::new();
         for assignment in &assignments {
+            // An announcement inside a declined or other branch is not made.
+            if decision.get("condition").is_some_and(|condition| {
+                !self.condition_value(condition, controller_id, &assignment.decisions)
+            }) {
+                next.push(assignment.clone());
+                continue;
+            }
             for option in decision["options"]
                 .as_array()
                 .ok_or(Failure::GrammarRejected)?
@@ -355,8 +363,12 @@ impl GameEngine {
                         )?;
                     }
                     Some("chooseOption") => {
-                        assignments =
-                            self.choose_option_declarations(decision, &id, assignments)?;
+                        assignments = self.choose_option_declarations(
+                            controller_id,
+                            decision,
+                            &id,
+                            assignments,
+                        )?;
                     }
                     Some("chooseTargets" | "chooseObjects") => {
                         assignments = self.choose_targets_declarations(

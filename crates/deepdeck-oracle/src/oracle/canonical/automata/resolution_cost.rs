@@ -327,6 +327,22 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
             )?;
             Ok(ResolutionCostNode::RemoveSourceCounters { counter, count })
         }
+        // CR 701: a keyword action read as a cost. The resolution cost
+        // program has no projection of these actions yet.
+        PaymentActionNode::KeywordAction(action) => {
+            cursor.enter("cost.resolution.keyword-action");
+            Err(cursor.engine_gap(
+                crate::oracle::canonical::engine_gap::EngineGap::ResolutionCostAction,
+                match action.canonical_id() {
+                    "waterbend" => "a resolution cost program for waterbend (CR 701.67a)",
+                    "collect-evidence" => {
+                        "a resolution cost program for collect evidence (CR 701.59a)"
+                    }
+                    "forage" => "a resolution cost program for forage (CR 701.61a)",
+                    _ => "a resolution cost program for this keyword action",
+                },
+            ))
+        }
     }
 }
 

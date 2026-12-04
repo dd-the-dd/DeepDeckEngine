@@ -540,6 +540,9 @@ pub(in crate::oracle::canonical) fn lower_local_activation_cost(
             "kind": "millCards",
             "count": integer(*count),
         }),
+        LocalActivationCostNode::KeywordAction(action) => {
+            super::keyword_action_cost_native::lower_keyword_action_activation_cost(action)
+        }
         LocalActivationCostNode::Blight(cost) => json!({
             "kind": "putCounters",
             "permanent": { "kind": "chosenObject", "id": activation_cost_blight_id(cost) },
