@@ -504,3 +504,37 @@ fn a_static_exile_alternative_cost_does_not_permit_the_cast() {
             .is_none()
     );
 }
+
+/// Toralf's Disciple: cards shuffled into a library name no position; a
+/// random order admits that placement, an unordered one still refuses.
+#[test]
+fn a_shuffled_library_placement_needs_no_position_only_with_random_order() {
+    let rules = parsed_rules(
+        "Toralf's Disciple",
+        "Creature \u{2014} Human Warrior",
+        "Haste\nWhenever Toralf's Disciple attacks, conjure four cards named Lightning Bolt into your library, then shuffle.",
+    );
+    assert!(rule_is_executable(&rules[1]), "{:#}", rules[1]);
+    let placement = |order: Option<Value>| {
+        let mut effect = json!({
+            "kind": "moveCards",
+            "cards": { "kind": "decisionResult", "decisionId": "conjuredCards" },
+            "to": {
+                "kind": "library",
+                "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+            },
+        });
+        if let Some(order) = order {
+            effect["order"] = order;
+        }
+        json!({
+            "kind": "spellAbility",
+            "source": { "kind": "self" },
+            "effects": [effect],
+        })
+    };
+    assert!(rule_is_executable(&placement(Some(
+        json!({ "kind": "random" })
+    ))));
+    assert!(!rule_is_executable(&placement(None)));
+}
