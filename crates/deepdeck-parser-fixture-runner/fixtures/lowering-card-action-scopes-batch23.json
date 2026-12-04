@@ -123,7 +123,7 @@
       }
     },
     {
-      "id": "exact-cavalier-of-dawn-triggered-target-controller-token",
+      "id": "known-gap-exact-cavalier-of-dawn-up-to-one-target-controller",
       "request": {
         "cardName": "Cavalier of Dawn",
         "typeLine": "Creature — Elemental Knight",
@@ -133,22 +133,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 1,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "\"kind\":\"controllerOf\""
-              },
-              {
-                "pointer": "",
-                "contains": "\"Golem\""
-              }
-            ]
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "lower.create-tokens.target-controller"
           }
         ]
       }

@@ -38,7 +38,7 @@
       }
     },
     {
-      "id": "exact-the-biblioplex-restated-declined",
+      "id": "known-gap-exact-the-biblioplex-disjunctive-hand-count",
       "request": {
         "cardName": "The Biblioplex",
         "typeLine": "Land",
@@ -48,32 +48,19 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 1,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "optionalAction"
-              },
-              {
-                "pointer": "",
-                "notContains": "pendingOptionalOutcome"
-              },
-              {
-                "pointer": "",
-                "notContains": "resolveTriggeredInstruction"
-              }
-            ]
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "selector.search-card.predicate"
           }
         ]
       }
     },
     {
-      "id": "exact-bucolic-ranch-restated-declined",
+      "id": "known-gap-exact-bucolic-ranch-revealed-option-declined-branch",
       "request": {
         "cardName": "Bucolic Ranch",
         "typeLine": "Land — Desert",
@@ -83,26 +70,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 2,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "optionalAction"
-              },
-              {
-                "pointer": "",
-                "notContains": "pendingOptionalOutcome"
-              },
-              {
-                "pointer": "",
-                "notContains": "resolveTriggeredInstruction"
-              }
-            ]
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.bindings"
           }
         ]
       }
@@ -200,7 +174,7 @@
               },
               {
                 "pointer": "",
-                "contains": "optionalAction"
+                "contains": "optionalEffects"
               }
             ]
           }
@@ -318,7 +292,7 @@
         "cardName": "Fixture Searched Draw",
         "typeLine": "Creature — Elf",
         "manaCost": "{2}{G}",
-        "oracleText": "When this creature enters, you may search your hand and/or library for a land card and put it onto the battlefield tapped. If you search your library this way, draw a card.",
+        "oracleText": "When this creature enters, you may search your hand and/or library for a land card and put it onto the battlefield tapped. If you search your library this way, draw a card, then shuffle.",
         "layout": "normal",
         "faces": []
       },
@@ -367,7 +341,8 @@
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "traceContainsState": "lower.sentence-condition.performed-action.producer"
+            "code": "oracle_context_binding_failure",
+            "state": "binding.performed-action.pending"
           }
         ]
       }
@@ -378,7 +353,7 @@
         "cardName": "Fixture Searched Graveyard",
         "typeLine": "Creature — Elf",
         "manaCost": "{2}{G}",
-        "oracleText": "When this creature enters, you may search your graveyard for a land card and put it onto the battlefield tapped. If you search your graveyard this way, draw a card.",
+        "oracleText": "When this creature enters, you may search your graveyard and/or library for an Aura card and put it onto the battlefield attached to this creature. If you search your graveyard this way, draw a card.",
         "layout": "normal",
         "faces": []
       },

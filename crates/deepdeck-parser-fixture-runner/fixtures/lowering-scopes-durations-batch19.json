@@ -459,15 +459,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "state": "lower.sentence-condition.previous-action.producer"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {

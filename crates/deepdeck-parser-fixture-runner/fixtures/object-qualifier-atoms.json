@@ -497,7 +497,7 @@
         "cardName": "Madness Probe",
         "typeLine": "Sorcery",
         "manaCost": "{1}{B}",
-        "oracleText": "Return target card with madness from your graveyard to your hand.",
+        "oracleText": "Return target card with rebound from your graveyard to your hand.",
         "layout": "normal",
         "faces": []
       },

@@ -571,6 +571,44 @@ fn reads_library_zone(value: &Value) -> bool {
     }
 }
 
+/// Whether the choice a performance record reads (`cards`: the result of
+/// the search's own `chooseCards`) offers library cards: the record and its
+/// choice are sibling actions of one lowered level, or the choice sits in
+/// the same instruction as the record (CR 701.23a).
+fn record_choice_reads_library(effects: &[Value], record: &Value) -> bool {
+    fn decision_ids(value: &Value, ids: &mut Vec<String>) {
+        match value {
+            Value::Object(map) => {
+                if let Some(id) = map.get("decisionId").and_then(Value::as_str) {
+                    ids.push(id.to_owned());
+                }
+                map.values().for_each(|child| decision_ids(child, ids));
+            }
+            Value::Array(items) => items.iter().for_each(|child| decision_ids(child, ids)),
+            _ => {}
+        }
+    }
+    fn choice_reads_library(value: &Value, ids: &[String]) -> bool {
+        match value {
+            Value::Object(map) => {
+                (map.get("id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| ids.iter().any(|known| known == id))
+                    && reads_library_zone(value))
+                    || map.values().any(|child| choice_reads_library(child, ids))
+            }
+            Value::Array(items) => items.iter().any(|child| choice_reads_library(child, ids)),
+            _ => false,
+        }
+    }
+    let mut ids = Vec::new();
+    decision_ids(&record["cards"], &mut ids);
+    !ids.is_empty()
+        && effects
+            .iter()
+            .any(|effect| choice_reads_library(effect, &ids))
+}
+
 /// Binds every pending performance of `effects` (one lowered level and the
 /// branches nested in it) to the nearest earlier action recording it: the
 /// last earlier instruction of the same level whose actions record the
@@ -607,7 +645,13 @@ fn resolve_performed_actions(effects: &mut [Value]) -> Result<(), &'static str> 
             // A library search record proves a searched library only in an
             // instruction whose choice reads a library (CR 701.23a).
             if record == PerformedActionRecord::LibrarySearch.ir_name()
-                && !reads_library_zone(&effects[producer_index])
+                && !pointers.iter().any(|pointer| {
+                    effects[producer_index]
+                        .pointer(pointer)
+                        .is_some_and(|producer| {
+                            record_choice_reads_library(&effects[..=producer_index], producer)
+                        })
+                })
             {
                 return Err("an earlier search whose searched zones include the library");
             }

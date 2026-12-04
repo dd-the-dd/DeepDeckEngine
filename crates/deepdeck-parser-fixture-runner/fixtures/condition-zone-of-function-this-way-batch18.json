@@ -124,7 +124,7 @@
       }
     },
     {
-      "id": "near-miss-command-zone-guard-over-a-cast-has-no-command-observer",
+      "id": "sibling-command-zone-guard-over-a-cast-reads-the-command-observer",
       "request": {
         "cardName": "Probe Archmage",
         "typeLine": "Legendary Creature — Human Wizard",
@@ -134,15 +134,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "engine.gap.event-matcher"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {
@@ -257,7 +250,7 @@
       }
     },
     {
-      "id": "near-miss-dies-while-in-exile-has-no-observer",
+      "id": "sibling-dies-while-in-exile-reads-the-exile-observer",
       "request": {
         "cardName": "Probe Exile Watcher",
         "typeLine": "Creature — Spirit",
@@ -267,15 +260,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "engine.gap.event-matcher"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {

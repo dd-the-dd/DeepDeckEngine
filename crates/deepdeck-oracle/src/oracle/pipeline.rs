@@ -396,7 +396,11 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
             // ability announcing X.
             // The paragraph is tokenized once; only a constraint that
             // shortens the ability re-tokenizes the remaining body.
-            let paragraph_entities = recognize_oracle_entities(&source.text);
+            // The counter names a definition reads (`X is the number of pin
+            // counters on this artifact`) need the same contextual lexical
+            // pass as the ability body.
+            let mut paragraph_entities = recognize_oracle_entities(&source.text);
+            resolve_counter_name_spans(&mut paragraph_entities);
             let x_constraint = super::canonical::final_x_value_constraint(&paragraph_entities);
             let mut paragraph_entities = Some(paragraph_entities);
             let face_mana_cost_has_x = match source.face_id.as_deref() {

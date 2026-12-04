@@ -187,7 +187,14 @@ impl GameEngine {
         action: &LegalAction,
     ) -> Result<(), EngineError> {
         let targets = if action.kind == ActionKind::ActivateAbility {
-            let rule = if let Some(rule) = action.decisions.get("grantedAbilityRule") {
+            // A granted ability is named by its rule (CR 613.1f): a granted
+            // activated ability or a granted equip ability, whose
+            // `abilityRuleIndex` counts granted rules, not printed ones.
+            let rule = if let Some(rule) = action
+                .decisions
+                .get("grantedAbilityRule")
+                .or_else(|| action.decisions.get("grantedEquipRule"))
+            {
                 Some(rule)
             } else if let Some(index) = action
                 .decisions

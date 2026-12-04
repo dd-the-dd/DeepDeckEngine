@@ -17,10 +17,20 @@
 use super::*;
 
 fn parsed_rules(name: &str, type_line: &str, oracle_text: &str) -> Vec<Value> {
+    parsed_rules_with_cost(name, type_line, None, oracle_text)
+}
+
+/// The card's own mana cost declares a spell face's X (CR 107.3, 601.2b).
+fn parsed_rules_with_cost(
+    name: &str,
+    type_line: &str,
+    mana_cost: Option<&str>,
+    oracle_text: &str,
+) -> Vec<Value> {
     let parsed = parse_oracle_card(OracleCardParseRequest {
         card_name: name.to_string(),
         type_line: type_line.to_string(),
-        mana_cost: None,
+        mana_cost: mana_cost.map(str::to_string),
         oracle_text: Some(oracle_text.to_string()),
         layout: None,
         faces: Vec::new(),
@@ -129,7 +139,9 @@ fn the_engine_gap_cards_compile_to_executable_rules() {
         ),
     ];
     for (name, type_line, oracle_text) in cards {
-        for rule in parsed_rules(name, type_line, oracle_text) {
+        // Champions from Beyond's {X} comes from its mana cost.
+        let mana_cost = (name == "Champions from Beyond").then_some("{X}{W}{W}");
+        for rule in parsed_rules_with_cost(name, type_line, mana_cost, oracle_text) {
             assert!(rule_is_executable(&rule), "{name}: {rule:#}");
         }
     }
@@ -137,6 +149,31 @@ fn the_engine_gap_cards_compile_to_executable_rules() {
 
 const SEARCH_FOR_LAND: &str =
     "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.";
+
+/// Finds the first card the search offers, when it offers any.
+struct TakeFirstCard;
+impl DecisionProvider for TakeFirstCard {
+    fn choose(&mut self, _: &GameState, _: &EngineDecisionRequest) -> Result<usize, EngineError> {
+        Ok(0)
+    }
+    fn choose_card_instance_ids(
+        &mut self,
+        _: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<Vec<String>, EngineError> {
+        match request.choice.as_ref() {
+            Some(DecisionChoice::CardSelection {
+                candidate_card_instance_ids,
+                ..
+            }) => Ok(candidate_card_instance_ids
+                .iter()
+                .take(1)
+                .cloned()
+                .collect()),
+            _ => Ok(Vec::new()),
+        }
+    }
+}
 
 fn search_for_land(engine: &mut GameEngine) -> Result<(), EngineError> {
     let spell = executable_rule("Test Search", "Sorcery", SEARCH_FOR_LAND, 0);
@@ -148,7 +185,7 @@ fn search_for_land(engine: &mut GameEngine) -> Result<(), EngineError> {
         &object,
         &mut BTreeMap::new(),
         &mut BTreeMap::new(),
-        &mut RandomAi::seeded(3),
+        &mut TakeFirstCard,
     )
 }
 
@@ -271,7 +308,7 @@ fn a_batch_event_set_the_event_never_recorded_is_refused() {
 #[test]
 fn a_source_bound_collection_compares_with_the_source_value() {
     let rule = executable_rule(
-        "Test Champion",
+        "Lena, Selfless Champion",
         "Legendary Creature \u{2014} Human Knight",
         "Sacrifice Lena: Creatures you control with power less than Lena's power gain indestructible until end of turn.",
         0,

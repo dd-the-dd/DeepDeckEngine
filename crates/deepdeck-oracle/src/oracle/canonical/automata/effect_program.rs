@@ -1593,6 +1593,24 @@ fn complete_outcome_block(
         super::skip_balanced_parenthetical(cursor)?;
         return complete_outcome_block(cursor, block, name_links, name_failure, context);
     }
+    let mut block = block;
+    if super::token_characteristic_amendment_starts(
+        cursor,
+        super::last_program_action_mut(&mut block).as_deref(),
+    ) {
+        // CR 111.4: the sentence states abilities of the tokens the block's
+        // last sentence created, whatever wrapper gates that creation (`If
+        // you do, create ... tokens. Those tokens have ...`).
+        super::recognize_token_characteristic_amendment(
+            cursor,
+            super::last_program_action_mut(&mut block),
+        )?;
+        cursor.enter("program.token-characteristic-amendment.terminator");
+        if cursor.peek() == Some(".") {
+            cursor.consume(".")?;
+        }
+        return complete_outcome_block(cursor, block, name_links, name_failure, context);
+    }
     if super::type_retention_amendment_starts(cursor) {
         // CR 205.1b: the sentence amends the type change the block ends
         // with, whatever wrapper gates that change.

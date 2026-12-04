@@ -18,8 +18,9 @@
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     BooleanConditionNode, ConditionAtom, ConditionNumber, GrantedKeyword, LocalEffectNode,
-    ObjectPredicate, PermanentOperandNode, PlayerStateMeasure, ReferencedObjectConditionNode,
-    SentenceConditionNode, SentenceConditionalNode, recognize_effect_owned_keyword_list,
+    NumericExpression, ObjectPredicate, PermanentOperandNode, PlayerStateMeasure,
+    ReferencedObjectConditionNode, SentenceConditionNode, SentenceConditionalNode,
+    recognize_effect_owned_keyword_list,
 };
 
 /// One restated sentence: the gated grant and its rewritten condition.
@@ -184,6 +185,13 @@ fn substitute_number(
         }
         ConditionNumber::ControllerMeasure(measure) => {
             ConditionNumber::ControllerMeasure(substitute_measure(measure, from, to, occurrences)?)
+        }
+        // `a creature you control has flying`: the quantified state atom's
+        // count of permanents (CR 109.4).
+        ConditionNumber::Expression(NumericExpression::PermanentCount(count)) => {
+            let mut count = count.clone();
+            count.predicate = substitute_predicate(&count.predicate, from, to, occurrences)?;
+            ConditionNumber::Expression(NumericExpression::PermanentCount(count))
         }
         ConditionNumber::Expression(_) | ConditionNumber::ActionResultObjects(_) => return None,
     })

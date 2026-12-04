@@ -283,13 +283,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 2,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
           },
@@ -298,15 +298,6 @@
             "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "keyword.unsupported.equip",
-            "found": "equip"
           }
         ]
       }
@@ -1114,8 +1105,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 3,
         "abilities": [
           {
@@ -1132,18 +1123,9 @@
           },
           {
             "index": 2,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "activatedAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 2,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "activation.effect-sequence.complete",
-            "found": "Activate"
           }
         ]
       }

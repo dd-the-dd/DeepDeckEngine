@@ -7,11 +7,15 @@ use super::*;
 
 /// Runed Crown's shape, with a search that may skip the library and an
 /// outcome the in-automaton shuffle recipe does not claim.
-const SEARCHED_TEXT: &str = "When this creature enters, you may search your library for a basic land card and put it onto the battlefield tapped. If you search your library this way, you gain 2 life.";
+/// A searched library is shuffled only by a written instruction (CR
+/// 701.23a), here inside the same performed-search outcome.
+const SEARCHED_TEXT: &str = "When this creature enters, you may search your library for a basic land card and put it onto the battlefield tapped. If you search your library this way, you gain 2 life, then shuffle.";
 /// Lantern of Revealing's activated ability (CR 608.2c restated decline).
 const LANTERN_TEXT: &str = "{4}, {T}: Look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, you may put it on the bottom of your library.";
 
-/// Answers every optional-action choice with `self.0`; any other decision
+/// Answers every optional-action choice with `self.0`: an `optionalAction`
+/// option carrying `performOptionalAction`, or an `optionalEffects`
+/// confirmation (`Decline` against the action's label). Any other decision
 /// takes its first option.
 struct Perform(bool);
 impl DecisionProvider for Perform {
@@ -20,13 +24,28 @@ impl DecisionProvider for Perform {
         _: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<usize, EngineError> {
-        Ok(request
-            .options
-            .iter()
-            .position(|option| {
-                option.decisions.get("performOptionalAction") == Some(&Value::Bool(self.0))
-            })
-            .unwrap_or(0))
+        if let Some(index) = request.options.iter().position(|option| {
+            option.decisions.get("performOptionalAction") == Some(&Value::Bool(self.0))
+        }) {
+            return Ok(index);
+        }
+        let declines = |option: &LegalAction| {
+            option.label == "Decline"
+                || option
+                    .decisions
+                    .values()
+                    .any(|value| *value == serde_json::json!(["Decline"]))
+        };
+        let confirmation =
+            request.options.len() == 2 && request.options.iter().any(|option| declines(option));
+        Ok(match (confirmation, self.0) {
+            (true, perform) => request
+                .options
+                .iter()
+                .position(|option| declines(option) != perform)
+                .unwrap_or(0),
+            (false, _) => 0,
+        })
     }
 }
 

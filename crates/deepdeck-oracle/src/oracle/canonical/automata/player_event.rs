@@ -1593,7 +1593,7 @@ pub(in crate::oracle::canonical) fn recognize_player_attack_declaration(
         .find(|(_, raw)| *raw == ",")
         .map(|(offset, _)| cursor.position() + offset);
     let mut attackers = match boundary {
-        Some(boundary) => cursor.bounded(boundary, recognize_quantified_event_subject)?,
+        Some(boundary) => cursor.limited(boundary, recognize_quantified_event_subject)?,
         None => recognize_quantified_event_subject(cursor)?,
     };
     cursor.enter("event.attack-declaration.attackers");

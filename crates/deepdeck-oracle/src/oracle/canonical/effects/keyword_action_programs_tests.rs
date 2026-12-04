@@ -195,9 +195,18 @@ fn unsupported_keyword_action_variants_fail_explicitly() {
         "Creature - Ouphe",
         "Whenever this creature attacks, blight X, where X is the number of opponents you have.",
     );
-    // The exile-until threshold of discover is a literal.
-    unsupported(
+}
+
+#[test]
+fn a_discover_threshold_defined_by_where_x_reads_its_bound_value() {
+    // The defined X is bound before the discover and its exile-until
+    // threshold reads that value (CR 701.57a, 107.3).
+    let kinds = canonical_kinds(
         "Creature - Dinosaur",
         "When this creature enters, discover X, where X is the number of creatures you control.",
+    );
+    assert!(
+        kinds.iter().any(|kind| kind == "countPermanents"),
+        "{kinds:?}"
     );
 }

@@ -1437,12 +1437,24 @@ fn lower_local_effect_sequence_with_collections(
                 let enclosing_objects = collections.enter_nested_object_scope(
                     &[target_bindings.as_slice(), card_target_bindings.as_slice()].concat(),
                 );
+                // A search of the `you may` sentence is shuffled by a later
+                // instruction of the enclosing sentence group too (`you may
+                // search ... . If you search your library this way, shuffle.`,
+                // CR 701.23a).
+                let outer_later_shuffles = collections.later_step_shuffles_library();
+                collections.set_later_step_shuffles_library(
+                    outer_later_shuffles
+                        || sequence.effects[effect_index + 1..]
+                            .iter()
+                            .any(super::library_search_move::effect_shuffles_a_library),
+                );
                 let lowered = lower_local_effect_sequence_with_collections(
                     cursor,
                     body,
                     context,
                     collections,
                 );
+                collections.set_later_step_shuffles_library(outer_later_shuffles);
                 collections.leave_nested_object_scope(enclosing_objects);
                 let mut lowered = lowered?;
                 // `you may choose a card type. If you do, ...`: the type the

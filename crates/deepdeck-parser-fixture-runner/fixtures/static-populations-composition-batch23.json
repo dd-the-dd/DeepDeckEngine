@@ -34,7 +34,7 @@
               },
               {
                 "pointer": "",
-                "contains": "\"keyword\":\"first strike\""
+                "contains": "\"keyword\":\"firstStrike\""
               },
               {
                 "pointer": "",
@@ -281,7 +281,7 @@
             "ruleAssertions": [
               {
                 "pointer": "",
-                "contains": "\"keyword\":\"flying\""
+                "contains": "{\"kind\":\"hasKeyword\",\"value\":\"flying\"}"
               },
               {
                 "pointer": "",

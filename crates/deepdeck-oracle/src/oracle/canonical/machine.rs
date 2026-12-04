@@ -455,6 +455,27 @@ impl<'a> OracleTokenCursor<'a> {
         }
     }
 
+    /// Run a transactional child that cannot see past `end`, without
+    /// requiring it to reach `end`: the child stops at its own boundary
+    /// inside the view and the parent continues from there with the full
+    /// token stream. Indices/spans stay absolute.
+    pub fn limited<T>(
+        &mut self,
+        end: usize,
+        child: impl FnOnce(&mut Self) -> MachineResult<T>,
+    ) -> MachineResult<T> {
+        self.require(
+            end >= self.position && end <= self.tokens.len(),
+            "a valid limited child token range",
+        )?;
+        let mut trial = self.clone();
+        trial.tokens = &self.tokens[..end];
+        let value = child(&mut trial)?;
+        trial.tokens = self.tokens;
+        *self = trial;
+        Ok(value)
+    }
+
     /// Run a transactional child over a bounded view of the original tokens.
     /// Indices/spans stay absolute; no text or lexical entities are recreated.
     pub fn bounded<T>(
