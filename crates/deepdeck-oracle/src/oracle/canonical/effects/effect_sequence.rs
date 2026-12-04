@@ -4210,6 +4210,9 @@ fn lower_local_effect_sequence_with_collections(
     })?;
     // `If you can't` after an instruction of N > 1 objects (CR 609.3).
     action_performance::require_full_performance(&mut effects);
+    collections
+        .refuse_shadowed_battlefield_reader(cursor, &effects)
+        .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
     if effects.iter().any(super::creates_tokens) {
         collections.note_created_tokens();
     }
@@ -4390,7 +4393,12 @@ impl ConditionalScopes {
                     }
                     collections.restore_scope(&merged);
                 } else if !collections.same_scope(reference) || !collections.same_scope(before) {
-                    if !collections.observes_cards()
+                    if collections.keep_common_observation(&[reference, before]) {
+                        // Every path kept the observed cards (`If it's a
+                        // creature card, you may reveal it and put it into
+                        // your hand.`): only one path's own action facts
+                        // are no longer proved (CR 608.2c).
+                    } else if !collections.observes_cards()
                         && before.observes_cards()
                         && (std::ptr::eq(reference, before) || !reference.observes_cards())
                     {
