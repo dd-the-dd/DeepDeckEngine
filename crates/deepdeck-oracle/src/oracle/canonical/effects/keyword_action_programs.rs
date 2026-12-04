@@ -819,6 +819,19 @@ pub(in crate::oracle::canonical) fn lower_controller_keyword_action(
             Err("the two zones of an exchange (CR 701.12a)".to_string())
         }
         ControllerKeywordAction::CommandZone(action) => Ok(vec![lower_command_zone_action(action)]),
+        // CR 701.51a, 701.52a, 702.159b: one primitive of the Attraction
+        // domain each; the acting player is the ability's controller.
+        ControllerKeywordAction::Attraction(AttractionKeywordAction::Open) => Ok(vec![json!({
+            "kind": "openAttractions",
+            "player": controller(),
+            "count": quantity.ok_or("an opened Attraction count (CR 701.51a)")?,
+        })]),
+        ControllerKeywordAction::Attraction(AttractionKeywordAction::RollToVisit) => Ok(vec![
+            json!({ "kind": "rollToVisitAttractions", "player": controller() }),
+        ]),
+        ControllerKeywordAction::Attraction(AttractionKeywordAction::ClaimPrize) => Ok(vec![
+            json!({ "kind": "claimAttractionPrize", "attraction": self_ref() }),
+        ]),
         // CR 723.1: one turn-structure action of the turn domain.
         ControllerKeywordAction::EndTurn => Ok(vec![json!({ "kind": "endTurn" })]),
     }

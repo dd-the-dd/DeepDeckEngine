@@ -178,3 +178,23 @@ fn valid_parts_reach_the_same_oracle_automata_with_their_own_context() {
         assert_eq!(ability.rule.unwrap()["effects"][0]["kind"], "drawCards");
     }
 }
+
+/// CR 718.1: the Attraction face class is the Artifact type with the
+/// Attraction subtype; a same-named word elsewhere on the type line is not
+/// one. The lights are printing data and never part of the plan.
+#[test]
+fn attraction_faces_are_typed_from_the_subtype_words() {
+    for (type_line, expected) in [
+        ("Artifact \u{2014} Attraction", true),
+        ("Legendary Artifact \u{2014} Attraction", true),
+        ("Artifact", false),
+        ("Creature \u{2014} Attraction", false),
+        ("Artifact \u{2014} Equipment", false),
+    ] {
+        assert_eq!(attraction_face(type_line), expected, "{type_line}");
+        let mut probe = request(None, &[]);
+        probe.type_line = type_line.to_string();
+        let plan = plan_card_structure(&probe).expect("a single-part plan");
+        assert_eq!(plan.attraction_face, expected, "{type_line}");
+    }
+}

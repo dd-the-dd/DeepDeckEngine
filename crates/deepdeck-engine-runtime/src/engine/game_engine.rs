@@ -266,6 +266,7 @@ impl GameEngine {
             card_source: definition_source::process_card_source().clone(),
         };
         engine.setup_command_zone_variants(&setup.players);
+        engine.setup_attraction_decks(&setup.players);
         engine.admit_initial_object_identities()?;
         Ok(engine)
     }

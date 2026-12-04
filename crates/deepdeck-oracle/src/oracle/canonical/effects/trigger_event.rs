@@ -3084,7 +3084,11 @@ fn lower_fixed_player_event(
             | PlayerEventAction::RingTempted
             | PlayerEventAction::MillCard
             | PlayerEventAction::LoseGame
-            | PlayerEventAction::ShuffleLibrary,
+            | PlayerEventAction::ShuffleLibrary
+            | PlayerEventAction::OpenAttraction
+            | PlayerEventAction::RollToVisitAttractions
+            | PlayerEventAction::VisitAttraction
+            | PlayerEventAction::ClaimAttractionPrize,
             _,
         ) => unreachable!(
             "lowered by the received-damage, action-union, action-frame or outcome branches"
