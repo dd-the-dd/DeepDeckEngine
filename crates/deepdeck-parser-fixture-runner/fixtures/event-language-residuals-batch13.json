@@ -792,12 +792,12 @@
       }
     },
     {
-      "id": "near-miss-opponent-loses-the-game-is-an-engine-gap",
+      "id": "near-miss-you-shuffle-your-library-is-an-engine-gap",
       "request": {
         "cardName": "Event Residual Near Miss",
         "typeLine": "Enchantment",
         "manaCost": "{2}",
-        "oracleText": "Whenever an opponent loses the game, draw a card.",
+        "oracleText": "Whenever you shuffle your library, draw a card.",
         "layout": "normal",
         "faces": []
       },

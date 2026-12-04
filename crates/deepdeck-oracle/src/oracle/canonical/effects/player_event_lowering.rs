@@ -20,6 +20,7 @@
 //! the Ring tempts PLAYER  ringTempted      CR 701.54a
 //! mill a CARD             cardMilled       CR 701.17 (where, one per card)
 //! mill one or more CARDS  cardsMilled      CR 701.17 (where, one per action)
+//! lose the game           playerLostGame   CR 104.3, 800.4a
 //! When CONDITION          stateConditionMet CR 603.8
 //! ```
 //!
@@ -168,14 +169,10 @@ pub(in crate::oracle::canonical) fn lower_player_lexicon_event(
                 "cardMilled"
             }
         }
-        // Recognized player actions whose occurrence no runtime matcher
+        // CR 104.3, 800.4a: published once per eliminated player.
+        PlayerEventAction::LoseGame => "playerLostGame",
+        // A recognized player action whose occurrence no runtime matcher
         // publishes yet: the read event is an engine gap, never dropped.
-        PlayerEventAction::LoseGame => {
-            return Some(Err(outcome_engine_gap(
-                cursor,
-                "an engine event matcher for a player losing the game",
-            )));
-        }
         PlayerEventAction::ShuffleLibrary => {
             return Some(Err(outcome_engine_gap(
                 cursor,

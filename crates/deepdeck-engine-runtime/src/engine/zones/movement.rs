@@ -483,6 +483,7 @@ impl GameEngine {
     pub(in crate::engine) fn handle_attachment_target_left(&mut self, instance_id: &str) {
         self.restore_stored_copy_aura(instance_id);
         let mut auras = Vec::new();
+        let mut unattached = Vec::new();
         for player in &mut self.state.players {
             for attachment in &mut player.battlefield {
                 if attachment.attached_to.as_deref() != Some(instance_id) {
@@ -490,6 +491,7 @@ impl GameEngine {
                 }
                 if attachment.flags.remove("bestowedAura").unwrap_or(false) {
                     attachment.attached_to = None;
+                    unattached.push(attachment.instance_id.clone());
                     if let Some(original_type_line) = attachment
                         .definition
                         .printed_rules()
@@ -514,8 +516,14 @@ impl GameEngine {
                     auras.push(attachment.instance_id.clone());
                 } else {
                     attachment.attached_to = None;
+                    unattached.push(attachment.instance_id.clone());
                 }
             }
+        }
+        // CR 301.5c: an Equipment or bestowed Aura stays on the battlefield
+        // unattached from the permanent that left.
+        for attachment_id in unattached {
+            self.publish_attachment_changed(&attachment_id, Some(instance_id), None);
         }
         for aura_id in auras {
             if let Err(error) = self.move_permanent_to_graveyard(&aura_id, "unattachedAura") {

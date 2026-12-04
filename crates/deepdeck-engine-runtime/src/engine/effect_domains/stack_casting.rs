@@ -302,6 +302,10 @@ impl GameEngine {
                         if attachment_id == instance_id || !attachable {
                             continue;
                         }
+                        let previous_host = self.state.players[player_index].battlefield
+                            [card_index]
+                            .attached_to
+                            .clone();
                         self.state.players[player_index].battlefield[card_index].attached_to =
                             Some(instance_id.clone());
                         self.record_event(
@@ -309,6 +313,12 @@ impl GameEngine {
                             Some(stack_object.controller.clone()),
                             Some(attachment_id.clone()),
                             json!({ "attachedTo": instance_id }),
+                        );
+                        // CR 701.3a, 701.3c: the attachment states it changed.
+                        self.publish_attachment_changed(
+                            &attachment_id,
+                            previous_host.as_deref(),
+                            Some(&instance_id),
                         );
                         self.apply_stored_copy_aura(&attachment_id);
                         attached_ids.push(attachment_id);

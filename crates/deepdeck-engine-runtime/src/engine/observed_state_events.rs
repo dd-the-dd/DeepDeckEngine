@@ -23,6 +23,22 @@
 //! tapped (CR 701.26a): a permanent that enters the battlefield tapped never
 //! became tapped, so the entry paths publish nothing here. Each observer
 //! binds the observed permanent as the triggering permanent.
+//!
+//! The source's own attachment and crew states are published here too:
+//!
+//! ```json
+//! {"kind": "permanentAttached" | "permanentUnattached",
+//!  "object": {"kind": "self"}, "host": {"where": FILTER}}
+//! {"kind": "permanentCrewed", "object": {"kind": "self"}}
+//! ```
+//!
+//! An attachment becomes attached to a permanent when an effect attaches it
+//! or an Aura spell resolves attached to it (CR 701.3a, 303.4f), and becomes
+//! unattached from it when an effect attaches it elsewhere or unattaches it,
+//! when that permanent leaves the battlefield, or when the attachment itself
+//! leaves while attached (CR 701.3c-d, 301.5c). The permanent is bound as the
+//! triggering permanent (`that permanent`). A Vehicle becomes crewed when
+//! one of its crew abilities resolves (CR 702.122c).
 use super::*;
 
 const OBJECT_FIELDS: [&str; 4] = ["kind", "controller", "where", "excludeSource"];
@@ -60,6 +76,9 @@ pub(super) fn observed_state_event_supported(event: &Value) -> Option<bool> {
                     && observed_object_supported(&event["object"]),
             )
         }
+        Some("permanentAttached" | "permanentUnattached" | "permanentCrewed") => {
+            source_state_change_event_supported(event)
+        }
         Some("abilityPerformed") if event.get("object").is_some() => Some(
             only_fields(event, &["kind", "abilityId", "player", "object"])
                 && event["abilityId"]
@@ -68,6 +87,24 @@ pub(super) fn observed_state_event_supported(event: &Value) -> Option<bool> {
                 && player_action_events::event_player_reference_supported(&event["player"])
                 && observed_object_supported(&event["object"]),
         ),
+        _ => None,
+    }
+}
+
+/// Support of the source's own attachment or crew state event: `Some` for
+/// those kinds, `None` for any other event.
+pub(super) fn source_state_change_event_supported(event: &Value) -> Option<bool> {
+    let self_object = || value_kind(&event["object"]) == Some("self");
+    match value_kind(event)? {
+        "permanentAttached" | "permanentUnattached" => Some(
+            only_fields(event, &["kind", "object", "host"])
+                && self_object()
+                && event.get("host").is_none_or(|host| {
+                    only_fields(host, &["where"])
+                        && host.get("where").is_some_and(permanent_filter_supported)
+                }),
+        ),
+        "permanentCrewed" => Some(only_fields(event, &["kind", "object"]) && self_object()),
         _ => None,
     }
 }
@@ -207,6 +244,130 @@ impl GameEngine {
             })
     }
 
+    /// The source's own rules observing `kind` (an attachment or crew
+    /// state) whose `host` filter, when written, holds for `host`. A host
+    /// that is no longer on the battlefield answers no filter.
+    fn source_state_rules(
+        &self,
+        source: &CardInstance,
+        kind: &str,
+        host: Option<&CardInstance>,
+    ) -> Vec<Value> {
+        self.effective_rules(source)
+            .iter()
+            .filter(|rule| {
+                triggered_rule_supported(rule)
+                    && triggered_event_variants(&rule["event"])
+                        .iter()
+                        .any(|event| {
+                            value_kind(event) == Some(kind)
+                                && value_kind(&event["object"]) == Some("self")
+                                && event["host"].get("where").is_none_or(|filter| {
+                                    host.is_some_and(|host| {
+                                        self.permanent_matches_effective_filter(host, filter)
+                                    })
+                                })
+                        })
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// `attachment` became attached to (`attached`) or unattached from the
+    /// permanent `host_id` (CR 701.3). The attachment's own rules trigger
+    /// with that permanent bound; `attachment` may be the last known
+    /// information of an attachment that left the battlefield.
+    fn publish_source_attachment_state(
+        &mut self,
+        attachment: &CardInstance,
+        attached: bool,
+        host_id: &str,
+    ) {
+        let host = self.battlefield_permanent(host_id);
+        let kind = if attached {
+            "permanentAttached"
+        } else {
+            "permanentUnattached"
+        };
+        let rules = self.source_state_rules(attachment, kind, host.as_ref());
+        let mut decisions = BTreeMap::from([(
+            "triggeringPermanentId".to_string(),
+            Value::String(host_id.to_string()),
+        )]);
+        if let Some(host) = &host {
+            decisions.insert(
+                "triggeringPermanentController".to_string(),
+                Value::String(host.controller.clone()),
+            );
+        }
+        // A departed attachment's look-back rules are those it had as it
+        // left; a live one's are filtered by their activity conditions.
+        let live = self
+            .battlefield_permanent(&attachment.instance_id)
+            .is_some();
+        for rule in rules {
+            if live && !self.rule_active_for_source(attachment, &rule) {
+                continue;
+            }
+            self.put_triggered_ability_on_stack_with_decisions(attachment, rule, decisions.clone());
+            if self.check_quantity_failure().is_err() {
+                return;
+            }
+        }
+    }
+
+    /// The battlefield attachment `attachment_id` moved from the permanent
+    /// `from` to the permanent `to` (either may be absent). Attaching an
+    /// object to the permanent it is already attached to does nothing (CR
+    /// 701.3b): no state changes, so nothing is published.
+    pub(super) fn publish_attachment_changed(
+        &mut self,
+        attachment_id: &str,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) {
+        if from == to {
+            return;
+        }
+        let Some(attachment) = self.battlefield_permanent(attachment_id) else {
+            return;
+        };
+        if let Some(from) = from {
+            self.publish_source_attachment_state(&attachment, false, from);
+            if self.check_quantity_failure().is_err() {
+                return;
+            }
+        }
+        if let Some(to) = to {
+            self.publish_source_attachment_state(&attachment, true, to);
+        }
+    }
+
+    /// An attachment left the battlefield while attached (`left` is its last
+    /// known information): it became unattached from that permanent (CR
+    /// 301.5c, 603.10a look-back).
+    pub(super) fn publish_departed_attachment_unattached(&mut self, left: &CardInstance) {
+        if let Some(host_id) = left.attached_to.clone() {
+            self.publish_source_attachment_state(left, false, &host_id);
+        }
+    }
+
+    /// A crew ability of the Vehicle `vehicle_id` resolved (CR 702.122c).
+    pub(super) fn publish_source_crewed(&mut self, vehicle_id: &str) {
+        let Some(vehicle) = self.battlefield_permanent(vehicle_id) else {
+            return;
+        };
+        for rule in self.source_state_rules(&vehicle, "permanentCrewed", None) {
+            if !self.rule_active_for_source(&vehicle, &rule) {
+                continue;
+            }
+            self.put_triggered_ability_on_stack_with_decisions(&vehicle, rule, BTreeMap::new());
+            if self.check_quantity_failure().is_err() {
+                return;
+            }
+        }
+    }
+
     /// An untapped permanent became tapped (CR 701.26a).
     pub(super) fn publish_observed_permanent_tapped(&mut self, tapped: &CardInstance) {
         self.publish_observed_state(ObservedState::Tapped, tapped);
@@ -244,3 +405,7 @@ impl GameEngine {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "event_language_verbs_tests.rs"]
+mod event_language_verbs_tests;

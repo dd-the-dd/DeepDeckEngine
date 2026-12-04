@@ -571,6 +571,9 @@ impl GameEngine {
         captured_power: Option<i32>,
     ) {
         self.restore_departure_linked_copies(&left.instance_id);
+        // CR 301.5c: an attachment that leaves while attached becomes
+        // unattached from its host (look-back on its own abilities).
+        self.publish_departed_attachment_unattached(left);
         let sources = captured;
         let departure_power = captured_power.unwrap_or_else(|| self.current_power(left));
         let mut decisions = BTreeMap::from([

@@ -59,6 +59,8 @@ impl GameEngine {
                 Some(instance_id.clone()),
                 json!({ "from": host }),
             );
+            // CR 701.3d: the attachment became unattached from its host.
+            self.publish_attachment_changed(&instance_id, Some(&host), None);
         }
         Ok(true)
     }
