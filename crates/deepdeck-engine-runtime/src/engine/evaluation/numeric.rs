@@ -848,3 +848,7 @@ impl GameEngine {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "bound_set_numeric_tests.rs"]
+mod bound_set_numeric_tests;
