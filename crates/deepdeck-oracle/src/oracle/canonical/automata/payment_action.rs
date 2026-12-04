@@ -26,6 +26,8 @@
 //! CostQuantity  := Quantity | ChosenRange       (`quantity_slot.rs`: `any
 //!                  number of`, `one or more`, `up to N`, a number the payer
 //!                  chooses while paying, CR 601.2h)
+//!                | "all"   (sacrifice, exile, return: every payable object,
+//!                           both bounds the payable count)
 //! ```
 //!
 //! The quantity slot is the shared numeric atom: a literal or the variable X.
@@ -64,6 +66,7 @@ use super::{
     recognize_cost_quantity, recognize_counter_name, recognize_mana_cost, recognize_object_query,
     recognize_pay_life_cost_with_verb, recognize_player_counter_payment,
     recognize_search_card_selector, recognize_source_reference, recognize_tap_self_cost,
+    recognize_universal_cost_quantity,
 };
 
 /// One ordinary action read in a cost section.
@@ -960,9 +963,21 @@ fn recognize_chosen_objects(
     let another = cursor
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("another"));
+    // `sacrifice all lands you control`, `exile all cards from your
+    // graveyard`: every payable object, a number the operand fixes. A
+    // tap/untap status is not part of the payable count, so those verbs
+    // keep `all` to their own grammar.
+    let universal = matches!(
+        verb,
+        PaymentVerb::Sacrifice | PaymentVerb::Exile | PaymentVerb::Return
+    ) && cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("all"));
     let count = if another {
         cursor.consume("another")?;
         CostQuantity::Exactly(NumericAtom::Integer(1))
+    } else if universal {
+        recognize_universal_cost_quantity(cursor)?
     } else {
         recognize_cost_quantity(
             cursor,

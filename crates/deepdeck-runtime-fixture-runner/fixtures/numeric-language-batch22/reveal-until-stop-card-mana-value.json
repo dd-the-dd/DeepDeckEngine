@@ -1,0 +1,118 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "numeric-language-batch22/reveal-until-stop-card-binds-the-matching-card",
+  "seed": 220101,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "kind": "revealFromTopUntilCount",
+        "zone": {
+          "kind": "library",
+          "player": {
+            "kind": "controllerOf",
+            "object": {
+              "kind": "self"
+            }
+          }
+        },
+        "count": {
+          "kind": "integer",
+          "value": 1
+        },
+        "where": {
+          "kind": "not",
+          "operand": {
+            "kind": "cardTypeContains",
+            "value": "Land"
+          }
+        },
+        "bind": "revealedCards",
+        "stopCardBind": "revealedCardsMatch"
+      },
+      {
+        "kind": "loseLife",
+        "player": {
+          "kind": "opponentsOf",
+          "player": {
+            "kind": "controllerOf",
+            "object": {
+              "kind": "self"
+            }
+          }
+        },
+        "amount": {
+          "kind": "manaValueOf",
+          "object": {
+            "kind": "singleBoundObject",
+            "binding": "revealedCardsMatch"
+          }
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Revealer",
+        "hand": [
+          {
+            "id": "reveal-probe",
+            "name": "Reveal Probe",
+            "typeLine": "Sorcery",
+            "manaCost": "{1}{R}"
+          }
+        ],
+        "library": [
+          {
+            "id": "land-a",
+            "name": "Test Land a",
+            "typeLine": "Land"
+          },
+          {
+            "id": "hit-three",
+            "name": "Hit Three",
+            "typeLine": "Creature — Test",
+            "manaCost": "{1}{R}{R}",
+            "power": "3",
+            "toughness": "3"
+          },
+          {
+            "id": "land-b",
+            "name": "Test Land b",
+            "typeLine": "Land"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "life": 20
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "reveal-probe"
+  },
+  "decisions": [],
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-1",
+      "equals": 17
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "library",
+      "definitionId": "hit-three",
+      "equals": true
+    }
+  ]
+}

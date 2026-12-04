@@ -1253,6 +1253,15 @@ pub(in crate::oracle::canonical) fn action_result_object(
             verb: CardCollectionVerb::Exiled,
             ..
         }) if *quantity == one => Some(result(predicate.clone(), Some(ActionResultVerb::Exiled))),
+        // `reveal cards from the top of your library until you reveal a
+        // nonland card`: the one matching card the reveal stopped at, still
+        // in the library (CR 701.20a).
+        LocalEffectNode::CardAction(CardActionNode::RevealUntil {
+            quantity,
+            predicate,
+            verb: CardCollectionVerb::Revealed,
+            ..
+        }) if *quantity == one => Some(result(predicate.clone(), Some(ActionResultVerb::Revealed))),
         // `manifest dread` / `manifest the top card of your library`: the
         // one card put onto the battlefield face down as a 2/2 creature (CR
         // 701.40a, 701.62a), still a permanent (`attach this Equipment to
