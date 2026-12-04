@@ -97,6 +97,10 @@ pub(in crate::oracle::canonical) enum SingularPlayerAction {
     /// `get(s) an emblem|a [N-time] boon with "..."` (CR 114.1): the acting
     /// player gets a rule object in the command zone (`emblem/rule_object.rs`).
     RuleObject(Box<super::RuleObjectGrantNode>),
+    /// `loses all unspent mana`, `loses all poison counters`, `exchange
+    /// life totals with ...`: the acting player's resource cell
+    /// (`player_resource_action.rs`).
+    Resource(super::PlayerResourceAction),
 }
 
 /// A player's own game-status change (`player_action.rs` cell of the
@@ -651,6 +655,7 @@ pub(in crate::oracle::canonical) fn try_recognize_player_action_with_object_ante
         || head.eq_ignore_ascii_case("venture")
         || head.eq_ignore_ascii_case("proliferate")
         || super::payment_instruction_starts(cursor, VerbAgreement::Base)
+        || super::player_resource_action_follows(cursor)
     {
         // Imperative mood: an instruction without a subject is performed by
         // the ability's controller (`Mill two cards.`). Draw keeps its
@@ -727,7 +732,11 @@ pub(in crate::oracle::canonical) fn try_recognize_player_action_with_object_ante
     // imperative; the fragment checks the subject's agreement.
     let is_pay = super::payment_instruction_starts(cursor, VerbAgreement::Base)
         || super::payment_instruction_starts(cursor, VerbAgreement::ThirdPersonSingular);
-    let claimed = is_counters
+    // `lose(s) all unspent mana|KIND counters`, `exchange ... life total(s)
+    // with ...`: every player subject; the cell checks the agreement.
+    let is_resource = super::player_resource_action_follows(cursor);
+    let claimed = is_resource
+        || is_counters
         || is_rule_object
         || is_pay
         || is_status
@@ -775,7 +784,8 @@ pub(in crate::oracle::canonical) fn try_recognize_player_action_with_object_ante
             || is_skip
             || is_prohibition
             || is_status
-            || is_pay)
+            || is_pay
+            || is_resource)
             && player.is_err())
     {
         cursor.rollback(checkpoint);
@@ -804,6 +814,20 @@ pub(in crate::oracle::canonical) fn try_recognize_player_action_with_object_ante
     } else {
         "their"
     };
+    if is_resource {
+        let frame = super::recognize_player_resource_fragment(
+            cursor,
+            form,
+            player,
+            binding,
+            antecedent,
+            context.frame.event_player,
+        )?;
+        return Ok(Some(PlayerActionNode {
+            player: frame.player,
+            action: SingularPlayerAction::Resource(frame.action),
+        }));
+    }
     let action = if is_rule_object {
         SingularPlayerAction::RuleObject(Box::new(super::recognize_rule_object_grant_fragment(
             cursor, form,

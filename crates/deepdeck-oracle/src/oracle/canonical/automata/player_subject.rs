@@ -55,6 +55,22 @@ pub(in crate::oracle::canonical) enum PlayerAnaphor {
     ThePlayer,
     /// `that opponent`: the same antecedent, which is an opponent.
     ThatOpponent,
+    /// `the chosen player`: the player an earlier instruction of the
+    /// program chose or declared (`Choose target opponent. ... Then the
+    /// chosen player loses X life`); never the event's player.
+    TheChosenPlayer,
+}
+
+impl PlayerAnaphor {
+    /// The written words of the anaphor.
+    pub(in crate::oracle::canonical) fn words(self) -> &'static [&'static str] {
+        match self {
+            Self::ThatPlayer => &["that", "player"],
+            Self::ThePlayer => &["the", "player"],
+            Self::ThatOpponent => &["that", "opponent"],
+            Self::TheChosenPlayer => &["the", "chosen", "player"],
+        }
+    }
 }
 
 /// The bound player anaphor at the cursor, if any. Lexical lookahead only;
@@ -71,6 +87,8 @@ pub(in crate::oracle::canonical) fn player_anaphor_at(
         Some(PlayerAnaphor::ThatPlayer)
     } else if word(0, "that") && word(1, "opponent") {
         Some(PlayerAnaphor::ThatOpponent)
+    } else if word(0, "the") && word(1, "chosen") && word(2, "player") {
+        Some(PlayerAnaphor::TheChosenPlayer)
     } else if word(0, "the")
         && word(1, "player")
         && !["who", "with", "whose", "that", "to", "on", "of"]
@@ -93,6 +111,16 @@ fn reclassify(token: &mut crate::oracle::model::RecognizedEntity, word: &str) {
         token.token_type = class.token_type;
     }
     token.raw = word.to_string();
+}
+
+/// The written token reclassified as `word` for a view of equal length and
+/// spans (`target opponent's` read by the declared-player reader as `target
+/// opponent`).
+pub(in crate::oracle::canonical::automata) fn reclassify_token(
+    token: &mut crate::oracle::model::RecognizedEntity,
+    word: &str,
+) {
+    reclassify(token, word);
 }
 
 /// `defending player` in an attack trigger (CR 506.2), resolved by the shared
@@ -271,6 +299,24 @@ pub(in crate::oracle::canonical::automata) fn recognize_player_effect_subject(
                 let at = cursor.position();
                 reclassify(&mut tokens[at], "that");
                 reclassify(&mut tokens[at + 1], "player");
+                let mut view = cursor.with_tokens(&tokens);
+                let reference = recognize_that_player(&mut view, &environment)?;
+                cursor.advance_to(view.position())?;
+                reference
+            }
+            // `the chosen player` names a program antecedent only: the
+            // shared resolver reads `chosen player` as `that player` over a
+            // view of the same tokens after the article.
+            PlayerAnaphor::TheChosenPlayer => {
+                cursor.enter("player-subject.chosen-player");
+                cursor.require(
+                    environment.player.is_some() || environment.player_target.is_some(),
+                    "a player an earlier instruction chose or declared for `the chosen player`",
+                )?;
+                cursor.consume("the")?;
+                let mut tokens = cursor.token_slice(0, usize::MAX).to_vec();
+                let at = cursor.position();
+                reclassify(&mut tokens[at], "that");
                 let mut view = cursor.with_tokens(&tokens);
                 let reference = recognize_that_player(&mut view, &environment)?;
                 cursor.advance_to(view.position())?;

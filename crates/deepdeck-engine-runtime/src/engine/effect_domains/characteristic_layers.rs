@@ -219,6 +219,7 @@ impl GameEngine {
                     CARD_TYPE_SET_MARKER
                         | COLOR_SET_MARKER
                         | BASE_POWER_TOUGHNESS_MARKER
+                        | super::player_choices::EXCHANGED_STAT_MARKER
                         | "subtypeSetModification"
                         | super::keyword_modification::KEYWORD_LOSS_MARKER
                 )

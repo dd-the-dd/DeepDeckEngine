@@ -367,6 +367,10 @@ impl GameEngine {
                     + permanent.power_modifier
             },
         );
+        // CR 701.12g: a power an exchange set in layer 7b.
+        let intrinsic = self
+            .exchanged_intrinsic_stat(permanent, "power")
+            .unwrap_or(intrinsic);
         intrinsic
             + self.static_power_toughness_bonus(permanent).0
             + reaver_bonus
@@ -393,6 +397,10 @@ impl GameEngine {
                     + permanent.toughness_modifier
             },
         );
+        // CR 701.12g: a toughness an exchange set in layer 7b.
+        let intrinsic = self
+            .exchanged_intrinsic_stat(permanent, "toughness")
+            .unwrap_or(intrinsic);
         intrinsic
             + self.static_power_toughness_bonus(permanent).1
             + reaver_bonus

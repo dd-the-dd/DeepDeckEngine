@@ -997,6 +997,13 @@ fn lower_local_effect_sequence_with_collections(
                         effects.push(lower_player_prohibition(*prohibition, lowered.player));
                         continue;
                     }
+                    // `loses all unspent mana`, `exchange life totals with
+                    // ...`: `player_resource_lowering.rs`.
+                    SingularPlayerAction::Resource(resource) => {
+                        cursor.enter("lower.player-action.resource");
+                        effects.push(lower_player_resource_action(resource, lowered.player));
+                        continue;
+                    }
                     SingularPlayerAction::Status(status) => {
                         cursor.enter("lower.player-action.status");
                         effects.extend(

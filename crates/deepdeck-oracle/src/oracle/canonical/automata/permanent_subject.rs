@@ -437,6 +437,7 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
             | super::SingularPlayerAction::Skip(_)
             | super::SingularPlayerAction::Prohibition(_)
             | super::SingularPlayerAction::Status(_)
+            | super::SingularPlayerAction::Resource(_)
             | super::SingularPlayerAction::SetLifeTotal(_)
             | super::SingularPlayerAction::Pay(_)
             | super::SingularPlayerAction::RuleObject(_) => previous,

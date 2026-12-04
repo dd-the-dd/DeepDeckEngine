@@ -149,6 +149,7 @@ fn in_slice(sequence: &EffectSequenceNode, nested: bool) -> bool {
             | SingularPlayerAction::Skip(_)
             | SingularPlayerAction::Prohibition(_)
             | SingularPlayerAction::Status(_)
+            | SingularPlayerAction::Resource(_)
             | SingularPlayerAction::Pay(_)
             | SingularPlayerAction::RuleObject(_)
             | SingularPlayerAction::ReferencedCards { .. } => false,

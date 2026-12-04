@@ -30,6 +30,7 @@ mod payments;
 mod permanent_movement;
 
 mod combat_removal;
+pub(super) mod player_choices;
 pub(super) mod player_designations;
 mod player_status;
 mod reflexive_cost_transactions;
@@ -110,6 +111,8 @@ enum Domain {
     StackObjectRules,
     /// Planechase and Archenemy actions (`engine::command_zone`).
     CommandZone,
+    /// Player resources and exchanges (`player_choices.rs`).
+    PlayerChoices,
 }
 
 fn domain(effect: &Value) -> Option<Domain> {
@@ -365,6 +368,12 @@ fn domain(effect: &Value) -> Option<Domain> {
         Some("addMana" | "addFixedManaSymbols") => Some(Domain::Mana),
         Some("planeswalk" | "abandonScheme" | "setSchemeInMotion") => Some(Domain::CommandZone),
         Some(
+            "loseUnspentMana"
+            | "removeAllPlayerCounters"
+            | "exchangeLifeTotals"
+            | "exchangeLifeTotalWithStat",
+        ) => Some(Domain::PlayerChoices),
+        Some(
             "castAnyNumber"
             | "castParadigmCopy"
             | "attachPermanent"
@@ -426,6 +435,7 @@ pub(super) fn effect_domain_supported(effect: &Value) -> Option<bool> {
         Domain::StackCopying => stack_copying::supports_effect(effect),
         Domain::StackObjectRules => stack_object_rules::supports_effect(effect),
         Domain::CommandZone => command_zone::supports_effect(effect),
+        Domain::PlayerChoices => player_choices::supports_effect(effect),
     }
 }
 
@@ -742,6 +752,14 @@ impl GameEngine {
                 provider,
             ),
             Domain::CommandZone => self.execute_command_zone_effect(effect, stack_object),
+            Domain::PlayerChoices => self.execute_player_choices_domain(
+                effect,
+                next_effect,
+                stack_object,
+                bindings,
+                decisions,
+                provider,
+            ),
         }
     }
 }
