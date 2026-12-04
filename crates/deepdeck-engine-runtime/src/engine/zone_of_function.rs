@@ -197,6 +197,11 @@ pub(super) fn trigger_zone_observed(rule: &Value) -> bool {
 /// from `zone`: a supported triggered rule whose zone of function is that
 /// zone, with its metadata read off the battlefield.
 pub(super) fn card_zone_trigger_rule(rule: &Value, zone: &str) -> bool {
+    // A commander's eminence rule also functions from the command zone
+    // (`card_zone_observers`).
+    if zone == "commandZone" && card_zone_observers::command_zone_eminence_rule(rule) {
+        return true;
+    }
     functions_only_off_battlefield(rule)
         && trigger_zone_of_function(rule).functions_in(zone)
         && triggered_rule_supported(rule)
@@ -353,7 +358,7 @@ impl GameEngine {
         observes: impl Fn(&CardInstance, &str, &Value) -> bool,
     ) -> Vec<(CardInstance, Value)> {
         let mut triggers = Vec::new();
-        for (source, zone) in self.graveyard_trigger_sources() {
+        for (source, zone) in self.card_zone_observer_sources() {
             for rule in
                 source.definition.printed_rules().iter().filter(|rule| {
                     card_zone_trigger_rule(rule, zone) && observes(&source, zone, *rule)
@@ -369,7 +374,7 @@ impl GameEngine {
     /// function from the zone it is in, for a publication routine that
     /// walks its observers with their rules (CR 113.6).
     pub(super) fn card_zone_observer_rules(&self) -> Vec<(CardInstance, Vec<Value>)> {
-        self.graveyard_trigger_sources()
+        self.card_zone_observer_sources()
             .into_iter()
             .map(|(source, zone)| {
                 let rules = source
@@ -389,7 +394,7 @@ impl GameEngine {
     /// event: a command-zone card always (it never moves in the event), a
     /// graveyard card only if the event's observer frame holds it.
     fn card_zone_observer_present(&self, zone: &str, instance_id: &str) -> bool {
-        zone == "commandZone" || self.graveyard_observer_in_frame(instance_id)
+        matches!(zone, "commandZone" | "exile") || self.graveyard_observer_in_frame(instance_id)
     }
 
     /// Look-back departure observers outside the battlefield (`Whenever a

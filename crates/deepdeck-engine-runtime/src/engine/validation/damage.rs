@@ -23,6 +23,11 @@ pub(in super::super) fn damage_effect_supported(effect: &Value) -> Option<bool> 
                         &effect["recipient"],
                     )
                     || player_reference_supported(&effect["recipient"])
+                    // `each of those creatures` of a batch event, or the
+                    // permanents an earlier instruction bound (CR 603.2c).
+                    || super::super::effect_domains::event_object_set::named_permanent_set_reference(
+                        &effect["recipient"],
+                    )
                     // The source itself, while it is the same permanent.
                     || value_kind(&effect["recipient"]) == Some("self")
                     || (value_kind(&effect["recipient"]) == Some("eachPermanent")

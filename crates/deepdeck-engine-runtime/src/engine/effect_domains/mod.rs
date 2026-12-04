@@ -30,12 +30,15 @@ mod payments;
 mod permanent_movement;
 
 mod combat_removal;
+pub(in crate::engine) mod event_object_set;
 pub(super) mod player_choices;
 pub(super) mod player_designations;
 mod player_status;
 mod reflexive_cost_transactions;
 mod room_doors;
 mod rules_permissions;
+pub(in crate::engine) mod search_prohibition;
+mod source_bound_collections;
 
 mod stack_casting;
 mod stack_copying;
@@ -408,6 +411,13 @@ fn domain(effect: &Value) -> Option<Domain> {
 }
 
 pub(super) fn effect_domain_supported(effect: &Value) -> Option<bool> {
+    // A collection compared with the source is checked as the domain runs
+    // it: with the source's value bound (`source_bound_collections`).
+    if source_bound_collections::has_source_bound_collection(effect) {
+        return effect_domain_supported(&source_bound_collections::with_placeholder_collections(
+            effect,
+        ));
+    }
     match domain(effect)? {
         Domain::Control => control::supports_effect(effect),
         Domain::Payments => payments::supports_effect(effect),
@@ -467,6 +477,17 @@ impl GameEngine {
         let Some(domain) = domain(effect) else {
             return Ok(false);
         };
+        if source_bound_collections::has_source_bound_collection(effect) {
+            let bound = self.bind_source_bound_collections(effect, stack_object)?;
+            return self.execute_effect_domain(
+                &bound,
+                next_effect,
+                stack_object,
+                bindings,
+                decisions,
+                provider,
+            );
+        }
         match domain {
             Domain::Control => self.execute_control_domain(
                 effect,

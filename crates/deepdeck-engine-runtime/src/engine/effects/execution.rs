@@ -18,8 +18,13 @@ impl GameEngine {
         let bound_effects = action_result_readers::bind_instruction_tree(effects);
         let effects: &[Value] = &bound_effects;
         self.drain_linked_exile_returns(provider)?;
+        let prohibited_searches =
+            self.prohibited_library_search_choices(effects, stack_object, bindings);
         for (index, effect) in effects.iter().enumerate() {
             self.check_quantity_failure()?;
+            if self.skip_prohibited_search_instruction(effect, &prohibited_searches, decisions) {
+                continue;
+            }
             let event_count_before = self.state.events.len();
             let libraries_before = self
                 .state
