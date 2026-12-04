@@ -432,7 +432,7 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
             | super::SingularPlayerAction::ReferencedCards { .. } => Local(None),
             // A hand action changes no permanent: the subject antecedent stays.
             super::SingularPlayerAction::Hand(_)
-            | super::SingularPlayerAction::ExtraTurn
+            | super::SingularPlayerAction::ExtraTurn(_)
             | super::SingularPlayerAction::Designation(_)
             | super::SingularPlayerAction::Skip(_)
             | super::SingularPlayerAction::Prohibition(_)

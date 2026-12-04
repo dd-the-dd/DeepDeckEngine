@@ -836,9 +836,25 @@ pub(in crate::oracle::canonical) fn recognize_possessed_permanent(
             other => PermanentOperandNode::BoundReference(other),
         });
     }
+    if let Some(end) = super::numeric_object_property::possessive_source_name_end(cursor) {
+        // `NAME's` (CR 201.5): the source named by its own printed name in
+        // the genitive, the same object `this creature's` names.
+        cursor.enter("effect.possessed-permanent.source-name");
+        cursor.require(
+            context.source.is_some()
+                || context
+                    .activation_source_availability
+                    .names_battlefield_source(),
+            "a proven permanent-source context for the source's own name",
+        )?;
+        cursor.advance_to(end)?;
+        return Ok(PermanentOperandNode::Reference(
+            LocalObjectReference::SourceSelf,
+        ));
+    }
     cursor.require(
         matches!(head.as_str(), "this" | "target" | "each"),
-        "`its`, `this NOUN's`, `target NOUN's` or `each NOUN's`",
+        "`its`, `NAME's`, `this NOUN's`, `target NOUN's` or `each NOUN's`",
     )?;
     let determiner = head;
     cursor.consume(&determiner)?;

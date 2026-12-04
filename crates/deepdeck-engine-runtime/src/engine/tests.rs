@@ -20770,3 +20770,6 @@ mod observed_collections_b18_runtime;
 
 #[path = "tests/stack_object_subjects_runtime.rs"]
 mod stack_object_subjects_runtime;
+
+#[path = "tests/clause_subject_verb_cells_b19_runtime.rs"]
+mod clause_subject_verb_cells_b19_runtime;

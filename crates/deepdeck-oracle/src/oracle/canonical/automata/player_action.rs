@@ -71,9 +71,10 @@ pub(in crate::oracle::canonical) enum SingularPlayerAction {
     /// `scries N` (CR 701.22a): the acting player looks at the top N cards
     /// of their library and orders them on the top and bottom.
     Scry(NumericExpression),
-    /// `takes an extra turn after this one` (CR 500.7): the acting player
-    /// takes the next turn after the current one.
-    ExtraTurn,
+    /// `takes an extra turn after this one` / `takes two extra turns after
+    /// this one` (CR 500.7): the acting player takes that many turns
+    /// directly after the current one. The count is a written literal.
+    ExtraTurn(ExtraTurnCount),
     /// `becomes the monarch` / `takes the initiative` / `the Ring tempts
     /// you`: the acting player's designation (`player_designation.rs`).
     Designation(super::PlayerDesignationAction),
@@ -859,8 +860,7 @@ pub(in crate::oracle::canonical) fn try_recognize_player_action_with_object_ante
             super::recognize_performed_token_creation_body(cursor, None)?,
         ))
     } else if is_extra_turn {
-        recognize_extra_turn_fragment(cursor, form)?;
-        SingularPlayerAction::ExtraTurn
+        SingularPlayerAction::ExtraTurn(recognize_extra_turn_fragment(cursor, form)?)
     } else if is_scry {
         cursor.enter("player-action.scry.verb");
         SingularPlayerAction::Scry(super::recognize_player_scry_fragment(
@@ -1190,39 +1190,62 @@ pub(in crate::oracle::canonical) fn recognize_mill_action_fragment(
     Ok(count)
 }
 
-/// `take(s) an extra turn` at the cursor, in any agreement: the only object
-/// the `take` frame reads (CR 500.7). The other `take` readings (`take the
-/// initiative`, `take N damage`) are not claimed.
+/// The number of extra turns one instruction gives (CR 500.7): a written
+/// literal, at least one. `an extra turn` is one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct ExtraTurnCount(pub u32);
+
+/// The written count of `take(s) COUNT extra turn(s)` at `offset` (the word
+/// after the verb): `an`/`a` with the singular `turn`, a number word above
+/// one with the plural `turns`. Lexical lookahead only.
+fn extra_turn_count_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<u32> {
+    let word = cursor.peek_ahead(offset)?;
+    if !cursor
+        .peek_ahead(offset + 1)
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("extra"))
+    {
+        return None;
+    }
+    let noun = cursor.peek_ahead(offset + 2)?;
+    if word.eq_ignore_ascii_case("an") || word.eq_ignore_ascii_case("a") {
+        return noun.eq_ignore_ascii_case("turn").then_some(1);
+    }
+    let count = super::super::parse_number_word(word)
+        .filter(|count| *count > 1)
+        .and_then(|count| u32::try_from(count).ok())?;
+    noun.eq_ignore_ascii_case("turns").then_some(count)
+}
+
+/// True when `take(s) an extra turn` / `take(s) N extra turns` is at the
+/// cursor, in any agreement (the fragment checks the subject's).
 pub(in crate::oracle::canonical) fn extra_turn_follows(cursor: &OracleTokenCursor<'_>) -> bool {
     cursor
         .peek()
         .is_some_and(|raw| lookup_verb(raw, &[VerbLemma::Take]).is_some())
-        && ["an", "extra", "turn"]
-            .iter()
-            .enumerate()
-            .all(|(index, word)| {
-                cursor
-                    .peek_ahead(index + 1)
-                    .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
-            })
+        && extra_turn_count_at(cursor, 1).is_some()
 }
 
-/// Subject-free `take(s) an extra turn after this one` (CR 500.7); the
+/// Subject-free `take(s) COUNT extra turn(s) after this one` (CR 500.7); the
 /// caller resolves the acting player and the verb agreement. The turn order
-/// is part of the frame: an extra turn at another point fails explicitly.
+/// is part of the frame: an extra turn at another point fails explicitly,
+/// and the count agrees with its noun (`two extra turns`, `an extra turn`).
 pub(in crate::oracle::canonical) fn recognize_extra_turn_fragment(
     cursor: &mut OracleTokenCursor<'_>,
     form: VerbAgreement,
-) -> MachineResult<()> {
+) -> MachineResult<ExtraTurnCount> {
     cursor.enter("player-action.extra-turn.verb");
     cursor.consume(
         crate::oracle::canonical::automata::verb_entry(VerbLemma::Take).surface(form.form()),
     )?;
     cursor.enter("player-action.extra-turn.object");
-    cursor.consume_phrase(&["an", "extra", "turn"])?;
+    let count = cursor.require_value(
+        extra_turn_count_at(cursor, 0),
+        "`an extra turn` or a number word above one before `extra turns`",
+    )?;
+    cursor.advance_to(cursor.position() + 3)?;
     cursor.enter("player-action.extra-turn.order");
     cursor.consume_phrase(&["after", "this", "one"])?;
-    Ok(())
+    Ok(ExtraTurnCount(count))
 }
 
 /// True when `skip(s) your|their next ...` is at the cursor, in any

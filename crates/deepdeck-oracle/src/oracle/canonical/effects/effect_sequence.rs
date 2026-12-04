@@ -970,10 +970,16 @@ fn lower_local_effect_sequence_with_collections(
                         effects.extend(payment);
                         continue;
                     }
-                    // CR 500.7: the acting player takes the next turn.
-                    SingularPlayerAction::ExtraTurn => {
+                    // CR 500.7: the acting player takes the next turn; N
+                    // extra turns are N grants (each added turn is the next
+                    // one, so identical grants need no order).
+                    SingularPlayerAction::ExtraTurn(count) => {
                         cursor.enter("lower.player-action.extra-turn");
-                        effects.push(json!({"kind": "grantExtraTurn", "player": lowered.player}));
+                        for _ in 0..count.0 {
+                            effects.push(
+                                json!({"kind": "grantExtraTurn", "player": lowered.player.clone()}),
+                            );
+                        }
                         continue;
                     }
                     // CR 114.1: the acting player gets the rule object.

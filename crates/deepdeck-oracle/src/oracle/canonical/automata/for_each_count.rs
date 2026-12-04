@@ -1757,7 +1757,7 @@ pub(in crate::oracle::canonical) fn apply_for_each_multiplier(
             | SingularPlayerAction::Venture(_)
             | SingularPlayerAction::Proliferate(_)
             | SingularPlayerAction::Hand(_)
-            | SingularPlayerAction::ExtraTurn
+            | SingularPlayerAction::ExtraTurn(_)
             | SingularPlayerAction::Designation(_)
             | SingularPlayerAction::Skip(_)
             | SingularPlayerAction::Prohibition(_)
