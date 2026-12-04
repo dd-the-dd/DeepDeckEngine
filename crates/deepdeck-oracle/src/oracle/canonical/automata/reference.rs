@@ -344,7 +344,9 @@ pub(in crate::oracle::canonical) fn recognize_damage_source_operand(
         let antecedent = antecedent.or_else(|| {
             cursor
                 .binding_environment()
-                .filter(|environment| super::resolve_pronoun_antecedent(environment).is_err())
+                .filter(|environment| {
+                    super::resolve_lexical_pronoun_antecedent(environment).is_err()
+                })
                 .and_then(|environment| environment.damage_source)
         });
         if let Some(reference) = antecedent.filter(|reference| {
@@ -575,6 +577,28 @@ pub(in crate::oracle::canonical) fn source_or_anaphor_reference_starts_at(
 ) -> bool {
     next.is_some_and(is_source_anaphor)
         || source_reference_starts_at(position, next, name_links, name_failure)
+}
+
+/// Whether the object pronoun at the cursor names, through the binding
+/// environment the program installed, an object other than the ability's
+/// source (a declared target, a moved card, an action's result, created
+/// tokens, CR 608.2c). A source-only consumer then has no operand for it:
+/// its parent reads the pronoun through the typed object reference reader
+/// instead (`recognize_bound_object_reference`). A resolved name, a
+/// pronoun the environment resolves to the source, and a pronoun it does
+/// not resolve keep the source reader and its diagnostics. Lookahead only.
+pub(in crate::oracle::canonical) fn anaphor_names_bound_object(
+    cursor: &OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+) -> bool {
+    current_source_link(cursor.position(), name_links).is_none()
+        && cursor.peek().is_some_and(is_source_anaphor)
+        && cursor
+            .binding_environment()
+            .and_then(|environment| super::resolve_pronoun_antecedent(environment).ok())
+            .is_some_and(|reference| {
+                !matches!(reference, super::PermanentEffectReference::Source(_))
+            })
 }
 
 /// The genitive of a noun the source can be named by after `this` (CR

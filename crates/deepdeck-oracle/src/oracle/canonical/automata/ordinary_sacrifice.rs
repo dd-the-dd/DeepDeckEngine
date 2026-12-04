@@ -39,7 +39,11 @@ pub(in crate::oracle::canonical) fn recognize_ordinary_sacrifice_effect(
         crate::oracle::canonical::automata::VerbLemma::Sacrifice,
         crate::oracle::canonical::automata::VerbAgreement::Base,
     )?;
-    if source_or_anaphor_reference_starts_at(probe.position(), probe.peek(), names, name_failure)
+    // A pronoun the program's environment resolves to another object
+    // (`... deals damage equal to its power to any other target. Then
+    // sacrifice it.`) is a bound operand, read below by the typed reader.
+    if (source_or_anaphor_reference_starts_at(probe.position(), probe.peek(), names, name_failure)
+        && !anaphor_names_bound_object(&probe, names))
         || (antecedent.is_some() && definite_object_anaphor_starts(&probe))
     {
         return recognize_sacrifice_source_effect(cursor, names, name_failure, antecedent)
