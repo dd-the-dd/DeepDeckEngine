@@ -23,8 +23,10 @@ use super::{
 pub(in crate::oracle::canonical) fn prior_player_set_performer(
     effects: &[LocalEffectNode],
 ) -> Option<PerformerNode> {
+    let effect_index = effects.len().checked_sub(1)?;
     match effects.last()? {
         LocalEffectNode::DealDamage(damage) => damage_player_set(&damage.recipient),
+        LocalEffectNode::Choose(choice) => declared_player_set(choice, effect_index),
         LocalEffectNode::QuantifiedPlayerAction(QuantifiedPlayerActionNode {
             players,
             excluding_controller,
@@ -47,6 +49,29 @@ pub(in crate::oracle::canonical) fn prior_player_set_performer(
         },
         _ => None,
     }
+}
+
+/// `Choose two target players.`, `Choose any number of target opponents.`
+/// (CR 115.1, 601.2c): one declaration of several target players, as the
+/// set its declared members form. The slot is declared under the choose
+/// instruction's own key; a later `each of them` performs its clause once
+/// per declared player (`BoundPlayers` of that key). A single player slot is
+/// `that player`'s antecedent, and a slot that may also hold a permanent
+/// (`target players or planeswalkers`) is no player set.
+fn declared_player_set(
+    choice: &super::ChooseInstructionNode,
+    effect_index: usize,
+) -> Option<PerformerNode> {
+    let super::ChoiceDomainNode::DeclaredTargets(targets) = &choice.domain else {
+        return None;
+    };
+    let [slot] = targets.slots.as_slice() else {
+        return None;
+    };
+    (matches!(slot.selector, super::TargetSelector::Player(_))
+        && !slot.exclude_source
+        && (slot.count.is_some() || slot.cardinality.maximum > 1))
+        .then_some(PerformerNode::BoundPlayers(PlayerBinding(effect_index)))
 }
 
 /// The one player population a damage recipient names, alone or as the

@@ -3901,6 +3901,14 @@ fn lower_local_effect_sequence_with_collections(
     bind_returned_source_when_read(cursor, &mut effects, collections)?;
     contrast_other_tokens_with_created_tokens(cursor, &mut effects)?;
     bind_battlefield_search_when_read(cursor, sequence, &mut effects, collections)?;
+    // `Gain control of all creatures target opponent controls ... Untap
+    // those creatures.` (CR 608.2c): the members a collection action found.
+    affected_collection_lowering::record_affected_collections_when_read(
+        cursor,
+        sequence.effects.len(),
+        &mut action_starts,
+        &mut effects,
+    )?;
     effect_alternatives::apply_alternative_frames(
         cursor,
         sequence,
@@ -5337,8 +5345,11 @@ mod preposed_duration_tests;
 #[path = "delayed_frame_lowering.rs"]
 mod delayed_frame_lowering;
 
+#[path = "affected_collection_lowering.rs"]
+mod affected_collection_lowering;
 #[path = "program_iteration_lowering.rs"]
 mod program_iteration_lowering;
+pub(in crate::oracle::canonical) use affected_collection_lowering::affected_collection_binding;
 pub(in crate::oracle::canonical) use program_iteration_lowering::wrap_repeated_processes;
 
 #[path = "effect_alternatives.rs"]
@@ -5837,9 +5848,24 @@ fn apply_performer(
         // `two target players each VERB`: every declared player performs the
         // action in turn order (CR 115.1, 608.2c).
         PerformerNode::DeclaredPlayers { binding, .. } | PerformerNode::BoundPlayers(binding) => {
+            // `Choose two target players. Each of them ...`: the players a
+            // choose instruction declared under its own slot key.
             let id = declared_player_targets
                 .iter()
                 .find_map(|(key, id)| (key.effect_index == binding.0).then_some(id.clone()))
+                .or_else(|| {
+                    let PerformerNode::BoundPlayers(_) = &performer else {
+                        return None;
+                    };
+                    target_bindings.iter().find_map(|(key, id)| {
+                        (*key
+                            == TargetBinding {
+                                effect_index: binding.0,
+                                slot_index: 0,
+                            })
+                        .then(|| id.clone())
+                    })
+                })
                 .ok_or_else(|| cursor.fail("the declared target players of the performer"))?;
             let bind = format!("performer{effect_index}");
             let body = effects

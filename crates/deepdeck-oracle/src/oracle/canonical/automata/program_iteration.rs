@@ -117,6 +117,45 @@ pub(in crate::oracle::canonical) fn moved_onto_battlefield_set_reference()
     })
 }
 
+/// The index space of the objects an action on a battlefield collection
+/// acted on (`Gain control of all creatures target opponent controls until
+/// end of turn. Untap those creatures.`, CR 608.2c): the collection as the
+/// action at `AFFECTED_COLLECTION_OFFSET + i` found it, recorded once as
+/// that action begins. The action may change what its own query tests (a
+/// gain of control changes the controller a `target opponent controls`
+/// query reads, CR 108.4), so a later `those creatures` names the recorded
+/// members, never the query read again. Disjoint from every action index
+/// (below `1 << 20`), from the outcome producer space
+/// (`PRIOR_STEP_RESULT_OFFSET`, up to `1 << 21`), from the moved and
+/// event sets (`1 << 21`, `(1 << 21) + 1`) and from loop variables
+/// (`ITERATION_MEMBER_OFFSET`).
+pub(in crate::oracle::canonical) const AFFECTED_COLLECTION_OFFSET: usize = 3 << 20;
+
+/// The plural reference to the members of the collection action
+/// `effect_index` acted on.
+pub(in crate::oracle::canonical) fn affected_collection_reference(
+    effect_index: usize,
+) -> PermanentEffectReference {
+    PermanentEffectReference::ActionResult(ActionResultReference {
+        effect_index: AFFECTED_COLLECTION_OFFSET + effect_index,
+        permanent: true,
+    })
+}
+
+/// The producing action a reference names, when it is the recorded members
+/// of a collection an action acted on (`affected_collection_reference`).
+pub(in crate::oracle::canonical) fn affected_collection_producer(
+    reference: PermanentEffectReference,
+) -> Option<usize> {
+    match reference {
+        PermanentEffectReference::ActionResult(result) => result
+            .effect_index
+            .checked_sub(AFFECTED_COLLECTION_OFFSET)
+            .filter(|producer| *producer < ITERATION_MEMBER_OFFSET - AFFECTED_COLLECTION_OFFSET),
+        _ => None,
+    }
+}
+
 /// The singular reference the body of a collection iteration reads for its
 /// member: a battlefield permanent while the pass is performed.
 pub(in crate::oracle::canonical) fn collection_member_reference(
