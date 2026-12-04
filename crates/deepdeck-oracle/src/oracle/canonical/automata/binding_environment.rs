@@ -468,6 +468,14 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// program parent installs it from its earlier actions
     /// (`permanent_subject::prior_object_set`); it is never guessed.
     pub objects: Option<ObjectSetAntecedent>,
+    /// The plural player set the immediately preceding action of the
+    /// program declared or named (`Choose two target players.`, `each
+    /// opponent loses 1 life`, `two target players each draw a card`, CR
+    /// 115.1, 608.2c). A plural pronoun (`each of them`, `they each`) whose
+    /// antecedent is this set is a distributive player performer, never an
+    /// object subject (`recognize_object_set_reference` defers to it). The
+    /// program parent publishes it (`publish_program_antecedents`).
+    pub players: Option<PlayerSetAntecedent>,
     /// The latest singular target of the program whose selector admits a
     /// player (`target player`, `target opponent`, `target player or
     /// planeswalker`). The program parent publishes it from its earlier
@@ -691,6 +699,7 @@ pub(in crate::oracle::canonical) fn publish_program_antecedents(
     effects: &[super::LocalEffectNode],
 ) -> BindingEnvironment {
     environment.player_target = program_player_target(effects);
+    environment.players = program_player_set(effects);
     environment.result_object = super::permanent_subject::program_action_result(effects);
     environment.declared_target = program_declared_target(effects);
     environment.restated_damage_recipient = restated_damage_recipient(effects);
@@ -1820,6 +1829,57 @@ pub(in crate::oracle::canonical) struct ObjectSetAntecedent {
     pub tokens: bool,
 }
 
+/// A plural player set an earlier action of the same program declared or
+/// named (CR 115.1, 608.2c): the players one target declaration of several
+/// players declared (`Choose two target players.`), a population an action
+/// was performed by or dealt damage to (`each opponent ...`), or the
+/// declared players of a distributive performer (`two target players each
+/// ...`). It is the player counterpart of [`ObjectSetAntecedent`] in the one
+/// antecedent registry: `members` is the distributive performer every member
+/// of the set is, so a later `each of them`, `they each` or `those players`
+/// performs its clause once per member, in turn order (CR 101.4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct PlayerSetAntecedent {
+    pub members: super::PerformerNode,
+}
+
+/// The plural antecedent of the registry a plural pronoun names: the object
+/// set the preceding action declared or produced, or else the player set it
+/// declared or named. A pronoun (`each of them`, `they`, `them`) states no
+/// noun, so the kind of the producer's set types the anaphor; the two never
+/// compete because one action produces at most one plural set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum PluralAntecedent<'a> {
+    Objects(&'a ObjectSetAntecedent),
+    Players(&'a PlayerSetAntecedent),
+}
+
+impl BindingEnvironment {
+    /// The plural antecedent a pronoun without a noun names: the program's
+    /// object set, the batch event's recorded objects, else the program's
+    /// player set (`PluralAntecedent`). `None` when no producer published one.
+    pub(in crate::oracle::canonical) fn plural_antecedent(&self) -> Option<PluralAntecedent<'_>> {
+        self.objects
+            .as_ref()
+            .or(self.frame.event_objects.as_ref())
+            .map(PluralAntecedent::Objects)
+            .or_else(|| self.players.as_ref().map(PluralAntecedent::Players))
+    }
+}
+
+/// The player set the immediately preceding action declared or named, as
+/// the registry's plural player antecedent (`player_antecedent.rs` owns the
+/// producers; this only registers them).
+fn program_player_set(effects: &[super::LocalEffectNode]) -> Option<PlayerSetAntecedent> {
+    super::prior_player_set_performer(effects).map(|members| PlayerSetAntecedent { members })
+}
+
+/// The diagnostic of a plural pronoun read as an object subject when the
+/// preceding action declared or named a set of players: the pronoun is the
+/// player set's distributive performer, which the clause's performer reader
+/// owns (`performer.rs`).
+pub(in crate::oracle::canonical) const PLAYER_SET_FOR_OBJECT_SET: &str = "an object set for the pronoun; the preceding action declared or named a set of players, whose members perform the clause";
+
 /// What an object set denotes when a later reference names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum ObjectSetDenotation {
@@ -2058,6 +2118,7 @@ impl BindingEnvironment {
             action_result: None,
             number: None,
             objects: None,
+            players: None,
             player_target: None,
             result_object: None,
             declared_target: None,
@@ -4690,15 +4751,30 @@ pub(in crate::oracle::canonical) fn recognize_object_set_reference(
     cursor.enter("permanent.subject.object-set-anaphor");
     let head = object_set_head(cursor)
         .ok_or_else(|| cursor.fail("`they`, `those NOUNs`, `each of them` or `that token`"))?;
+    // A pronoun states no noun: the registry's plural antecedent types it.
+    // When the preceding action declared or named players (`Choose two
+    // target players. Each of them ...`), the pronoun is their distributive
+    // performer; this object reader rejects it without committing, so the
+    // clause's performer reader claims it (CR 608.2c).
+    if head.nominal.is_none()
+        && !head.tokens
+        && !head.chosen
+        && let Some(PluralAntecedent::Players(players)) = environment.plural_antecedent()
+        && !players.members.single_player()
+    {
+        cursor.enter("permanent.subject.object-set-anaphor.player-set");
+        return Err(cursor.fail(PLAYER_SET_FOR_OBJECT_SET));
+    }
     cursor.enter("permanent.subject.object-set-anaphor.antecedent");
     // The set the preceding action produced is the nearest antecedent; the
     // objects a batch event recorded answer only when no action produced
     // one (CR 603.2c, 608.2c).
-    let set = environment
-        .objects
-        .as_ref()
-        .or(environment.frame.event_objects.as_ref())
-        .ok_or_else(|| cursor.fail("an object set the preceding action declared or produced"))?;
+    let set = match environment.plural_antecedent() {
+        Some(PluralAntecedent::Objects(set)) => set,
+        _ => {
+            return Err(cursor.fail("an object set the preceding action declared or produced"));
+        }
+    };
     cursor.require(
         set.number == head.number,
         match head.number {

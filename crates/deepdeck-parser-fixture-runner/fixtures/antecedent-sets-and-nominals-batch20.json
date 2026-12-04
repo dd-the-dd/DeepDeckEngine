@@ -1,0 +1,277 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "antecedent-sets-and-nominals-batch20",
+  "cases": [
+    {
+      "id": "scheming-symmetry-exact-each-of-two-declared-players-searches",
+      "request": {
+        "cardName": "Scheming Symmetry",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Choose two target players. Each of them searches their library for a card, then shuffles and puts that card on top.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachPlayer"
+              },
+              {
+                "pointer": "",
+                "contains": "effect0:chosenTarget0"
+              },
+              {
+                "pointer": "",
+                "contains": "recordLibrarySearch"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-of-them-draws-over-two-declared-players",
+      "request": {
+        "cardName": "Synthetic Each Of Them",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Choose two target players. Each of them draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachPlayer"
+              },
+              {
+                "pointer": "",
+                "contains": "drawCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-those-players-each-lose-life-over-two-declared-players",
+      "request": {
+        "cardName": "Synthetic Those Players",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Choose two target players. Those players each lose 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachPlayer"
+              },
+              {
+                "pointer": "",
+                "contains": "loseLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-of-those-players-mills-over-two-declared-players",
+      "request": {
+        "cardName": "Synthetic Each Of Those",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Choose two target players. Each of those players mills two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-each-of-them-after-one-declared-player-has-no-plural-antecedent",
+      "request": {
+        "cardName": "Synthetic Lone Target",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Choose target player. Each of them searches their library for a card, then shuffles and puts that card on top.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.object-set-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "push-pull-exact-sacrifice-them-chains-the-moved-set",
+      "request": {
+        "cardName": "Push // Pull",
+        "typeLine": "Sorcery // Sorcery",
+        "manaCost": "{1}{W/B} // {4}{B/R}{B/R}",
+        "oracleText": null,
+        "layout": "split",
+        "faces": [
+          {
+            "id": "85835473-b9b6-4f4a-bb93-fef93d5ec57b:face-0",
+            "name": "Push",
+            "typeLine": "Sorcery",
+            "manaCost": "{1}{W/B}",
+            "oracleText": "Destroy target tapped creature.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          },
+          {
+            "id": "85835473-b9b6-4f4a-bb93-fef93d5ec57b:face-1",
+            "name": "Pull",
+            "typeLine": "Sorcery",
+            "manaCost": "{4}{B/R}{B/R}",
+            "oracleText": "Put up to two target creature cards from a single graveyard onto the battlefield under your control. They gain haste until end of turn. Sacrifice them at the beginning of the next end step.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-created-tokens-gain-haste-then-exile-them-chains-the-set",
+      "request": {
+        "cardName": "Synthetic Token Chain",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Create two 1/1 red Goblin creature tokens. They gain haste until end of turn. Exile them at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "createdTokens"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-mass-gain-control-then-those-creatures-gain-haste",
+      "request": {
+        "cardName": "Synthetic Borrowed Army",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Gain control of all creatures target opponent controls until end of turn. Those creatures gain haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "affectedCollection0"
+              },
+              {
+                "pointer": "",
+                "contains": "boundObjects"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-mass-gain-control-untap-those-creatures-they-gain-haste",
+      "request": {
+        "cardName": "Synthetic Borrowed Army Untapped",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{R}",
+        "oracleText": "Gain control of all creatures target opponent controls until end of turn. Untap those creatures. They gain haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "affectedCollection0"
+              },
+              {
+                "pointer": "",
+                "contains": "untap"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
