@@ -4112,6 +4112,10 @@ fn lower_local_effect_sequence_with_collections(
     }
     super::resolve_relation_target_anchors(cursor, &mut effects, &target_bindings)
         .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
+    // A later target slot's candidates can name an earlier slot's object
+    // (`another target creature that player controls`, CR 601.2c).
+    super::resolve_relation_target_anchors(cursor, &mut decisions, &target_bindings)
+        .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
     super::resolve_bound_player_anchors(cursor, &mut effects, &declared_player_targets)
         .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
     cursor.enter("lower.action-result.object");

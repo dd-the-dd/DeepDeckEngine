@@ -74,6 +74,7 @@ mod damage_replacement;
 mod death_trigger_batch;
 mod deck_construction_keywords;
 mod declaration_result;
+mod declared_target_controllers;
 mod defending_player_restriction;
 mod described_object_anchor;
 mod destruction_batch;

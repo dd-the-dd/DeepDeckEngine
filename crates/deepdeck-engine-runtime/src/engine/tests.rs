@@ -433,6 +433,8 @@ mod temporary_continuous_rules_runtime;
 mod alternative_additional_cost_runtime;
 #[path = "tests/casting_payment_schema_runtime.rs"]
 mod casting_payment_schema_runtime;
+#[path = "tests/declared_target_controllers_runtime.rs"]
+mod declared_target_controllers_runtime;
 
 #[path = "tests/activated_rule_execution.rs"]
 mod activated_rule_execution;
