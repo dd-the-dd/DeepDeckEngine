@@ -33,6 +33,26 @@
       }
     },
     {
+      "id": "near-miss-opponent-looks-at-your-library",
+      "request": {
+        "cardName": "Glare Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Target opponent looks at the top three cards of your library, then puts them back in any order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
       "id": "exact-veteran-ice-climber",
       "request": {
         "cardName": "Veteran Ice Climber",
