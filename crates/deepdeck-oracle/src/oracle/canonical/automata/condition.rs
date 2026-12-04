@@ -736,6 +736,15 @@ pub(in crate::oracle::canonical) enum ActionOutcomeNode {
     /// actually performed. Only the program lowering resolves it; a guard
     /// that kept the instruction from being offered makes `you do` false.
     OptionalInstruction { performed: bool },
+    /// `If you don't put the card onto the battlefield` (CR 608.2c): the
+    /// restated instruction of the optional the previous sentence guards
+    /// did not happen, whether it was declined or never offered because
+    /// the guard failed. Only the program lowering resolves it.
+    RestatedDeclinedInstruction,
+    /// `If you search your library this way` (CR 608.2c, 701.23a): an
+    /// earlier instruction of the program performed the restated action.
+    /// The program lowering binds the nearest producer recording it.
+    Performed(super::PerformedActionNode),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -101,6 +101,21 @@ fn lower_condition_atom(
             bindings.ok_or("an effect program whose optional instruction the outcome reads")?;
             Ok(json!({ "kind": OPTIONAL_OUTCOME_CONDITION, "performed": performed }))
         }
+        // Resolved by the program lowering (`resolve_optional_outcomes`).
+        ConditionAtom::ActionOutcome(ActionOutcomeNode::RestatedDeclinedInstruction) => {
+            bindings
+                .ok_or("an effect program whose guarded optional instruction the outcome reads")?;
+            Ok(json!({
+                "kind": OPTIONAL_OUTCOME_CONDITION,
+                "performed": false,
+                "restated": true,
+            }))
+        }
+        // Resolved by the program lowering (`resolve_performed_actions`).
+        ConditionAtom::ActionOutcome(ActionOutcomeNode::Performed(node)) => {
+            bindings.ok_or("an effect program whose earlier instruction the outcome reads")?;
+            Ok(lower_pending_performed_action(node))
+        }
         ConditionAtom::ActionOutcome(ActionOutcomeNode::CostNotPaid { payment }) => {
             Ok(not(json!({
                 "kind": "costWasPaid",
