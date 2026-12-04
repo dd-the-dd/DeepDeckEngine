@@ -75,9 +75,28 @@ fn lower_quantified_action(
         })]);
     }
     let player = json!({"kind":"boundValue", "id":"quantifiedPlayer"});
-    let effects = match action {
+    let effects = lower_quantified_member_action(action, player, declarations, ordinal)?;
+    Ok(vec![
+        json!({"kind":"forEachPlayer", "players":players, "bind":"quantifiedPlayer", "effects":effects}),
+    ])
+}
+
+/// The action one member of a quantified population performs, with
+/// `player` naming that member (`each opponent discards a card unless they
+/// pay {1}`: the member who did not pay). A sacrifice is a procedure of its
+/// own (`lower_player_sacrifice_effects`) and is refused here.
+pub(in crate::oracle::canonical) fn lower_quantified_member_action(
+    action: &QuantifiedPlayerAction,
+    player: Value,
+    declarations: TargetlessDeclarationSupport,
+    ordinal: usize,
+) -> Result<Vec<Value>, TargetlessLoweringError> {
+    Ok(match action {
         QuantifiedPlayerAction::Life(life) => vec![json!({
-            "kind":"gainLife", "player":player,
+            "kind":match life.action {
+                TargetPlayerLifeAction::Gain => "gainLife",
+                TargetPlayerLifeAction::Lose => "loseLife",
+            }, "player":player,
             "amount":lower_targetless_numeric_expression(&life.amount, declarations)?,
         })],
         QuantifiedPlayerAction::Draw(count) => vec![json!({
@@ -101,7 +120,9 @@ fn lower_quantified_action(
             "kind":"revealHand", "player":player,
             "duration":{"kind":"untilEndOfCurrentTurn"},
         })],
-        QuantifiedPlayerAction::Sacrifice(_) => unreachable!("handled by the procedure adapter"),
+        QuantifiedPlayerAction::Sacrifice(_) => {
+            return Err(TargetlessLoweringError::UnsupportedEffect);
+        }
         QuantifiedPlayerAction::Discard(discard) => {
             // Validate declaration availability/bounds before delegating to
             // the existing discard child and its independent random selector.
@@ -123,10 +144,7 @@ fn lower_quantified_action(
             )
             .map_err(|_| TargetlessLoweringError::UnsupportedEffect)?
         }
-    };
-    Ok(vec![
-        json!({"kind":"forEachPlayer", "players":players, "bind":"quantifiedPlayer", "effects":effects}),
-    ])
+    })
 }
 
 /// `each other player` is every player except the ability controller, which is
