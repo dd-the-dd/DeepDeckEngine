@@ -455,6 +455,64 @@ pub(super) fn recognize_extremum_with_relation(
     Ok((SelectorPredicate::Qualifier(qualifier), inherited))
 }
 
+/// The binding environment the population of a superlative reads: the
+/// program's declared players (and the event player they would compete with)
+/// are removed, so the population's `they control` keeps the candidate
+/// controller reading it always had. Returns the installed environment, which
+/// the caller restores (`Some(previous)`); `None` when nothing was shadowed.
+/// The acting player of a distributive action is not a declaration and stays.
+fn shadow_declared_players(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> Option<Option<std::sync::Arc<crate::oracle::canonical::automata::BindingEnvironment>>> {
+    let environment = installed_binding_environment(cursor);
+    if environment.acting_player
+        || (environment.player.is_none() && environment.player_target.is_none())
+    {
+        return None;
+    }
+    let mut shadow = environment;
+    shadow.player = None;
+    shadow.player_target = None;
+    shadow.frame.event_player = false;
+    Some(cursor.replace_binding_environment(Some(std::sync::Arc::new(shadow))))
+}
+
+/// The coordinated nouns of a superlative's population and the controller
+/// relation it states: the objects ranked, the written controller, and the
+/// relation itself for a candidate that inherits it.
+fn read_extremum_population(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<(
+    Vec<SelectorPredicate>,
+    Option<ObjectControllerScope>,
+    Option<super::ReadRelation>,
+)> {
+    let mut branches = Vec::new();
+    loop {
+        cursor.enter("selector.superlative.population");
+        let recognized = recognize_object_noun_query(cursor, ObjectQueryContext::ORDINARY)?;
+        let population_relation = recognized.relations.controller.clone();
+        let query = recognized.into_object_query(cursor)?;
+        cursor.require(
+            query.predicate.supports_domain(ObjectKind::Permanent)
+                && query.predicate.has_nominal_head(),
+            "a population of battlefield permanents named by a noun",
+        )?;
+        branches.push(query.predicate);
+        // `creatures and planeswalkers they control`: a population names
+        // the union of its coordinated nouns.
+        if query.controller.is_none()
+            && (word_at(cursor, 0, "and") || word_at(cursor, 0, "or"))
+            && cursor.peek_ahead(1).is_some_and(population_noun_starts)
+        {
+            let connector = cursor.peek().expect("checked connector").to_string();
+            cursor.consume(&connector)?;
+            continue;
+        }
+        return Ok((branches, query.controller, population_relation));
+    }
+}
+
 /// `the greatest|least PROPERTY among QUERY POPULATION` (after `with`).
 /// The returned relation is the population's controller when it names a
 /// bound player other than the acting player (`that player controls`): the
@@ -478,31 +536,16 @@ fn recognize_extremum(
     // has no domain.
     cursor.enter("selector.superlative.domain");
     cursor.consume("among")?;
-    let mut branches = Vec::new();
-    let mut population_relation;
-    let controller = loop {
-        cursor.enter("selector.superlative.population");
-        let recognized = recognize_object_noun_query(cursor, ObjectQueryContext::ORDINARY)?;
-        population_relation = recognized.relations.controller.clone();
-        let query = recognized.into_object_query(cursor)?;
-        cursor.require(
-            query.predicate.supports_domain(ObjectKind::Permanent)
-                && query.predicate.has_nominal_head(),
-            "a population of battlefield permanents named by a noun",
-        )?;
-        branches.push(query.predicate);
-        // `creatures and planeswalkers they control`: a population names
-        // the union of its coordinated nouns.
-        if query.controller.is_none()
-            && (word_at(cursor, 0, "and") || word_at(cursor, 0, "or"))
-            && cursor.peek_ahead(1).is_some_and(population_noun_starts)
-        {
-            let connector = cursor.peek().expect("checked connector").to_string();
-            cursor.consume(&connector)?;
-            continue;
-        }
-        break query.controller;
-    };
+    // The population's own `they control` names the candidate's controller,
+    // not a player the program declared: the declared players are shadowed
+    // while the population is read (`Target player sacrifices a creature
+    // with the greatest power among creatures they control`).
+    let shadowed = shadow_declared_players(cursor);
+    let population = read_extremum_population(cursor);
+    if let Some(previous) = shadowed {
+        cursor.replace_binding_environment(previous);
+    }
+    let (mut branches, controller, population_relation) = population?;
     cursor.enter("selector.superlative.population-relation");
     let mut inherited = None;
     let population = match controller {

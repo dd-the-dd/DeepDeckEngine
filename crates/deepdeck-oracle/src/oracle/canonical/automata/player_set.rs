@@ -411,20 +411,24 @@ fn read_related_zone_holder(
             cursor.enter("query.zone.holder.their");
             // The distributive `they` of the action being read names its
             // own player (`each player draws a card for each creature card
-            // in their graveyard`); otherwise the pronoun names the player
-            // the triggering event records when no player of the program is
-            // a nearer antecedent (the selector's `they control` policy).
-            let reference = if environment.acting_player {
-                super::BoundPlayerReference::ActingPlayer
-            } else if environment.player.is_none()
-                && environment.player_target.is_none()
-                && environment.frame.event_player
-            {
-                super::BoundPlayerReference::EventPlayer
-            } else {
-                return Err(cursor.fail(
-                    "a player `their` names: the player of the action being read or the event's player",
-                ));
+            // in their graveyard`); otherwise the pronoun names the one
+            // player the program declared (`Target player draws X cards,
+            // where X is the number of cards in their graveyard`) or, when
+            // the program declares none, the player the triggering event
+            // records: the shared player-anaphor resolution that `they
+            // control` reads.
+            let reference = match resolve_player_anaphor(&environment) {
+                PlayerAnaphorAntecedent::ActingPlayer => super::BoundPlayerReference::ActingPlayer,
+                PlayerAnaphorAntecedent::EventPlayer => super::BoundPlayerReference::EventPlayer,
+                PlayerAnaphorAntecedent::Declared(reference) => reference,
+                PlayerAnaphorAntecedent::Ambiguous => {
+                    return Err(cursor.fail(AMBIGUOUS_PLAYER_ANAPHOR));
+                }
+                PlayerAnaphorAntecedent::Absent => {
+                    return Err(cursor.fail(
+                        "a player `their` names: the player of the action being read, the player the program declared or the event's player",
+                    ));
+                }
             };
             cursor.consume("their")?;
             reference
@@ -473,6 +477,78 @@ fn read_related_zone_holder(
         "a holder the program resolves: a declared or event player, the action's own player, or the player of a bound object",
     )?;
     Ok(super::RelatedPlayer::Bound(reference))
+}
+
+/// The player a plural pronoun (`they`, `their`) or a role anaphor (`that
+/// opponent`) stands for, read from the binding environment's registry of
+/// player antecedents (CR 608.2c). The resolution never mints a player: it
+/// names the nearest antecedent only when exactly one kind of antecedent is
+/// available, and otherwise says which reading failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum PlayerAnaphorAntecedent {
+    /// The player of the action whose operand is read: each member of the
+    /// population the action's player slot names, in turn (`each player
+    /// loses 1 life for each creature they control`, `for each opponent,
+    /// ... that opponent controls`).
+    ActingPlayer,
+    /// The player the triggering event records, when the program declares
+    /// no player of its own.
+    EventPlayer,
+    /// The one player an earlier action of the program declared (`Target
+    /// player draws X cards ... they control`, `that player`).
+    Declared(super::BoundPlayerReference),
+    /// Two kinds of antecedent qualify at once: a declared player and the
+    /// event's player or a declared player set. The pronoun is refused
+    /// rather than resolved by guessing.
+    Ambiguous,
+    /// No antecedent: the parent's own reading and diagnostic stand.
+    Absent,
+}
+
+/// The diagnostic of an ambiguous player anaphor.
+pub(in crate::oracle::canonical) const AMBIGUOUS_PLAYER_ANAPHOR: &str = "one unambiguous player antecedent: a declared player and the event's player or a declared player set both qualify";
+
+/// Resolves a player anaphor against `environment`. The acting player of an
+/// iteration or distributive action is the nearest antecedent. Without it, a
+/// declared player (the latest declaration wins, as `that player` reads it)
+/// is the antecedent unless the event's player or a declared player set also
+/// qualifies. A declared target that also admits permanents (`target player
+/// or planeswalker`) is named only by the disjunction `that player or that
+/// NOUN's controller` and no pronoun resolves it.
+pub(in crate::oracle::canonical) fn resolve_player_anaphor(
+    environment: &super::BindingEnvironment,
+) -> PlayerAnaphorAntecedent {
+    if environment.acting_player {
+        return PlayerAnaphorAntecedent::ActingPlayer;
+    }
+    if environment.player.is_none() && environment.player_target.is_none() {
+        return if environment.frame.event_player {
+            PlayerAnaphorAntecedent::EventPlayer
+        } else {
+            PlayerAnaphorAntecedent::Absent
+        };
+    }
+    let target = environment.player_target.as_ref().filter(|target| {
+        environment
+            .player
+            .is_none_or(|player| target.binding.effect_index > player.0)
+    });
+    let declared = match target {
+        Some(target) => matches!(target.selector, super::TargetSelector::Player(_)).then_some(
+            super::BoundPlayerReference::ObjectRelation {
+                relation: super::ObjectPlayerRelation::Controller,
+                object: super::PermanentEffectReference::Target(target.binding),
+            },
+        ),
+        None => environment.player.map(super::BoundPlayerReference::Bound),
+    };
+    match declared {
+        None => PlayerAnaphorAntecedent::Absent,
+        Some(_) if environment.frame.event_player || environment.players.is_some() => {
+            PlayerAnaphorAntecedent::Ambiguous
+        }
+        Some(reference) => PlayerAnaphorAntecedent::Declared(reference),
+    }
 }
 
 /// The bound players a zone holder lowers (`effects::lower_zone_holder_player`):
