@@ -20873,3 +20873,5 @@ mod numeric_genitive_that_many_b20_runtime;
 mod postnominal_operand_continuation_b21_runtime;
 #[path = "tests/speed_and_rule_markers_b20_runtime.rs"]
 mod speed_and_rule_markers_b20_runtime;
+#[path = "tests/object_query_atoms_and_sets_batch24_runtime.rs"]
+mod object_query_atoms_and_sets_batch24_runtime;

@@ -154,6 +154,10 @@ pub(super) fn spell_cast_modifiers_supported(event: &Value) -> bool {
             .is_none_or(Value::is_boolean)
         && event.get("targets").is_none_or(|targets| {
             targets["only"].is_boolean()
+                // `only a single`: only with `only` (CR 115.1).
+                && targets.get("single").is_none_or(|single| {
+                    single.is_boolean() && (single == false || targets["only"] == true)
+                })
                 && targets["anyOf"].as_array().is_some_and(|alternatives| {
                     !alternatives.is_empty()
                         && alternatives.iter().all(cast_target_alternative_supported)
@@ -232,7 +236,9 @@ impl GameEngine {
             })
     }
 
-    /// `that targets [only] …` on the cast record's targets (CR 115.1).
+    /// `that targets [only [a single]] …` on the cast record's targets
+    /// (CR 115.1). `single` requires exactly one distinct target object,
+    /// counting an object chosen for several target words once.
     fn cast_targets_match(
         &self,
         pattern: &Value,
@@ -243,6 +249,14 @@ impl GameEngine {
             return false;
         };
         let mut targets = record.targets.values();
+        if pattern["single"].as_bool() == Some(true) {
+            let mut distinct = record.targets.values();
+            let Some(first) = distinct.next() else {
+                return false;
+            };
+            return distinct.all(|target| target == first)
+                && self.cast_target_matches(alternatives, first, observer);
+        }
         if pattern["only"].as_bool() == Some(true) {
             !record.targets.is_empty()
                 && targets.all(|target| self.cast_target_matches(alternatives, target, observer))

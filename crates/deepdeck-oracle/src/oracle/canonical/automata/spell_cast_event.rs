@@ -94,6 +94,9 @@ pub(in crate::oracle::canonical) enum SpellCastRecordFact {
 pub(in crate::oracle::canonical) struct SpellTargetsNode {
     /// `only`: every target is one of the alternatives.
     pub only: bool,
+    /// `only a single`: the spell has exactly one distinct target object
+    /// (CR 115.1, 115.3), which is the sole permanent alternative.
+    pub single: bool,
     pub alternatives: Vec<SpellTargetNode>,
 }
 
@@ -295,12 +298,25 @@ fn peek_word(cursor: &OracleTokenCursor<'_>, offset: usize, word: &str) -> bool 
 
 /// Reads `that targets [only] T (or T)*` after a spell query: each target is
 /// the source, a player relation, or a permanent through the shared query.
+/// `that targets only a single PERMANENT` is the single-target form: one
+/// permanent alternative through the shared query, and exactly one distinct
+/// target (`single` requires `only`; `targets a single` fails explicitly).
 fn recognize_spell_targets(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<SpellTargetsNode> {
     cursor.enter("event.spell-cast.targets");
     cursor.consume_phrase(&["that", "targets"])?;
     let only = peek_word(cursor, 0, "only");
     if only {
         cursor.consume("only")?;
+    }
+    if only && peek_word(cursor, 0, "a") && peek_word(cursor, 1, "single") {
+        cursor.enter("event.spell-cast.target.single");
+        cursor.consume_phrase(&["a", "single"])?;
+        let target = SpellTargetNode::Permanent(super::recognize_object_query(cursor)?);
+        return Ok(SpellTargetsNode {
+            only,
+            single: true,
+            alternatives: vec![target],
+        });
     }
     let mut alternatives = Vec::new();
     loop {
@@ -327,7 +343,11 @@ fn recognize_spell_targets(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<
             cursor.consume("or")?;
             continue;
         }
-        return Ok(SpellTargetsNode { only, alternatives });
+        return Ok(SpellTargetsNode {
+            only,
+            single: false,
+            alternatives,
+        });
     }
 }
 
