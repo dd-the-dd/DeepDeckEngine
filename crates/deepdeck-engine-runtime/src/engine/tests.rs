@@ -20739,6 +20739,8 @@ mod object_relation_runtime;
 mod object_subject_effect_clauses_runtime;
 #[path = "tests/player_quantified_condition_runtime.rs"]
 mod player_quantified_condition_runtime;
+#[path = "tests/player_relative_cast_history_runtime.rs"]
+mod player_relative_cast_history_runtime;
 #[path = "tests/protection_quality_runtime.rs"]
 mod protection_quality_runtime;
 #[path = "tests/selector_qualifiers_relations_runtime.rs"]

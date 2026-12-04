@@ -365,6 +365,9 @@ impl GameEngine {
         // A card's zone history is a fact of this instance, not of its
         // definition: bound here, where the instance is known.
         let filter = self.bind_card_history_leaves(instance_id, filter);
+        // Instance status (suspended, face-up in exile) is likewise a fact of
+        // the card instance, not of its definition (CR 702.62b, 406.3).
+        let filter = self.bind_card_instance_status_leaves(instance_id, &filter);
         self.runtime_object_filter_matches(view, &filter, source, bindings, decisions)
     }
 }

@@ -14,6 +14,7 @@ use super::*;
 pub(super) fn card_zone_query_atom_supported(leaf: &Value) -> bool {
     object_predicate::definition_atom_supported(leaf)
         || value_kind(leaf).is_some_and(object_event_history::is_card_history_kind)
+        || value_kind(leaf).is_some_and(object_predicate_eval::card_instance_status_kind)
         || (matches!(value_kind(leaf), Some("chosenCardName" | "chosenColor"))
             && leaf["decisionId"].is_string())
 }
