@@ -2512,7 +2512,11 @@ pub(in crate::oracle::canonical) fn recognize_bound_player_reference(
     // controller|owner` in a clause's argument names that clause's singular
     // subject (`enchanted creature deals 1 damage to its owner`), as a
     // possessive `its` does. An event subject keeps its own reading.
-    let subject = (environment.object.is_none()
+    // The member of a distributive subject (`Each creature deals 1 damage
+    // to its controller`) is the nearest antecedent of its own clause's
+    // possessive, before any earlier program object (CR 608.2c).
+    let distributive = environment.distributive_subject && environment.subject.is_some();
+    let subject = ((environment.object.is_none() || distributive)
         && environment
             .frame
             .event_object
@@ -2525,9 +2529,14 @@ pub(in crate::oracle::canonical) fn recognize_bound_player_reference(
         reference,
         selector: None,
     });
+    let antecedent = if distributive {
+        subject.as_ref().or(environment.object.as_ref())
+    } else {
+        environment.object.as_ref().or(subject.as_ref())
+    };
     recognize_object_related_player(
         cursor,
-        environment.object.as_ref().or(subject.as_ref()),
+        antecedent,
         environment.frame.event_object.as_ref(),
         environment.frame.event_spell,
     )

@@ -1,0 +1,517 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "generic/clause-verb-cells-batch21",
+  "cases": [
+    {
+      "id": "exact-wave-of-reckoning-distributive-self-damage",
+      "request": {
+        "cardName": "Wave of Reckoning",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{W}",
+        "oracleText": "Each creature deals damage to itself equal to its power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachObject"
+              },
+              {
+                "pointer": "/effects/0/bind",
+                "equals": "iteratedMember0"
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "dealDamage"
+              },
+              {
+                "pointer": "/effects/0/effects/0/source/kind",
+                "equals": "boundValue"
+              },
+              {
+                "pointer": "/effects/0/effects/0/source/id",
+                "equals": "iteratedMember0"
+              },
+              {
+                "pointer": "",
+                "contains": "powerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-solar-blaze-distributive-self-damage",
+      "request": {
+        "cardName": "Solar Blaze",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}{W}",
+        "oracleText": "Each creature deals damage to itself equal to its power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachObject"
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "dealDamage"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rakdos-charm-distributive-controller-damage",
+      "request": {
+        "cardName": "Rakdos Charm",
+        "typeLine": "Instant",
+        "manaCost": "{B}{R}",
+        "oracleText": "Choose one —\n• Exile target player's graveyard.\n• Destroy target artifact.\n• Each creature deals 1 damage to its controller.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              },
+              {
+                "pointer": "",
+                "contains": "iteratedMember"
+              },
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ability-moonlight-hunt-distributive-damage-to-chosen-target",
+      "request": {
+        "cardName": "Moonlight Hunt",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Choose target creature you don't control. Each creature you control that's a Wolf or a Werewolf deals damage equal to its power to that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              },
+              {
+                "pointer": "",
+                "contains": "Werewolf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ability-nissas-judgment-distributive-counter-subject",
+      "request": {
+        "cardName": "Nissa's Judgment Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{G}",
+        "oracleText": "Choose up to one target creature an opponent controls. Each creature you control with a +1/+1 counter on it deals damage equal to its power to that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ability-sarkhan-the-masterless-triggered-distributive-damage",
+      "request": {
+        "cardName": "Sarkhan Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}",
+        "oracleText": "Whenever a creature attacks you or a planeswalker you control, each Dragon you control deals 1 damage to that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              },
+              {
+                "pointer": "",
+                "contains": "Dragon"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-each-artifact-damages-its-controller",
+      "request": {
+        "cardName": "Clause Cell Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "At the beginning of your upkeep, each artifact you control deals 1 damage to its controller.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              },
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              },
+              {
+                "pointer": "",
+                "contains": "Artifact"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-each-creature-loses-all-abilities-is-not-distributive-damage",
+      "request": {
+        "cardName": "Clause Cell Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Each creature loses all abilities until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "forEachObject"
+              },
+              {
+                "pointer": "",
+                "notContains": "dealDamage"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-distributive-damage-must-end-its-sentence",
+      "request": {
+        "cardName": "Clause Cell Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Each creature deals 1 damage to its controller and you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.distributive-damage.collection.sentence-end"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ability-martha-jones-coordinated-source-and-target-cant-be-blocked",
+      "request": {
+        "cardName": "Martha Jones",
+        "typeLine": "Legendary Creature — Human Time Lord",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever you sacrifice a Clue, Martha Jones and up to one other target creature can't be blocked this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "self"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ability-tatsunari-coordinated-subjects-combat-exception",
+      "request": {
+        "cardName": "Tatsunari, Toad Rider",
+        "typeLine": "Legendary Creature — Human Ninja",
+        "manaCost": "{2}{B}",
+        "oracleText": "{1}{G/U}: Tatsunari and target Frog you control can't be blocked this turn except by creatures with flying or reach.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "self"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              },
+              {
+                "pointer": "",
+                "contains": "Frog"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-source-and-target-each-get-stats",
+      "request": {
+        "cardName": "Clause Cell Probe",
+        "typeLine": "Creature — Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "{T}: This creature and target creature you control each get +1/+1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "modifyPowerToughness"
+              },
+              {
+                "pointer": "",
+                "contains": "self"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-anaphor-and-collection-gain-keyword",
+      "request": {
+        "cardName": "Clause Cell Probe",
+        "typeLine": "Creature — Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever this creature attacks, it and each other attacking creature gain first strike until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "grantKeyword"
+              },
+              {
+                "pointer": "",
+                "contains": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-coordinated-subjects-damage-verb-stays-unsupported",
+      "request": {
+        "cardName": "Clause Cell Probe",
+        "typeLine": "Creature — Soldier",
+        "manaCost": "{1}{R}",
+        "oracleText": "{T}: This creature and target creature each deal 1 damage to you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-might-of-the-meek-also-gets",
+      "request": {
+        "cardName": "Might of the Meek",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Target creature gains trample until end of turn. It also gets +1/+0 until end of turn if you control a Mouse.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "modifyPowerToughness"
+              },
+              {
+                "pointer": "",
+                "contains": "trample"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-goatnap-also-gets",
+      "request": {
+        "cardName": "Goatnap",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. If that creature is a Goat, it also gets +3/+0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "modifyPowerToughness"
+              },
+              {
+                "pointer": "",
+                "contains": "Goat"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

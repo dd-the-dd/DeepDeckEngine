@@ -86,6 +86,21 @@ pub(in crate::oracle::canonical) fn recognize_set_ability_loss_effect(
             SetAbilityLossState::PermanentSet => {
                 cursor.enter("effect.set-ability-loss.permanent-set");
                 let query = recognize_object_query(cursor)?;
+                // The distributive subject is read; a verb this frame does
+                // not own (`Each creature you control explores`) is the
+                // clause's unsupported verb cell, never a missing `loses`.
+                if !cursor.peek().is_some_and(|raw| {
+                    crate::oracle::canonical::automata::is_verb_form(
+                        raw,
+                        crate::oracle::canonical::automata::VerbLemma::Lose,
+                        crate::oracle::canonical::automata::VerbForm::ThirdPersonSingular,
+                    )
+                }) {
+                    return Err(super::clause_verb_unsupported(
+                        cursor,
+                        "a distributive object subject (`each OBJECT`)",
+                    ));
+                }
                 cursor.require(query.controller.is_none(), "an unscoped permanent set")?;
                 cursor.require(
                     query.denotes_battlefield_permanents(),

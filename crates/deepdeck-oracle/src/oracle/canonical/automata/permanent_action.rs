@@ -504,6 +504,14 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
                 return PermanentActionAttempt::FailedCommitted(failure);
             }
             let mut trial = cursor.clone();
+            // `also` before `gets` belongs to the clause, not the stat frame.
+            let mut subject_end = subject_end.clone();
+            if predicate == PermanentPredicate::ModifyStats && action_offset == 1 {
+                subject_end.enter("permanent-action.also");
+                if let Err(failure) = subject_end.consume("also") {
+                    return PermanentActionAttempt::FailedCommitted(failure);
+                }
+            }
             let result = if predicate == PermanentPredicate::KeywordGrant
                 && !super::temporary_power_toughness::granted_stats_coordination_starts(
                     &subject_end,
@@ -629,7 +637,9 @@ fn classify_permanent_predicate(
     {
         return Some(PermanentPredicate::KeywordGrant);
     }
-    if adjacent && finite_or_bare(action, VerbLemma::Get, bare) {
+    // `It also gets +1/+0 ...` (CR 611.2): the additive adverb before a
+    // finite stat change, as before `gain`; the stat frame reads the verb.
+    if (adjacent || !bare) && finite_or_bare(action, VerbLemma::Get, bare) {
         return Some(PermanentPredicate::ModifyStats);
     }
     None
@@ -666,7 +676,7 @@ fn recognize_fight_predicate(
 
 /// Source references are admitted only by a parent that establishes source
 /// context, not by interpreting an instant's name as a battlefield object.
-fn subject_context_failure(
+pub(in crate::oracle::canonical) fn subject_context_failure(
     cursor: &OracleTokenCursor<'_>,
     subject: &PermanentOperandNode,
     subject_end: &OracleTokenCursor<'_>,
@@ -709,7 +719,7 @@ fn subject_context_failure(
 /// Verb coordination (`X gets +1/+1 and becomes a Doctor and gains flying`)
 /// shares the grammatical subject of the previous continuous-effect action.
 /// The sequence supplies that proven subject; this child never invents one.
-fn recognize_verb_chain_action(
+pub(in crate::oracle::canonical) fn recognize_verb_chain_action(
     cursor: &mut OracleTokenCursor<'_>,
     subject: PermanentOperandNode,
     agreement: VerbAgreement,

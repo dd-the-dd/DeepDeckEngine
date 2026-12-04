@@ -1170,6 +1170,31 @@ fn recognize_effect_sequence_attempt_scoped(
                             super::recognize_distributive_member_damage(cursor, member)?,
                         );
                     }
+                    // `Each creature deals damage to itself equal to its
+                    // power.` (CR 608.2c): a universal collection subject
+                    // of a damage clause is a frame over its members, the
+                    // same frame a preposed `For each OBJECTS,` opens.
+                    if memory.open_iteration.is_none()
+                        && memory.distributed.is_empty()
+                        && preposed_for_each.is_none()
+                        && let Some((domain, subject_end)) =
+                            super::distributive_collection_damage_subject(
+                                cursor,
+                                memory.effects.len(),
+                                name_links,
+                                name_failure,
+                                &base_action_context,
+                            )
+                    {
+                        attempt_frame.commit();
+                        let member = memory.effects.len();
+                        open_iteration(&mut memory, domain);
+                        *cursor = subject_end;
+                        causative = false;
+                        break LocalEffectNode::DealDamage(
+                            super::recognize_collection_member_damage(cursor, member)?,
+                        );
+                    }
                     // `This turn, EFFECTS.` / `This turn, whenever EVENT,
                     // EFFECTS.` (CR 611.2a): the preposed current-turn window
                     // of the sentence, read before the ordinary readers so
@@ -1604,6 +1629,28 @@ fn recognize_effect_sequence_attempt_scoped(
                             }
                             super::CollectionOperandAttempt::NotClaimed
                             | super::CollectionOperandAttempt::RejectedCandidate(_) => {}
+                        }
+                        // `NAME and up to one other target creature can't
+                        // be blocked this turn` (CR 608.2c): one ordinary
+                        // action per coordinated subject, in written order.
+                        match super::try_recognize_coordinated_object_subjects(
+                            attempt,
+                            name_links,
+                            name_failure,
+                            &action_context,
+                        ) {
+                            Ok(Some(actions)) => {
+                                let mut actions = actions;
+                                actions.reverse();
+                                let first = actions.pop().expect("two coordinated subjects");
+                                distributed_rest = actions;
+                                return Ok(first);
+                            }
+                            Ok(None) => {}
+                            Err(failure) => {
+                                attempt_frame.commit();
+                                return Err(failure);
+                            }
                         }
                         let legacy = attempt.attempt(|child| {
                             recognize_effect(
