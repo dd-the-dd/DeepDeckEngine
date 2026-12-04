@@ -832,6 +832,15 @@ pub(in crate::oracle::canonical) fn declared_card_target(
                 && target.cardinality == super::ExpressedTargetCardinality::EXACTLY_ONE,
             &target.predicate,
         )),
+        // `choose target card in a graveyard` declares the card without
+        // moving it; its readers name the declared target the same way.
+        super::LocalEffectNode::CardAction(super::CardActionNode::ChooseTargetCards(target)) => {
+            Some((
+                !target.unbounded
+                    && target.cardinality == super::ExpressedTargetCardinality::EXACTLY_ONE,
+                &target.predicate,
+            ))
+        }
         _ => None,
     }
 }

@@ -94,6 +94,9 @@ struct LibrarySearchMemory {
     count: Option<super::TargetCount>,
     /// `, where X is EXPR` after the counted card phrase (CR 107.3).
     where_x: Option<super::NumericExpression>,
+    /// `for all cards ...` (CR 701.23b): every matching card of a searched
+    /// public zone is found; a hidden zone's matches may stay unfound.
+    exhaustive: bool,
     destination: Option<SearchDestination>,
     reveal: bool,
     shuffle_order: Option<SearchShuffleOrder>,
@@ -318,7 +321,24 @@ fn run_library_search(
                 cursor.enter("effect.library-search.filter-article");
                 // `up to X`, `X`, `that many`: the shared typed count; the
                 // literal envelope keeps every literal reader plural.
-                if expressed_target_count_starts(cursor) {
+                if cursor
+                    .peek()
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("all"))
+                {
+                    // `for all cards with that name` (CR 701.23b): the
+                    // unbounded quantity of the found cards. The searcher
+                    // need not find a hidden zone's matches, but every match
+                    // of a searched public zone is found; the lowering keeps
+                    // that distinction (`exhaustive`).
+                    cursor.enter("effect.library-search.all-quantity");
+                    cursor.consume("all")?;
+                    memory.cardinality = Some(TargetCardinality::EXPRESSED);
+                    memory.count = Some(super::TargetCount {
+                        minimum: super::NumericExpression::from(0),
+                        maximum: super::TargetCountBound::Unbounded,
+                    });
+                    memory.exhaustive = true;
+                } else if expressed_target_count_starts(cursor) {
                     // `any number of` (CR 701.23a): no maximum below the
                     // searched zones' matching cards; the lowering counts them.
                     let count = recognize_target_count(cursor)?;
@@ -720,6 +740,7 @@ fn run_library_search(
                     maximum: cardinality.maximum,
                     count,
                     where_x: memory.where_x,
+                    exhaustive: memory.exhaustive,
                     destination: cursor
                         .require_value(memory.destination, "a resolved search destination")?,
                     reveal: memory.reveal,
@@ -813,7 +834,20 @@ fn recognize_possessive_bound_player(
     } else if super::object_related_player_head_length(&view_start) == Some(offset + 1) {
         let mut view = view_start.clone();
         view.enter("effect.library-search.possessive-object-player");
-        recognize_object_related_player_subject(&mut view, None)
+        // `its owner's graveyard` after `target card in a graveyard`: with
+        // no object antecedent, the program's one declared card target is
+        // the object whose owner's zones are searched (CR 108.3).
+        let environment = super::installed_binding_environment(&view);
+        let antecedent = environment
+            .object
+            .is_none()
+            .then_some(environment.card_target)
+            .flatten()
+            .map(|target| super::ObjectSubjectAntecedent {
+                reference: super::PermanentEffectReference::Target(target.binding),
+                selector: Some(target.selector),
+            });
+        recognize_object_related_player_subject(&mut view, antecedent)
             .map(|player| (player, view.position()))
     } else {
         return None;

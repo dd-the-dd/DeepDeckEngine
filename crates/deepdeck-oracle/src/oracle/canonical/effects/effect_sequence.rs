@@ -1805,10 +1805,11 @@ fn lower_local_effect_sequence_with_collections(
                 // this program already binds (CR 108.3, 109.4).
                 SearchedPlayer::Bound(subject) => {
                     cursor.enter("lower.library-search.bound-holder");
+                    // `its owner's library` may name a declared card target.
                     let holder = lower_bound_player_subject(
                         cursor,
                         subject,
-                        &target_bindings,
+                        &[target_bindings.as_slice(), card_target_bindings.as_slice()].concat(),
                         &declared_player_targets,
                     )?;
                     let lowered = lower_controller_search_of_holder(cursor, search, holder)?;
