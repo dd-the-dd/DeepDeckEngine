@@ -108,13 +108,13 @@ fn march_exiles_the_announced_cards_and_reduces_its_cost() {
     }));
     // Without an exiled card, {B} pays only X = 0.
     assert!(actions.iter().all(|action| {
-        action.decisions.get("additionalCostChosenAmount") != Some(&Value::from(0))
+        action.decisions.get("costChosenAmount") != Some(&Value::from(0))
             || action.decisions.get("xValue") == Some(&Value::from(0))
     }));
     let action = actions
         .iter()
         .find(|action| {
-            action.decisions.get("additionalCostChosenAmount") == Some(&Value::from(1))
+            action.decisions.get("costChosenAmount") == Some(&Value::from(1))
                 && action.decisions.get("xValue") == Some(&Value::from(2))
                 && action.targets.values().any(|target| {
                     matches!(target, TargetRef::Card { instance_id } if instance_id == "black-payment")

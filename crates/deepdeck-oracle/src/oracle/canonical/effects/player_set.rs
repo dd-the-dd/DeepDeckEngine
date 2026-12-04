@@ -20,6 +20,11 @@ pub(in crate::oracle::canonical) fn lower_player_set_reference(
             "kind": "opponentsOf",
             "player": {"kind": "triggeringPlayer"},
         }),
+        // CR 102.1: every player but the one the triggering event records.
+        PlayerSetReferenceNode::PlayersOtherThanEventPlayer => json!({
+            "kind": "playersExcept",
+            "player": {"kind": "triggeringPlayer"},
+        }),
     }
 }
 

@@ -9,8 +9,8 @@
 //!                 | Branch "or" Branch ("or" Branch)*
 //!                 | Branch ("," Branch)+ "," "or" Branch
 //! Branch         := PaymentAction ("and" PaymentAction)*
-//! PaymentReduction := "this" "spell" "costs" {N} "less" "to" "cast"
-//!                     "for" "each" NOUN PARTICIPLE "this" "way" "."
+//! PaymentReduction := CastingReduction   (shared `casting_reduction.rs`,
+//!                     subject `this spell`, unconditional)
 //! ```
 //!
 //! A chosen-objects action names a literal count, the spell's announced X
@@ -18,8 +18,11 @@
 //! announces while casting (`you may exile any number of black cards from
 //! your hand`, CR 601.2b); `at random` (`discard a card at random`, CR
 //! 701.9b) selects the cards while the cost is paid. The payment reduction
-//! is the spell's static ability functioning while it is cast (CR 601.2f);
-//! its `this way` names the one variable payment of this same frame.
+//! is the spell's static ability functioning while it is cast (CR 601.2f),
+//! read by the shared casting-reduction reader. The frame publishes its one
+//! payer-chosen number as the cost-chosen slot of the binding environment
+//! (`quantity_slot.rs`), so `for each card exiled this way` restates it
+//! through the shared count grammar; an announced X is not that slot.
 //!
 //! The header is the shared `recognize_mandatory_additional_cost_header`;
 //! each payment action is the shared cost reader (`payment_action.rs`), so the
@@ -125,15 +128,15 @@ impl ChosenCostAction {
         }
     }
 
-    /// The past participle `NOUN PARTICIPLE this way` restates.
-    const fn participle(self) -> &'static str {
+    /// The verb a later `NOUN VERBed this way` restates for this cost.
+    const fn restated_verb(self) -> super::CostAmountVerb {
         match self {
-            Self::Sacrifice => "sacrificed",
-            Self::Discard => "discarded",
-            Self::Exile => "exiled",
-            Self::Tap => "tapped",
-            Self::ReturnToHand => "returned",
-            Self::Reveal => "revealed",
+            Self::Sacrifice => super::CostAmountVerb::Sacrificed,
+            Self::Discard => super::CostAmountVerb::Discarded,
+            Self::Exile => super::CostAmountVerb::Exiled,
+            Self::Tap => super::CostAmountVerb::Tapped,
+            Self::ReturnToHand => super::CostAmountVerb::Returned,
+            Self::Reveal => super::CostAmountVerb::Revealed,
         }
     }
 
@@ -171,14 +174,6 @@ pub(in crate::oracle::canonical) enum ChosenCostCandidates {
         filter: ObjectPredicate,
         zone: PaymentOriginZone,
     },
-}
-
-/// `This spell costs {N} less to cast for each NOUN PARTICIPLE this way.`
-/// (CR 601.2f): N generic mana less for each object the frame's one
-/// variable payment chose.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::oracle::canonical) struct PaymentScaledReductionNode {
-    pub generic_per_object: i64,
 }
 
 impl AdditionalCostActionNode {
@@ -221,9 +216,9 @@ pub(in crate::oracle::canonical) struct AdditionalCostFrameNode {
     /// (CR 601.2b) and the spell keeps that count.
     pub repeatable: bool,
     pub branches: Vec<AdditionalCostBranchNode>,
-    /// The spell's reduction scaled by the objects its variable payment
-    /// chose, printed after the cost.
-    pub reduction: Option<PaymentScaledReductionNode>,
+    /// The spell's own reduction printed after the cost (CR 601.2f), whose
+    /// amount may restate the number its variable payment chose.
+    pub reduction: Option<super::CastingCostReductionNode>,
 }
 
 /// Structural claim: the line starts with the mandatory additional-cost
@@ -764,88 +759,63 @@ fn variable_objects(
     }
 }
 
-/// `This spell costs {N} less to cast for each NOUN PARTICIPLE this way.`
-/// (CR 601.2f). `this way` names the frame's own payment: exactly one
-/// variable chosen-objects action, whose past participle the sentence
-/// restates and whose objects the noun names (`card` for cards, `permanent`
-/// or the one card type of the chosen permanents). Nothing else follows.
+/// The spell's own reduction printed after the cost (CR 601.2f), read by
+/// the shared casting-reduction reader. The frame's one payer-chosen number
+/// (`any number of`, `one or more`, `up to N`, CR 601.2b) is published as
+/// the binding environment's cost-chosen slot, so the shared count grammar
+/// reads `for each NOUN VERBed this way` as that number; an announced X, a
+/// literal count or no variable payment publishes nothing, and a restated
+/// payment then fails in the shared count reader.
 fn recognize_payment_scaled_reduction(
     cursor: &mut OracleTokenCursor<'_>,
     frame: &AdditionalCostFrameNode,
-) -> MachineResult<PaymentScaledReductionNode> {
-    cursor.enter("additional-cost.reduction.subject");
-    cursor.consume_phrase(&["this", "spell", "costs"])?;
-    cursor.enter("additional-cost.reduction.amount");
-    let cost = super::recognize_mana_cost(cursor)?;
-    let generic_per_object = match cost.generic_payment_expression() {
-        Some(super::NumericExpression::Atom(NumericAtom::Integer(amount))) if amount > 0 => amount,
-        _ => return Err(cursor.fail("a positive generic reduction per paid object")),
+) -> MachineResult<super::CastingCostReductionNode> {
+    cursor.enter("additional-cost.reduction");
+    let slot = chosen_amount_slot(frame);
+    let attempt =
+        super::with_cost_chosen_amount(cursor, slot, super::try_recognize_casting_cost_reduction);
+    let node = match attempt {
+        super::CastingReductionReadAttempt::Parsed(node) => node,
+        super::CastingReductionReadAttempt::FailedCommitted(failure) => return Err(failure),
+        super::CastingReductionReadAttempt::NotClaimed => {
+            return Err(cursor.fail("the spell's own casting-cost reduction"));
+        }
     };
-    cursor.enter("additional-cost.reduction.direction");
-    cursor.consume_phrase(&["less", "to", "cast", "for", "each"])?;
-    cursor.enter("additional-cost.reduction.antecedent");
-    let variable = frame
+    cursor.enter("additional-cost.reduction.subject");
+    cursor.require(
+        matches!(node.subject, super::CastingReductionSubject::CurrentSpell)
+            && node.condition.is_none()
+            && node.target_query.is_none(),
+        "an unconditional reduction of this spell",
+    )?;
+    Ok(node)
+}
+
+/// The payer-chosen number of the frame's one variable payment, as the
+/// slot a later `this way` restates: the cost's verb and its objects'
+/// predicate. The frame admits at most one variable payment.
+fn chosen_amount_slot(frame: &AdditionalCostFrameNode) -> Option<super::CostChosenAmountSlot> {
+    let mut chosen = frame
         .branches
         .iter()
         .flat_map(|branch| &branch.actions)
         .filter_map(|action| match action {
             AdditionalCostActionNode::VariableObjects {
-                action, candidates, ..
-            } => Some((*action, candidates)),
+                action,
+                count: VariableCostCount::CasterChosen { .. },
+                candidates,
+            } => Some(super::CostChosenAmountSlot {
+                verb: action.restated_verb(),
+                counter: None,
+                predicate: Some(match candidates {
+                    ChosenCostCandidates::Permanents(object) => object.predicate.clone(),
+                    ChosenCostCandidates::Cards { filter, .. } => filter.clone(),
+                }),
+            }),
             _ => None,
-        })
-        .collect::<Vec<_>>();
-    let [(action, candidates)] = variable.as_slice() else {
-        return Err(cursor.fail(
-            "exactly one variable chosen-objects payment of this cost as the antecedent of `this way`",
-        ));
-    };
-    cursor.require(
-        frame.branches.len() == 1 && !frame.repeatable,
-        "one payment branch whose objects `this way` counts",
-    )?;
-    cursor.enter("additional-cost.reduction.noun");
-    let noun = cursor
-        .peek()
-        .map(str::to_ascii_lowercase)
-        .ok_or_else(|| cursor.fail("the noun of the paid objects"))?;
-    let names_paid_objects = match candidates {
-        ChosenCostCandidates::Cards { .. } => noun == "card",
-        ChosenCostCandidates::Permanents(object) => {
-            noun == "permanent"
-                || single_card_type(&object.predicate)
-                    .is_some_and(|card_type| card_type.oracle_singular() == noun)
-        }
-    };
-    cursor.require(
-        names_paid_objects,
-        "a noun naming every object the payment chose",
-    )?;
-    cursor.consume(&noun)?;
-    cursor.enter("additional-cost.reduction.participle");
-    cursor.consume(action.participle())?;
-    cursor.enter("additional-cost.reduction.anaphor");
-    cursor.consume_phrase(&["this", "way", "."])?;
-    Ok(PaymentScaledReductionNode { generic_per_object })
-}
-
-/// The one card type a permanent predicate requires of every member
-/// (`creatures`, `untapped creatures`); a union or none has no single type.
-fn single_card_type(predicate: &ObjectPredicate) -> Option<super::ObjectCardType> {
-    match predicate {
-        ObjectPredicate::CardType(card_type) => Some(*card_type),
-        ObjectPredicate::Intersection(operands) => {
-            let types = operands
-                .iter()
-                .filter_map(single_card_type)
-                .collect::<Vec<_>>();
-            match types.as_slice() {
-                [card_type] => Some(*card_type),
-                _ => None,
-            }
-        }
-        _ => None,
-    }
+        });
+    let slot = chosen.next()?;
+    chosen.next().is_none().then_some(slot)
 }
 
 /// A keyword action read as an additional cost (CR 701). Behold chooses or

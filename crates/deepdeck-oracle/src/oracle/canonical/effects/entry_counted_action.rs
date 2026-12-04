@@ -45,12 +45,17 @@ pub(in crate::oracle::canonical) fn lower_entry_counted_action(
         !filter.is_null(),
         "a chosen-object predicate that constrains the objects",
     )?;
-    let decision = json!({
+    let mut decision = json!({
         "id": ENTRY_OBJECTS_DECISION,
         "kind": "chooseEntryObjects",
         "zone": zone,
         "where": filter,
     });
+    // CR 702.38a: the cards entering at the same time as the source are
+    // not candidates; the runtime excludes the whole simultaneous batch.
+    if action.excludes_entering_cards {
+        decision["excludesSimultaneouslyEntering"] = Value::Bool(true);
+    }
     let mut operations = vec![json!({
         "kind": operation,
         "decisionId": ENTRY_OBJECTS_DECISION,

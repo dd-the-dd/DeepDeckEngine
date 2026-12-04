@@ -369,16 +369,16 @@ fn lower_activated_modal_program(
             cursor.fail("modes without mana production (CR 605.1a is not decided for modes)"),
         );
     }
+    let lowered_costs = match lower_activation_cost_list(cursor, &costs.costs) {
+        Ok(lowered_costs) => lowered_costs,
+        Err(failure) => return EffectProgramParseAttempt::FailedSupport(failure),
+    };
     let mut decisions = lower_activation_cost_decisions(&costs);
     decisions.extend(lowered.decisions);
     let mut rule = json!({
         "kind": "activatedAbility",
         "source": self_ref(),
-        "costs": costs
-            .costs
-            .iter()
-            .flat_map(lower_local_activation_costs)
-            .collect::<Vec<_>>(),
+        "costs": lowered_costs,
         "declaration": {
             "kind": "castingDeclaration",
             "decisions": decisions,
@@ -956,13 +956,10 @@ fn lower_native_ability_body(
         "effects": lowered.effects,
     });
     if let Some(costs) = costs {
-        rule["costs"] = json!(
-            costs
-                .costs
-                .iter()
-                .flat_map(lower_local_activation_costs)
-                .collect::<Vec<_>>()
-        );
+        rule["costs"] = match lower_activation_cost_list(cursor, &costs.costs) {
+            Ok(lowered_costs) => json!(lowered_costs),
+            Err(failure) => return EffectProgramParseAttempt::FailedSupport(failure),
+        };
     }
     if let Some(zone) = activation_zone {
         rule["activationZone"] = json!(zone);

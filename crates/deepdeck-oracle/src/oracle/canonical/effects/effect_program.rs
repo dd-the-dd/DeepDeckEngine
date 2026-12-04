@@ -1784,7 +1784,7 @@ fn lower_optional_cost_outcome(
         resolve_prior_step_target_readers(&lowered.decisions, &mut otherwise.effects)
             .map_err(|expected| cursor.fail(expected))?;
     }
-    let cost = lower_resolution_cost(cost);
+    let cost = lower_resolution_cost(cost).map_err(|expected| cursor.fail(expected))?;
     let (decisions, effects, decline) = match outcome {
         // Targets of an ordinary outcome belong to the enclosing ability
         // and are declared when it is put on the stack.
@@ -1844,16 +1844,21 @@ fn lower_optional_program_player(
 }
 
 /// One resolution cost program (`CostProgram` schema). The payer is the
-/// enclosing program's player, so no cost carries its own payer.
-pub(in crate::oracle::canonical) fn lower_resolution_cost(cost: &ResolutionCostNode) -> Value {
-    match cost {
+/// enclosing program's player, so no cost carries its own payer. `Err`
+/// names the payment a written cost has no resolution program for (an
+/// evaluated life amount, an unrepresented scaled mana amount); the parent
+/// refuses the ability with it.
+pub(in crate::oracle::canonical) fn lower_resolution_cost(
+    cost: &ResolutionCostNode,
+) -> Result<Value, &'static str> {
+    Ok(match cost {
         ResolutionCostNode::Payment(ResourcePaymentNode::Mana(mana)) => {
             lower_resource_mana_payment(mana)
         }
         ResolutionCostNode::Payment(ResourcePaymentNode::Life(life)) => {
-            let amount = life
-                .fixed_amount()
-                .expect("`resolution_cost_from_payment` admits only a fixed life payment");
+            let amount = life.fixed_amount().ok_or(
+                "a fixed life payment (an evaluated life amount has no resolution-cost route)",
+            )?;
             json!({ "kind": "payLife", "amount": integer(amount) })
         }
         ResolutionCostNode::Payment(ResourcePaymentNode::PlayerCounters(counters)) => {
@@ -1939,14 +1944,17 @@ pub(in crate::oracle::canonical) fn lower_resolution_cost(cost: &ResolutionCostN
         }
         ResolutionCostNode::Sequence(parts) => json!({
             "kind": "costSequence",
-            "costs": parts.iter().map(lower_resolution_cost).collect::<Vec<_>>(),
+            "costs": parts
+                .iter()
+                .map(lower_resolution_cost)
+                .collect::<Result<Vec<_>, _>>()?,
         }),
         // The `unless` lowering proves the scaled amount lowers first
         // (`lower_unless_cost`); a payment without its amount is refused by
         // the runtime cost decoder, never paid as a fixed cost.
         ResolutionCostNode::ScaledMana { base, per, count } => {
             lower_scaled_mana_payment(base.as_ref(), per, count)
-                .unwrap_or_else(|| json!({ "kind": "payMana" }))
+                .ok_or("a scaled mana amount the shared numeric lowering represents")?
         }
-    }
+    })
 }

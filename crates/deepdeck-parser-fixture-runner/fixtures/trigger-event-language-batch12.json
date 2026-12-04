@@ -498,7 +498,68 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "becameTarget"
+              },
+              {
+                "pointer": "/event/oncePerTargetingObject",
+                "equals": true
+              },
+              {
+                "pointer": "/event/object/kind",
+                "equals": "union"
+              },
+              {
+                "pointer": "/event/targetingStackObject/controller",
+                "equals": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "tryPayCost"
+              },
+              {
+                "pointer": "/effects/0/player",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "triggeringStackObject"
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/0/cost",
+                "equals": {
+                  "kind": "payMana",
+                  "manaCost": "{1}"
+                }
+              },
+              {
+                "pointer": "/effects/1/then/0",
+                "equals": {
+                  "kind": "counterStackObject",
+                  "object": {
+                    "kind": "triggeringStackObject"
+                  }
+                }
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -625,7 +686,61 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "becameTarget"
+              },
+              {
+                "pointer": "/event/object",
+                "equals": {
+                  "kind": "player",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/event/targetingStackObject/controller",
+                "equals": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/0/player",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "triggeringStackObject"
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/1/then/0",
+                "equals": {
+                  "kind": "counterStackObject",
+                  "object": {
+                    "kind": "triggeringStackObject"
+                  }
+                }
+              }
+            ]
+          }
+        ]
       }
     },
     {

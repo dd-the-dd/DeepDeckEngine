@@ -1,0 +1,120 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "typed-life-cost-refusals-batch21",
+  "cases": [
+    {
+      "id": "near-miss-resolution-unless-cost-with-an-evaluated-life-amount-is-a-typed-refusal",
+      "request": {
+        "cardName": "Synthetic Evaluated Upkeep Tithe",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{B}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this enchantment unless you pay half your life, rounded up.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "cost.resolution.sequence"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-resolution-unless-cost-with-a-fixed-life-amount",
+      "request": {
+        "cardName": "Synthetic Fixed Upkeep Tithe",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{B}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this enchantment unless you pay 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "tryPayCost"
+              },
+              {
+                "pointer": "/effects/0/cost/kind",
+                "equals": "payLife"
+              },
+              {
+                "pointer": "/effects/0/cost/amount",
+                "equals": {
+                  "kind": "integer",
+                  "value": 2
+                }
+              },
+              {
+                "pointer": "/effects/1/condition/decisionId",
+                "equals": "unlessPayment0"
+              },
+              {
+                "pointer": "/effects/1/then/0/kind",
+                "equals": "sacrificePermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-activation-cost-pays-an-evaluated-life-amount",
+      "request": {
+        "cardName": "Synthetic Evaluated Life Engine",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}, Pay half your life, rounded up: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/costs/1/kind",
+                "equals": "payLife"
+              },
+              {
+                "pointer": "/costs/1/amount/kind",
+                "equals": "divide"
+              },
+              {
+                "pointer": "/costs/1/amount/round",
+                "equals": "up"
+              },
+              {
+                "pointer": "/costs/1/player",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

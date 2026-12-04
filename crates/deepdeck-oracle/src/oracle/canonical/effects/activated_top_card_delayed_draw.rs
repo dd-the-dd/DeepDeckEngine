@@ -66,12 +66,7 @@ pub(in crate::oracle::canonical) fn parse_promoted_activated_top_card_delayed_dr
         "a library top-card inspection",
     )?;
 
-    let costs = ability
-        .costs
-        .costs
-        .iter()
-        .flat_map(lower_local_activation_costs)
-        .collect::<Vec<_>>();
+    let costs = lower_activation_cost_list(&mut cursor, &ability.costs.costs)?;
     let (library_owner, decisions) = match &ability.inspection.owner {
         TopCardsLibraryOwnerNode::Controller => (controller(), Vec::new()),
         TopCardsLibraryOwnerNode::TargetPlayer(target) => {

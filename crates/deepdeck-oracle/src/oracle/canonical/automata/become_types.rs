@@ -167,6 +167,17 @@ impl<Subject> BecomeTypesNode<Subject> {
         }
     }
 
+    /// Whether the change declares a choice the controller makes as it
+    /// resolves (`the color of your choice`, `the creature type of your
+    /// choice`, CR 608.2d). An earlier choice of the program (`that type`)
+    /// is read, not declared.
+    pub(in crate::oracle::canonical) fn declares_resolution_choice(&self) -> bool {
+        matches!(self.colors, Some(ColorComplementNode::Chosen(_)))
+            || self
+                .chosen_subtype
+                .is_some_and(|chosen| chosen != ChosenSubtypeClass::ProgramChoice)
+    }
+
     /// The base power/toughness from either Oracle position.
     pub(in crate::oracle::canonical) fn base_power_toughness(
         &self,

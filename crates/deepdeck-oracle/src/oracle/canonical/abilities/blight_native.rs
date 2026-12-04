@@ -24,8 +24,18 @@ pub(in crate::oracle::canonical) fn parse_promoted_additional_cost_paid_followup
     let LocalObjectReference::SourceSelf = sequence.condition.spell;
     let (target_id, candidates, minimum, maximum) =
         lower_single_target(&sequence.zone_change.target);
-    let zone_change_effect =
-        lower_targeted_zone_change_effect(sequence.zone_change.action, chosen_target(target_id));
+    // The shared zone-change lowering owns the action's riders (`until`,
+    // regeneration). A related collection's anchor is resolved only by a
+    // program lowering that owns the declaration, which this parent is not.
+    cursor.require(
+        sequence.zone_change.related.is_none(),
+        "a zone change without a related collection",
+    )?;
+    let zone_change_effect = lower_targeted_zone_change_node(
+        &mut cursor,
+        &sequence.zone_change,
+        chosen_target(target_id),
+    )?;
     let player = match sequence.then_effect.player {
         LocalPlayerReference::Controller => controller(),
         LocalPlayerReference::ControllerOf(_)

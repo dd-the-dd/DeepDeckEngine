@@ -399,3 +399,58 @@ fn a_state_trigger_fires_once_and_waits_while_it_is_pending() {
         "CR 603.8: one pending occurrence"
     );
 }
+
+/// `Whenever you activate an ability of a creature` (Elrond, Moon-Reader)
+/// sees a mana ability too (CR 605.3a); `that isn't a mana ability` and a
+/// source outside the written query do not.
+#[test]
+fn a_bare_activation_observer_sees_a_mana_ability_of_its_query() {
+    let every_activation = |includes_mana: bool| {
+        let mut event = json!({
+            "kind": "abilityActivated",
+            "player": controller(),
+            "where": {"kind": "cardTypeContains", "value": "Creature"},
+        });
+        if includes_mana {
+            event["includesManaAbilities"] = json!(true);
+        }
+        draw_rule(event)
+    };
+    let mut engine = engine();
+    add(
+        &mut engine,
+        0,
+        "observer",
+        "Enchantment",
+        vec![every_activation(true)],
+    );
+    add(
+        &mut engine,
+        0,
+        "nonmana-observer",
+        "Enchantment",
+        vec![every_activation(false)],
+    );
+    let elf = add(&mut engine, 0, "elf", "Creature \u{2014} Elf", Vec::new());
+    let land = add(&mut engine, 0, "land", "Land", Vec::new());
+    engine.enqueue_mana_ability_activated_triggers(&elf, &["{G}".to_string()]);
+    let fired = triggered(&engine);
+    assert_eq!(fired.len(), 1, "only the observer of every activation");
+    assert_eq!(fired[0].card.instance_id, "observer");
+    engine.enqueue_mana_ability_activated_triggers(&land, &["{G}".to_string()]);
+    assert_eq!(
+        triggered(&engine).len(),
+        1,
+        "a land is outside `of a creature`"
+    );
+    // An opponent's mana ability is not `you activate`.
+    let their_elf = add(
+        &mut engine,
+        1,
+        "their-elf",
+        "Creature \u{2014} Elf",
+        Vec::new(),
+    );
+    engine.enqueue_mana_ability_activated_triggers(&their_elf, &["{G}".to_string()]);
+    assert_eq!(triggered(&engine).len(), 1);
+}

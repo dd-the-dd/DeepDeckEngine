@@ -1833,6 +1833,12 @@ pub(in crate::oracle::canonical) enum ObjectRelationKind {
     /// The candidate was tapped this turn to pay the cost of a saddle
     /// ability of the anchor (CR 702.171c).
     SaddledThisTurn,
+    /// The candidate is entering the battlefield in the same event as the
+    /// anchor (`that are entering the battlefield at the same time as this
+    /// card`, CR 702.38a, 614.12). It describes a pending event, not a state
+    /// of any domain: only the counted entry action that excludes those
+    /// cards from its choice consumes it.
+    EnteringBattlefieldWith,
 }
 
 impl ObjectRelationKind {
@@ -1851,6 +1857,7 @@ impl ObjectRelationKind {
             Self::CouldEnchant => "couldEnchant",
             Self::CrewedThisTurn => "crewedAnchorThisTurn",
             Self::SaddledThisTurn => "saddledAnchorThisTurn",
+            Self::EnteringBattlefieldWith => "enteringBattlefieldWithAnchor",
         }
     }
 }
@@ -1886,6 +1893,9 @@ impl RelatedObject {
             ObjectRelationKind::CouldEnchant => {
                 matches!(domain, ObjectKind::Permanent | ObjectKind::Card)
             }
+            // A pending entry event: no object query of a domain reads it,
+            // so every collection parent refuses it explicitly.
+            ObjectRelationKind::EnteringBattlefieldWith => false,
             // A spell has the characteristics of its card (CR 112.1).
             ObjectRelationKind::Shares(_) => {
                 matches!(
@@ -1908,6 +1918,8 @@ const DEALT_DAMAGE_TO_THIS_TURN: &[ObjectRelationKind] =
     &[ObjectRelationKind::DealtDamageToThisTurn];
 const DEALT_COMBAT_DAMAGE_TO_THIS_TURN: &[ObjectRelationKind] =
     &[ObjectRelationKind::DealtCombatDamageToThisTurn];
+const ENTERING_BATTLEFIELD_WITH: &[ObjectRelationKind] =
+    &[ObjectRelationKind::EnteringBattlefieldWith];
 const BLOCKED_OR_BLOCKED_BY_THIS_TURN: &[ObjectRelationKind] = &[
     ObjectRelationKind::BlockedThisTurn,
     ObjectRelationKind::BlockedByThisTurn,
@@ -1935,6 +1947,23 @@ fn participial_relation_at(
     if word_at(cursor, offset, "blocked") && word_at(cursor, offset + 1, "by") {
         return Some((BLOCKED_BY, 2));
     }
+    // `entering the battlefield at the same time as ANCHOR` (CR 702.38a).
+    if [
+        "entering",
+        "the",
+        "battlefield",
+        "at",
+        "the",
+        "same",
+        "time",
+        "as",
+    ]
+    .iter()
+    .enumerate()
+    .all(|(index, word)| word_at(cursor, offset + index, word))
+    {
+        return Some((ENTERING_BATTLEFIELD_WITH, 8));
+    }
     None
 }
 
@@ -1942,7 +1971,10 @@ fn participial_relation_at(
 /// status adjective before its noun; only a definite object after
 /// `blocking` makes it a participle.
 fn definite_anchor_only(kinds: &[ObjectRelationKind]) -> bool {
-    matches!(kinds, [ObjectRelationKind::Blocking])
+    matches!(
+        kinds,
+        [ObjectRelationKind::Blocking | ObjectRelationKind::EnteringBattlefieldWith]
+    )
 }
 
 /// A cursor advanced `offset` tokens, for a lookahead of the anchor.

@@ -118,8 +118,10 @@ fn variable_candidates(candidates: &ChosenCostCandidates) -> (Value, Value) {
     }
 }
 
-/// The decision counting the objects of a variable chosen-objects cost.
-const ADDITIONAL_COST_CHOSEN_AMOUNT: &str = "additionalCostChosenAmount";
+/// The decision counting the objects of a variable chosen-objects cost: the
+/// payer-chosen number a later `this way` count restates (CR 601.2b, 601.2h),
+/// declared under the shared cost-chosen id.
+const ADDITIONAL_COST_CHOSEN_AMOUNT: &str = COST_CHOSEN_AMOUNT;
 
 /// The declarations and primitive costs of one action.
 fn lower_action(
@@ -366,41 +368,6 @@ fn lower_action(
     }
 }
 
-/// The number the frame's one variable payment chose: the decision its
-/// object choice reads (`additionalCostChosenAmount` or the announced X).
-fn variable_payment_count(decisions: &[Value]) -> Option<Value> {
-    decisions
-        .iter()
-        .find(|decision| {
-            decision["kind"] == "chooseObjects"
-                && decision["id"]
-                    .as_str()
-                    .is_some_and(|id| id.starts_with("additionalCostChoiceX"))
-        })
-        .map(|decision| decision["quantity"]["value"].clone())
-}
-
-/// `This spell costs {N} less to cast for each OBJECT PAID this way.`
-/// (CR 601.2f): N times the number of objects the variable payment chose,
-/// a reduction of the cast that announced that number.
-fn payment_scaled_reduction(
-    frame: &AdditionalCostFrameNode,
-    decisions: &[Value],
-) -> Option<Option<Value>> {
-    let Some(reduction) = frame.reduction else {
-        return Some(None);
-    };
-    let count = variable_payment_count(decisions)?;
-    Some(Some(json!({
-        "kind": "reduceOwnGenericCastingCost",
-        "amount": {
-            "kind": "multiply",
-            "left": integer(reduction.generic_per_object),
-            "right": count,
-        },
-    })))
-}
-
 /// The options of a behold announcement (CR 701.4a).
 const BEHOLD_PERMANENT: &str = "permanent";
 const BEHOLD_CARD: &str = "card";
@@ -547,10 +514,14 @@ pub(in crate::oracle::canonical) fn parse_additional_cost_frame(
         .map(|transition| transition.state)
         .collect::<Vec<_>>()
         .join(" -> ");
-    // The frame admits a reduction only after its one variable payment, so
-    // the count it scales by is always declared here.
-    let reduction = payment_scaled_reduction(&frame, &decisions)
-        .ok_or_else(|| cursor.fail("a variable payment declared before the reduction it scales"))?;
+    // The spell's own reduction (CR 601.2f), lowered by the shared own
+    // casting-reduction lowering. A count restating the variable payment
+    // reads its declared `costChosenAmount`.
+    let reduction = frame
+        .reduction
+        .as_ref()
+        .map(|node| lower_own_casting_reduction_modifier(&mut cursor, node))
+        .transpose()?;
     let mut declaration = json!({
         "kind": "castingDeclaration",
         "decisions": decisions,

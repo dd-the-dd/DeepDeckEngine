@@ -574,12 +574,15 @@ pub(in crate::oracle::canonical) fn recognize_damage_player_population(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<super::PlayerPopulationQueryNode> {
     cursor.enter("effect.damage.population");
-    let excluding_controller = cursor
+    let other = cursor
         .peek_ahead(1)
         .is_some_and(|raw| raw.eq_ignore_ascii_case("other"));
-    let players = if excluding_controller {
+    let mut excluding_controller = false;
+    let players = if other {
+        let (players, excluding) = super::each_other_player_population(cursor);
+        excluding_controller = excluding;
         cursor.consume_phrase(&["each", "other", "player"])?;
-        super::PlayerSetReferenceNode::EachPlayer
+        players
     } else if cursor
         .peek_ahead(1)
         .is_some_and(|raw| raw.eq_ignore_ascii_case("opponent"))
@@ -590,7 +593,7 @@ pub(in crate::oracle::canonical) fn recognize_damage_player_population(
         cursor.consume_phrase(&["each", "player"])?;
         super::PlayerSetReferenceNode::EachPlayer
     };
-    if excluding_controller && !super::player_relative_clause_starts(cursor) {
+    if other && !super::player_relative_clause_starts(cursor) {
         return Ok(super::PlayerPopulationQueryNode {
             players,
             excluding_controller,

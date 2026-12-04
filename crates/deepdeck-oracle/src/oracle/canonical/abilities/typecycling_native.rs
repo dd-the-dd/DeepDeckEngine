@@ -19,7 +19,8 @@ pub(in crate::oracle::canonical) fn parse_promoted_typecycling(
         "manaCost": cycling.cost.as_oracle_cost(),
     });
     let discard_self =
-        lower_local_activation_cost(&LocalActivationCostNode::DiscardSelf(DiscardSelfCostNode));
+        lower_local_activation_cost(&LocalActivationCostNode::DiscardSelf(DiscardSelfCostNode))
+            .map_err(|expected| cursor.fail(expected))?;
     match &cycling.expansion {
         CyclingExpansion::Draw(draw) => {
             cursor.enter("keyword.cycling.lowering");

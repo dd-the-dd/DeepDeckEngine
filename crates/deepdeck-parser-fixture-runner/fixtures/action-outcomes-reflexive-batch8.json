@@ -392,13 +392,14 @@
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "code": "oracle_machine_failure",
+            "state": "condition.action-outcome.payment-omitted"
           }
         ]
       }
     },
     {
-      "id": "known-gap-exact-trade-route-envoy-restated-dont-after-gated-draw",
+      "id": "exact-trade-route-envoy-restated-dont-after-gated-draw",
       "request": {
         "cardName": "Trade Route Envoy",
         "typeLine": "Creature — Dog Soldier",

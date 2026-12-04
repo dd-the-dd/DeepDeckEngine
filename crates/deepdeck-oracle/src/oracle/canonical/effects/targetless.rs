@@ -145,6 +145,14 @@ pub(in crate::oracle::canonical) fn lower_targetless_damage_recipient(
                 && query.players == PlayerSetReferenceNode::EachPlayer
             {
                 Ok(json!({"kind": "playersExcept", "player": controller()}))
+            } else if !query.excluding_controller
+                && query.except.is_none()
+                && query.predicate.is_none()
+                && !query.unique
+            {
+                // An unrestricted population (`each other player` after an
+                // event that records one player) is its own player set.
+                Ok(lower_player_set_reference(query.players))
             } else {
                 lower_player_population_query(query, None)
                     .map_err(|_| TargetlessLoweringError::UnsupportedEffect)

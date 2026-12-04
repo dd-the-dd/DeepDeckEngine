@@ -249,28 +249,40 @@ impl GameEngine {
         let prior_binding = bindings.get(binding_id).cloned();
         let mut collected = Vec::new();
         let mut seen = BTreeSet::new();
-        for instance_id in objects {
-            bindings.insert(
-                binding_id.to_string(),
-                RuntimeBinding::Target(TargetRef::Permanent { instance_id }),
-            );
-            self.execute_effects(&nested, stack_object, bindings, decisions, provider)?;
-            if let Some(collect) = effect.get("collect") {
-                let pass = self
-                    .resolve_runtime_object_ids(
-                        &collect["objects"],
-                        stack_object,
-                        bindings,
-                        decisions,
-                    )
-                    .unwrap_or_default();
-                for object in pass {
-                    if seen.insert(object.clone()) {
-                        collected.push(object);
+        // CR 101.4, 603.2c: the same instruction performed for each member
+        // is one simultaneous event (`Each creature deals 1 damage to its
+        // controller`), so each child instruction shares one event batch
+        // across the passes, as a player iteration does.
+        let children = effect["effects"].as_array().map_or(0, Vec::len);
+        let enclosing = self.begin_shared_child_batches(children);
+        let result = (|| {
+            for instance_id in objects {
+                self.restart_shared_child_batches();
+                bindings.insert(
+                    binding_id.to_string(),
+                    RuntimeBinding::Target(TargetRef::Permanent { instance_id }),
+                );
+                self.execute_effects(&nested, stack_object, bindings, decisions, provider)?;
+                if let Some(collect) = effect.get("collect") {
+                    let pass = self
+                        .resolve_runtime_object_ids(
+                            &collect["objects"],
+                            stack_object,
+                            bindings,
+                            decisions,
+                        )
+                        .unwrap_or_default();
+                    for object in pass {
+                        if seen.insert(object.clone()) {
+                            collected.push(object);
+                        }
                     }
                 }
             }
-        }
+            Ok::<(), EngineError>(())
+        })();
+        self.end_shared_child_batches(enclosing);
+        result?;
         if let Some(prior) = prior_binding {
             bindings.insert(binding_id.to_string(), prior);
         } else {

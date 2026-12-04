@@ -29,11 +29,12 @@ pub(in crate::oracle::canonical) fn claims_promoted_permanent_scaled_casting_red
         })
 }
 
-pub(in crate::oracle::canonical) fn lower_casting_cost_reduction(
-    input: &AbilityInput<'_>,
+/// The generic amount and the colored part of a reduction delta (CR
+/// 118.7b-c), each a symbolic expression the casting-cost reader evaluates.
+fn lower_reduction_delta(
     cursor: &mut OracleTokenCursor<'_>,
-    node: CastingCostReductionNode,
-) -> MachineResult<CanonicalRuleDraft> {
+    node: &CastingCostReductionNode,
+) -> MachineResult<(Value, Option<Value>)> {
     cursor.enter("casting-reduction.amount-capability");
     let amount = lower_numeric_expression_with_query_support(
         &node.amount,
@@ -64,6 +65,60 @@ pub(in crate::oracle::canonical) fn lower_casting_cost_reduction(
             }))
         }
     };
+    Ok((amount, colored))
+}
+
+/// The modifier of a reduction whose subject is the spell itself (`This
+/// spell costs ... less to cast ...`, CR 601.2f): one lowering shared by the
+/// spell's static ability and a casting declaration that states it. The
+/// caller has proved the subject is `CastingReductionSubject::CurrentSpell`.
+pub(in crate::oracle::canonical) fn lower_own_casting_reduction_modifier(
+    cursor: &mut OracleTokenCursor<'_>,
+    node: &CastingCostReductionNode,
+) -> MachineResult<Value> {
+    let (amount, colored) = lower_reduction_delta(cursor, node)?;
+    let mut modifier = json!({"kind":"reduceOwnGenericCastingCost","amount":amount});
+    if let Some(colored) = colored {
+        modifier["coloredMana"] = colored;
+    }
+    if let Some(condition) = &node.condition {
+        cursor.enter("casting-reduction.condition-lowering");
+        modifier["condition"] = lower_sentence_condition(
+            cursor,
+            condition,
+            &ConditionObjectBindings {
+                permanent_targets: &[],
+                card_targets: &[],
+                card_focus: None,
+                previous_action_result: None,
+            },
+        )?;
+    }
+    if let Some(query) = &node.target_query {
+        let filter = lower_permanent_object_predicate(&query.predicate);
+        cursor.require(
+            !filter.is_null(),
+            "a lowerable permanent predicate for the targeted object",
+        )?;
+        modifier["targetWhere"] = filter;
+    }
+    Ok(modifier)
+}
+
+pub(in crate::oracle::canonical) fn lower_casting_cost_reduction(
+    input: &AbilityInput<'_>,
+    cursor: &mut OracleTokenCursor<'_>,
+    node: CastingCostReductionNode,
+) -> MachineResult<CanonicalRuleDraft> {
+    if matches!(node.subject, CastingReductionSubject::CurrentSpell) {
+        let modifier = lower_own_casting_reduction_modifier(cursor, &node)?;
+        return Ok(reduction_draft(json!({
+            "kind":"staticAbility","source":self_ref(),
+            "activeWhile":{"kind":"inZone","object":self_ref(),"zone":{"kind":"stackOrCast"}},
+            "modifiers":[modifier],
+        })));
+    }
+    let (amount, colored) = lower_reduction_delta(cursor, &node)?;
     // A spell population, possibly narrowed to one spell of the caster's
     // turn history (`the second spell you cast each turn`).
     let (population, ordinal, spell_target) = match node.subject {
@@ -79,38 +134,7 @@ pub(in crate::oracle::canonical) fn lower_casting_cost_reduction(
         }
     };
     let rule = match population {
-        None => {
-            let mut modifier = json!({"kind":"reduceOwnGenericCastingCost","amount":amount});
-            if let Some(colored) = &colored {
-                modifier["coloredMana"] = colored.clone();
-            }
-            if let Some(condition) = &node.condition {
-                cursor.enter("casting-reduction.condition-lowering");
-                modifier["condition"] = lower_sentence_condition(
-                    cursor,
-                    condition,
-                    &ConditionObjectBindings {
-                        permanent_targets: &[],
-                        card_targets: &[],
-                        card_focus: None,
-                        previous_action_result: None,
-                    },
-                )?;
-            }
-            if let Some(query) = &node.target_query {
-                let filter = lower_permanent_object_predicate(&query.predicate);
-                cursor.require(
-                    !filter.is_null(),
-                    "a lowerable permanent predicate for the targeted object",
-                )?;
-                modifier["targetWhere"] = filter;
-            }
-            json!({
-                "kind":"staticAbility","source":self_ref(),
-                "activeWhile":{"kind":"inZone","object":self_ref(),"zone":{"kind":"stackOrCast"}},
-                "modifiers":[modifier],
-            })
-        }
+        None => return Err(cursor.fail("a spell population (the own subject is lowered above)")),
         Some(spells) => {
             cursor.enter("static.spell-cost-reduction.source-zone");
             cursor.require(
@@ -205,7 +229,11 @@ pub(in crate::oracle::canonical) fn lower_casting_cost_reduction(
                 "modifiers":[modifier]})
         }
     };
-    Ok(draft(
+    Ok(reduction_draft(rule))
+}
+
+fn reduction_draft(rule: Value) -> CanonicalRuleDraft {
+    draft(
         rule,
         &[
             "Read the reduction subject with the shared spell/object query",
@@ -213,7 +241,7 @@ pub(in crate::oracle::canonical) fn lower_casting_cost_reduction(
             "Keep zone holders independent of object ownership and controller",
             "Project existing reduction and battlefield count primitives without changing their meaning",
         ],
-    ))
+    )
 }
 
 /// A fixed integer amount.

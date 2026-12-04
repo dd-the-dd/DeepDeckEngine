@@ -252,9 +252,23 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
                 .and_then(|()| restricted_population(cursor, context, players, false)),
         );
     }
+    // `each other player` (CR 102.1): every player but the player the
+    // triggering event records when the trigger binds one (`Whenever a
+    // player casts ..., each other player ...`); otherwise every player but
+    // the ability controller. When the event's player is the controller
+    // (`Whenever you ...`) both readings name the same players.
     if is(0, "each") && is(1, "other") && is(2, "player") {
         return Some(cursor.advance_to(cursor.position() + 3).and_then(|()| {
-            restricted_population(cursor, context, PlayerSetReferenceNode::EachPlayer, true)
+            if context.event_player {
+                restricted_population(
+                    cursor,
+                    context,
+                    PlayerSetReferenceNode::PlayersOtherThanEventPlayer,
+                    false,
+                )
+            } else {
+                restricted_population(cursor, context, PlayerSetReferenceNode::EachPlayer, true)
+            }
         }));
     }
     // `each of your opponents`, `each of that player's opponents`: the

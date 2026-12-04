@@ -39,16 +39,6 @@ pub(in crate::oracle::canonical) fn bind_resolution_cost_readers(values: &mut [V
         .fold(false, |found, value| rebind(value, &pending) | found)
 }
 
-/// Binds, in a lowered program, the creation every reader of the created
-/// tokens names when no action of the reader's own instruction created them
-/// (`You may pay {2}. If you do, create a token. That token gains haste.`,
-/// `Populate. The token created this way gains flying.`, CR 111.1, 608.2c):
-/// the nearest earlier instruction that creates tokens must contain exactly
-/// one creation, which then records its tokens under the reader's binding.
-/// An instruction that already binds the created tokens is their producer
-/// as written. A nested creation that may not happen never takes over a
-/// binding an earlier creation of the program already defined, so a reader
-/// never names stale tokens.
 /// Whether a lowered action creates tokens anywhere in its tree.
 pub(in crate::oracle::canonical) fn creates_tokens(value: &Value) -> bool {
     match value {
@@ -61,6 +51,16 @@ pub(in crate::oracle::canonical) fn creates_tokens(value: &Value) -> bool {
     }
 }
 
+/// Binds, in a lowered program, the creation every reader of the created
+/// tokens names when no action of the reader's own instruction created them
+/// (`You may pay {2}. If you do, create a token. That token gains haste.`,
+/// `Populate. The token created this way gains flying.`, CR 111.1, 608.2c):
+/// the nearest earlier instruction that creates tokens must contain exactly
+/// one creation, which then records its tokens under the reader's binding.
+/// An instruction that already binds the created tokens is their producer
+/// as written. A nested creation that may not happen never takes over a
+/// binding an earlier creation of the program already defined, so a reader
+/// never names stale tokens.
 pub(in crate::oracle::canonical) fn bind_created_token_readers(
     effects: &mut [Value],
 ) -> Result<(), &'static str> {

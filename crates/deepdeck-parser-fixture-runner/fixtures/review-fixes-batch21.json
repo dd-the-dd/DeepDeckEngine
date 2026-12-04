@@ -1,0 +1,186 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "review-fixes-batch21",
+  "cases": [
+    {
+      "id": "exact-crown-of-vigor-relative-second-subject-is-refused",
+      "request": {
+        "cardName": "Crown of Vigor",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{G}",
+        "oracleText": "Enchant creature\nEnchanted creature gets +1/+1.\nSacrifice this Aura: Enchanted creature and other creatures that share a creature type with it get +1/+1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "object-rule.coordinated-subjects.relative-second"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-equipped-creature-and-other-creatures-is-refused",
+      "request": {
+        "cardName": "Synthetic Banner Blade",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "{T}: Equipped creature and each other creature you control gain vigilance until end of turn.\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "object-rule.coordinated-subjects.relative-second"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-source-and-other-creatures-you-control",
+      "request": {
+        "cardName": "Synthetic Rallying Shaman",
+        "typeLine": "Creature — Elf Shaman",
+        "manaCost": "{2}{G}",
+        "oracleText": "{T}: This creature and other creatures you control get +1/+1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"excludeSource\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"modifyPowerToughness\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-unnatural-hunger-another-relative-to-the-enchanted-creature-is-refused",
+      "request": {
+        "cardName": "Unnatural Hunger",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Enchant creature\nAt the beginning of the upkeep of enchanted creature's controller, this Aura deals damage equal to that creature's power to that player unless they sacrifice another creature of their choice.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "sequence.unless.payment-other-antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unless-controller-sacrifices-another-creature-than-the-source",
+      "request": {
+        "cardName": "Synthetic Hungry Brute",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{2}{B}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this creature unless you sacrifice another creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"excludeSource\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "combination-cast-spell-entry-counter-without-additional",
+      "request": {
+        "cardName": "Synthetic Nursery Grove",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever you cast a creature spell, that creature enters with a +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"addTriggeringSpellEntryCounters\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"count\":{\"kind\":\"integer\",\"value\":1}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-spell-entry-two-counter-kinds-is-refused",
+      "request": {
+        "cardName": "Synthetic Twin Nursery",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever you cast a creature spell, that creature enters with a +1/+1 counter and a flying counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.cast-spell-entry.counter"
+          }
+        ]
+      }
+    }
+  ]
+}

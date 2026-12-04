@@ -63,6 +63,12 @@ pub(super) fn grant_entering_keywords(card: &mut CardInstance, operation: &Value
 /// 702.82a, 702.38a): `any number of` permanents its controller controls
 /// or cards in its controller's hand, matching the shared object filter.
 pub(super) fn choose_entry_objects_supported(decision: &Value) -> bool {
+    // A stated `excludesSimultaneouslyEntering` (CR 702.38a) restates the
+    // exclusion every entry choice applies (`simultaneous_entry_frame`).
+    let exclusion = &decision["excludesSimultaneouslyEntering"];
+    if !(exclusion.is_null() || exclusion.is_boolean()) {
+        return false;
+    }
     match decision["zone"].as_str() {
         Some("battlefield") => card_filter_supported(&decision["where"]),
         Some("hand") => {
@@ -100,7 +106,9 @@ impl GameEngine {
     /// permanents, or the matching cards in the controller's hand. A share
     /// with `it` reads the entering card (its last known information as
     /// the replacement's source, CR 608.2h). The entering card itself is in
-    /// neither zone, so it is never a candidate (CR 702.38a).
+    /// neither zone, so it is never a candidate (CR 702.38a); neither is any
+    /// other card of the batch entering at the same time, even while the
+    /// runtime still holds it in its previous zone (CR 614.12, 702.38a).
     fn entry_object_candidates(
         &self,
         card: &CardInstance,
@@ -111,10 +119,19 @@ impl GameEngine {
         let player_index = self.player_index(&card.controller)?;
         let player = &self.state.players[player_index];
         Ok(match decision["zone"].as_str() {
-            Some("battlefield") => player
-                .battlefield
+            // A permanent is stored under its owner's battlefield; the
+            // controller's permanents include ones it gained control of.
+            Some("battlefield") => self
+                .state
+                .players
                 .iter()
+                .flat_map(|player| player.battlefield.iter())
                 .filter(|permanent| permanent.controller == card.controller)
+                .filter(|permanent| {
+                    !self
+                        .simultaneous_entry_frame
+                        .contains(&permanent.instance_id)
+                })
                 .filter(|permanent| {
                     self.permanent_matches_effective_filter(permanent, &decision["where"])
                 })
@@ -132,6 +149,11 @@ impl GameEngine {
                     .hand
                     .iter()
                     .filter(|candidate| candidate.instance_id != card.instance_id)
+                    .filter(|candidate| {
+                        !self
+                            .simultaneous_entry_frame
+                            .contains(&candidate.instance_id)
+                    })
                     .filter(|candidate| {
                         self.card_matches_prepared_share_filter(
                             &candidate.definition,

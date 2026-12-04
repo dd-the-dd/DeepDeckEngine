@@ -3200,14 +3200,19 @@ fn recognize_effect_sequence_attempt_scoped(
                     .is_some_and(|frame| frame.end_effect == memory.effects.len());
                 // `unless they pay {E}{E} (two energy counters).`: reminder
                 // text that closes the payment has no rules meaning (CR
-                // 207.2); the sentence end must follow it.
-                if closes_unless && cursor.peek() == Some("(") && {
-                    let mut trial = cursor.clone();
-                    skip_balanced_parenthetical(&mut trial).is_ok()
-                        && matches!(trial.peek(), None | Some("."))
-                } {
-                    cursor.enter("sequence.unless.reminder-text");
-                    skip_balanced_parenthetical(cursor)?;
+                // 207.2), but it must restate that payment; the sentence end
+                // must follow it.
+                if closes_unless
+                    && cursor.peek() == Some("(")
+                    && let Some(frame) = memory.unless.last()
+                    && {
+                        let mut trial = cursor.clone();
+                        skip_balanced_parenthetical(&mut trial).is_ok()
+                            && matches!(trial.peek(), None | Some("."))
+                    }
+                {
+                    let clause = frame.clause.clone();
+                    super::recognize_unless_payment_reminder(cursor, &clause)?;
                 }
                 // An `unless` clause closes its guarded actions: only the
                 // sentence end or a postposed `where X` may follow it.

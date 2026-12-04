@@ -23,6 +23,38 @@
               {
                 "pointer": "",
                 "contains": "countObjectCounters"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "destroyPermanent"
+              },
+              {
+                "pointer": "/effects/1",
+                "equals": {
+                  "id": "whereX",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "countObjectCounters",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/2/count",
+                "equals": {
+                  "id": "whereX",
+                  "kind": "boundValue"
+                }
+              },
+              {
+                "pointer": "/effects/3/amount",
+                "equals": {
+                  "id": "whereX",
+                  "kind": "boundValue"
+                }
               }
             ]
           }
@@ -181,6 +213,47 @@
               {
                 "pointer": "",
                 "contains": "gainLife"
+              },
+              {
+                "pointer": "/eventCondition/where",
+                "equals": {
+                  "designation": "saddled",
+                  "kind": "hasDesignation"
+                }
+              },
+              {
+                "pointer": "/effects/0/permanent",
+                "equals": {
+                  "excludeSource": true,
+                  "kind": "eachPermanent",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Creature"
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/1/amount",
+                "equals": {
+                  "excludeSource": true,
+                  "kind": "countPermanents",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Creature"
+                  }
+                }
               }
             ]
           }

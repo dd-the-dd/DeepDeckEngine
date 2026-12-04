@@ -197,6 +197,46 @@ fn base_power_toughness_equals_each_affected_objects_mana_value() {
     assert_eq!(e.current_power(&source), 9, "the source is excluded");
 }
 
+/// `Each noncreature artifact is an artifact creature with power and
+/// toughness each equal to its mana value.` (March of the Machines): the
+/// layer-4 creature type must not remove the object from the layer-7b set
+/// that the same static ability affects (CR 613.6).
+#[test]
+fn type_change_and_base_stats_of_one_ability_affect_the_same_objects() {
+    let mut e = game();
+    let noncreature_artifact = json!({
+        "kind": "permanents",
+        "where": {"kind": "and", "operands": [
+            {"kind": "not", "operand": {"kind": "cardTypeContains", "value": "Creature"}},
+            {"kind": "cardTypeContains", "value": "Artifact"},
+        ]},
+    });
+    put(
+        &mut e,
+        0,
+        definition("march", "Enchantment", "{3}{U}", None),
+        vec![static_rule(vec![
+            json!({"kind": "addCardType", "cardType": "Artifact", "objects": noncreature_artifact}),
+            json!({"kind": "addCardType", "cardType": "Creature", "objects": noncreature_artifact}),
+            json!({
+                "kind": "setBasePowerToughness",
+                "objects": noncreature_artifact,
+                "power": {"kind": "manaValueOf", "object": {"kind": "affectedObject"}},
+                "toughness": {"kind": "manaValueOf", "object": {"kind": "affectedObject"}},
+            }),
+        ])],
+    );
+    let rock = put(
+        &mut e,
+        1,
+        definition("rock", "Artifact", "{3}", None),
+        vec![],
+    );
+    let rock = find(&e, &rock);
+    assert!(e.permanent_is_creature(&rock));
+    assert_eq!((e.current_power(&rock), e.layered_toughness(&rock)), (3, 3));
+}
+
 /// `Creatures you control enter as a copy of this creature.` (Essence of
 /// the Wild): the entering creature of the controller takes the source's
 /// copiable values; an opponent's creature enters unchanged.

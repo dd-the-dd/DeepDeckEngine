@@ -440,7 +440,14 @@ pub(in crate::oracle::canonical) fn recognize_guarded_unless_clause(
         ));
     };
     let verb_start = cursor.position();
-    let cost = recognize_unless_payment(cursor, payer, form)?;
+    // The source is what `another` excludes only when the controller pays
+    // and the guarded clause declares no other object (CR 608.2c).
+    let source_is_other_antecedent = payer == UnlessPayerNode::Controller
+        && guarded.target.is_none()
+        && guarded.event_object.is_none()
+        && guarded.countered_spell.is_none()
+        && !guarded.event_stack_object;
+    let cost = recognize_unless_payment(cursor, payer, form, source_is_other_antecedent)?;
     // `unless they sacrifice a permanent or discard a card`: each written
     // alternative is a whole payment of the same payer (CR 118.12). One
     // action's alternative may elide its verb (`pays {1} or 1 life`).
@@ -463,8 +470,9 @@ pub(in crate::oracle::canonical) fn recognize_guarded_unless_clause(
                     costs: vec![action],
                     connectors: Vec::new(),
                 },
+                source_is_other_antecedent,
             )?,
-            None => recognize_unless_payment(cursor, payer, form)?,
+            None => recognize_unless_payment(cursor, payer, form, source_is_other_antecedent)?,
         });
     }
     cursor.enter("sequence.unless.complete");
@@ -481,6 +489,7 @@ fn recognize_unless_payment(
     cursor: &mut OracleTokenCursor<'_>,
     payer: UnlessPayerNode,
     form: ActingSubject,
+    source_is_other_antecedent: bool,
 ) -> MachineResult<ResolutionCostNode> {
     cursor.enter("sequence.unless.payment-action");
     cursor.require(
@@ -495,7 +504,7 @@ fn recognize_unless_payment(
         },
         form,
     )?;
-    project_unless_payment(cursor, payer, sequence)
+    project_unless_payment(cursor, payer, sequence, source_is_other_antecedent)
 }
 
 /// Checks the payer's own objects and projects the payment actions onto the
@@ -504,7 +513,17 @@ fn project_unless_payment(
     cursor: &mut OracleTokenCursor<'_>,
     payer: UnlessPayerNode,
     sequence: CostSequenceNode<PaymentActionNode>,
+    source_is_other_antecedent: bool,
 ) -> MachineResult<ResolutionCostNode> {
+    // `another` / `other` in the payment names an object other than the
+    // one the guarded sentence is about (CR 608.2c). The cost lowering
+    // excludes the source, which is that object only when the controller
+    // pays and the guarded clause names no other object.
+    cursor.enter("sequence.unless.payment-other-antecedent");
+    cursor.require(
+        source_is_other_antecedent || !sequence.costs.iter().any(payment_excludes_source),
+        "`another` in an `unless` payment naming the source (an `another` relative to the guarded clause's object or a non-controller payer is unsupported, CR 608.2c)",
+    )?;
     if payer != UnlessPayerNode::Controller {
         cursor.enter("sequence.unless.payer-relative-objects");
         cursor.require(
@@ -578,6 +597,29 @@ fn recognize_performed_payer(
     }
 }
 
+/// True when the payment chooses objects `another` / `other` than the source.
+fn payment_excludes_source(payment: &PaymentActionNode) -> bool {
+    let excludes = |objects: &PaymentObjectsNode| matches!(objects, PaymentObjectsNode::Chosen(chosen) if chosen.exclude_source);
+    match payment {
+        PaymentActionNode::Tap(objects)
+        | PaymentActionNode::Sacrifice(objects)
+        | PaymentActionNode::Discard(objects)
+        | PaymentActionNode::Untap(objects)
+        | PaymentActionNode::ReturnToHand(objects)
+        | PaymentActionNode::Exert(objects)
+        | PaymentActionNode::Exile { objects, .. }
+        | PaymentActionNode::Reveal { objects, .. }
+        | PaymentActionNode::PutInLibrary { objects, .. } => excludes(objects),
+        PaymentActionNode::TapTotalPower(tap) => tap.exclude_source,
+        PaymentActionNode::Pay(_)
+        | PaymentActionNode::Blight { .. }
+        | PaymentActionNode::RemoveCounters(_)
+        | PaymentActionNode::PutCounters(_)
+        | PaymentActionNode::Mill { .. }
+        | PaymentActionNode::KeywordAction(_) => false,
+    }
+}
+
 /// True when the action reads only the payer's own resources: no `you
 /// control`, `your graveyard`, counter holder or source object that names the
 /// ability controller's objects instead.
@@ -613,6 +655,57 @@ fn payer_relative(payment: &PaymentActionNode) -> bool {
         // (CR 701.4a, 701.59a, 701.61a, 701.67a).
         PaymentActionNode::KeywordAction(_) => true,
     }
+}
+
+/// `(two energy counters)` after `unless they pay {E}{E}` (CR 207.2,
+/// 107.14): reminder text that restates the clause's one player-counter
+/// payment, its count and its counter name. The parent claims the
+/// parenthetical only before the sentence end; any other parenthetical (a
+/// mana payment, an alternative payment, another count or counter) is not
+/// a restatement of this payment and fails here.
+pub(in crate::oracle::canonical) fn recognize_unless_payment_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+    clause: &UnlessClauseNode,
+) -> MachineResult<()> {
+    cursor.enter("sequence.unless.reminder-text");
+    let payment = match clause {
+        UnlessClauseNode::Payment {
+            cost: ResolutionCostNode::Payment(super::ResourcePaymentNode::PlayerCounters(payment)),
+            alternatives,
+            ..
+        } if alternatives.is_empty() => Some(payment),
+        _ => None,
+    };
+    let payment = cursor.require_value(
+        payment,
+        "a single player-counter payment the reminder restates",
+    )?;
+    cursor.consume("(")?;
+    cursor.enter("sequence.unless.reminder-text.count");
+    let count = cursor.peek().and_then(|raw| {
+        raw.parse::<i64>()
+            .ok()
+            .or_else(|| super::super::parse_number_word(raw))
+    });
+    cursor.require(
+        count == Some(payment.count),
+        "the count of the counters the payment removes",
+    )?;
+    let raw = cursor.peek().unwrap_or_default().to_owned();
+    cursor.consume(&raw)?;
+    cursor.enter("sequence.unless.reminder-text.counter");
+    let counter = super::recognize_player_counter_name(cursor)?;
+    cursor.require(
+        counter == payment.counter,
+        "the counter name of the payment",
+    )?;
+    cursor.consume(if payment.count == 1 {
+        "counter"
+    } else {
+        "counters"
+    })?;
+    cursor.consume(")")?;
+    Ok(())
 }
 
 #[cfg(test)]

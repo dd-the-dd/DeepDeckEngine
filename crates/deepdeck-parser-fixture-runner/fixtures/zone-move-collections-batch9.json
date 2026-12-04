@@ -701,7 +701,55 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/candidates/where/operands/1/right",
+                "equals": {
+                  "kind": "colorsOfManaSpentToCastSource"
+                }
+              },
+              {
+                "pointer": "/effects/1/to/kind",
+                "equals": "exile"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "shuffleZone"
+              },
+              {
+                "pointer": "/effects/4/kind",
+                "equals": "castAnyNumber"
+              },
+              {
+                "pointer": "/effects/4/cards",
+                "equals": {
+                  "decisionId": "searchedCards",
+                  "kind": "decisionResult"
+                }
+              },
+              {
+                "pointer": "/effects/4/maximum",
+                "equals": {
+                  "kind": "integer",
+                  "value": 1
+                }
+              },
+              {
+                "pointer": "/effects/4/withoutPayingManaCost",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/4/sourceZone",
+                "equals": "exile"
+              }
+            ]
+          }
+        ]
       }
     }
   ]

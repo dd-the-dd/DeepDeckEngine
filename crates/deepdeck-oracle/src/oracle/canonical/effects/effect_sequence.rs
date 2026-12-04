@@ -4549,8 +4549,9 @@ impl ConditionalScopes {
             };
             let (then, otherwise) = if conditional.replaced_first().is_some() {
                 // `instead`: the replaced sentence is the other branch.
-                let then = effects.drain(then_from..then_to).collect::<Vec<_>>();
+                let mut then = effects.drain(then_from..then_to).collect::<Vec<_>>();
                 let otherwise = effects.drain(start_from..then_from).collect::<Vec<_>>();
+                decline_to_replaced(cursor, &mut then, &otherwise)?;
                 (then, otherwise)
             } else {
                 let otherwise = effects.drain(then_to..else_to).collect::<Vec<_>>();
@@ -4626,6 +4627,43 @@ fn final_move_replacement(
     let effect = &previous.effects[last];
     (last >= replaced_from && effect["kind"] == "moveCards" && &effect["cards"] == view)
         .then_some(last)
+}
+
+/// `If COND, you may X instead.` (CR 608.2c, 609.3): `instead` replaces the
+/// earlier instruction only when X is performed, so a player who declines
+/// the optional replacing instruction performs the replaced one. The
+/// replacing branch is then one optional instruction whose declined outcome
+/// is the replaced program. Any other optional shape inside the replacing
+/// branch (an optional step beside others, or one that already owns a
+/// declined outcome) has no single declined program and fails explicitly.
+fn decline_to_replaced(
+    cursor: &mut OracleTokenCursor<'_>,
+    then: &mut [Value],
+    replaced: &[Value],
+) -> Result<(), EffectSequenceLoweringFailure> {
+    let optional = |effect: &Value| {
+        matches!(
+            effect["kind"].as_str(),
+            Some("optionalEffects" | "optionalAction")
+        )
+    };
+    if !then.iter().any(optional) {
+        return Ok(());
+    }
+    cursor.enter("lower.sentence-conditional.instead.optional");
+    match then {
+        [effect] if effect.get("onDeclined").is_none() => {
+            if !replaced.is_empty() {
+                effect["onDeclined"] = Value::Array(replaced.to_vec());
+            }
+            Ok(())
+        }
+        _ => Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+            cursor.fail(
+                "one optional replacing instruction whose declined outcome is the replaced instruction",
+            ),
+        )),
+    }
 }
 
 /// Whether a lowered condition is decided by the choices made as the spell
@@ -5562,7 +5600,9 @@ fn lower_unless_cost(
             }
         }
     }
-    Ok(lower_resolution_cost(cost))
+    lower_resolution_cost(cost).map_err(|expected| {
+        EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
+    })
 }
 
 fn references_x_value(value: &Value) -> bool {
