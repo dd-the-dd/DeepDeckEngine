@@ -43,6 +43,7 @@ mod card_zone_collection;
 mod cast_payment_record;
 mod cast_prohibition;
 mod cast_quota;
+mod cast_spell_entry;
 mod casting_permission;
 mod casting_reduction;
 mod causative;
@@ -337,6 +338,7 @@ pub(super) use card_zone_collection::*;
 pub(super) use cast_payment_record::*;
 pub(super) use cast_prohibition::*;
 pub(super) use cast_quota::*;
+pub(super) use cast_spell_entry::*;
 pub(super) use casting_permission::*;
 pub(super) use casting_reduction::*;
 pub(in crate::oracle::canonical) use causative::{
@@ -2443,6 +2445,9 @@ pub(super) enum LocalEffectNode {
     /// `repeat this process` (CR 608.2c): the program read before it is
     /// performed again.
     RepeatProcess(RepeatProcessNode),
+    /// `that creature enters with N additional COUNTER counters on it` in a
+    /// cast trigger: the permanent the cast spell becomes (CR 614.1c).
+    CastSpellEntryCounters(CastSpellEntryCountersNode),
 }
 
 /// Verb frame `tap OBJECT`: the object slot is the shared permanent operand

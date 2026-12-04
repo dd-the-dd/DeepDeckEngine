@@ -39,6 +39,91 @@ pub(in crate::oracle::canonical) fn bind_resolution_cost_readers(values: &mut [V
         .fold(false, |found, value| rebind(value, &pending) | found)
 }
 
+/// Binds, in a lowered program, the creation every reader of the created
+/// tokens names when no action of the reader's own instruction created them
+/// (`You may pay {2}. If you do, create a token. That token gains haste.`,
+/// `Populate. The token created this way gains flying.`, CR 111.1, 608.2c):
+/// the nearest earlier instruction that creates tokens must contain exactly
+/// one creation, which then records its tokens under the reader's binding.
+/// An instruction that already binds the created tokens is their producer
+/// as written. A nested creation that may not happen never takes over a
+/// binding an earlier creation of the program already defined, so a reader
+/// never names stale tokens.
+pub(in crate::oracle::canonical) fn bind_created_token_readers(
+    effects: &mut [Value],
+) -> Result<(), &'static str> {
+    fn reads(value: &Value, key: Option<&str>) -> bool {
+        match value {
+            Value::String(name) => key != Some("bind") && name == CREATED_TOKENS_BINDING,
+            Value::Array(items) => items.iter().any(|item| reads(item, key)),
+            Value::Object(map) => map
+                .iter()
+                .any(|(key, child)| reads(child, Some(key.as_str()))),
+            _ => false,
+        }
+    }
+    fn defines(value: &Value) -> bool {
+        match value {
+            Value::Array(items) => items.iter().any(defines),
+            Value::Object(map) => {
+                map.get("bind").and_then(Value::as_str) == Some(CREATED_TOKENS_BINDING)
+                    || map.values().any(defines)
+            }
+            _ => false,
+        }
+    }
+    fn creations(value: &Value) -> usize {
+        match value {
+            Value::Array(items) => items.iter().map(creations).sum(),
+            Value::Object(map) => {
+                usize::from(map.get("kind").and_then(Value::as_str) == Some("createTokens"))
+                    + map.values().map(creations).sum::<usize>()
+            }
+            _ => 0,
+        }
+    }
+    fn bind(value: &mut Value) -> Result<(), &'static str> {
+        match value {
+            Value::Array(items) => items.iter_mut().try_for_each(bind),
+            Value::Object(map) => {
+                if map.get("kind").and_then(Value::as_str) == Some("createTokens") {
+                    if map.get("bind").is_some() {
+                        return Err("the created tokens under the one binding their reader names");
+                    }
+                    map.insert("bind".to_owned(), json!(CREATED_TOKENS_BINDING));
+                }
+                map.values_mut().try_for_each(bind)
+            }
+            _ => Ok(()),
+        }
+    }
+    for reader in 0..effects.len() {
+        if defines(&effects[reader]) || !reads(&effects[reader], None) {
+            continue;
+        }
+        let Some(producer) = (0..reader)
+            .rev()
+            .find(|index| defines(&effects[*index]) || creations(&effects[*index]) > 0)
+        else {
+            continue;
+        };
+        if defines(&effects[producer]) {
+            continue;
+        }
+        if creations(&effects[producer]) != 1 {
+            return Err("one token creation as the antecedent of the created tokens named later");
+        }
+        let nested = effects[producer].get("kind").and_then(Value::as_str) != Some("createTokens");
+        if nested && effects[..producer].iter().any(defines) {
+            return Err(
+                "a created-token binding that no earlier creation of the program already defines",
+            );
+        }
+        bind(&mut effects[producer])?;
+    }
+    Ok(())
+}
+
 pub(in crate::oracle::canonical) fn lower_bound_permanent_reference(
     cursor: &OracleTokenCursor<'_>,
     reference: PermanentEffectReference,

@@ -847,6 +847,7 @@ pub(in crate::oracle::canonical) fn event_frame(
         event_card: event_card_zone(event),
         combat_defending_player: false,
         inherited_moved_selector: None,
+        inherited_created_tokens: None,
         replacing_instead_at: None,
         cost_chosen_amount: None,
         prior_step_result: None,
@@ -858,6 +859,17 @@ pub(in crate::oracle::canonical) fn event_frame(
         event_spell: matches!(
             event,
             GenericTriggerEventNode::SpellCast(node) if !node.also_copy && !node.source_spell
+        ),
+        event_spell_predicate: match event {
+            GenericTriggerEventNode::SpellCast(node) if !node.also_copy && !node.source_spell => {
+                Some(node.query.predicate.clone())
+            }
+            _ => None,
+        },
+        // A cast-or-copy record keeps the spell's mana value (CR 707.10).
+        event_spell_copy: matches!(
+            event,
+            GenericTriggerEventNode::SpellCast(node) if node.also_copy && !node.source_spell
         ),
         source_spell_cast: matches!(
             event,

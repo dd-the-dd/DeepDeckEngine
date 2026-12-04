@@ -392,9 +392,12 @@ fn domain(effect: &Value) -> Option<Domain> {
         Some("copyResolvingSpellIfCastFromZone" | "copyStackItem" | "copyResolvingStackObject") => {
             Some(Domain::StackCopying)
         }
-        Some("preventStackObjectCountering" | "exileStackObjects" | "counterStackObjects") => {
-            Some(Domain::StackObjectRules)
-        }
+        Some(
+            "preventStackObjectCountering"
+            | "exileStackObjects"
+            | "counterStackObjects"
+            | "addTriggeringSpellEntryCounters",
+        ) => Some(Domain::StackObjectRules),
         _ => None,
     }
 }

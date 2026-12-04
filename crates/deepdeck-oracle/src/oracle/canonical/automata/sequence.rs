@@ -1514,6 +1514,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                     || (super::permanent_subject::singular_created_token_antecedent(
                                         antecedent.reference,
                                         &memory.effects,
+                                        action_context.frame.inherited_created_tokens.as_ref(),
                                     ) && !tokens_created_per_member(&memory))
                             });
                         if permanent_antecedent
@@ -4047,6 +4048,14 @@ fn recognize_effect(
             context,
         )
         .map(LocalEffectNode::PreventDamage);
+    }
+    // `Whenever you cast a creature spell, that creature enters with an
+    // additional +1/+1 counter on it` (CR 614.1c, 400.7): the permanent the
+    // cast spell becomes, claimed only when the cast record proves it.
+    if super::cast_spell_entry_counters_starts(cursor) {
+        attempt_frame.commit();
+        return super::recognize_cast_spell_entry_counters(cursor)
+            .map(LocalEffectNode::CastSpellEntryCounters);
     }
     // `repeat this process [once | N more times]` (CR 608.2c): a step of
     // program control; the process is the program read before it.

@@ -1544,6 +1544,18 @@ fn lower_local_effect_sequence_with_collections(
                     cursor, node,
                 )?);
             }
+            // CR 614.1c, 400.7: the counters the permanent the triggering
+            // spell becomes enters with, recorded on that spell.
+            LocalEffectNode::CastSpellEntryCounters(node) => {
+                let count = lower_sequence_bound_amount(
+                    cursor,
+                    &node.count,
+                    sequence,
+                    &target_bindings,
+                    context,
+                )?;
+                effects.push(super::lower_cast_spell_entry_counters(node, count));
+            }
             LocalEffectNode::Retarget(node) => {
                 let id = format!("retargetObject{effect_index}");
                 let (decision, effect) = lower_retarget_action(cursor, node, &id)?;
@@ -3726,12 +3738,20 @@ fn lower_local_effect_sequence_with_collections(
                 })?;
                 // `create ... tokens. They gain ...`: the created tokens are
                 // bound only when the next action names them.
+                // Several written bodies are one created set: each later
+                // creation joins the binding of the first (CR 111.1).
                 if matches!(effect, LocalEffectNode::CreateExplicitTokens(_))
                     && created_tokens_are_next_antecedent(sequence, effect_index)
-                    && let [creation] = lowered.as_mut_slice()
-                    && creation["kind"] == "createTokens"
+                    && lowered
+                        .iter()
+                        .all(|creation| creation["kind"] == "createTokens")
                 {
-                    creation["bind"] = json!(CREATED_TOKENS_BINDING);
+                    for (index, creation) in lowered.iter_mut().enumerate() {
+                        creation["bind"] = json!(CREATED_TOKENS_BINDING);
+                        if index > 0 {
+                            creation["bindJoin"] = json!(true);
+                        }
+                    }
                 }
                 // `draw N cards and reveal them`: the drawn cards are the
                 // antecedent of the next card action, never otherwise bound.
@@ -4079,6 +4099,10 @@ fn lower_local_effect_sequence_with_collections(
             "names an optional sentence declared or bound that no later action of its sequence reuses",
         )));
     }
+    cursor.enter("lower.created-tokens.reader");
+    super::bind_created_token_readers(&mut effects).map_err(|expected| {
+        EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
+    })?;
     // An outcome body of this scope (`If you do, that player ...`) names
     // this sequence's player targets under their inherited bindings.
     collections

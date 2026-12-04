@@ -261,6 +261,14 @@ pub(in crate::oracle::canonical) fn recognize_environment_possessive_property(
             // discard cards equal to its power`: the one object a cost of
             // this activation paid with, the farthest producer.
             Err(expected) => {
+                // `Whenever you cast a spell, ... equal to its mana value`:
+                // with no lexical antecedent at all, the spell the event's
+                // record keeps (CR 601.2i, 603.2, 707.10), as `that spell's`
+                // reads it. A subject, an object or a result keeps its own
+                // diagnostic.
+                if let Some(value) = event_spell_possessive_property(environment, property) {
+                    return Ok(value);
+                }
                 // A spell's additional cost is not installed in the frame:
                 // the same sentence's one `the sacrificed NOUN's` read names
                 // that object for the possessive.
@@ -303,6 +311,37 @@ pub(in crate::oracle::canonical) fn recognize_environment_possessive_property(
         super::ObjectPredicate::ObjectKind(super::ObjectKind::Permanent),
     )
     .map_err(|expected| cursor.fail(expected))
+}
+
+/// The possessive property of the spell a cast (or cast-or-copy) record
+/// keeps, when the environment installs no lexical antecedent the
+/// possessive could name instead: its mana value (both records), or its
+/// power (a cast record only, CR 208.1). Toughness is not recorded.
+fn event_spell_possessive_property(
+    environment: &super::BindingEnvironment,
+    property: super::SelectorNumericProperty,
+) -> Option<NumericExpression> {
+    if environment.subject.is_some()
+        || environment.object.is_some()
+        || environment.result_object.is_some()
+        || environment.declared_target.is_some()
+        || environment.frame.prior_step_result.is_some()
+    {
+        return None;
+    }
+    match property {
+        super::SelectorNumericProperty::ManaValue
+            if environment.frame.spell_mana_value_recorded() =>
+        {
+            Some(NumericExpression::EventValue(
+                super::EventNumericBinding::CastSpellManaValue,
+            ))
+        }
+        super::SelectorNumericProperty::Power if environment.frame.event_spell => Some(
+            NumericExpression::Quantity(Box::new(super::NumericQuantity::EventSpellPower)),
+        ),
+        _ => None,
+    }
 }
 
 /// Lexical lookahead for `the sacrificed NOUN's ...` and the other
@@ -431,7 +470,7 @@ fn nominal_antecedent_property(
     cost_fallback: bool,
 ) -> MachineResult<NumericExpression> {
     let resolved = super::resolve_condition_antecedent(environment, &[nominal]);
-    let event_spell = environment.frame.event_spell
+    let event_spell = environment.frame.spell_mana_value_recorded()
         && nominal == super::TargetNominal::Domain(super::ObjectKind::Spell)
         && property == super::SelectorNumericProperty::ManaValue;
     let reference = match resolved {

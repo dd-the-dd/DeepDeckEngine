@@ -7,6 +7,11 @@ mod entry_cost_tests;
 
 use super::super::*;
 
+/// The decision of a spell on the stack that lists the counters cast
+/// triggers granted the permanent it becomes (CR 614.1c). Written by the
+/// `addTriggeringSpellEntryCounters` effect (`stack_object_rules.rs`).
+pub(in crate::engine) const SPELL_ENTRY_COUNTERS: &str = "spellEntryCounters";
+
 impl GameEngine {
     /// Entry replacements of an entry path that always puts the object onto
     /// the battlefield. A replacement that sends the object to its owner's
@@ -144,6 +149,23 @@ impl GameEngine {
                 .unwrap_or(0)
                 .max(0);
             let count = count;
+            if !counter.is_empty() && count > 0 {
+                *card.counters.entry(counter.to_string()).or_default() += count;
+            }
+        }
+        // CR 614.1c, 400.7: the additional counters a cast trigger granted
+        // this spell (`Whenever you cast a creature spell, that creature
+        // enters with ...`) are recorded on the resolving stack object
+        // (`addTriggeringSpellEntryCounters`), so they reach exactly the
+        // permanent that spell becomes; a countered spell takes them away.
+        for grant in initial_decisions
+            .get(SPELL_ENTRY_COUNTERS)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let counter = grant["counter"].as_str().unwrap_or_default();
+            let count = integer_value(&grant["count"]).unwrap_or(0).max(0);
             if !counter.is_empty() && count > 0 {
                 *card.counters.entry(counter.to_string()).or_default() += count;
             }

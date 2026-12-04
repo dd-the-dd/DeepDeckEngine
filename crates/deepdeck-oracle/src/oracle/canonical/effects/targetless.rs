@@ -445,6 +445,7 @@ pub(in crate::oracle::canonical) fn lower_targetless_local_effect(
         | LocalEffectNode::CopyStackObject(_)
         | LocalEffectNode::AdditionalPhases(_)
         | LocalEffectNode::RepeatProcess(_)
+        | LocalEffectNode::CastSpellEntryCounters(_)
         | LocalEffectNode::CounterSpell(_)
         | LocalEffectNode::TemporaryKeywordGrant(_)
         | LocalEffectNode::MillCards(_)
