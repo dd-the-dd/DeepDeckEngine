@@ -171,13 +171,37 @@ fn optional_additional_cost_keywords_keep_their_typed_costs() {
         life["declaration"]["additionalCosts"][0]["then"],
         json!([{ "kind": "payLife", "player": controller(), "amount": { "kind": "integer", "value": 4 } }])
     );
-    // Reaping the Rewards: nonmana, nonlife costs are refused explicitly.
-    let failure = lowered(
+    // Reaping the Rewards: a nonmana, nonlife cost is the shared payment
+    // action, chosen and paid only when the buyback mode is chosen.
+    let sacrifice = lowered(
         "Buyback\u{2014}Sacrifice a land. (You may sacrifice a land in addition to any other costs as you cast this spell. If you do, put this card into your hand as it resolves.)",
         INSTANT,
     )
-    .expect_err("sacrifice buyback");
-    assert!(failure.state.starts_with("cost.") || failure.state.starts_with("keyword."));
+    .expect("sacrifice buyback");
+    let buyback_chosen = json!({
+        "kind": "selectionContains",
+        "selection": { "kind": "decisionResult", "decisionId": "buybackMode" },
+        "value": "buyback",
+    });
+    assert_eq!(
+        sacrifice["declaration"]["additionalCosts"][0],
+        json!({
+            "kind": "conditional",
+            "condition": buyback_chosen,
+            "then": [{
+                "kind": "sacrificePermanent",
+                "permanent": { "kind": "chosenObject", "id": "additionalCostPermanent" },
+            }],
+            "else": [],
+        })
+    );
+    let chosen = &sacrifice["declaration"]["decisions"][1];
+    assert_eq!(chosen["id"], "additionalCostPermanent", "{sacrifice}");
+    assert_eq!(chosen["condition"], buyback_chosen, "{sacrifice}");
+    assert_eq!(
+        chosen["candidates"]["where"]["value"], "Land",
+        "{sacrifice}"
+    );
 
     // Agate Instigator: the runtime offspring contract.
     let offspring = lowered(

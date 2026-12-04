@@ -137,6 +137,8 @@ pub(in crate::oracle::canonical) fn equal_to_quantity_family_starts(
         // (`your speed`, `your highest commander tax ...`).
         || super::of_genitive_property_starts(cursor)
         || super::property_total_starts(cursor)
+        // `their total power`: the total over the plural antecedent.
+        || super::plural_possessive_total_starts(cursor)
         || super::ability_history_count_starts(cursor)
         || super::comparison_difference_starts(cursor)
         || super::difference_between_starts(cursor)

@@ -259,7 +259,7 @@
               },
               {
                 "pointer": "",
-                "contains": "negate"
+                "contains": "subtract"
               },
               {
                 "pointer": "",
@@ -298,7 +298,7 @@
               },
               {
                 "pointer": "",
-                "contains": "negate"
+                "contains": "subtract"
               },
               {
                 "pointer": "",
@@ -776,7 +776,7 @@
               },
               {
                 "pointer": "",
-                "contains": "negate"
+                "contains": "subtract"
               },
               {
                 "pointer": "",

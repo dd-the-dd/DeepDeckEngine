@@ -260,7 +260,8 @@ pub(in crate::oracle::canonical) fn counter_removal_starts(cursor: &OracleTokenC
         })
     };
     if peek_is(cursor, 0, "a") || peek_is(cursor, 0, "an") {
-        return (2..=5).any(|offset| {
+        // `a counter is removed`: a counter of any kind (offset 1).
+        return (1..=5).any(|offset| {
             peek_is(cursor, offset, "counter")
                 && peek_is(cursor, offset + 1, "is")
                 && removed(offset + 2)
@@ -280,7 +281,7 @@ pub(in crate::oracle::canonical) fn counter_removal_starts(cursor: &OracleTokenC
 /// (CR 122.1, 603.2c):
 ///
 /// ```text
-/// CounterRemoval := ("a" | "an") COUNTER_NAME "counter" "is" "removed" "from" SOURCE
+/// CounterRemoval := ("a" | "an") [COUNTER_NAME] "counter" "is" "removed" "from" SOURCE
 ///                 | "one" "or" "more" [COUNTER_NAME] "counters" "are" "removed"
 ///                   "from" SOURCE
 /// ```
@@ -308,6 +309,11 @@ pub(in crate::oracle::canonical) fn recognize_counter_removal_event(
             CounterRemovalOccurrence::Removal,
             "are",
         )
+    } else if peek_is(cursor, 0, "a") && peek_is(cursor, 1, "counter") {
+        // A counter of any kind: the parent lowers or refuses the kindless
+        // removal; the event grammar reads it like a named one.
+        cursor.consume_phrase(&["a", "counter"])?;
+        (None, CounterRemovalOccurrence::EachCounter, "is")
     } else {
         (
             Some(recognize_singular_active_counter(cursor)?),

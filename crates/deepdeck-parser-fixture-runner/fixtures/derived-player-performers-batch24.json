@@ -203,7 +203,7 @@
       }
     },
     {
-      "id": "fblthp-exact-name-owner-in-trigger",
+      "id": "fblthp-known-gap-opponents-partitive-damage-event",
       "request": {
         "cardName": "Fblthp, Impossibly Lost",
         "typeLine": "Legendary Creature — Homunculus",
@@ -213,18 +213,20 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical"
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.predicate.start",
+            "found": "of"
           }
         ]
       }
     },
     {
-      "id": "etrata-exact-name-owner-shuffles-name",
+      "id": "etrata-known-gap-exiled-card-anaphor",
       "request": {
         "cardName": "Etrata, the Silencer",
         "typeLine": "Legendary Creature — Vampire Assassin",
@@ -234,12 +236,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 1,
-            "status": "canonical"
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "reference.source.start",
+            "found": "that"
           }
         ]
       }

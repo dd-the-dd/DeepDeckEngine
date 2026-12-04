@@ -59,6 +59,8 @@ pub(in crate::oracle::canonical) fn recognize_ward_cost_sequence(
     cursor: &mut OracleTokenCursor<'_>,
     form: ActingSubject,
 ) -> MachineResult<WardCostNode> {
+    // The Ward cost frame, then its shared cost sequence.
+    cursor.enter("keyword.ward.cost");
     cursor.enter("keyword.ward.cost-sequence");
     let sequence = recognize_conjugated_cost_sequence(
         cursor,

@@ -6100,13 +6100,23 @@ fn apply_performer(
         PerformerNode::Player(PlayerEffectSubject::EventPlayer) => {
             json!({"kind": "triggeringPlayer"})
         }
-        PerformerNode::Player(PlayerEffectSubject::ObjectRelation { relation, object }) => json!({
-            "kind": match relation {
-                ObjectPlayerRelation::Controller => "controllerOf",
-                ObjectPlayerRelation::Owner => "ownerOf",
-            },
-            "object": lower_bound_permanent_reference(cursor, *object, target_bindings)?,
-        }),
+        PerformerNode::Player(PlayerEffectSubject::ObjectRelation { relation, object }) => {
+            let object = lower_bound_permanent_reference(cursor, *object, target_bindings)?;
+            // `NAME's controller sacrifices a creature` (CR 109.4): the
+            // performer is the object's own controller, read from the
+            // object, not the ability's controller (`controllerOf self`
+            // is the instruction's `you`, CR 608.2c), which differ when
+            // another player activates the ability.
+            let source = matches!(object["kind"].as_str(), Some("self" | "abilitySource"));
+            json!({
+                "kind": match relation {
+                    ObjectPlayerRelation::Controller if source => "controllerOfObject",
+                    ObjectPlayerRelation::Controller => "controllerOf",
+                    ObjectPlayerRelation::Owner => "ownerOf",
+                },
+                "object": object,
+            })
+        }
         PerformerNode::Player(PlayerEffectSubject::Bound(binding)) => {
             let id = declared_player_targets
                 .iter()

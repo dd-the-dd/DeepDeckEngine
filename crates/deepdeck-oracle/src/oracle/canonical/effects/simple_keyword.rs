@@ -5,6 +5,9 @@ pub(in crate::oracle::canonical) fn claims_promoted_simple_keyword_family(
     input: &AbilityInput<'_>,
 ) -> bool {
     let mut cursor = OracleTokenCursor::new("simple-keyword-list", input.tokens);
+    // A keyword cost may name the source by its own name (`Ward—Pay life
+    // equal to NAME's power`, CR 201.5).
+    cursor.replace_source_names(Some(input.name_links.into()));
     let failure = match try_recognize_standalone_keyword_ability(&mut cursor) {
         StandaloneKeywordRecognition::Parsed(_) => return true,
         StandaloneKeywordRecognition::FailedParameterizedResource(_) => return true,
@@ -51,6 +54,9 @@ pub(in crate::oracle::canonical) fn parse_promoted_simple_keyword(
     input: &AbilityInput<'_>,
 ) -> MachineResult<CanonicalRuleDraft> {
     let mut cursor = OracleTokenCursor::new("simple-keyword-list", input.tokens);
+    // A keyword cost may name the source by its own name (`Ward—Pay life
+    // equal to NAME's power`, CR 201.5).
+    cursor.replace_source_names(Some(input.name_links.into()));
     let keywords = recognize_standalone_keyword_ability(&mut cursor)?.keywords;
     let abilities = keywords
         .into_iter()

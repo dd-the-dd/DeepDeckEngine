@@ -95,7 +95,8 @@ fn ward_costs_without_a_payer_reading_fail_explicitly() {
     let tokens = recognize_entities("Pay X life.");
     let mut cursor = OracleTokenCursor::new("test.ward-cost-negative", &tokens);
     let failure = recognize_ward_cost_sequence(&mut cursor, ActingSubject::CONTROLLER).unwrap_err();
-    assert_eq!(failure.state, "keyword.ward.cost-life-amount");
+    // The shared life payment refuses an unannounced X before Ward sees it.
+    assert_eq!(failure.state, "cost.pay-life.amount-supported");
     // The warded permanent itself, and a dangling `equal to` without operand.
     for text in [
         "Sacrifice this creature.",

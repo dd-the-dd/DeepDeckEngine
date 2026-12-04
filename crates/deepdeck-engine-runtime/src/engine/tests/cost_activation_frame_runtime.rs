@@ -85,18 +85,34 @@ fn parsed_rules(type_line: &str, text: &str) -> Vec<Value> {
         .collect()
 }
 
+/// Admits every hand-built object the way the game admits them: the
+/// battlefield, hand and graveyard cards, and the cards on the stack.
 fn admit(engine: &mut GameEngine) {
-    for index in 0..engine.state.players.len() {
-        let mut cards = std::mem::take(&mut engine.state.players[index].battlefield);
-        for card in &mut cards {
+    fn admit_cards(engine: &mut GameEngine, cards: &mut [CardInstance]) {
+        for card in cards {
             if GameEngine::tracked_zone_identity(card).is_none() {
                 engine
                     .assign_new_object_incarnation(card)
                     .expect("admit test object");
             }
         }
-        engine.state.players[index].battlefield = cards;
     }
+    for index in 0..engine.state.players.len() {
+        let mut battlefield = std::mem::take(&mut engine.state.players[index].battlefield);
+        admit_cards(engine, &mut battlefield);
+        engine.state.players[index].battlefield = battlefield;
+        let mut hand = std::mem::take(&mut engine.state.players[index].hand);
+        admit_cards(engine, &mut hand);
+        engine.state.players[index].hand = hand;
+        let mut graveyard = std::mem::take(&mut engine.state.players[index].graveyard);
+        admit_cards(engine, &mut graveyard);
+        engine.state.players[index].graveyard = graveyard;
+    }
+    let mut stack = std::mem::take(&mut engine.state.stack);
+    for object in &mut stack {
+        admit_cards(engine, std::slice::from_mut(&mut object.card));
+    }
+    engine.state.stack = stack;
 }
 
 /// Pays every offered resolution cost.

@@ -811,9 +811,11 @@ fn loyalty_cost_announces_x(rule: &Value) -> bool {
     rule["kind"].as_str() == Some("activatedAbility")
         && rule["costs"].as_array().into_iter().flatten().any(|cost| {
             cost["kind"].as_str() == Some("payLoyalty")
-                && cost["amount"]["kind"].as_str() == Some("negate")
-                && cost["amount"]["operand"]["kind"].as_str() == Some("decisionResult")
-                && cost["amount"]["operand"]["decisionId"].as_str() == Some(X_VALUE)
+                && cost["amount"]["kind"].as_str() == Some("subtract")
+                && cost["amount"]["left"]["kind"].as_str() == Some("integer")
+                && cost["amount"]["left"]["value"].as_i64() == Some(0)
+                && cost["amount"]["right"]["kind"].as_str() == Some("decisionResult")
+                && cost["amount"]["right"]["decisionId"].as_str() == Some(X_VALUE)
         })
 }
 

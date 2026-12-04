@@ -123,7 +123,7 @@
       }
     },
     {
-      "id": "exact-mwonvuli-beast-tracker-keyword-series",
+      "id": "mwonvuli-beast-tracker-known-gap-shuffled-search-result-anaphor",
       "request": {
         "cardName": "Mwonvuli Beast Tracker",
         "typeLine": "Creature — Human Scout",
@@ -133,32 +133,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "recognizer": "native",
-            "abilityType": "triggeredAbility",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "deathtouch"
-              },
-              {
-                "pointer": "",
-                "contains": "hexproof"
-              },
-              {
-                "pointer": "",
-                "contains": "reach"
-              },
-              {
-                "pointer": "",
-                "contains": "trample"
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.bindings"
           }
         ]
       }

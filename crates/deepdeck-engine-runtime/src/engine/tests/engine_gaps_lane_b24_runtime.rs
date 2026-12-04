@@ -339,7 +339,10 @@ fn graveyard_cards_go_to_the_library_bottom_as_the_cost() {
     let mut engine = setup(&[("first", "Land"), ("second", "Land")]);
     resolve(&mut engine, &rule, "source", false);
     assert!(!on_battlefield(&engine, "source"), "declined: sacrificed");
-    assert_eq!(engine.state.players[0].graveyard.len(), 2);
+    // The two cards stay, joined by the sacrificed source.
+    assert!(in_zone(&engine.state.players[0].graveyard, "first"));
+    assert!(in_zone(&engine.state.players[0].graveyard, "second"));
+    assert_eq!(engine.state.players[0].graveyard.len(), 3);
 
     // One card cannot pay for two.
     let mut engine = setup(&[("first", "Land")]);
@@ -378,7 +381,10 @@ fn forage_exiles_three_cards_or_sacrifices_a_food() {
     let mut engine = setup(&[("a", "Land"), ("b", "Land")]);
     resolve(&mut engine, &rule, "source", true);
     assert!(!on_battlefield(&engine, "source"), "unpayable: sacrificed");
-    assert_eq!(engine.state.players[0].graveyard.len(), 2);
+    // Both cards stay, joined by the sacrificed source.
+    assert!(in_zone(&engine.state.players[0].graveyard, "a"));
+    assert!(in_zone(&engine.state.players[0].graveyard, "b"));
+    assert_eq!(engine.state.players[0].graveyard.len(), 3);
 }
 
 /// `unless ... pays. If they do, ...` runs its outcome only after the

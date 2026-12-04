@@ -81,11 +81,20 @@ fn doubling_reuses_the_counter_name_and_target_children_without_new_code() {
 
 #[test]
 fn doubling_near_misses_fail_explicitly() {
-    // A collection doubles each member's own value: one temporary stat
-    // change cannot express it, so the numeric-characteristic reader refuses.
-    assert_eq!(
-        failure_state("Double the power of each creature you control until end of turn."),
-        "effect.double-characteristic.reference"
+    // A collection doubles each member's own value through a per-member
+    // iteration; a continuation after that iteration has no reading.
+    let distributive = rule(
+        "Distributive Probe",
+        "Sorcery",
+        "Double the power of each creature you control until end of turn.",
+    );
+    assert!(
+        distributive.to_string().contains("forEachObject"),
+        "{distributive}"
+    );
+    assert!(
+        !failure_state("Double the power of each creature you control, then draw a card.")
+            .is_empty()
     );
     // `double the amount of mana` has no typed expansion yet.
     assert_eq!(

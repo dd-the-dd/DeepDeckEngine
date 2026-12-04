@@ -1917,6 +1917,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                     .map(|binding| super::PlayerBinding(binding.effect_index)),
                                 event_player: base_action_context.frame.event_player,
                                 defending_player: base_action_context.frame.defending_player,
+                                attack_event: base_action_context.frame.attack_event,
                                 object_antecedent: relation_antecedent.clone(),
                                 // The object-related player who performed
                                 // the previous action, else the player the
@@ -3516,8 +3517,12 @@ fn recognize_effect_sequence_attempt_scoped(
                             attempt_frame.commit();
                             // The copy of the sentence just closed, through a
                             // performer (`that player copies it`).
-                            let antecedent = super::last_copy_instruction_mut(&mut memory.effects);
-                            super::recognize_copy_new_targets_amendment(cursor, antecedent)?;
+                            // A plural `copies` over several single copies
+                            // amends each of them.
+                            super::recognize_program_copy_new_targets_amendment(
+                                cursor,
+                                &mut memory.effects,
+                            )?;
                             cursor.enter("sequence.copy-new-targets.terminator");
                             cursor.consume(".")?;
                         }

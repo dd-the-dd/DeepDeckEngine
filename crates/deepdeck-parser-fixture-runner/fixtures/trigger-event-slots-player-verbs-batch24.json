@@ -231,7 +231,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "trigger.event.engine-gap"
+            "traceContainsState": "trigger.event.engine-gap"
           }
         ]
       }

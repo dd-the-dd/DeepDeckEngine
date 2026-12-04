@@ -272,7 +272,7 @@
             "ruleAssertions": [
               {
                 "pointer": "",
-                "contains": "counterStackObject"
+                "contains": "counterSpell"
               },
               {
                 "pointer": "",
@@ -308,7 +308,7 @@
             "ruleAssertions": [
               {
                 "pointer": "",
-                "contains": "counterStackObject"
+                "contains": "counterSpell"
               },
               {
                 "pointer": "",
@@ -338,7 +338,7 @@
         "cardStatus": "canonical",
         "abilities": [
           {
-            "index": 1,
+            "index": 0,
             "status": "canonical",
             "recognizer": "native",
             "ruleAssertions": [

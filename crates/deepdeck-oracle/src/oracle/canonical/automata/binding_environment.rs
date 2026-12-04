@@ -63,6 +63,9 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     pub event_player: bool,
     /// The event is an attack that records the attacked player (CR 506.2).
     pub defending_player: bool,
+    /// The event is an attack declaration (CR 508.1): its attacking player
+    /// is the active player (CR 506.2), whom `that attacking player` names.
+    pub attack_event: bool,
     /// The event is a block whose every branch names the other combatant.
     pub combat_counterpart: bool,
     /// The combat role every branch of that block event gives the other

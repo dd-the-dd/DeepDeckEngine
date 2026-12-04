@@ -115,9 +115,9 @@ fn recognize_coordinated_new_targets(
             "a coordinated new-targets permission whose subject is the copying clause's `you`",
         )?;
         cursor.advance_to(cursor.position() + width)?;
-        return recognize_new_targets_permission(cursor, node, Some(CopyingPlayer::Controller));
+        return recognize_new_targets_permission(cursor, node, Some(CopyingPlayer::Controller), 0);
     }
-    recognize_new_targets_permission(cursor, node, None)
+    recognize_new_targets_permission(cursor, node, None, 0)
 }
 
 /// `, except ...` after the copied object and its count.
@@ -462,6 +462,81 @@ pub(in crate::oracle::canonical) fn last_copy_instruction_mut(
     }
 }
 
+/// Every copy instruction of `effects` in written order, with the player who
+/// copies, read through the same containers as [`last_copy_instruction_mut`].
+fn copy_instructions_mut(
+    effects: &mut [super::LocalEffectNode],
+) -> Vec<(&mut CopyStackObjectEffectNode, CopyingPlayer)> {
+    let mut copies = Vec::new();
+    for effect in effects {
+        match effect {
+            super::LocalEffectNode::CopyStackObject(copy) => {
+                copies.push((copy, CopyingPlayer::Controller));
+            }
+            super::LocalEffectNode::OptionalSequence(sequence) => {
+                copies.extend(copy_instructions_mut(&mut sequence.effects));
+            }
+            super::LocalEffectNode::Performed(performed) => {
+                let copier = performer_copier(&performed.performer);
+                copies.extend(
+                    copy_instructions_mut(std::slice::from_mut(performed.effect.as_mut()))
+                        .into_iter()
+                        .filter(|(_, inner)| *inner == CopyingPlayer::Controller)
+                        .map(|(copy, _)| (copy, copier)),
+                );
+            }
+            _ => {}
+        }
+    }
+    copies
+}
+
+/// `You may choose new targets for the copies.` after a program whose last
+/// copy instruction makes one copy (`copy it if ..., then copy it if ...`):
+/// the plural names every copy instruction of the same copying player
+/// before it (CR 707.10c), each amended with the permission. Any other
+/// shape is [`recognize_copy_new_targets_amendment`] of the last copy.
+pub(in crate::oracle::canonical) fn recognize_program_copy_new_targets_amendment(
+    cursor: &mut OracleTokenCursor<'_>,
+    effects: &mut [super::LocalEffectNode],
+) -> MachineResult<()> {
+    // The permission amends the sentence just closed: its last effect must
+    // be the copy instruction (`Copy it. Draw a card. You may choose new
+    // targets for the copy.` names no copy of the closed sentence).
+    if last_copy_instruction_mut(effects).is_none() {
+        return recognize_copy_new_targets_amendment(cursor, None);
+    }
+    let mut copies = copy_instructions_mut(effects);
+    let Some((last, copier)) = copies.pop() else {
+        return recognize_copy_new_targets_amendment(cursor, None);
+    };
+    let singular = last.count == 1 && last.variable_count.is_none();
+    let mut siblings = copies
+        .into_iter()
+        .filter(|(copy, written)| {
+            *written == copier
+                && copy.count == 1
+                && copy.variable_count.is_none()
+                && !copy.may_choose_new_targets
+        })
+        .map(|(copy, _)| copy)
+        .collect::<Vec<_>>();
+    // The copies noun ends the permission sentence (`... for the copies`);
+    // only a written plural over single copies names siblings.
+    let plural_written = (0..8)
+        .take_while(|offset| cursor.peek_ahead(*offset).is_some_and(|raw| raw != "."))
+        .any(|offset| words_at(cursor, offset, &["copies"]));
+    if !(singular && plural_written && !siblings.is_empty()) {
+        return recognize_copy_new_targets_amendment(cursor, Some((last, copier)));
+    }
+    cursor.enter("effect.copy-stack-object.new-targets.copies");
+    recognize_new_targets_amendment_over(cursor, last, copier, siblings.len())?;
+    for sibling in &mut siblings {
+        sibling.may_choose_new_targets = true;
+    }
+    Ok(())
+}
+
 /// [`last_copy_instruction_mut`] over a program whose last written sentence
 /// holds the copy instruction.
 pub(in crate::oracle::canonical) fn last_program_copy_instruction_mut(
@@ -567,6 +642,17 @@ pub(in crate::oracle::canonical) fn recognize_copy_new_targets_amendment(
     let (antecedent, copier) = antecedent.ok_or_else(|| {
         cursor.fail("a copy instruction in the preceding sentence for the new-targets permission")
     })?;
+    recognize_new_targets_amendment_over(cursor, antecedent, copier, 0)
+}
+
+/// The amendment's subject and permission once its copy instruction is
+/// known; `sibling_copies` earlier single copies share the plural noun.
+fn recognize_new_targets_amendment_over(
+    cursor: &mut OracleTokenCursor<'_>,
+    antecedent: &mut CopyStackObjectEffectNode,
+    copier: CopyingPlayer,
+    sibling_copies: usize,
+) -> MachineResult<()> {
     cursor.enter("effect.copy-stack-object.new-targets.subject");
     let (width, written) = cursor.require_value(
         new_targets_subject(cursor, 0),
@@ -577,7 +663,7 @@ pub(in crate::oracle::canonical) fn recognize_copy_new_targets_amendment(
         "a new-targets permission whose subject is the player who copied",
     )?;
     cursor.advance_to(cursor.position() + width)?;
-    recognize_new_targets_permission(cursor, antecedent, Some(copier))
+    recognize_new_targets_permission(cursor, antecedent, Some(copier), sibling_copies)
 }
 
 /// `may choose new targets for the copy|copies` once its subject is read
@@ -586,6 +672,7 @@ fn recognize_new_targets_permission(
     cursor: &mut OracleTokenCursor<'_>,
     antecedent: &mut CopyStackObjectEffectNode,
     copier: Option<CopyingPlayer>,
+    sibling_copies: usize,
 ) -> MachineResult<()> {
     cursor.enter("effect.copy-stack-object.new-targets.permission");
     cursor.require(
@@ -610,7 +697,7 @@ fn recognize_new_targets_permission(
             "the".to_string()
         };
     cursor.consume(&determiner)?;
-    let plural = antecedent.count != 1 || antecedent.variable_count.is_some();
+    let plural = antecedent.count != 1 || antecedent.variable_count.is_some() || sibling_copies > 0;
     cursor.consume(if plural { "copies" } else { "copy" })?;
     antecedent.may_choose_new_targets = true;
     Ok(())

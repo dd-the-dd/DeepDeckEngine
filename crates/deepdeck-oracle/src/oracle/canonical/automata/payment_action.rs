@@ -1332,6 +1332,20 @@ pub(in crate::oracle::canonical::automata) fn recognize_conjugated_cost_sequence
                 return Ok(CostSequenceNode { costs, connectors });
             }
         };
+        // A connector that closes a quoted ability (`"Ward—Pay 3 life,"`) or
+        // the text, or that joins a keyword ability (`Ward—Pay 2 life and
+        // flying`), belongs to the enclosing list, never to this one.
+        let encloses = cursor.peek_ahead(width).is_none_or(|raw| {
+            matches!(raw, "\"" | "\u{201c}" | "\u{201d}")
+                || cursor
+                    .token_slice(cursor.position() + width, cursor.position() + width + 1)
+                    .first()
+                    .is_some_and(|token| token.token_type == "keywordWord")
+        });
+        if encloses {
+            cursor.enter("cost.sequence.complete");
+            return Ok(CostSequenceNode { costs, connectors });
+        }
         // The connector's last token is the slot a gapped verb is written in.
         cursor.advance_to(cursor.position() + width - 1)?;
         let slot = cursor.checkpoint();

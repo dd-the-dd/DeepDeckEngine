@@ -198,6 +198,8 @@ pub(in crate::oracle::canonical) struct PerformerContext {
     pub player_antecedent: Option<PlayerBinding>,
     pub event_player: bool,
     pub defending_player: bool,
+    /// The triggering event declares an attack (`FrameBindings::attack_event`).
+    pub attack_event: bool,
     pub object_antecedent: Option<ObjectSubjectAntecedent>,
     /// The one player an earlier action named only through its singular
     /// object (`return target permanent to its owner's hand`, `target
@@ -425,6 +427,27 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
                     VerbAgreement::ThirdPersonSingular,
                 )
             }),
+        );
+    }
+    // `that attacking player` (CR 506.2, 508.1): the player who declared
+    // the triggering attack is the active player, read on resolution like
+    // `the attacking player`. Only an attack event names it.
+    if player_anaphor_at(cursor) == Some(PlayerAnaphor::ThatAttackingPlayer) {
+        cursor.enter("clause.performer.attacking-player");
+        if !context.attack_event {
+            return Some(Err(cursor.fail(
+                "an attack trigger whose declared attack names `that attacking player`",
+            )));
+        }
+        return Some(
+            cursor
+                .consume_phrase(PlayerAnaphor::ThatAttackingPlayer.words())
+                .map(|()| {
+                    (
+                        PerformerNode::TurnPlayer,
+                        VerbAgreement::ThirdPersonSingular,
+                    )
+                }),
         );
     }
     if let Some(anaphor) = player_anaphor_at(cursor) {

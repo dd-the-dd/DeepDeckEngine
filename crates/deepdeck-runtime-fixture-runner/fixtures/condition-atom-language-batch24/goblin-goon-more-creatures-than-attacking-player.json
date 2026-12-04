@@ -186,6 +186,13 @@
       "attackerPlayerId": "player-1",
       "attackerDefinitionId": "attacker",
       "equals": true
+    },
+    {
+      "kind": "permanentHasKeyword",
+      "playerId": "player-0",
+      "definitionId": "goon",
+      "keyword": "cantBlock",
+      "equals": false
     }
   ]
 }

@@ -332,15 +332,13 @@ pub(in crate::oracle::canonical::automata) fn recognize_player_effect_subject(
             // records (CR 506.2): it requires an attack trigger whose event
             // records exactly one player, and no program antecedent can
             // take its place.
+            // The event player of an attack is the attacked player, never
+            // the attacker: the performer slot reads the active player.
             PlayerAnaphor::ThatAttackingPlayer => {
                 cursor.enter("player-subject.attacking-player");
-                cursor.require(
-                    environment.frame.event_player && environment.frame.defending_player,
-                    "an attack event recording its attacking player for `that attacking player`",
-                )?;
-                cursor.consume_phrase(written.words())?;
-                cursor.enter("player-subject.complete");
-                return Ok(PlayerEffectSubject::EventPlayer);
+                return Err(cursor.fail(
+                    "`that attacking player` as the performer of its clause (the active player, CR 506.2)",
+                ));
             }
         };
         return reference

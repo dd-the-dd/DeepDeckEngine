@@ -560,6 +560,7 @@ fn recognize_performed_payer(
         // Without a declared player, `that player` is the event's (CR 603.2).
         event_player: guarded.event_player && guarded.player.is_none(),
         defending_player: false,
+        attack_event: false,
         object_antecedent: guarded
             .target
             .map(|binding| ObjectSubjectAntecedent {

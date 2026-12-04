@@ -4,7 +4,10 @@ use super::super::*;
 
 impl GameEngine {
     pub fn can_block(&self, blocker: &CardInstance, attacker: &CardInstance) -> bool {
-        if self.permanent_has_keyword(attacker, "cantBeBlocked") {
+        // A creature that can't block blocks no attacker (CR 509.1b).
+        if self.permanent_has_keyword(blocker, "cantBlock")
+            || self.permanent_has_keyword(attacker, "cantBeBlocked")
+        {
             return false;
         }
         // An evaluation error keeps the restriction in force (fail closed).
