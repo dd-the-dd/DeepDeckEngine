@@ -1230,7 +1230,7 @@ pub(in crate::oracle::canonical) fn token_entry_amendment_starts(
 }
 
 /// Whether the last action of the sentence just closed creates tokens.
-fn creates_tokens(effect: Option<&LocalEffectNode>) -> bool {
+pub(in crate::oracle::canonical) fn creates_tokens(effect: Option<&LocalEffectNode>) -> bool {
     match effect {
         Some(LocalEffectNode::CreateExplicitTokens(node)) => node.additional.is_empty(),
         Some(LocalEffectNode::PlayerAction(action)) => {
@@ -1245,7 +1245,7 @@ fn creates_tokens(effect: Option<&LocalEffectNode>) -> bool {
 
 /// The creation body an entry sentence amends: the last action of the
 /// sentence just closed, created by the controller or a player subject.
-fn amended_creation_body(
+pub(in crate::oracle::canonical) fn amended_creation_body(
     effect: Option<&mut LocalEffectNode>,
 ) -> Option<&mut TokenCreationBodyNode> {
     match effect? {

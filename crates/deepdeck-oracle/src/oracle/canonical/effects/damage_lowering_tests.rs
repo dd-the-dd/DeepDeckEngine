@@ -17,6 +17,7 @@ fn targeted_damage_lowering_keeps_declaration_and_recipient_id_together() {
                 player_restriction: None,
             }],
         }),
+        unpreventable: false,
     };
 
     let lowered = lower_targeted_damage_effect(&damage, "triggerDamageTarget")

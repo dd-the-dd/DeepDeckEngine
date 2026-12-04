@@ -34,6 +34,7 @@ pub(in super::super) fn damage_effect_supported(effect: &Value) -> Option<bool> 
                 && effect.get("bindExcessAs").is_none_or(Value::is_string)
                 && effect.get("bindDealtAs").is_none_or(Value::is_string)
                 && effect.get("bindRecipientAs").is_none_or(Value::is_string)
+                && effect.get("cantBePrevented").is_none_or(Value::is_boolean)
         }
         // CR 601.2d: shares announced with the targets, or an amount
         // divided evenly among them, rounded down.
@@ -51,6 +52,7 @@ pub(in super::super) fn damage_effect_supported(effect: &Value) -> Option<bool> 
                     }
                 }
                 && effect.get("source").is_none_or(damage_source_supported)
+                && effect.get("cantBePrevented").is_none_or(Value::is_boolean)
         }
 
         Some("chosenPermanentsDealPowerDamage") => {

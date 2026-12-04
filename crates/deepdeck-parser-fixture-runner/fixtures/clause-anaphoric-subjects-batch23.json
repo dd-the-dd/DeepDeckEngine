@@ -1,0 +1,521 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "clause-anaphoric-subjects-batch23",
+  "cases": [
+    {
+      "id": "pinpoint-avalanche-exact-sentence-rider",
+      "request": {
+        "cardName": "Pinpoint Avalanche",
+        "typeLine": "Instant",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Pinpoint Avalanche deals 4 damage to target creature. The damage can't be prevented.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"cantBePrevented\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "combust-exact-sentence-rider",
+      "request": {
+        "cardName": "Combust",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "This spell can't be countered.\nCombust deals 5 damage to target white or blue creature. The damage can't be prevented.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"cantBePrevented\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "lightning-surge-exact-coordinated-rider-in-replacing-branch",
+      "request": {
+        "cardName": "Lightning Surge",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Lightning Surge deals 4 damage to any target.\nThreshold — If there are seven or more cards in your graveyard, instead Lightning Surge deals 6 damage to that permanent or player and the damage can't be prevented.\nFlashback {5}{R}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"cantBePrevented\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arrow-storm-exact-coordinated-rider-in-replacing-branch",
+      "request": {
+        "cardName": "Arrow Storm",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Arrow Storm deals 4 damage to any target.\nRaid — If you attacked this turn, instead Arrow Storm deals 5 damage to that permanent or player and the damage can't be prevented.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"cantBePrevented\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-collection-damage-sentence-rider",
+      "request": {
+        "cardName": "Unpreventable Quake Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}",
+        "oracleText": "Unpreventable Quake Probe deals 3 damage to each creature. The damage can't be prevented.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"cantBePrevented\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-damage-rider-without-damage",
+      "request": {
+        "cardName": "Rider Without Damage Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "You gain 3 life. The damage can't be prevented.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "sequence.damage-prevention-rider.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "majestic-myriarch-exact-keyword-restatement",
+      "request": {
+        "cardName": "Majestic Myriarch",
+        "typeLine": "Creature — Chimera",
+        "manaCost": "{4}{G}",
+        "oracleText": "Majestic Myriarch's power and toughness are each equal to twice the number of creatures you control.\nAt the beginning of each combat, this creature gains flying until end of turn if you control a creature with flying. The same is true for first strike, double strike, deathtouch, haste, hexproof, indestructible, lifelink, menace, reach, trample, and vigilance.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"hasKeyword\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"trample\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"vigilance\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"firstStrike\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "odric-lunarch-marshal-exact-keyword-restatement",
+      "request": {
+        "cardName": "Odric, Lunarch Marshal",
+        "typeLine": "Legendary Creature — Human Soldier",
+        "manaCost": "{3}{W}",
+        "oracleText": "At the beginning of each combat, creatures you control gain first strike until end of turn if a creature you control has first strike. The same is true for flying, deathtouch, double strike, haste, hexproof, indestructible, lifelink, menace, reach, skulk, trample, and vigilance.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"skulk\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"vigilance\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "thunderous-orator-exact-keyword-restatement",
+      "request": {
+        "cardName": "Thunderous Orator",
+        "typeLine": "Creature — Kor Wizard",
+        "manaCost": "{1}{W}",
+        "oracleText": "Vigilance\nWhenever this creature attacks, it gains flying until end of turn if you control a creature with flying. The same is true for first strike, double strike, deathtouch, indestructible, lifelink, menace, and trample.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"deathtouch\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"trample\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-block-trigger-restatement-two-keywords",
+      "request": {
+        "cardName": "Restated Blocker Probe",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{1}{G}",
+        "oracleText": "Whenever this creature blocks, it gains first strike until end of turn if you control a creature with first strike. The same is true for deathtouch and lifelink.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"deathtouch\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"lifelink\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-restatement-without-gate",
+      "request": {
+        "cardName": "Ungated Restatement Probe",
+        "typeLine": "Creature — Bird",
+        "manaCost": "{2}{U}",
+        "oracleText": "At the beginning of combat on your turn, this creature gains flying until end of turn. The same is true for trample.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "sequence.keyword-restatement.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "concerted-effort-restatement-with-landwalk-fails",
+      "request": {
+        "cardName": "Concerted Effort",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}{W}",
+        "oracleText": "At the beginning of each upkeep, creatures you control gain flying until end of turn if a creature you control has flying. The same is true for fear, first strike, double strike, landwalk, protection, trample, and vigilance.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "sequence.keyword-restatement.keywords"
+          }
+        ]
+      }
+    },
+    {
+      "id": "return-of-the-mole-man-exact-token-characteristic",
+      "request": {
+        "cardName": "Return of the Mole Man",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{G}",
+        "oracleText": "Landfall — Whenever a land you control enters, you may mill two cards.\n{5}{G}, Sacrifice this enchantment: Create X 1/1 green Minion creature tokens named Moloid, where X is the number of permanent cards in your graveyard. The tokens have \"Whenever this token attacks, you may mill a card.\" Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"createTokens\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"mill"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "vile-redeemer-exact-token-characteristic",
+      "request": {
+        "cardName": "Vile Redeemer",
+        "typeLine": "Creature — Eldrazi",
+        "manaCost": "{2}{G}",
+        "oracleText": "Devoid (This card has no color.)\nFlash\nWhen you cast this spell, you may pay {C}. If you do, create a 1/1 colorless Eldrazi Scion creature token for each nontoken creature that died under your control this turn. Those tokens have \"Sacrifice this token: Add {C}.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"createTokens\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"addMana\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cloudspire-coordinator-exact-token-characteristic",
+      "request": {
+        "cardName": "Cloudspire Coordinator",
+        "typeLine": "Creature — Human Pilot",
+        "manaCost": "{R}{W}",
+        "oracleText": "When this creature enters, scry 2.\n{T}: Create X 1/1 colorless Pilot creature tokens, where X is the number of Mounts and/or Vehicles that entered the battlefield under your control this turn. The tokens have \"This token saddles Mounts and crews Vehicles as though its power were 2 greater.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"createTokens\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-singular-token-keyword-characteristic",
+      "request": {
+        "cardName": "Menacing Zombie Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Create a 2/2 black Zombie creature token. The token has menace.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"menace\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-those-tokens-keyword-characteristic",
+      "request": {
+        "cardName": "Hasty Goblins Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Create two 1/1 red Goblin creature tokens. Those tokens have haste.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"haste\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-singular-token-subject-after-two-tokens",
+      "request": {
+        "cardName": "Singular Subject Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Create two 1/1 white Spirit creature tokens. The token has flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "sequence.token-characteristic-amendment.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-token-characteristic-after-predefined-token",
+      "request": {
+        "cardName": "Predefined Token Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Create a Treasure token. The token has haste.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "sequence.token-characteristic-amendment.antecedent"
+          }
+        ]
+      }
+    }
+  ]
+}

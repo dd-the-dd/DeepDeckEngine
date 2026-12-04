@@ -687,6 +687,7 @@ pub(in crate::oracle::canonical) fn recognize_distributive_member_damage(
         source: super::PermanentOperandNode::BoundReference(reference),
         amount: arguments.amount,
         recipient: arguments.recipient,
+        unpreventable: false,
     })
 }
 
@@ -779,3 +780,64 @@ mod tests;
 #[cfg(test)]
 #[path = "distributive_damage_tests.rs"]
 mod distributive_damage_tests;
+
+/// `the damage can't be prevented` (CR 615.12): a rider of the damage the
+/// preceding instruction deals, written as its own sentence (`CARDNAME
+/// deals 5 damage to target creature. The damage can't be prevented.`) or
+/// coordinated with it (`... deals 6 damage to that permanent or player and
+/// the damage can't be prevented.`). Lexical claim only: the definite
+/// subject `the damage`, the negated modal, `be prevented`, and the end of
+/// the clause. A duration or another complement is not this rider.
+pub(in crate::oracle::canonical) fn damage_prevention_rider_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    word(0, "the")
+        && word(1, "damage")
+        && (word(2, "can't") || word(2, "can’t") || word(2, "cannot"))
+        && word(3, "be")
+        && word(4, "prevented")
+        && cursor.peek_ahead(5).is_none_or(|raw| raw == ".")
+}
+
+/// Reads the rider and marks the damage it amends as unpreventable. The
+/// antecedent must be one damage instruction whose damage is not already
+/// unpreventable; any other antecedent fails here. The enclosing sequence
+/// consumes the final period.
+pub(in crate::oracle::canonical) fn recognize_damage_prevention_rider(
+    cursor: &mut OracleTokenCursor<'_>,
+    antecedent: Option<&mut super::LocalEffectNode>,
+) -> MachineResult<()> {
+    cursor.enter("sequence.damage-prevention-rider.antecedent");
+    let Some(super::LocalEffectNode::DealDamage(damage)) = antecedent else {
+        return Err(cursor.fail("a damage instruction directly before `the damage`"));
+    };
+    cursor.require(
+        !damage.unpreventable,
+        "damage that is not already unpreventable",
+    )?;
+    cursor.consume_phrase(&["the", "damage"])?;
+    cursor.enter("sequence.damage-prevention-rider.modal");
+    let modal = cursor
+        .peek()
+        .filter(|raw| {
+            raw.eq_ignore_ascii_case("can't")
+                || raw.eq_ignore_ascii_case("can’t")
+                || raw.eq_ignore_ascii_case("cannot")
+        })
+        .ok_or_else(|| cursor.fail("`can't` or `cannot`"))?
+        .to_string();
+    cursor.consume(&modal)?;
+    cursor.consume_phrase(&["be", "prevented"])?;
+    cursor.enter("sequence.damage-prevention-rider.end");
+    cursor.require(
+        matches!(cursor.peek(), None | Some(".")),
+        "the end of the damage prevention rider",
+    )?;
+    damage.unpreventable = true;
+    Ok(())
+}

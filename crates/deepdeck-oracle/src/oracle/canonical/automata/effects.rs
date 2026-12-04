@@ -430,6 +430,7 @@ pub(in crate::oracle::canonical) fn recognize_damage_predicate(
         source,
         amount: arguments.amount,
         recipient: arguments.recipient,
+        unpreventable: false,
     })
 }
 
@@ -490,6 +491,7 @@ pub(in crate::oracle::canonical) fn recognize_gapped_damage_predicate(
         source,
         amount: arguments.amount,
         recipient: arguments.recipient,
+        unpreventable: false,
     })
 }
 
