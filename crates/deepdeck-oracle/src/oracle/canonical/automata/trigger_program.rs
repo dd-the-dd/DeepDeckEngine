@@ -831,6 +831,7 @@ pub(in crate::oracle::canonical) fn event_frame(
         event_player: event_names_player(event),
         defending_player: event_names_defending_player(event),
         combat_counterpart: event_names_combat_counterpart(event),
+        combat_counterpart_role: super::counterpart_combat_role(event),
         event_object: event_object_slot(event),
         event_card: event_card_zone(event),
         combat_defending_player: false,

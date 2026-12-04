@@ -440,6 +440,12 @@ pub(in crate::oracle::canonical) fn recognize_described_object_property(
         .map_err(|expected| cursor.fail(expected))
 }
 
+// `the chosen creature`, `the other creature`, `the blocking creature`:
+// a role description, the sibling of this module's participle reader.
+#[path = "definite_role_reference.rs"]
+mod definite_role_reference;
+pub(in crate::oracle::canonical) use definite_role_reference::*;
+
 #[cfg(test)]
 #[path = "definite_object_description_tests.rs"]
 mod tests;
