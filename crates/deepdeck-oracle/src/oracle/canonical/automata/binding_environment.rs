@@ -4137,7 +4137,9 @@ fn stack_selector_names_spell(selector: &TargetSelector, nominals: &[TargetNomin
             }
             super::StackItemPredicate::Ability(_)
             | super::StackItemPredicate::Colorless
-            | super::StackItemPredicate::Targets(_) => false,
+            | super::StackItemPredicate::Targets(_)
+            | super::StackItemPredicate::Controller(_)
+            | super::StackItemPredicate::Source(_) => false,
         }
     }
     nominals == [TargetNominal::Domain(ObjectKind::Spell)]

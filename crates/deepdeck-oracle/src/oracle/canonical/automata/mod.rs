@@ -1639,6 +1639,14 @@ pub(super) enum StackItemPredicate {
     /// `that targets you or a creature you control` (CR 115.1): one of the
     /// stack object's targets is a listed player or permanent.
     Targets(TargetedObjects),
+    /// `you control`, `you don't control`, `an opponent controls` after a
+    /// stack item (CR 110.2, 113.8): the stack object's controller relative
+    /// to the ability controller, read by the shared player-relation reader.
+    Controller(ObjectControllerScope),
+    /// `from an artifact source` (CR 113.7): the characteristics of the
+    /// object that generated the ability (a spell is its own source), read
+    /// on the live permanent or its last known information (CR 113.7a).
+    Source(Box<ObjectPredicate>),
     Intersection(Vec<StackItemPredicate>),
     Union(Vec<StackItemPredicate>),
 }

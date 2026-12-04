@@ -391,6 +391,8 @@ mod keyword_template_runtime;
 mod numeric_expression_runtime;
 #[path = "tests/object_qualifier_runtime.rs"]
 mod object_qualifier_runtime;
+#[path = "tests/object_query_relatives_batch19_runtime.rs"]
+mod object_query_relatives_batch19_runtime;
 #[path = "tests/player_quantity_replacement_runtime.rs"]
 mod player_quantity_replacement_runtime;
 #[path = "tests/plural_effect_subject_runtime.rs"]

@@ -146,14 +146,14 @@ fn player_role_supported(role: &Value) -> bool {
 }
 
 /// A permanent controller role relative to the ability controller.
-fn controller_role_supported(role: &Value) -> bool {
+pub(super) fn controller_role_supported(role: &Value) -> bool {
     matches!(
         role.as_str(),
         Some("abilityController" | "notAbilityController" | "opponentOfAbilityController")
     )
 }
 
-fn role_matches(role: Option<&str>, player_id: &str, controller_id: &str) -> bool {
+pub(super) fn role_matches(role: Option<&str>, player_id: &str, controller_id: &str) -> bool {
     match role {
         Some("abilityController") => player_id == controller_id,
         // A target-candidate opponent is every other player, as for
@@ -164,8 +164,12 @@ fn role_matches(role: Option<&str>, player_id: &str, controller_id: &str) -> boo
     }
 }
 
-/// `{"kind":"targets", "players"?, "permanents"?}` (CR 115.1): at least one
-/// alternative, each with a role or filter this module evaluates.
+/// `{"kind":"targets", "players"?, "permanents"?, "only"?, "single"?}` (CR
+/// 115.1): at least one alternative, each with a role or filter this module
+/// evaluates. A permanent filter may hold relations whose anchor the source
+/// binds (`that targets this creature`: `isAnchor` of the source), prepared
+/// with the candidate filter (`bind_source_relations`). `only`: every
+/// target is an alternative; `single`: exactly one distinct target.
 pub(super) fn targets_atom_supported(atom: &Value) -> bool {
     let players = atom.get("players");
     let permanents = atom.get("permanents");
@@ -175,8 +179,13 @@ pub(super) fn targets_atom_supported(atom: &Value) -> bool {
             query
                 .get("controller")
                 .is_none_or(controller_role_supported)
-                && (query["where"].is_null() || permanent_filter_supported(&query["where"]))
+                && (query["where"].is_null()
+                    || super::object_relation_eval::target_filter_supported_with_relations(
+                        &query["where"],
+                    ))
         })
+        && atom.get("only").is_none_or(Value::is_boolean)
+        && atom.get("single").is_none_or(Value::is_boolean)
 }
 
 /// The `where` filter of a declared spell target: the stack filter of the
@@ -746,14 +755,49 @@ impl GameEngine {
     }
 
     /// CR 115.1: one of the object's chosen targets is a listed player or a
-    /// battlefield permanent matching the listed controller and filter.
+    /// battlefield permanent matching the listed controller and filter;
+    /// with `only`, every chosen target is one and there is at least one;
+    /// with `single`, the object has exactly one target, however many of
+    /// its target words chose it.
     pub(super) fn stack_object_targets_match(
         &self,
         object: &StackObject,
         atom: &Value,
         controller_id: &str,
     ) -> bool {
-        object.targets.values().any(|target| match target {
+        if atom["single"].as_bool() == Some(true) {
+            let mut distinct: Vec<&TargetRef> = Vec::new();
+            for target in object.targets.values() {
+                if !distinct.contains(&target) {
+                    distinct.push(target);
+                }
+            }
+            if distinct.len() != 1 {
+                return false;
+            }
+        }
+        if atom["only"].as_bool() == Some(true) {
+            return !object.targets.is_empty()
+                && object
+                    .targets
+                    .values()
+                    .all(|target| self.stack_target_is_alternative(target, atom, controller_id));
+        }
+        object
+            .targets
+            .values()
+            .any(|target| self.stack_target_is_alternative(target, atom, controller_id))
+    }
+
+    /// One chosen target of a stack object is a listed player or a listed
+    /// battlefield permanent of the `targets` atom.
+    fn stack_target_is_alternative(
+        &self,
+        target: &TargetRef,
+        atom: &Value,
+        controller_id: &str,
+    ) -> bool {
+        match target {
             TargetRef::Player { player_id } => atom
                 .get("players")
                 .is_some_and(|role| role_matches(role.as_str(), player_id, controller_id)),
@@ -772,7 +816,7 @@ impl GameEngine {
                     })
             }),
             TargetRef::Card { .. } | TargetRef::StackObject { .. } => false,
-        })
+        }
     }
 
     /// The object-state atoms of a battlefield permanent read from the

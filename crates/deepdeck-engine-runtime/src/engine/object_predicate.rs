@@ -523,6 +523,18 @@ pub(super) fn try_map_predicate_leaves(
     }
 }
 
+/// `controlledBy` (CR 110.2, 113.8): the stack object's controller is the
+/// role relative to the player choosing the targets (`you control`, `you
+/// don't control`, `an opponent controls`).
+pub(super) const STACK_OBJECT_CONTROLLER: &str = "controlledBy";
+
+/// `sourceMatches` (CR 113.7): the object that generated the stack object (a
+/// spell is its own source) matches `where`. A source still on the
+/// battlefield is read with its effective characteristics; a departed one
+/// with the characteristics captured as it left (CR 113.7a, 608.2h), and
+/// otherwise with the card the stack object carries.
+pub(super) const STACK_OBJECT_SOURCE: &str = "sourceMatches";
+
 /// The candidate filter of a declared stack-item target (`target spell or
 /// ability that targets you or a creature you control`): the shared
 /// stack-item filter leaves, and the `targets` relation of each stack object
@@ -532,6 +544,15 @@ pub(super) fn try_map_predicate_leaves(
 pub(super) fn stack_item_candidate_filter_supported(filter: &Value) -> bool {
     match value_kind(filter) {
         Some("targets") => super::object_predicate_eval::targets_atom_supported(filter),
+        Some(STACK_OBJECT_CONTROLLER) => {
+            super::object_predicate_eval::controller_role_supported(&filter["controller"])
+        }
+        // The source is read as a permanent while it is on the battlefield
+        // and as its last known card otherwise: both views must accept it.
+        Some(STACK_OBJECT_SOURCE) => {
+            super::permanent_filter_supported(&filter["where"])
+                && super::card_filter_supported(&filter["where"])
+        }
         Some("and" | "or") => filter["operands"].as_array().is_some_and(|operands| {
             !operands.is_empty() && operands.iter().all(stack_item_candidate_filter_supported)
         }),
@@ -551,6 +572,12 @@ impl GameEngine {
     ) -> bool {
         match value_kind(filter) {
             Some("targets") => self.stack_object_targets_match(object, filter, controller_id),
+            Some(STACK_OBJECT_CONTROLLER) => super::object_predicate_eval::role_matches(
+                filter["controller"].as_str(),
+                &object.controller,
+                controller_id,
+            ),
+            Some(STACK_OBJECT_SOURCE) => self.stack_object_source_matches(object, &filter["where"]),
             Some("and") => filter["operands"].as_array().is_some_and(|operands| {
                 operands.iter().all(|operand| {
                     self.stack_item_candidate_matches(object, operand, controller_id)
@@ -562,6 +589,30 @@ impl GameEngine {
                 })
             }),
             _ => super::matches_stack_item_filter(object, filter),
+        }
+    }
+}
+
+impl GameEngine {
+    /// CR 113.7, 113.7a: the source of a stack object matches `filter`. An
+    /// ability's source on the battlefield (the same incarnation) is read
+    /// with its effective characteristics; a source that left with the
+    /// characteristics captured as it left; otherwise (a spell, or a source
+    /// whose departure captured nothing) the card the stack object carries.
+    fn stack_object_source_matches(&self, object: &StackObject, filter: &Value) -> bool {
+        let live = self
+            .permanent_position(&object.card.instance_id)
+            .map(|(player, index)| &self.state.players[player].battlefield[index]);
+        let input = super::source_lki::source_object_input(object, live);
+        if input.on_battlefield {
+            return self.permanent_matches_effective_filter(input.card, filter);
+        }
+        let printed = |atom: &Value| {
+            matches_object_predicate(DefinitionView::new(&input.card.definition), atom)
+        };
+        match self.departed_characteristics(input.card) {
+            Some(snapshot) => snapshot.matches(filter, &printed),
+            None => printed(filter),
         }
     }
 }
