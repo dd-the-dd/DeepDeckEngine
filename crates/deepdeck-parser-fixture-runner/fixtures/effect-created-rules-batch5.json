@@ -643,7 +643,7 @@
       }
     },
     {
-      "id": "near-miss-x-cannot-be-zero-stays-unsupported",
+      "id": "sibling-x-cannot-be-zero-bounds-cast-x",
       "request": {
         "cardName": "Test Zero Draw",
         "typeLine": "Sorcery",
@@ -653,20 +653,20 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0",
+                "equals": { "id": "xValue", "kind": "chooseNumber", "minimum": 1 }
+              }
+            ]
           }
         ]
       }

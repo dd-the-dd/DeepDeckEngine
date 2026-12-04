@@ -366,6 +366,12 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
         // Band introducers are typed containers of the boundary pass: a body
         // is compiled by the ordinary parser and always carries its gate.
         let band_slots = super::band_gate::plan_band_slots(document.face_type_line, &sources);
+        // A bounding `X can't be ...` paragraph printed before the spell
+        // paragraph whose X it bounds, with its own text.
+        let mut pending_x_constraint: Option<(
+            super::canonical::XValueConstraintSentence,
+            AbilitySource,
+        )> = None;
         for (source, band_slot) in sources.into_iter().zip(band_slots) {
             let band = match band_slot {
                 super::band_gate::BandSlot::Header => continue,
@@ -382,7 +388,123 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
                 abilities.push(ability);
                 continue;
             }
+            // CR 107.3, 601.2b: a final `X can't be BOUND.` sentence bounds
+            // the X its ability announces. The ability is parsed without it
+            // and the bound is written onto its own declaration; a paragraph
+            // that is only the sentence amends the ability announcing X.
+            let x_constraint = super::canonical::final_x_value_constraint(
+                &recognize_oracle_entities(&source.text),
+            );
+            let face_mana_cost_has_x = match source.face_id.as_deref() {
+                Some(face_id) => request
+                    .faces
+                    .iter()
+                    .find(|face| face.id == face_id)
+                    .and_then(|face| face.mana_cost.as_deref()),
+                None => request.mana_cost.as_deref(),
+            }
+            .is_some_and(|mana_cost| mana_cost.contains("{X}"));
+            let mut original_source = None;
+            let source = match &x_constraint {
+                None => source,
+                Some(sentence) => {
+                    let unsupported =
+                        |source: AbilitySource, diagnostic: ParserDiagnostic| ParsedOracleAbility {
+                            entities: recognize_oracle_entities(&source.text),
+                            source,
+                            ability_type: "unclassifiedAbility".to_string(),
+                            status: "unsupported".to_string(),
+                            recognizer: RecognizerProvenance::Unclaimed,
+                            rule: None,
+                            iterations: Vec::new(),
+                            diagnostics: vec![diagnostic],
+                        };
+                    if let Some(diagnostic) = sentence.reading_failure() {
+                        let diagnostic = diagnostic.clone();
+                        abilities.push(unsupported(source, diagnostic));
+                        continue;
+                    }
+                    if sentence.start == 0 {
+                        let same_face = |ability: &ParsedOracleAbility| {
+                            ability.source.face_id == source.face_id
+                        };
+                        // An instant or sorcery face announces X while its
+                        // spell is cast (CR 601.2b): the paragraph bounds
+                        // that spell's X, printed before or after it. On any
+                        // other face it bounds the ability printed before it.
+                        let spell_face = document.face_type_line.split_whitespace().any(|word| {
+                            word.eq_ignore_ascii_case("instant")
+                                || word.eq_ignore_ascii_case("sorcery")
+                        });
+                        let previous_spell = abilities.iter().rposition(|ability| {
+                            same_face(ability) && ability.ability_type == "spellAbility"
+                        });
+                        if spell_face && previous_spell.is_none() {
+                            if pending_x_constraint.is_some() {
+                                abilities.push(unsupported(
+                                    source.clone(),
+                                    super::canonical::x_value_constraint_without_announcer(
+                                        source.text.len(),
+                                    ),
+                                ));
+                                continue;
+                            }
+                            pending_x_constraint = Some((sentence.clone(), source));
+                            continue;
+                        }
+                        let announcer = previous_spell.or_else(|| {
+                            (!spell_face)
+                                .then(|| abilities.len().checked_sub(1))
+                                .flatten()
+                                .filter(|&last| same_face(&abilities[last]))
+                        });
+                        let text_len = source.text.len();
+                        let applied = match announcer {
+                            Some(index) if abilities[index].status == "canonical" => abilities
+                                [index]
+                                .rule
+                                .as_mut()
+                                .map_or(Ok(()), |rule| {
+                                    super::canonical::apply_x_value_constraint_sentence(
+                                        rule,
+                                        sentence,
+                                        face_mana_cost_has_x,
+                                        text_len,
+                                    )
+                                })
+                                .map(|()| index),
+                            // An announcer that failed keeps its own failure;
+                            // the bound is not applied to an unread ability.
+                            Some(index) => Ok(index),
+                            None => Err(super::canonical::x_value_constraint_without_announcer(
+                                text_len,
+                            )),
+                        };
+                        match applied {
+                            Ok(index) => {
+                                let announcer = &mut abilities[index];
+                                announcer.source.text = format!(
+                                    "{} {}",
+                                    announcer.source.text.trim_end(),
+                                    source.text.trim()
+                                );
+                                announcer.source.line_end =
+                                    announcer.source.line_end.max(source.line_end);
+                            }
+                            Err(diagnostic) => abilities.push(unsupported(source, diagnostic)),
+                        }
+                        continue;
+                    }
+                    let body = AbilitySource {
+                        text: source.text[..sentence.start].trim_end().to_string(),
+                        ..source.clone()
+                    };
+                    original_source = Some(source);
+                    body
+                }
+            };
             let ability_index = abilities.len();
+            let mut bounding_paragraph: Option<AbilitySource> = None;
             #[cfg(feature = "automata-trace")]
             let _trace_ability = super::automata_trace::scope_ability(ability_index);
             let raw_entities = recognize_oracle_entities(&source.text);
@@ -520,6 +642,53 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
                         });
                         continue;
                     }
+                    if let Some(sentence) = &x_constraint
+                        && let Err(diagnostic) = super::canonical::apply_x_value_constraint_sentence(
+                            &mut draft.rule,
+                            sentence,
+                            face_mana_cost_has_x,
+                            source.text.len(),
+                        )
+                    {
+                        let ability_type = semantic_kind(&draft.rule)
+                            .unwrap_or(ability_kind)
+                            .to_string();
+                        abilities.push(ParsedOracleAbility {
+                            source,
+                            ability_type,
+                            status: "unsupported".to_string(),
+                            recognizer,
+                            rule: None,
+                            entities,
+                            iterations: Vec::new(),
+                            diagnostics: vec![diagnostic],
+                        });
+                        continue;
+                    }
+                    if semantic_kind(&draft.rule) == Some("spellAbility")
+                        && let Some((sentence, paragraph)) = pending_x_constraint.take()
+                    {
+                        let applied = super::canonical::apply_x_value_constraint_sentence(
+                            &mut draft.rule,
+                            &sentence,
+                            face_mana_cost_has_x,
+                            paragraph.text.len(),
+                        );
+                        bounding_paragraph = Some(paragraph);
+                        if let Err(diagnostic) = applied {
+                            abilities.push(ParsedOracleAbility {
+                                source,
+                                ability_type: "spellAbility".to_string(),
+                                status: "unsupported".to_string(),
+                                recognizer,
+                                rule: None,
+                                entities,
+                                iterations: Vec::new(),
+                                diagnostics: vec![diagnostic],
+                            });
+                            continue;
+                        }
+                    }
                     apply_room_door_index(
                         &card_structure,
                         source.face_id.as_deref(),
@@ -630,9 +799,43 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
                     });
                 }
             }
+            // The ability keeps its whole text; its tokens and spans are
+            // those of the prefix the parser read.
+            if let Some(original) = original_source
+                && let Some(ability) = abilities.get_mut(ability_index)
+            {
+                ability.source = original;
+            }
+            // A bounding paragraph printed before its spell joins the spell's
+            // text after it, so the spell's own token spans stay valid.
+            if let Some(paragraph) = bounding_paragraph
+                && let Some(ability) = abilities.get_mut(ability_index)
+            {
+                ability.source.text = format!(
+                    "{} {}",
+                    ability.source.text.trim_end(),
+                    paragraph.text.trim()
+                );
+                ability.source.line_start = ability.source.line_start.min(paragraph.line_start);
+            }
             if let Some(level) = announced_class_level {
                 minimum_class_level = level;
             }
+        }
+        // A bounding paragraph whose spell never followed bounds nothing.
+        if let Some((_, paragraph)) = pending_x_constraint {
+            let diagnostic =
+                super::canonical::x_value_constraint_without_announcer(paragraph.text.len());
+            abilities.push(ParsedOracleAbility {
+                entities: recognize_oracle_entities(&paragraph.text),
+                source: paragraph,
+                ability_type: "unclassifiedAbility".to_string(),
+                status: "unsupported".to_string(),
+                recognizer: RecognizerProvenance::Unclaimed,
+                rule: None,
+                iterations: Vec::new(),
+                diagnostics: vec![diagnostic],
+            });
         }
     }
     compose_card_rules_for_request(&request, &mut abilities);

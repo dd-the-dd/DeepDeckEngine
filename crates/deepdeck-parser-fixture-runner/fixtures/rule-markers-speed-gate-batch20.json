@@ -1,0 +1,451 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "rule-markers-speed-gate-batch20",
+  "cases": [
+    {
+      "id": "exact-hazoret-godseeker-start-your-engines",
+      "request": {
+        "cardName": "Hazoret, Godseeker",
+        "typeLine": "Legendary Creature — God",
+        "manaCost": "{1}{R}",
+        "oracleText": "Indestructible, haste\nStart your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\n{1}, {T}: Target creature with power 2 or less can't be blocked this turn.\nHazoret can't attack or block unless you have max speed.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "startYourEngines"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-zahur-max-speed-trigger",
+      "request": {
+        "cardName": "Zahur, Glory's Past",
+        "typeLine": "Legendary Creature — Zombie Cat Warrior",
+        "manaCost": "{W}{B}",
+        "oracleText": "Start your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\nSacrifice another creature: Surveil 1. Activate only once each turn.\nMax speed — Whenever a nontoken creature you control dies, create a tapped 2/2 black Zombie creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "playerHasMaxSpeed"
+          },
+          {
+            "pointer": "",
+            "contains": "eventCondition"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-burnout-bashtronaut-max-speed-static",
+      "request": {
+        "cardName": "Burnout Bashtronaut",
+        "typeLine": "Creature — Goblin Warrior",
+        "manaCost": "{R}",
+        "oracleText": "Menace\nStart your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\n{2}: This creature gets +1/+0 until end of turn.\nMax speed — This creature has double strike.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "playerHasMaxSpeed"
+          },
+          {
+            "pointer": "",
+            "contains": "startYourEngines"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-gas-guzzler-max-speed-activation",
+      "request": {
+        "cardName": "Gas Guzzler",
+        "typeLine": "Creature — Vampire Rogue",
+        "manaCost": "{B}",
+        "oracleText": "Start your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\nThis creature enters tapped.\nMax speed — {B}, Sacrifice another creature or Vehicle: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "playerHasMaxSpeed"
+          },
+          {
+            "pointer": "",
+            "contains": "activationCondition"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-start-your-engines-without-reminder-and-max-speed-mana",
+      "request": {
+        "cardName": "Speed Sibling",
+        "typeLine": "Creature — Vehicle Pilot",
+        "manaCost": "{1}{R}",
+        "oracleText": "Start your engines!\nMax speed — {T}: Add {R}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "startYourEngines"
+          },
+          {
+            "pointer": "",
+            "contains": "playerHasMaxSpeed"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-max-speed-label-without-body",
+      "request": {
+        "cardName": "Speed Near Miss",
+        "typeLine": "Creature — Vehicle Pilot",
+        "manaCost": "{1}{R}",
+        "oracleText": "Start your engines!\nMax speed —",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "empty_band_body"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-max-speed-opponent-only-activation",
+      "request": {
+        "cardName": "Speed Opponent Combination",
+        "typeLine": "Creature — Vehicle Pilot",
+        "manaCost": "{2}{U}",
+        "oracleText": "Start your engines!\nMax speed — {T}: Draw a card. Only your opponents may activate this ability.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "playerHasMaxSpeed"
+          },
+          {
+            "pointer": "",
+            "contains": "playerIsOpponentOf"
+          },
+          {
+            "pointer": "",
+            "contains": "controllerOfObject"
+          },
+          {
+            "pointer": "",
+            "contains": "anyPlayerMayActivate"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-detention-vortex-opponent-only-sorcery",
+      "request": {
+        "cardName": "Detention Vortex",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{W}",
+        "oracleText": "Enchant nonland permanent\nEnchanted permanent can't attack or block, and its activated abilities can't be activated.\n{3}: Destroy this Aura. Only your opponents may activate this ability and only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "playerIsOpponentOf"
+          },
+          {
+            "pointer": "",
+            "contains": "sorceryTiming"
+          },
+          {
+            "pointer": "",
+            "contains": "anyPlayerMayActivate"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-opponent-only-activation-without-timing",
+      "request": {
+        "cardName": "Opponent Only Sibling",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{1}: Destroy this artifact. Only your opponents may activate this ability.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "playerIsOpponentOf"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-opponent-only-activation-trailing-clause",
+      "request": {
+        "cardName": "Opponent Only Near Miss",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{1}: Destroy this artifact. Only your opponents may activate this ability twice.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mind-grind-x-cannot-be-zero",
+      "request": {
+        "cardName": "Mind Grind",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{U}{B}",
+        "oracleText": "Each opponent reveals cards from the top of their library until they reveal X land cards, then puts all cards revealed this way into their graveyard. X can't be 0.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0",
+                "equals": {
+                  "id": "xValue",
+                  "kind": "chooseNumber",
+                  "minimum": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-welcome-the-darkness-leading-x-paragraph",
+      "request": {
+        "cardName": "Welcome the Darkness",
+        "typeLine": "Instant",
+        "manaCost": "{X}{B}",
+        "oracleText": "X can't be 0.\nDraw X cards. Create an X/X black Demon creature token with flying. Your life total becomes X. You can't gain life for the rest of the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0",
+                "equals": {
+                  "id": "xValue",
+                  "kind": "chooseNumber",
+                  "minimum": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-open-the-way-x-maximum",
+      "request": {
+        "cardName": "Open the Way",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{G}{G}",
+        "oracleText": "X can't be greater than the number of players in the game.\nReveal cards from the top of your library until you reveal X land cards. Put those land cards onto the battlefield tapped and the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/id",
+                "equals": "xValue"
+              },
+              {
+                "pointer": "/declaration/decisions/0/maximum/kind",
+                "contains": ""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-lair-of-the-hydra-activated-x-cannot-be-zero",
+      "request": {
+        "cardName": "Lair of the Hydra",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "If you control two or more other lands, this land enters tapped.\n{T}: Add {G}.\n{X}{G}: Until end of turn, this land becomes an X/X green Hydra creature. It's still a land. X can't be 0.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"minimum\":1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-x-maximum-after-damage",
+      "request": {
+        "cardName": "X Bound Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{R}",
+        "oracleText": "This spell deals X damage to any target. X can't be greater than the number of creatures you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"maximum\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-x-bound-unparsed",
+      "request": {
+        "cardName": "X Bound Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{R}",
+        "oracleText": "Draw X cards. X can't be greater than the moon.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-x-bound-on-paid-trigger-x",
+      "request": {
+        "cardName": "Shanna, Purifying Blade",
+        "typeLine": "Legendary Creature — Human Warrior",
+        "manaCost": "{G}{W}{U}",
+        "oracleText": "Lifelink\nAt the beginning of your end step, you may pay {X}. If you do, draw X cards. X can't be greater than the amount of life you gained this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "x_value_constraint_unsupported"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-leading-x-paragraph-without-cast-x",
+      "request": {
+        "cardName": "X Paragraph Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "X can't be 0.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "x_value_constraint_unsupported"
+          }
+        ]
+      }
+    }
+  ]
+}

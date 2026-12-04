@@ -20797,3 +20797,5 @@ mod condition_atoms_batch19_runtime;
 mod condition_referenced_object_predicates_runtime;
 #[path = "tests/numeric_genitive_that_many_b20_runtime.rs"]
 mod numeric_genitive_that_many_b20_runtime;
+#[path = "tests/speed_and_rule_markers_b20_runtime.rs"]
+mod speed_and_rule_markers_b20_runtime;

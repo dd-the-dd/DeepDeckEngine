@@ -149,13 +149,14 @@ fn lower_intrinsic_definition(
     }
     match intrinsic {
         KeywordIntrinsic::Ninjutsu => lower_ninjutsu(input, invocation),
-        KeywordIntrinsic::Ascend | KeywordIntrinsic::Storied | KeywordIntrinsic::ReadAhead => {
-            Err(intrinsic_failure(
-                input,
-                "keyword.template.intrinsic",
-                "a keyword-ability intrinsic with a runtime keyword kind",
-            ))
-        }
+        KeywordIntrinsic::Ascend
+        | KeywordIntrinsic::Storied
+        | KeywordIntrinsic::ReadAhead
+        | KeywordIntrinsic::StartYourEngines => Err(intrinsic_failure(
+            input,
+            "keyword.template.intrinsic",
+            "a keyword-ability intrinsic with a runtime keyword kind",
+        )),
     }
 }
 

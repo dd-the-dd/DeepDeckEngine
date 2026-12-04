@@ -39,6 +39,15 @@ pub(in crate::oracle::canonical) fn lower_restriction_condition(
             }));
         }
     }
+    if restrictions.opponents_only {
+        // CR 602.2, 102.2: the activating player must be an opponent of the
+        // controller of the object whose ability it is.
+        operands.push(json!({
+            "kind": "playerIsOpponentOf",
+            "player": { "kind": "abilityController" },
+            "of": { "kind": "controllerOfObject", "object": self_ref() },
+        }));
+    }
     if let Some(condition) = &restrictions.condition {
         operands.push(match condition {
             RestrictionCondition::Shared(condition) => lower_condition(condition),

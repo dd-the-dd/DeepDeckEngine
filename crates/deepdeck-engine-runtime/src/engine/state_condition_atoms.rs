@@ -6,6 +6,13 @@
 //! - `isPlayersTurn { player }` (CR 500.1): the player is the active player.
 //! - `playerHasInitiative { player }` (CR 725.1): the player has the
 //!   initiative.
+//! - `playerHasMaxSpeed { player }` (CR 702.179f): the player's speed is 4
+//!   or more (an effect may let it increase beyond 4; that player still has
+//!   max speed). A player without speed has speed 0 (CR 702.179e).
+//! - `playerIsOpponentOf { player, of }` (CR 102.2): the two players are
+//!   different players of the game (a game without teams), e.g. the player
+//!   activating an ability only the source controller's opponents may
+//!   activate (CR 602.2).
 //! - `ringBearerChosen { player, excludeObject? }` (CR 701.54a): the
 //!   player's latest temptation by the Ring chose a Ring-bearer, other than
 //!   the source when `excludeObject` names it. The choice is read on the
@@ -51,8 +58,16 @@ const PLAYER_ATOMS: &[&str] = &[
     "playerWasStartingPlayer",
     "isPlayersTurn",
     "playerHasInitiative",
+    PLAYER_HAS_MAX_SPEED,
 ];
+const PLAYER_HAS_MAX_SPEED: &str = "playerHasMaxSpeed";
+/// The player record of a player's speed (CR 702.179), the same record the
+/// speed increase and `playerSpeed` read.
+pub(super) const SPEED_COUNTER: &str = "speed";
+/// CR 702.179f: a player has max speed at speed 4.
+pub(super) const MAX_SPEED: i32 = 4;
 const RING_BEARER_CHOSEN: &str = "ringBearerChosen";
+const PLAYER_IS_OPPONENT_OF: &str = "playerIsOpponentOf";
 const OBJECT_IN_ZONE: &str = "objectInZone";
 const TOP_CARD: &str = "topCardMatches";
 const MOST_COMMON_COLOR: &str = "colorIsMostCommon";
@@ -260,6 +275,7 @@ pub(super) fn owns(kind: &str) -> bool {
             | SPELL_CAST_ORDINAL
             | RING_BEARER_CHOSEN
             | FIRST_TURN_OF_GAME
+            | PLAYER_IS_OPPONENT_OF
     ) || PLAYER_ATOMS.contains(&kind)
 }
 
@@ -293,6 +309,10 @@ pub(super) fn supported(condition: &Value) -> bool {
         Some(CAST_CHOICE) => cast_events::cast_choice_supported(condition),
         Some(SPELL_CAST_ORDINAL) => event_history::spell_cast_ordinal_supported(condition),
         Some(FIRST_TURN_OF_GAME) => true,
+        Some(PLAYER_IS_OPPONENT_OF) => {
+            singular_player_reference_supported(&condition["player"])
+                && singular_player_reference_supported(&condition["of"])
+        }
         Some(RING_BEARER_CHOSEN) => {
             singular_player_reference_supported(&condition["player"])
                 && condition.get("excludeObject").is_none_or(|object| {
@@ -300,6 +320,32 @@ pub(super) fn supported(condition: &Value) -> bool {
                 })
         }
         _ => false,
+    }
+}
+
+/// The player a player atom names in the continuous evaluation, which knows
+/// the reference player (`abilityController`, `controllerOf self`: the
+/// controller of the static ability, or the player who would activate the
+/// ability) and the source. `controllerOfObject self` is the object's own
+/// controller, which differs from the reference player when another player
+/// activates one of its abilities (CR 602.2). Any other reference is
+/// unresolved here, which makes the atom false.
+fn continuous_player<'a>(
+    player: &Value,
+    controller_id: &'a str,
+    source: Option<&'a CardInstance>,
+) -> Option<&'a str> {
+    let source_object = matches!(
+        value_kind(&player["object"]),
+        Some("self" | "abilitySource")
+    );
+    match value_kind(player) {
+        Some("abilityController") => Some(controller_id),
+        Some("controllerOf") if source_object => Some(controller_id),
+        Some("controllerOfObject") if source_object => {
+            source.map(|source| source.controller.as_str())
+        }
+        _ => None,
     }
 }
 
@@ -625,6 +671,16 @@ impl GameEngine {
         Some(value)
     }
 
+    /// CR 102.2: in a game without teams every other player still in the
+    /// game is an opponent.
+    fn players_are_opponents(&self, player_id: &str, of: &str) -> bool {
+        player_id != of
+            && [player_id, of].iter().all(|id| {
+                self.player_index(id)
+                    .is_ok_and(|index| !self.state.players[index].has_lost)
+            })
+    }
+
     fn player_state_atom_holds(&self, kind: &str, player_id: &str) -> bool {
         match kind {
             "playerIsMonarch" => self.state.rule_modifiers.iter().any(|modifier| {
@@ -642,6 +698,16 @@ impl GameEngine {
                 .get(self.state.active_player)
                 .is_some_and(|player| player.id == player_id),
             "playerHasInitiative" => self.initiative_holder().as_deref() == Some(player_id),
+            PLAYER_HAS_MAX_SPEED => self
+                .player_index(player_id)
+                .ok()
+                .and_then(|index| {
+                    self.state.players[index]
+                        .counters
+                        .get(SPEED_COUNTER)
+                        .copied()
+                })
+                .is_some_and(|speed| speed >= MAX_SPEED),
             _ => false,
         }
     }
@@ -717,16 +783,13 @@ impl GameEngine {
                     self.instance_in_zones(&source.instance_id, &condition["zones"])
                 })
             }
-            Some(kind) => {
-                let player = &condition["player"];
-                let reference_player = value_kind(player) == Some("abilityController")
-                    || (value_kind(player) == Some("controllerOf")
-                        && matches!(
-                            value_kind(&player["object"]),
-                            Some("self" | "abilitySource")
-                        ));
-                reference_player && self.player_state_atom_holds(kind, controller_id)
+            Some(PLAYER_IS_OPPONENT_OF) => {
+                continuous_player(&condition["player"], controller_id, source)
+                    .zip(continuous_player(&condition["of"], controller_id, source))
+                    .is_some_and(|(player_id, of)| self.players_are_opponents(player_id, of))
             }
+            Some(kind) => continuous_player(&condition["player"], controller_id, source)
+                .is_some_and(|player_id| self.player_state_atom_holds(kind, player_id)),
             None => false,
         }
     }
@@ -777,6 +840,10 @@ impl GameEngine {
                         Some(stack_object.card.instance_id.as_str()),
                     )
                 }),
+            Some(PLAYER_IS_OPPONENT_OF) => self
+                .resolve_player(&condition["player"], stack_object, bindings)
+                .zip(self.resolve_player(&condition["of"], stack_object, bindings))
+                .is_some_and(|(player_id, of)| self.players_are_opponents(&player_id, &of)),
             Some(kind) => self
                 .resolve_player(&condition["player"], stack_object, bindings)
                 .is_some_and(|player_id| self.player_state_atom_holds(kind, &player_id)),

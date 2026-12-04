@@ -59,6 +59,7 @@ pub(in crate::engine) fn keyword_kind_supported(value: &Value) -> bool {
                 | "shroud"
                 | "skulk"
                 | "storied"
+                | "startYourEngines"
                 | "trample"
                 | "umbraArmor"
                 | "undying"
