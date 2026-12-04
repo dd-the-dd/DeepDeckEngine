@@ -48,8 +48,9 @@ pub(super) fn keyword_action_contribution_supported(modifier: &Value) -> Option<
     let contribution = match value_kind(&modifier["contribution"]) {
         Some("toughnessInsteadOfPower") => true,
         Some("powerBonus") => integer_value(&modifier["contribution"]["amount"]).is_some(),
-        Some("powerFactor") => integer_value(&modifier["contribution"]["factor"])
-            .is_some_and(|factor| factor >= 1),
+        Some("powerFactor") => {
+            integer_value(&modifier["contribution"]["factor"]).is_some_and(|factor| factor >= 1)
+        }
         _ => false,
     };
     Some(
@@ -366,3 +367,7 @@ impl GameEngine {
         Ok(tapped)
     }
 }
+
+#[cfg(test)]
+#[path = "static_frame_family_runtime_tests.rs"]
+mod static_frame_family_tests;

@@ -1347,9 +1347,7 @@ fn read_object_predicates(
             Some(StaticPredicateHead::Entry) => {
                 cursor.consume(&verb)?;
                 *committed = true;
-                modifiers.extend(read_collection_entry_modifications(
-                    cursor, input, objects,
-                )?);
+                modifiers.extend(read_collection_entry_modifications(cursor, input, objects)?);
             }
             Some(StaticPredicateHead::AbilityLoss) => {
                 cursor.consume(&verb)?;
@@ -1361,8 +1359,24 @@ fn read_object_predicates(
                     read_other_characteristic_loss(cursor, objects, &modifiers)?;
                 } else if word_in(cursor.peek(), &["all"]) {
                     cursor.consume_phrase(&["all", "abilities"])?;
-                    modifiers
-                        .push(json!({ "kind": "loseAllAbilities", "objects": objects.clone() }));
+                    if word_in(cursor.peek(), &["except"]) {
+                        // `lose all abilities except CLASS` (CR 613.1f): the
+                        // retained class is a typed slot. Only the mana
+                        // ability class (CR 605.1a) is known; another class
+                        // stops here instead of widening the loss.
+                        cursor.consume("except")?;
+                        cursor.enter("static.continuous.ability-loss.exception");
+                        cursor.consume_phrase(&["mana", "abilities"])?;
+                        modifiers.push(json!({
+                            "kind": "loseAllAbilitiesExcept",
+                            "objects": objects.clone(),
+                            "except": "manaAbilities",
+                        }));
+                    } else {
+                        modifiers.push(
+                            json!({ "kind": "loseAllAbilities", "objects": objects.clone() }),
+                        );
+                    }
                 } else {
                     // `lose(s) KEYWORDS` (CR 613.1f).
                     modifiers.push(read_keyword_loss(cursor, objects)?);
@@ -2713,7 +2727,10 @@ pub(in crate::oracle::canonical) fn read_collection_entry_modifications(
 }
 
 /// Whether an entry modification starts at `offset`. Lexical lookahead only.
-pub(in crate::oracle::canonical) fn entry_modification_starts_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+pub(in crate::oracle::canonical) fn entry_modification_starts_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> bool {
     word_in(cursor.peek_ahead(offset), &["tapped", "untapped", "with"])
         || (word_in(cursor.peek_ahead(offset), &["as"])
             && word_in(cursor.peek_ahead(offset + 1), &["a"])
@@ -2992,7 +3009,10 @@ fn read_keyword_action_contribution(
             ),
             "a keyword-action verb agreeing in number with the static subject",
         )?;
-        cursor.require(!actions.contains(&action.action), "distinct keyword actions")?;
+        cursor.require(
+            !actions.contains(&action.action),
+            "distinct keyword actions",
+        )?;
         cursor.advance_to(cursor.position() + 2)?;
         actions.push(action.action);
         let width = match cursor.peek() {
