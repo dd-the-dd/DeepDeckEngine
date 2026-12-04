@@ -208,17 +208,19 @@ fn a_granted_received_damage_trigger_keeps_its_event_and_amount_binding() {
 }
 
 #[test]
-fn a_grant_the_engine_cannot_scope_to_its_duration_fails_explicitly() {
-    let parsed = parse(
+fn a_grant_is_scoped_to_until_your_next_turn_but_not_to_the_end_of_that_turn() {
+    // `until your next turn` ends when that turn begins (CR 611.2b), a
+    // lifetime the engine records; the end of that turn is not read.
+    let scoped = parse(
         "Instant",
         "Until your next turn, target creature gains \"Whenever this creature attacks, you gain 1 life.\"",
     );
-    assert_ne!(parsed.status, "canonical");
-    assert!(
-        parsed.diagnostic.contains("granted rule"),
-        "{}",
-        parsed.diagnostic
+    assert_eq!(scoped.status, "canonical", "{}", scoped.diagnostic);
+    let unscoped = parse(
+        "Instant",
+        "Until end of your next turn, target creature gains \"Whenever this creature attacks, you gain 1 life.\"",
     );
+    assert_ne!(unscoped.status, "canonical");
 }
 
 #[test]

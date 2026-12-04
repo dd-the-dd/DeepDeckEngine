@@ -227,12 +227,20 @@ fn unsupported_payers_scopes_and_costs_fail_at_their_own_state() {
             "sacrifice this creature unless you pay {1}, then draw a card.",
             "sequence.unless.sentence-end",
         ),
-        (
-            "sacrifice this creature unless you pay {G} for each creature you control.",
-            "sequence.unless.sentence-end",
-        ),
     ] {
         let failure = sequence(text).unwrap_err();
         assert_eq!(failure.state, state, "{text}: {failure:?}");
     }
+    // `for each` after the payment scales it by the shared count (CR 118.12),
+    // so it is no unclosed suffix.
+    let scaled =
+        sequence("sacrifice this creature unless you pay {G} for each creature you control.")
+            .expect("scaled payment");
+    assert!(matches!(
+        &scaled.unless[0].clause,
+        UnlessClauseNode::Payment {
+            cost: ResolutionCostNode::ScaledMana { .. },
+            ..
+        }
+    ));
 }

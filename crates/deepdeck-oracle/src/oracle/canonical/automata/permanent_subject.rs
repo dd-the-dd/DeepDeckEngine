@@ -1091,6 +1091,10 @@ fn permanent_subject_environment(
     environment.objects = installed.objects;
     environment.declared_objects = installed.declared_objects;
     environment.chosen_objects = installed.chosen_objects;
+    // The declared source of the latest damage action is the fallback
+    // antecedent of a bare pronoun (`resolve_pronoun_antecedent`) for every
+    // permanent operand, not only for the sacrifice reader.
+    environment.declared_damage_source = installed.declared_damage_source;
     // The selector the program parent published for the same antecedent
     // (a moved permanent retyped from the object it was, CR 400.7) when
     // the context carries none; a different antecedent is never borrowed.

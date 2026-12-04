@@ -400,7 +400,7 @@
       }
     },
     {
-      "id": "near-miss-blocked-this-combat-unclaimed",
+      "id": "blocked-this-combat-relation-is-claimed",
       "request": {
         "cardName": "Postnominal Combat Window Probe",
         "typeLine": "Creature — Wall",
@@ -410,13 +410,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "code": "oracle_machine_failure"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     }
   ]

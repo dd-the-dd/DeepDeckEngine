@@ -313,7 +313,16 @@
     {
       "kind": "castSpell",
       "controllerId": "player-0",
-      "sourceDefinitionId": "surgical-extraction"
+      "sourceDefinitionId": "surgical-extraction",
+      "declarationDecisions": {
+        "targetCard": [
+          {
+            "card": {
+              "instanceId": "player-1:target-copy:5"
+            }
+          }
+        ]
+      }
     },
     {
       "kind": "resolveTopStack"

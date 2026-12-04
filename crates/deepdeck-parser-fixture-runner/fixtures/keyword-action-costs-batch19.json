@@ -114,7 +114,8 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 1
+            "abilityIndex": 1,
+            "state": "program.mana.backend-cost-context"
           }
         ],
         "abilities": [
@@ -202,7 +203,8 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 1
+            "abilityIndex": 1,
+            "state": "condition.sentence.atom-kind"
           }
         ],
         "abilities": [
@@ -291,7 +293,11 @@
         "outcome": "failure",
         "cardStatus": "unsupported",
         "diagnostics": [
-          {}
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "condition.cast-choice.keyword-cost.keyword"
+          }
         ],
         "abilities": [
           {
@@ -366,7 +372,11 @@
         "outcome": "failure",
         "cardStatus": "unsupported",
         "diagnostics": [
-          {}
+          {
+            "code": "oracle_machine_failure",
+            "state": "ability-frame.permission.action",
+            "found": "play"
+          }
         ],
         "resultAssertions": [
           {
@@ -430,7 +440,8 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 1
+            "abilityIndex": 1,
+            "state": "effect.unsupported-verb.airbend"
           }
         ]
       }
@@ -491,7 +502,8 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "state": "reference.source.unresolved-name"
           }
         ],
         "resultAssertions": [
@@ -539,7 +551,7 @@
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "state": "additional-cost.action.keyword-action"
+            "state": "engine.gap.additional-cost-action"
           }
         ]
       }

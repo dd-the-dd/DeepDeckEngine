@@ -769,6 +769,7 @@ fn declared_card_target_id(lowered: &[Value]) -> Option<String> {
 pub(in crate::oracle::canonical) fn plan_action_result_objects(
     sequence: &EffectSequenceNode,
     action_starts: &[(usize, usize)],
+    card_targets: &[(TargetBinding, String)],
     effects: &mut [Value],
 ) -> ActionResultObjectPlans {
     let mut plans = ActionResultObjectPlans::new();
@@ -791,7 +792,13 @@ pub(in crate::oracle::canonical) fn plan_action_result_objects(
         }
         let lowered = &mut effects[from..to];
         let Some(result) = result else {
-            if let Some(id) = declared_card_target_id(lowered) {
+            // `choose target card in a graveyard` declares its card without
+            // lowering an action: its readers name the recorded declaration.
+            let recorded = card_targets
+                .iter()
+                .find(|(binding, _)| binding.effect_index == effect_index)
+                .map(|(_, id)| id.clone());
+            if let Some(id) = declared_card_target_id(lowered).or(recorded) {
                 plans.insert(effect_index, ActionResultObjectPlan::Declared(id));
             }
             continue;

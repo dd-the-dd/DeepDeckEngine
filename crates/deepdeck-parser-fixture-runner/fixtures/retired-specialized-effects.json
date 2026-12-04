@@ -23,9 +23,18 @@
             "status": "canonical",
             "recognizer": "native",
             "ruleAssertions": [
-              { "pointer": "/effects/0/kind", "equals": "moveCards" },
-              { "pointer": "/effects/0/cards/zone/players/kind", "equals": "eachPlayer" },
-              { "pointer": "/effects/0/to/kind", "equals": "exile" }
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/0/cards/zone/players/kind",
+                "equals": "eachPlayer"
+              },
+              {
+                "pointer": "/effects/0/to/kind",
+                "equals": "exile"
+              }
             ]
           }
         ]
@@ -42,20 +51,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
           }
         ]
       }
@@ -85,7 +88,10 @@
                 "equals": [
                   {
                     "kind": "exileTargetCards",
-                    "cards": { "kind": "chosenTargets", "id": "targetCard" }
+                    "cards": {
+                      "kind": "chosenTargets",
+                      "id": "targetCard"
+                    }
                   }
                 ]
               },

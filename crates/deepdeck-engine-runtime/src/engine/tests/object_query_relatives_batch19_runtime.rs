@@ -133,8 +133,10 @@ fn relation_holds(engine: &GameEngine, atom: &Value, id: &str) -> bool {
 fn only_the_creatures_that_crewed_the_vehicle_this_turn_are_its_crew() {
     // Turtle Van / Getaway Car (CR 702.122b): the activation of the crew
     // ability records the creatures tapped to pay its cost; a creature that
-    // did not crew, or crewed another turn, is not one of them.
-    parsed_rules(
+    // did not crew, or crewed another turn, is not one of them. The printed
+    // `Crew 1` is a keyword the card compiler expands, so the real card is
+    // proven through that compilation.
+    compiled(
         "Getaway Car",
         "Artifact \u{2014} Vehicle",
         "Haste\nWhenever this Vehicle attacks or blocks, return up to one target creature that crewed it this turn to its owner's hand.\nCrew 1",

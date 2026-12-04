@@ -115,20 +115,16 @@ fn copula_reads_a_color_and_base_stats_with_types() {
 }
 
 #[test]
-fn retained_colors_are_refused_by_the_lowering() {
-    // Near miss: `in addition to its other colors` adds colors (CR 105.3);
-    // the runtime only sets them, so the change is refused, never set.
-    let parsed = parse(
+fn retained_colors_are_added_by_the_lowering() {
+    // `in addition to its other colors` adds colors (CR 105.3): a layer-5
+    // addition, never a replacement of the object's colors.
+    let rules = canonical_rules(
         "Rise from the Grave",
         "Sorcery",
         "Put target creature card from a graveyard onto the battlefield under your control. That creature is a black Zombie in addition to its other colors and types.",
     );
-    assert_ne!(parsed.status, "canonical", "{:#?}", parsed.abilities);
-    assert!(
-        format!("{:?}", parsed.diagnostics).contains("additive color"),
-        "{:#?}",
-        parsed.diagnostics
-    );
+    assert!(find_kind(&rules, "addColors").is_some(), "{rules:#}");
+    assert!(find_kind(&rules, "setColors").is_none(), "{rules:#}");
 }
 
 #[test]

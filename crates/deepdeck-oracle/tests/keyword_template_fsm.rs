@@ -538,13 +538,24 @@ fn counter_removal_is_the_counter_action_in_the_removal_direction() {
         rules[2]["event"],
         json!({ "kind": "counterRemoved", "object": { "kind": "self" }, "counter": "time", "last": true })
     );
-    // Near miss: removing from another object has no runtime; explicit.
+    // The same action on a declared object (CR 122.8): the removal reads the
+    // chosen target, never the source.
     let parsed = parse(
-        "Near Miss",
+        "Removal Probe",
         "Artifact",
         "{3}: Remove a +1/+1 counter from target creature.",
     );
-    assert_eq!(parsed.status, "unsupported");
+    assert_eq!(parsed.status, "canonical");
+    let rule = parsed.abilities[0].rule.as_ref().expect("canonical rule");
+    let removal = rule["effects"]
+        .as_array()
+        .and_then(|effects| {
+            effects
+                .iter()
+                .find(|effect| effect["kind"] == "removeCounters")
+        })
+        .expect("removeCounters");
+    assert_eq!(removal["permanent"]["kind"], "chosenTarget", "{rule:#}");
 }
 
 #[test]

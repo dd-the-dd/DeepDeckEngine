@@ -49,9 +49,18 @@ fn a_typed_target_count_replaces_the_literal_envelope_of_a_declaration() {
         json!({"kind":"countPermanents", "allPlayers":true})
     );
 
-    // No counted population for a stack domain: refused, never a sentinel.
+    // Every object on the stack bounds any number of target spells.
     let mut spells = target_decision("targetSpell", json!({"kind":"spells"}), 0, 1);
-    assert!(apply_target_count_to_decision(&mut spells, &any_number).is_none());
+    apply_target_count_to_decision(&mut spells, &any_number).expect("stack bound lowers");
+    assert_eq!(spells["maximum"], json!({"kind":"countStackObjects"}));
+    // No counted population for a hidden zone: refused, never a sentinel.
+    let mut library = target_decision(
+        "targetCard",
+        json!({"kind":"cards", "zone":{"kind":"library"}}),
+        0,
+        1,
+    );
+    assert!(apply_target_count_to_decision(&mut library, &any_number).is_none());
 }
 
 #[test]

@@ -72,6 +72,9 @@ impl GameEngine {
                 .numeric_expression(&expression["left"], controller_id)
                 .zip(self.numeric_expression(&expression["right"], controller_id))
                 .and_then(|(left, right)| divide_integer(left, right, &expression["round"])),
+            // Every spell and ability on the stack (CR 405.1): the upper
+            // bound of a declaration of any number of stack targets.
+            Some("countStackObjects") => i32::try_from(self.state.stack.len()).ok(),
             Some("countPermanents") => {
                 let ownership_matches =
                     |card: &CardInstance, player_id: &str| match expression["ownership"].as_str() {

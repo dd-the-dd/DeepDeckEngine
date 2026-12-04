@@ -284,10 +284,11 @@ fn unsupported_or_unproven_conditions_fail_explicitly() {
         "If you control more creatures than each other player, draw a card.",
     );
     // CR 608.2h: a destroyed permanent is tested with last-known
-    // information; only its captured characteristics answer.
+    // information; only its captured characteristics answer. Its colors are
+    // captured (`If it was white`); its keywords are not.
     let (state, expected) = failure(
         "Instant",
-        "Destroy target creature. If it was white, you gain 3 life.",
+        "Destroy target creature. If it had flying, you gain 3 life.",
     );
     assert_eq!(state, "condition.sentence.object.last-known-information");
     assert!(expected.contains("last-known information"));

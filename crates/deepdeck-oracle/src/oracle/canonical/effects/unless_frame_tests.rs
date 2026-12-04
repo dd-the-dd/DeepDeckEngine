@@ -238,11 +238,6 @@ fn unsupported_unless_shapes_stay_explicit_failures() {
             "Whenever an opponent casts a noncreature spell, you may draw a card unless that player pays {4}.",
             "sequence.unless.payer.bound-player",
         ),
-        (
-            "Creature — Beast",
-            "At the beginning of your upkeep, put a wind counter on this creature, then sacrifice this creature unless you pay {G} for each wind counter on it.",
-            "sequence.unless.sentence-end",
-        ),
     ] {
         let parsed = parse(type_line, text);
         assert_ne!(parsed.status, "canonical", "{text}");
@@ -255,6 +250,14 @@ fn unsupported_unless_shapes_stay_explicit_failures() {
             parsed.abilities[0].diagnostics
         );
     }
+    // A payment scaled by `for each` is one repeated payment (CR 118.12),
+    // not an unclosed suffix of the exception.
+    let scaled = rule(
+        "Creature — Beast",
+        "At the beginning of your upkeep, put a wind counter on this creature, then sacrifice this creature unless you pay {G} for each wind counter on it.",
+    )
+    .to_string();
+    assert!(scaled.contains("\"times\""), "{scaled}");
 }
 
 /// Escape creatures (`When this creature enters, sacrifice it unless it
@@ -264,7 +267,8 @@ fn unsupported_unless_shapes_stay_explicit_failures() {
 fn escape_cast_record_guards_the_entry_sacrifice() {
     let rule = rule(
         "Creature \u{2014} Zombie",
-        "When this creature enters, sacrifice it unless it escaped.",
+        // The face's own escape keyword produces the cast record it reads.
+        "When this creature enters, sacrifice it unless it escaped.\nEscape\u{2014}{3}{B}{B}, Exile three other cards from your graveyard.",
     );
     let text = rule.to_string();
     assert!(text.contains("sacrifice"), "{rule:#}");

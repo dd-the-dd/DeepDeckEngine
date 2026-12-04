@@ -2952,7 +2952,8 @@ fn cast_cost_increase_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     {
         return false;
     }
-    let way = if peek_word(cursor, 4, "by") { 8 } else { 4 };
+    // `by an opponent` is three words between `cast` and `this way`.
+    let way = if peek_word(cursor, 4, "by") { 7 } else { 4 };
     peek_word(cursor, way, "this") && peek_word(cursor, way + 1, "way")
 }
 

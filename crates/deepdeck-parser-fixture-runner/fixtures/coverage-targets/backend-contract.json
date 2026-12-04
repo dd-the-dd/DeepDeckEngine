@@ -124,9 +124,9 @@
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "spellAbility"
+            "abilityType": "keywordAbility"
           },
           {
             "index": 1,
@@ -143,11 +143,11 @@
         ],
         "diagnostics": [
           {
-            "abilityIndex": 0,
+            "abilityIndex": 1,
             "code": "oracle_machine_failure",
-            "automaton": "additional-cost",
-            "state": "cost.payment.verb",
-            "found": "waterbend"
+            "automaton": "contextual-effect-program",
+            "state": "condition.cast-choice.keyword-cost.keyword",
+            "found": "additional"
           }
         ]
       }

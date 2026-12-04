@@ -28,7 +28,7 @@
               },
               {
                 "pointer": "",
-                "contains": "\"times\":{\"kind\":\"countObjects\""
+                "contains": "\"times\":{\"kind\":\"countCards\""
               },
               {
                 "pointer": "",
@@ -94,7 +94,7 @@
             "ruleAssertions": [
               {
                 "pointer": "",
-                "contains": "\"times\":{\"kind\":\"countObjects\""
+                "contains": "\"times\":{\"kind\":\"countCards\""
               }
             ]
           }

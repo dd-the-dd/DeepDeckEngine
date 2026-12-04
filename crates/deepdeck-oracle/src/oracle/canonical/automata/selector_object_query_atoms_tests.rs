@@ -167,10 +167,16 @@ fn spell_targets_relation_is_read_only_for_declared_target_candidates() {
     // to its parent's own typed reader.
     let (_, rest) = noun_query(text, ObjectQueryContext::ORDINARY);
     assert_eq!(rest.as_deref(), Some("that"));
-    // `targets only a single ...` is a count of targets, not this relation.
+    // `targets only a single ...` is the same relation with its `only` and
+    // `single` constraints (CR 115.7); `a single` without `only` is not.
     let (_, rest) = noun_query(
         "spell that targets only a single creature.",
         ObjectQueryContext::DECLARED_TARGET,
     );
-    assert_eq!(rest.as_deref(), Some("that"));
+    assert_eq!(rest.as_deref(), Some("."));
+    let tokens = recognize_entities("spell that targets a single creature.");
+    let mut cursor = OracleTokenCursor::new("object-query-atoms-test", &tokens);
+    let failure =
+        recognize_object_noun_query(&mut cursor, ObjectQueryContext::DECLARED_TARGET).unwrap_err();
+    assert_eq!(failure.state, "selector.relative-clause.targets.single");
 }

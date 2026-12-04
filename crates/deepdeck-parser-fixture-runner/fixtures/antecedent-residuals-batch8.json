@@ -91,7 +91,7 @@
       }
     },
     {
-      "id": "known-gap-exact-dread-slaver-returned-dying-creature-retyped",
+      "id": "exact-dread-slaver-returned-dying-creature-retyped",
       "request": {
         "cardName": "Dread Slaver",
         "typeLine": "Creature — Zombie Horror",
@@ -101,12 +101,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "lower.become-types.object"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"addColors\""
+              }
+            ]
           }
         ]
       }

@@ -5226,6 +5226,11 @@ fn performed_agreement(
         .is_some_and(|token| token.raw.eq_ignore_ascii_case("they"));
     match performer {
         super::PerformerNode::Player(_) if they => super::VerbAgreement::Base,
+        // `up to one target player draws two cards and loses 2 life`: one
+        // declaration of at most one player is a singular subject.
+        super::PerformerNode::DeclaredPlayers { target, .. } if matches!(target.slots.as_slice(), [slot] if slot.cardinality.maximum == 1) => {
+            super::VerbAgreement::ThirdPersonSingular
+        }
         // The verbs after `each` take the base form (`two target players
         // each draw a card and lose 1 life`).
         super::PerformerNode::DeclaredPlayers { .. } | super::PerformerNode::BoundPlayers(_) => {

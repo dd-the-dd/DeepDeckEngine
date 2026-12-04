@@ -3870,7 +3870,12 @@ fn lower_local_effect_sequence_with_collections(
         },
     )?;
     action_starts.push((effects.len(), decisions.len()));
-    let result_object_plans = plan_action_result_objects(sequence, &action_starts, &mut effects);
+    let result_object_plans = plan_action_result_objects(
+        sequence,
+        &action_starts,
+        &card_target_bindings,
+        &mut effects,
+    );
     install_action_result_bindings(cursor, sequence, &action_starts, &mut effects)?;
     install_action_result_quantities(
         cursor,

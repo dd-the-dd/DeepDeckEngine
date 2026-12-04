@@ -352,7 +352,7 @@
       }
     },
     {
-      "id": "known-gap-agility-bobblehead-activation-moment-x",
+      "id": "exact-agility-bobblehead-activation-moment-x",
       "request": {
         "cardName": "Agility Bobblehead",
         "typeLine": "Artifact — Bobblehead",
@@ -362,16 +362,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "state": "sequence.connector-or-end",
-            "found": "as"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {

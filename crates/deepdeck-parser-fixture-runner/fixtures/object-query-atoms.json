@@ -520,7 +520,7 @@
       }
     },
     {
-      "id": "near-miss-only-a-single-target-is-not-the-relation",
+      "id": "only-a-single-target-is-the-targets-relation",
       "request": {
         "cardName": "Synthetic Single Rebuff",
         "typeLine": "Instant",
@@ -530,13 +530,19 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
-        "diagnostics": [
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"single\":true"
+              }
+            ]
           }
         ]
       }

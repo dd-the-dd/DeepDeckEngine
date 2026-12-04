@@ -359,18 +359,22 @@
     {
       "kind": "castSpell",
       "controllerId": "player-0",
-      "sourceDefinitionId": "extirpate"
+      "sourceDefinitionId": "extirpate",
+      "declarationDecisions": {
+        "targetCard": [
+          {
+            "card": {
+              "instanceId": "player-1:target-copy:5"
+            }
+          }
+        ]
+      }
     },
     {
       "kind": "resolveTopStack"
     }
   ],
   "decisions": [
-    {
-      "kind": "selectCards",
-      "count": 2,
-      "take": "forward"
-    },
     {
       "kind": "selectCards",
       "count": 1,

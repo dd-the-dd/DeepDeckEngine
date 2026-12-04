@@ -97,9 +97,9 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "state": "effect.zone-change.target.validation"
+            "abilityIndex": 2,
+            "code": "oracle_card_composition_failure",
+            "state": "binding.linked-exile.producer"
           }
         ]
       }
@@ -127,7 +127,7 @@
       }
     },
     {
-      "id": "exact-eradicate-search-quantity-remains-unsupported",
+      "id": "exact-eradicate-search-quantity",
       "request": {
         "cardName": "Eradicate",
         "typeLine": "Sorcery",
@@ -137,15 +137,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "numeric.atom.start"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {
