@@ -90,7 +90,10 @@ impl GameEngine {
             }
         }
         let decisions = pending.decisions.clone();
-        self.runtime_condition_value(condition, &pending, &BTreeMap::new(), &decisions)
+        // A delayed trigger's condition reads the objects and players it
+        // captured (CR 603.7c), bound as its resolution binds them.
+        let bindings = self.captured_reference_bindings(&pending);
+        self.runtime_condition_value(condition, &pending, &bindings, &decisions)
     }
 
     pub(in crate::engine) fn publish_triggered_ability(

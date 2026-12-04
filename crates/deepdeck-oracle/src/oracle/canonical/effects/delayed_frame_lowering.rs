@@ -407,6 +407,8 @@ fn lower_created_replacement(
 pub(super) fn apply_delayed_frames(
     cursor: &mut OracleTokenCursor<'_>,
     frames: &[DelayedFrameNode],
+    conditionals: &[SentenceConditionalNode],
+    conditions: &mut [Option<Value>],
     target_bindings: &[(TargetBinding, String)],
     inherited_bindings: &BTreeSet<String>,
     action_starts: &mut [(usize, usize)],
@@ -424,6 +426,7 @@ pub(super) fn apply_delayed_frames(
         cursor.require(from < to, "delayed actions that lower to executable steps")?;
         let mut delayed = effects[from..to].to_vec();
         let own_declarations = &decisions[decisions_from..decisions_to];
+        let intervening = intervening_condition(cursor, &frame, conditionals, conditions)?;
         let install = if let EffectCreatedRuleNode::Replacement(replacement) = &frame.rule {
             // A replacement is created now and acts on the current object;
             // it captures nothing.
@@ -437,6 +440,7 @@ pub(super) fn apply_delayed_frames(
                 target_bindings,
                 inherited_bindings,
                 own_declarations,
+                intervening,
                 &mut delayed,
                 &effects[..from],
                 &effects[to..],
@@ -474,6 +478,43 @@ pub(super) fn apply_delayed_frames(
         "`prevent that damage` inside a created next-damage rule",
     )?;
     Ok(())
+}
+
+/// The intervening `if` of a delayed step trigger (CR 603.4): the
+/// conditional instruction the parser read right after the preposed timing.
+/// It governs exactly the frame's actions and has no other branch; its
+/// lowered condition moves onto the trigger, which checks it when it
+/// triggers and as it resolves, so the conditional instruction itself is no
+/// longer wrapped around the frame.
+fn intervening_condition(
+    cursor: &mut OracleTokenCursor<'_>,
+    frame: &DelayedFrameNode,
+    conditionals: &[SentenceConditionalNode],
+    conditions: &mut [Option<Value>],
+) -> Result<Option<Value>, EffectSequenceLoweringFailure> {
+    let Some(index) = frame.intervening else {
+        return Ok(None);
+    };
+    cursor.enter("lower.delayed.intervening-if");
+    cursor.require(
+        matches!(frame.rule, EffectCreatedRuleNode::Step(_)),
+        "an intervening `if` on a delayed step trigger",
+    )?;
+    let governs_frame = conditionals.get(index).is_some_and(|conditional| {
+        conditional.then_first == frame.first_effect
+            && conditional.then_end == frame.end_effect
+            && conditional.else_end.is_none()
+    });
+    cursor.require(
+        governs_frame,
+        "an intervening `if` governing exactly the delayed actions, without `Otherwise` or `instead`",
+    )?;
+    let condition = conditions.get_mut(index).and_then(Option::take);
+    cursor.require(
+        condition.is_some(),
+        "an intervening `if` lowered at the first delayed action",
+    )?;
+    Ok(condition)
 }
 
 fn reads_event_damage(value: &Value) -> bool {
@@ -562,6 +603,7 @@ fn lower_delayed_trigger(
     target_bindings: &[(TargetBinding, String)],
     inherited_bindings: &BTreeSet<String>,
     own_declarations: &[Value],
+    mut intervening: Option<Value>,
     delayed: &mut Vec<Value>,
     before: &[Value],
     after: &[Value],
@@ -660,12 +702,23 @@ fn lower_delayed_trigger(
     delayed.iter_mut().for_each(|effect| {
         capture_references(effect, None, None, scope, &own_targets, &mut captures)
     });
+    // The intervening `if` reads the same captured objects and earlier
+    // results as the actions it guards.
+    if let Some(condition) = intervening.as_mut() {
+        capture_references(condition, None, None, scope, &own_targets, &mut captures);
+    }
     if captures.untransported.is_some() {
         return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(
             "delayed actions reading only results bound earlier, single objects and players the trigger captures, or its own event",
         )));
     }
-    let inside = binding_use(delayed);
+    let inside = binding_use(
+        &delayed
+            .iter()
+            .chain(intervening.iter())
+            .cloned()
+            .collect::<Vec<_>>(),
+    );
     let captured_names = captures.names();
     let earlier = binding_use(before);
     let captured = inside
@@ -702,6 +755,9 @@ fn lower_delayed_trigger(
             });
             if !captured.is_empty() {
                 install["captureBindings"] = json!(captured);
+            }
+            if let Some(condition) = intervening.take() {
+                install["condition"] = condition;
             }
             match timing.turn {
                 DelayedStepTurnNode::AnyTurn => {}
@@ -821,6 +877,8 @@ fn lower_created_event_trigger(
         CreatedRuleLifetime::UntilYourNextTurn => {
             json!({"kind": "untilNextTurn", "player": controller()})
         }
+        // The runtime decides whether a created trigger may last that long.
+        CreatedRuleLifetime::RestOfGame => json!({"kind": "restOfGame"}),
     };
     let mut install = json!({
         "kind": "installCreatedTrigger",
