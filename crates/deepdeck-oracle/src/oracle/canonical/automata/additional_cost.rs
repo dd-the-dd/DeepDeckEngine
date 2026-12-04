@@ -65,6 +65,18 @@ pub(in crate::oracle::canonical) enum AdditionalCostActionNode {
     /// `blight N` (CR 701.65a): N -1/-1 counters on a creature the caster
     /// controls.
     Blight { amount: i64 },
+    /// `behold N QUALITY` (CR 701.4a): choose N permanents with the quality
+    /// the caster controls, or reveal N cards with it from their hand.
+    Behold {
+        count: i64,
+        quality: ObjectPredicate,
+        action: super::KeywordActionPaymentNode,
+    },
+    /// `waterbend {N}` (CR 701.67a), only as the whole additional cost: the
+    /// casting schema pays it as the spell's waterbend keyword cost.
+    Waterbend {
+        action: super::KeywordActionPaymentNode,
+    },
 }
 
 impl AdditionalCostActionNode {
@@ -82,6 +94,8 @@ impl AdditionalCostActionNode {
             Self::Reveal { .. } => "reveal",
             Self::PutCounters { .. } => "putCounters",
             Self::Blight { .. } => "blight",
+            Self::Behold { .. } => "behold",
+            Self::Waterbend { .. } => "waterbend",
         }
     }
 }
@@ -198,6 +212,23 @@ pub(in crate::oracle::canonical) fn recognize_additional_cost_frame(
     }
     cursor.enter("additional-cost.complete");
     cursor.finish()?;
+    // CR 701.67a: waterbend is paid as the spell's waterbend keyword cost,
+    // which is the whole additional cost; it has no branch or conjunct form.
+    cursor.enter("additional-cost.waterbend.alone");
+    let waterbends = frame
+        .branches
+        .iter()
+        .flat_map(|branch| &branch.actions)
+        .filter(|action| matches!(action, AdditionalCostActionNode::Waterbend { .. }))
+        .count();
+    if waterbends > 0
+        && !(frame.branches.len() == 1 && frame.branches[0].actions.len() == 1 && !frame.repeatable)
+    {
+        return Err(cursor.engine_gap(
+            crate::oracle::canonical::engine_gap::EngineGap::AdditionalCostAction,
+            "waterbend as the whole additional cost (a waterbend branch or conjunct has no casting schema)",
+        ));
+    }
     // The spell reads an optional cost as paid or not paid; it has no
     // reference naming which of several optional alternatives was paid.
     cursor.enter("additional-cost.optional.alternatives");
@@ -428,6 +459,7 @@ fn project_payment_action(
             })
         }
         PaymentActionNode::Blight { amount } => Ok(AdditionalCostActionNode::Blight { amount }),
+        PaymentActionNode::KeywordAction(action) => project_keyword_action(cursor, action),
         PaymentActionNode::Pay(ResourcePaymentNode::PlayerCounters(_))
         | PaymentActionNode::Exile { origin: None, .. }
         | PaymentActionNode::Reveal { .. }
@@ -446,12 +478,62 @@ fn project_payment_action(
     }
 }
 
+/// A keyword action read as an additional cost (CR 701). Behold chooses or
+/// reveals while casting; waterbend is paid by the waterbend keyword cost.
+/// Collect evidence and forage have no casting payment yet.
+fn project_keyword_action(
+    cursor: &mut OracleTokenCursor<'_>,
+    action: super::KeywordActionPaymentNode,
+) -> MachineResult<AdditionalCostActionNode> {
+    cursor.enter("additional-cost.action.keyword-action");
+    match &action {
+        super::KeywordActionPaymentNode::Behold { count, quality, .. } => {
+            cursor.require(
+                *count <= MAX_CHOSEN_COST_OBJECTS,
+                "a beheld-object count within the bounded casting declaration (64)",
+            )?;
+            cursor.enter("additional-cost.action.numeric-context");
+            cursor.require(
+                !object_predicate_uses_x(quality),
+                "no X in the behold quality",
+            )?;
+            Ok(AdditionalCostActionNode::Behold {
+                count: *count,
+                quality: quality.clone(),
+                action,
+            })
+        }
+        super::KeywordActionPaymentNode::Waterbend { .. } => {
+            Ok(AdditionalCostActionNode::Waterbend { action })
+        }
+        super::KeywordActionPaymentNode::CollectEvidence { .. }
+        | super::KeywordActionPaymentNode::Forage => Err(cursor.engine_gap(
+            crate::oracle::canonical::engine_gap::EngineGap::AdditionalCostAction,
+            "a casting payment for collect evidence or forage (only activation costs pay them)",
+        )),
+    }
+}
+
 /// The printed reminder of a Blight cost restates the definition with the
-/// same amount (CR 701.65a). Any other reminder is not this frame's.
+/// same amount (CR 701.65a); a keyword action's reminder restates its own
+/// definition with the printed parameter (`keyword_action_payment.rs`). Any
+/// other reminder is not this frame's.
 fn recognize_reminder(
     cursor: &mut OracleTokenCursor<'_>,
     frame: &AdditionalCostFrameNode,
 ) -> MachineResult<()> {
+    let keyword_actions = frame
+        .branches
+        .iter()
+        .flat_map(|branch| &branch.actions)
+        .filter_map(|action| match action {
+            AdditionalCostActionNode::Behold { action, .. }
+            | AdditionalCostActionNode::Waterbend { action } => Some(action),
+            _ => None,
+        });
+    if super::recognize_keyword_action_cost_reminder(cursor, keyword_actions).is_some() {
+        return Ok(());
+    }
     cursor.enter("additional-cost.reminder");
     let amounts = frame
         .branches

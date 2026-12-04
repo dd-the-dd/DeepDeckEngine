@@ -6,8 +6,8 @@ use crate::card_catalog::{named_token_names, ordinary_card_names};
 
 use super::audit::{build_stages, iterations_for_rule, semantic_kind, unsupported_iteration};
 use super::canonical::{
-    CanonicalParseOutcome, compose_card_rules_for_request, expand_keyword_template_line,
-    parse_canonical_rule_native,
+    CanonicalParseOutcome, compile_class_level_up_line, compose_card_rules_for_request,
+    expand_keyword_template_line, parse_canonical_rule_native,
 };
 use super::card_structure::{
     CardPartRole, CardStructureKind, CardStructurePlan, plan_card_structure,
@@ -438,8 +438,13 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
                 let kind = classify_promoted_ability_from_tokens(&expanded_input);
                 parse_canonical_rule_native(&expanded_input, kind)
             };
-            let parse_outcome = expand_keyword_template_line(&input, &mut compile_expanded)
-                .unwrap_or_else(|| parse_canonical_rule_native(&input, promoted_ability_kind));
+            // CR 716.2a: a Class level header is an activated ability of the
+            // Class itself, compiled from its typed cost and level.
+            let parse_outcome = match announced_class_level {
+                Some(level) => compile_class_level_up_line(&input, level),
+                None => expand_keyword_template_line(&input, &mut compile_expanded)
+                    .unwrap_or_else(|| parse_canonical_rule_native(&input, promoted_ability_kind)),
+            };
             // Move candidate evidence out without cloning its message/trace.
             // Normalize the owned primary into the existing failure path.
             let (parse_outcome, candidate_failure) = match parse_outcome {

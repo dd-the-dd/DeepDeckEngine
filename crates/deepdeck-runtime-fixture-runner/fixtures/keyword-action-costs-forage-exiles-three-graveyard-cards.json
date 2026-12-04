@@ -1,0 +1,121 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "keyword-action-costs/forage-exiles-three-graveyard-cards",
+  "seed": 1903,
+  "rule": {
+    "kind": "activatedAbility",
+    "source": {
+      "kind": "self"
+    },
+    "costs": [
+      {
+        "kind": "payMana",
+        "manaCost": "{2}"
+      },
+      {
+        "kind": "forage"
+      }
+    ],
+    "effects": [
+      {
+        "kind": "gainLife",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "amount": {
+          "kind": "integer",
+          "value": 3
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 2,
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Payer",
+        "battlefield": [
+          {
+            "id": "source",
+            "name": "source",
+            "typeLine": "Creature — Squirrel Ranger",
+            "manaCost": "{1}{G}",
+            "power": "1",
+            "toughness": "1"
+          }
+        ],
+        "manaPool": [
+          "C",
+          "C"
+        ],
+        "graveyard": [
+          {
+            "id": "g1",
+            "name": "g1",
+            "typeLine": "Instant",
+            "manaCost": "{U}",
+            "rules": []
+          },
+          {
+            "id": "g2",
+            "name": "g2",
+            "typeLine": "Sorcery",
+            "manaCost": "{B}",
+            "rules": []
+          },
+          {
+            "id": "g3",
+            "name": "g3",
+            "typeLine": "Land",
+            "rules": []
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "activateAbility",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "source",
+      "abilityRuleIndex": 0
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "graveyard",
+      "equals": 0
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "exile",
+      "equals": 3
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "foraged",
+      "equals": 1
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 23
+    }
+  ]
+}

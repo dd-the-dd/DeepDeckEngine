@@ -32,10 +32,12 @@ pub(in crate::oracle::canonical) fn claims_promoted_source_entry_counters_family
         return false;
     }
     let position = cursor.position();
+    // `SOURCE escapes with ...` (CR 702.138c) is the same entry replacement.
     input.tokens.get(position).is_some_and(|token| {
         token
             .raw
             .eq_ignore_ascii_case(if optional { "enter" } else { "enters" })
+            || (!optional && token.raw.eq_ignore_ascii_case("escapes"))
     }) && input
         .tokens
         .get(position + 1)

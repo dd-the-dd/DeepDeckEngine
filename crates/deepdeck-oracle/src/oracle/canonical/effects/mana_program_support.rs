@@ -276,6 +276,8 @@ fn costs_move_cards_to_or_from_library(costs: &ActivationCostSequenceNode) -> bo
         | LocalActivationCostNode::Blight(_) => false,
         // A mill cost moves the payer's top library cards (CR 701.13a).
         LocalActivationCostNode::Mill { .. } => true,
+        // Keyword-action costs move graveyard cards or permanents only.
+        LocalActivationCostNode::KeywordAction(_) => false,
         // Cards put on top of or on the bottom of a library (CR 401.4).
         LocalActivationCostNode::PutCardsInLibrary(_)
         | LocalActivationCostNode::PutSourceInLibrary(_) => true,
@@ -428,6 +430,9 @@ pub(in crate::oracle::canonical) fn require_supported_mana_cost_context(
                     // exile nor counters spread over controlled permanents.
                     | LocalActivationCostNode::ExileCards(_)
                     | LocalActivationCostNode::RemoveControlledCounters(_)
+                    // Nor a keyword-action cost (collect evidence, forage,
+                    // waterbend): only the battlefield activation path pays it.
+                    | LocalActivationCostNode::KeywordAction(_)
             ) && !matches!(cost, LocalActivationCostNode::PayMana(mana) if mana.contains_variable_x())
                 // Nor a random discard: the engine selects it only while
                 // paying a non-mana activation.

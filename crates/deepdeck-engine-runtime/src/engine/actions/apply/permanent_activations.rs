@@ -526,6 +526,7 @@ impl GameEngine {
                 self.put_owned_card_into_exile(player_index, card)?;
             }
         }
+        self.apply_keyword_action_activation_costs(action, &rule)?;
         self.apply_activated_move_costs(action, &rule)?;
         for cost in rule["costs"]
             .as_array()

@@ -87,6 +87,11 @@ impl ExplicitActivationSourceAvailability {
                 | Cost::Mill { .. }
                 | Cost::ExertSelf
                 | Cost::Blight(_)
+                | Cost::KeywordAction(
+                    super::KeywordActionPaymentNode::Waterbend { .. }
+                    | super::KeywordActionPaymentNode::CollectEvidence { .. }
+                    | super::KeywordActionPaymentNode::Behold { .. },
+                )
                 | Cost::Designated(
                     super::DesignatedActivationCost::DiscardHand
                     | super::DesignatedActivationCost::ExileLibraryTop { .. }
@@ -106,6 +111,10 @@ impl ExplicitActivationSourceAvailability {
                             chosen.action,
                             super::ChosenXAction::Sacrifice | super::ChosenXAction::Return
                         )
+                }
+                // CR 701.61a: forage may sacrifice the source if it is a Food.
+                Cost::KeywordAction(super::KeywordActionPaymentNode::Forage) => {
+                    possibly_departed = true
                 }
                 // `Sacrifice another ...` cannot move the source (CR 109.1);
                 // without `another` the payer may choose the source itself.
@@ -277,10 +286,11 @@ fn try_recognize_activation_program(
             return ActivatedEffectSequenceParseAttempt::FailedCommitted(failure);
         }
     };
-    let trailer = match recognize_activation_trailer(cursor, keyword, allow_annotation, &effects) {
-        Ok(trailer) => trailer,
-        Err(failure) => return ActivatedEffectSequenceParseAttempt::FailedCommitted(failure),
-    };
+    let trailer =
+        match recognize_activation_trailer(cursor, keyword, allow_annotation, &effects, &costs) {
+            Ok(trailer) => trailer,
+            Err(failure) => return ActivatedEffectSequenceParseAttempt::FailedCommitted(failure),
+        };
     ActivatedEffectSequenceParseAttempt::Parsed(ActivatedEffectSequenceNode {
         costs,
         effects,
@@ -307,7 +317,15 @@ fn recognize_activation_trailer(
     keyword: Option<super::ActivationKeyword>,
     allow_annotation: bool,
     effects: &EffectSequenceNode,
+    costs: &ActivationCostSequenceNode,
 ) -> MachineResult<ActivationTrailerNode> {
+    // A keyword action paid as a cost owns its own reminder (CR 207.2).
+    let cost_actions = || {
+        costs.costs.iter().filter_map(|cost| match cost {
+            super::LocalActivationCostNode::KeywordAction(action) => Some(action),
+            _ => None,
+        })
+    };
     let mut restrictions = keyword_restrictions(keyword);
     if super::activation_restriction_starts(cursor) {
         let printed = super::recognize_activation_restrictions(cursor)?;
@@ -334,7 +352,7 @@ fn recognize_activation_trailer(
                     ));
                 }
             }
-        } else {
+        } else if super::recognize_keyword_action_cost_reminder(cursor, cost_actions()).is_none() {
             super::recognize_owned_ability_reminder(cursor, effects)?;
         }
     }
@@ -358,7 +376,9 @@ fn recognize_activation_trailer(
     // sentence; the body's effects still own it (CR 207.2).
     if reduction.is_some() {
         while cursor.peek() == Some("(") {
-            super::recognize_owned_ability_reminder(cursor, effects)?;
+            if super::recognize_keyword_action_cost_reminder(cursor, cost_actions()).is_none() {
+                super::recognize_owned_ability_reminder(cursor, effects)?;
+            }
         }
     }
     cursor.enter("activation.effect-sequence.complete");
@@ -399,7 +419,8 @@ pub(in crate::oracle::canonical) fn recognize_activated_effect_program_with_cost
     cursor.enter("activation.effect-program.effects");
     let program =
         super::recognize_effect_program_with_context(cursor, name_links, name_failure, &context)?;
-    let trailer = recognize_activation_trailer(cursor, keyword, true, program.inner_sequence())?;
+    let trailer =
+        recognize_activation_trailer(cursor, keyword, true, program.inner_sequence(), &costs)?;
     Ok((costs, program, trailer))
 }
 

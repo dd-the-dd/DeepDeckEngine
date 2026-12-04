@@ -323,6 +323,9 @@ fn payer_relative(payment: &PaymentActionNode) -> bool {
         | PaymentActionNode::PutInLibrary { .. }
         | PaymentActionNode::Exert(_) => false,
         PaymentActionNode::Mill { .. } => true,
+        // A keyword action's definition names the performer's own objects
+        // (CR 701.4a, 701.59a, 701.61a, 701.67a).
+        PaymentActionNode::KeywordAction(_) => true,
     }
 }
 

@@ -110,6 +110,9 @@ pub(in crate::oracle::canonical) enum PaymentActionNode {
         origin: Option<PaymentOriginZone>,
         position: PaymentLibraryEnd,
     },
+    /// A keyword action with a payment reading (`waterbend {3}`, `collect
+    /// evidence 3`, `forage`, `behold a Dragon`; `keyword_action_payment.rs`).
+    KeywordAction(super::KeywordActionPaymentNode),
 }
 
 /// The end of a library a cost puts its objects at (CR 401.4).
@@ -300,6 +303,7 @@ pub(in crate::oracle::canonical) fn payment_action_starts(cursor: &OracleTokenCu
         .peek_token()
         .is_some_and(|token| token.token_type == "manaSymbol" || token.token_type == "tapSymbol")
         || payment_verb_starts(cursor, ActingSubject::CONTROLLER)
+        || super::keyword_action_payment_starts(cursor)
 }
 
 /// Lookahead only: a payment verb in the payer's agreement (`pays`,
@@ -371,7 +375,8 @@ impl PaymentActionNode {
             | Self::Blight { .. }
             | Self::RemoveCounters(_)
             | Self::PutCounters(_)
-            | Self::Mill { .. } => return None,
+            | Self::Mill { .. }
+            | Self::KeywordAction(_) => return None,
         };
         match objects {
             PaymentObjectsNode::Source(PaymentSourceNoun::TapSymbol)
@@ -407,6 +412,15 @@ fn recognize_listed_payment_action(
     let Some((lemma, frame)) =
         recognize_operand_verb(cursor, form.agreement, COST_LEMMAS, COST_FRAMES)?
     else {
+        // CR 701: a keyword action of the catalog, in the imperative. Its
+        // reader refuses an action without a payment reading explicitly.
+        if form.agreement == super::VerbAgreement::Base
+            && super::catalog_keyword_action_starts(cursor)
+        {
+            cursor.rollback(verb_start);
+            return super::recognize_keyword_action_payment(cursor)
+                .map(PaymentActionNode::KeywordAction);
+        }
         return Err(cursor.fail(
             "a payment action: mana, `{T}`, or a lexicon action valid as a cost (pay, tap, untap, sacrifice, discard, exile, return, put, reveal, mill, exert, remove, blight)",
         ));

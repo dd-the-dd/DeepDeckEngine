@@ -88,7 +88,13 @@ pub(in crate::engine) fn mana_rule_supported(rule: &Value) -> bool {
             && !costs.iter().any(|cost| {
                 matches!(
                     value_kind(cost),
-                    Some("removeCountersFromControlledPermanents" | "move" | "discardCards")
+                    Some(
+                        "removeCountersFromControlledPermanents"
+                            | "move"
+                            | "discardCards"
+                            | "exileCardsWithTotalManaValue"
+                            | "forage"
+                    )
                 )
             })
     });

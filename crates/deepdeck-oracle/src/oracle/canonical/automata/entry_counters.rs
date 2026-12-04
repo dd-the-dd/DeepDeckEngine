@@ -15,6 +15,10 @@
 //! `your choice of a flying counter or a hexproof counter` is the shared
 //! choice among counter placements (`put_counters.rs`): its controller
 //! chooses one placement as the permanent enters (CR 614.1c, 614.12).
+//! `SOURCE escapes with ...` (CR 702.138c) means `If SOURCE escaped, it
+//! enters with ...`: the same replacement, conditioned on the source's own
+//! escape cast record (the shared `CastChoice::Escaped` atom). Whether the
+//! face can produce that record is checked after card composition.
 use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 
 use super::super::{MachineResult, OracleTokenCursor};
@@ -72,6 +76,7 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
     let mut condition = None;
     let mut optional = false;
     let mut alternatives = Vec::new();
+    let mut escapes = false;
     loop {
         state = match state {
             State::LeadingCondition => {
@@ -116,19 +121,36 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
             }
             State::Event => {
                 cursor.enter("replacement.entry-counters.event");
-                // The causative `have SOURCE enter` takes the bare verb.
-                let event = cursor.consume_type("eventWord")?;
-                cursor.require(
-                    event
-                        .raw
-                        .eq_ignore_ascii_case(if optional { "enter" } else { "enters" }),
-                    if optional {
-                        "the bare `enter` after `you may have`"
-                    } else {
-                        "the `enters` event"
-                    },
-                )?;
-                State::Relation
+                if !optional
+                    && cursor
+                        .peek()
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case("escapes"))
+                {
+                    // CR 702.138c: `escapes with` is the entry of a source
+                    // that escaped.
+                    cursor.enter("replacement.entry-counters.escape");
+                    cursor.require(
+                        matches!(source, Some(LocalObjectReference::SourceSelf)),
+                        "the ability's own source, whose cast record keeps whether it escaped",
+                    )?;
+                    cursor.consume("escapes")?;
+                    escapes = true;
+                    State::Relation
+                } else {
+                    // The causative `have SOURCE enter` takes the bare verb.
+                    let event = cursor.consume_type("eventWord")?;
+                    cursor.require(
+                        event
+                            .raw
+                            .eq_ignore_ascii_case(if optional { "enter" } else { "enters" }),
+                        if optional {
+                            "the bare `enter` after `you may have`"
+                        } else {
+                            "the `enters` event"
+                        },
+                    )?;
+                    State::Relation
+                }
             }
             State::Relation => {
                 cursor.enter("replacement.entry-counters.relation");
@@ -298,6 +320,18 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
             State::Complete => {
                 cursor.enter("replacement.entry-counters.complete");
                 cursor.finish()?;
+                if escapes {
+                    let escaped = super::BooleanConditionNode::Atom(
+                        super::ConditionAtom::CastChoice(super::CastChoiceNode {
+                            choice: super::CastChoice::Escaped,
+                            negated: false,
+                        }),
+                    );
+                    condition = Some(match condition.take() {
+                        None => escaped,
+                        Some(other) => super::BooleanConditionNode::And(vec![escaped, other]),
+                    });
+                }
                 return Ok(SourceEntryCountersNode {
                     source: cursor.require_value(source, "the entering source")?,
                     counter: cursor.require_value(counter, "a counter name")?,

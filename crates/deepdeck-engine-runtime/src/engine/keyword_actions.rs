@@ -276,3 +276,335 @@ impl GameEngine {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Keyword actions paid as activation costs.
+//
+// `collect evidence N` (CR 701.59a) is the generic total-mana-value exile
+// cost `exileCardsWithTotalManaValue` (any number of the payer's graveyard
+// cards, optionally matching `where`, with total mana value N or greater),
+// carrying its `namedAction`; `forage` (CR 701.61a) exiles three cards from
+// the payer's graveyard or sacrifices a Food. Each is one typed cost whose
+// payment is chosen while
+// paying (CR 601.2h via 602.2b) and declared in the activation's decisions.
+// The cost is never treated as free: an activation whose keyword cost has no
+// legal payment offers no action, and a declared payment that no longer
+// satisfies the definition is refused when applied.
+// ---------------------------------------------------------------------------
+
+/// The decision naming the graveyard cards exiled by a total-mana-value cost.
+pub(super) const TOTAL_MANA_VALUE_EXILE_DECISION: &str = "totalManaValueExileCards";
+const TOTAL_MANA_VALUE_EXILE_COST: &str = "exileCardsWithTotalManaValue";
+/// The decision naming how a forage cost is paid:
+/// `{"exile": [three card ids]}` or `{"sacrifice": permanent id}`.
+pub(super) const FORAGE_DECISION: &str = "forageCost";
+/// CR 701.61a: forage exiles exactly three graveyard cards.
+const FORAGE_EXILE_COUNT: usize = 3;
+
+/// The keyword-action costs an activated ability can pay.
+pub(super) fn keyword_action_activation_cost_supported(cost: &Value) -> Option<bool> {
+    match value_kind(cost) {
+        Some(TOTAL_MANA_VALUE_EXILE_COST) => Some(
+            integer_value(&cost["minimum"]).is_some_and(|minimum| minimum > 0)
+                && cost.get("where").is_none_or(card_filter_supported)
+                && cost
+                    .get("namedAction")
+                    .is_none_or(|action| action.as_str() == Some("collectEvidence"))
+                && cost.as_object().is_some_and(|fields| {
+                    fields.keys().all(|key| {
+                        ["kind", "minimum", "where", "namedAction"].contains(&key.as_str())
+                    })
+                }),
+        ),
+        Some("forage") => Some(
+            cost.as_object()
+                .is_some_and(|fields| fields.keys().all(|key| key == "kind")),
+        ),
+        _ => None,
+    }
+}
+
+fn rule_keyword_cost<'a>(rule: &'a Value, kind: &str) -> Option<&'a Value> {
+    rule["costs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|cost| value_kind(cost) == Some(kind))
+}
+
+/// Minimal selections only: a selection with a card whose removal still
+/// reaches the minimum is a dominated duplicate of a smaller payment. Every
+/// card exiled still counts (CR 701.59a lets the payer exile more), but the
+/// offered declarations stay bounded.
+fn minimal_total_mana_value_selections(
+    cards: &[(String, i32)],
+    minimum: i32,
+    limit: usize,
+) -> Vec<Vec<String>> {
+    let ids = cards.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>();
+    let value_of = |id: &String| {
+        cards
+            .iter()
+            .find(|(candidate, _)| candidate == id)
+            .map_or(0, |(_, value)| *value)
+    };
+    // A card of mana value 0 never belongs to a minimal selection, and every
+    // other card adds at least 1: no minimal selection is larger than N.
+    let largest = ids
+        .len()
+        .min(usize::try_from(minimum.max(0)).unwrap_or(usize::MAX));
+    let mut selections = Vec::new();
+    for count in 1..=largest {
+        for selection in GameEngine::resolution_selections(&ids, count, MAX_DECLARATION_OPTIONS) {
+            let total = selection.iter().map(value_of).sum::<i32>();
+            let minimal = selection
+                .iter()
+                .all(|removed| total - value_of(removed) < minimum);
+            if total >= minimum && minimal {
+                selections.push(selection);
+                if selections.len() >= limit {
+                    return selections;
+                }
+            }
+        }
+    }
+    selections
+}
+
+impl GameEngine {
+    /// The graveyard cards of `player_index` matching `filter` (any card
+    /// when absent) with their mana values.
+    fn graveyard_mana_values(
+        &self,
+        player_index: usize,
+        filter: Option<&Value>,
+    ) -> Vec<(String, i32)> {
+        self.state.players[player_index]
+            .graveyard
+            .iter()
+            .filter(|card| {
+                filter.is_none_or(|filter| matches_card_filter(&card.definition, filter))
+            })
+            .map(|card| (card.instance_id.clone(), mana_value(&card.definition)))
+            .collect()
+    }
+
+    /// The Food permanents the player controls, for a forage sacrifice.
+    fn controlled_food_ids(&self, player_id: &str) -> Vec<String> {
+        let food = json!({ "kind": "subtypeContains", "value": "Food" });
+        self.state
+            .players
+            .iter()
+            .flat_map(|player| player.battlefield.iter())
+            .filter(|permanent| permanent.controller == player_id)
+            .filter(|permanent| self.permanent_matches_effective_filter(permanent, &food))
+            .map(|permanent| permanent.instance_id.clone())
+            .collect()
+    }
+
+    /// Expands an activation's declarations with every way to pay its
+    /// keyword-action costs. False when such a cost has no legal payment.
+    pub(super) fn expand_keyword_action_activation_costs(
+        &self,
+        player_index: usize,
+        rule: &Value,
+        declarations: &mut Vec<CastingDeclaration>,
+    ) -> bool {
+        let player_id = self.state.players[player_index].id.clone();
+        if let Some(cost) = rule_keyword_cost(rule, TOTAL_MANA_VALUE_EXILE_COST) {
+            let Some(minimum) = integer_value(&cost["minimum"]) else {
+                return false;
+            };
+            let selections = minimal_total_mana_value_selections(
+                &self.graveyard_mana_values(player_index, cost.get("where")),
+                minimum,
+                MAX_DECLARATION_OPTIONS,
+            );
+            *declarations = expand_declarations(declarations, |_| {
+                selections
+                    .iter()
+                    .map(|selection| {
+                        (
+                            TOTAL_MANA_VALUE_EXILE_DECISION,
+                            Value::Array(selection.iter().cloned().map(Value::String).collect()),
+                        )
+                    })
+                    .collect()
+            });
+            if declarations.is_empty() {
+                return false;
+            }
+        }
+        if rule_keyword_cost(rule, "forage").is_some() {
+            let graveyard = self.state.players[player_index]
+                .graveyard
+                .iter()
+                .map(|card| card.instance_id.clone())
+                .collect::<Vec<_>>();
+            let mut options = Self::resolution_selections(
+                &graveyard,
+                FORAGE_EXILE_COUNT,
+                MAX_DECLARATION_OPTIONS,
+            )
+            .into_iter()
+            .map(|selection| json!({ "exile": selection }))
+            .collect::<Vec<_>>();
+            options.extend(
+                self.controlled_food_ids(&player_id)
+                    .into_iter()
+                    .map(|food| json!({ "sacrifice": food })),
+            );
+            *declarations = expand_declarations(declarations, |_| {
+                options
+                    .iter()
+                    .map(|option| (FORAGE_DECISION, option.clone()))
+                    .collect()
+            });
+            if declarations.is_empty() {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Pays the keyword-action costs of an activation with its declared
+    /// choices, re-checking each definition against the current state.
+    pub(super) fn apply_keyword_action_activation_costs(
+        &mut self,
+        action: &LegalAction,
+        rule: &Value,
+    ) -> Result<(), EngineError> {
+        let player_index = self.player_index(&action.player_id)?;
+        if let Some(cost) = rule_keyword_cost(rule, TOTAL_MANA_VALUE_EXILE_COST) {
+            let minimum = integer_value(&cost["minimum"])
+                .ok_or_else(|| EngineError::new("total mana value exile cost has no amount"))?;
+            let selected = declared_card_ids(
+                action
+                    .decisions
+                    .get(TOTAL_MANA_VALUE_EXILE_DECISION)
+                    .unwrap_or(&Value::Null),
+            );
+            let values = self.graveyard_mana_values(player_index, cost.get("where"));
+            let mut total = 0;
+            for id in &selected {
+                total += values
+                    .iter()
+                    .find(|(candidate, _)| candidate == id)
+                    .map(|(_, value)| *value)
+                    .ok_or_else(|| {
+                        EngineError::new(
+                            "an exiled cost card is no longer a matching graveyard card",
+                        )
+                    })?;
+            }
+            if selected.is_empty() || total < minimum || has_duplicates(&selected) {
+                return Err(EngineError::new(
+                    "the exiled cards do not reach the required total mana value",
+                ));
+            }
+            self.exile_graveyard_cards_as_cost(player_index, &selected)?;
+            // CR 701.59a: the named keyword action was performed.
+            if cost["namedAction"].as_str() == Some("collectEvidence") {
+                self.record_event(
+                    "evidenceCollected",
+                    Some(action.player_id.clone()),
+                    action.card_instance_id.clone(),
+                    json!({ "amount": minimum, "cards": selected, "totalManaValue": total }),
+                );
+            }
+        }
+        if rule_keyword_cost(rule, "forage").is_some() {
+            let choice = action
+                .decisions
+                .get(FORAGE_DECISION)
+                .cloned()
+                .unwrap_or(Value::Null);
+            if let Some(food) = choice["sacrifice"].as_str() {
+                if !self
+                    .controlled_food_ids(&action.player_id)
+                    .iter()
+                    .any(|id| id == food)
+                {
+                    return Err(EngineError::new(
+                        "forage requires sacrificing a Food you control",
+                    ));
+                }
+                self.move_permanent_to_graveyard(food, "sacrificed")?;
+            } else {
+                let selected = declared_card_ids(&choice["exile"]);
+                let graveyard = self.graveyard_mana_values(player_index, None);
+                if selected.len() != FORAGE_EXILE_COUNT
+                    || has_duplicates(&selected)
+                    || !selected
+                        .iter()
+                        .all(|id| graveyard.iter().any(|(candidate, _)| candidate == id))
+                {
+                    return Err(EngineError::new(
+                        "forage requires exiling three cards from your graveyard",
+                    ));
+                }
+                self.exile_graveyard_cards_as_cost(player_index, &selected)?;
+            }
+            self.record_event(
+                "foraged",
+                Some(action.player_id.clone()),
+                action.card_instance_id.clone(),
+                choice,
+            );
+        }
+        Ok(())
+    }
+
+    fn exile_graveyard_cards_as_cost(
+        &mut self,
+        player_index: usize,
+        selected: &[String],
+    ) -> Result<(), EngineError> {
+        for instance_id in selected {
+            let Some(card_index) = self.state.players[player_index]
+                .graveyard
+                .iter()
+                .position(|card| card.instance_id == *instance_id)
+            else {
+                return Err(EngineError::new(
+                    "a keyword-action cost card left the graveyard",
+                ));
+            };
+            let card = self.take_zone_card_for_movement(player_index, "graveyard", card_index)?;
+            self.put_owned_card_into_exile(player_index, card)?;
+        }
+        Ok(())
+    }
+}
+
+fn declared_card_ids(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(ToOwned::to_owned)
+        .collect()
+}
+
+fn has_duplicates(ids: &[String]) -> bool {
+    ids.iter().collect::<BTreeSet<_>>().len() != ids.len()
+}
+
+/// Each declaration crossed with each named payment option, bounded.
+fn expand_declarations(
+    declarations: &[CastingDeclaration],
+    options: impl Fn(&CastingDeclaration) -> Vec<(&'static str, Value)>,
+) -> Vec<CastingDeclaration> {
+    declarations
+        .iter()
+        .flat_map(|declaration| {
+            options(declaration).into_iter().map(move |(id, value)| {
+                let mut expanded = declaration.clone();
+                expanded.decisions.insert(id.to_string(), value);
+                expanded
+            })
+        })
+        .take(MAX_DECLARATION_OPTIONS)
+        .collect()
+}
