@@ -1,0 +1,428 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "card-action-copy-lowering-batch22",
+  "cases": [
+    {
+      "id": "exact-panoptic-mirror-linked-exile-selection-copy",
+      "request": {
+        "cardName": "Panoptic Mirror",
+        "typeLine": "Artifact",
+        "manaCost": "{5}",
+        "oracleText": "Imprint — {X}, {T}: You may exile an instant or sorcery card with mana value X from your hand.\nAt the beginning of your upkeep, you may copy a card exiled with this artifact. If you do, you may cast the copy without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"createCardCopy\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-signature-spells-named-linked-exile-copy",
+      "request": {
+        "cardName": "Signature Spells",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{U}{U}",
+        "oracleText": "When Signature Spells enters the battlefield, seek two instant and/or sorcery cards with mana value 3, then exile them.\nAt the beginning of your upkeep, you may copy a card exiled with Signature Spells. You may cast the copy without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"createCardCopy\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-wondrous-crucible-pronoun-of-exiled-card-copy",
+      "request": {
+        "cardName": "Wondrous Crucible",
+        "typeLine": "Artifact",
+        "manaCost": "{7}",
+        "oracleText": "Permanents you control have ward {2}.\nAt the beginning of your end step, mill two cards, then exile a nonland card at random from your graveyard. Copy it. You may cast the copy without paying its mana cost. (A copy of a permanent spell becomes a token.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"createCardCopy\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-capricious-hellraiser-chosen-among-exiled-copy",
+      "request": {
+        "cardName": "Capricious Hellraiser",
+        "typeLine": "Creature — Phyrexian Dragon",
+        "manaCost": "{3}{R}{R}{R}",
+        "oracleText": "This spell costs {3} less to cast if you have nine or more cards in your graveyard.\nFlying\nWhen this creature enters, exile three cards at random from your graveyard. Choose a noncreature, nonland card from among them and copy it. You may cast the copy without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"createCardCopy\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exiled-card-copied-twice-cast-any-number",
+      "request": {
+        "cardName": "Twin Echo Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of your upkeep, exile a sorcery card at random from your graveyard. Copy it twice. You may cast any number of the copies without paying their mana costs.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"createCardCopy\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"castAnyNumber\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copy-of-a-hand-card-has-no-exile-copy",
+      "request": {
+        "cardName": "Reversal of Fortune",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "Target opponent reveals their hand. You may copy an instant or sorcery card in it. If you do, you may cast the copy without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copy-of-a-card-returned-to-hand",
+      "request": {
+        "cardName": "Hand Copy Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Return target instant card from your graveyard to your hand. Copy it. You may cast the copy without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copy-target-card-without-cast-is-no-stack-copy",
+      "request": {
+        "cardName": "Target Card Copy Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Copy target instant card in a graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-the-copy-without-a-copy-producer",
+      "request": {
+        "cardName": "Orphan Copy Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "You may cast the copy without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ether-well-instead-branch-reads-declared-target",
+      "request": {
+        "cardName": "Ether Well",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}",
+        "oracleText": "Put target creature on top of its owner's library. If that creature is red, you may put it on the bottom of its owner's library instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"position\":\"bottom\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sweep-away-optional-instead-branch-reads-declared-target",
+      "request": {
+        "cardName": "Sweep Away",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Return target creature to its owner's hand. If that creature is attacking, you may put it on top of its owner's library instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-optional-instead-branch-reads-declared-target-bottom",
+      "request": {
+        "cardName": "Nested Target Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Return target creature to its owner's hand. If that creature is blue, you may put it on the bottom of its owner's library instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"position\":\"bottom\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-haunting-voyage-instead-branch-shares-battlefield-entry",
+      "request": {
+        "cardName": "Haunting Voyage",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{B}{B}",
+        "oracleText": "Choose a creature type. Return up to two creature cards of that type from your graveyard to the battlefield. If this spell was foretold, return all creature cards of that type from your graveyard to the battlefield instead.\nForetell {5}{B}{B} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-condition-instead-branch-shares-battlefield-entry",
+      "request": {
+        "cardName": "Branch Entry Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Return up to two creature cards from your graveyard to the battlefield. If you control a Zombie, return all creature cards from your graveyard to the battlefield instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-unconditional-perpetual-subject-names-declared-card",
+      "request": {
+        "cardName": "Perpetual Target Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Return target creature card from your graveyard to your hand. It perpetually gets +1/+0.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"perpetual"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tezzerets-touch-attached-departure-event-card",
+      "request": {
+        "cardName": "Tezzeret's Touch",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{U}{B}",
+        "oracleText": "Enchant artifact\nEnchanted artifact is a creature with base power and toughness 5/5 in addition to its other types.\nWhen enchanted artifact is put into a graveyard, return that card to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringCard\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-attached-departure-event-card-exiled",
+      "request": {
+        "cardName": "Departure Probe",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}",
+        "oracleText": "Enchant creature\nWhen enchanted creature is put into a graveyard, exile that card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringCard\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-bag-of-devouring-sacrificed-event-card",
+      "request": {
+        "cardName": "Bag of Devouring",
+        "typeLine": "Artifact",
+        "manaCost": "{B}",
+        "oracleText": "Whenever you sacrifice another nontoken artifact or creature, exile it.\n{2}, {T}, Sacrifice another artifact or creature: Draw a card.\n{3}, {T}, Sacrifice this artifact: Roll a d10. Return up to X cards from among cards exiled with this artifact to their owners' hands, where X is the result.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringCard\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-effluence-devourer-sacrificed-event-card-perpetual",
+      "request": {
+        "cardName": "Effluence Devourer",
+        "typeLine": "Creature — Crocodile",
+        "manaCost": "{B}{R}{G}",
+        "oracleText": "Whenever you sacrifice Effluence Devourer or another creature, it perpetually gains \"{2}, Exile this card from your graveyard: Create an X/X green Ooze creature token, where X is this card's power. Activate only as a sorcery.\"\nBlitz {B}{R}{G} (If you cast this spell for its blitz cost, it gains haste and \"When this creature dies, draw a card.\" Sacrifice it at the beginning of the next end step.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringCard\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-sacrificed-event-card-returned-to-hand",
+      "request": {
+        "cardName": "Sacrifice Return Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you sacrifice another creature, return it to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringCard\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-one-or-more-sacrificed-has-no-single-event-card",
+      "request": {
+        "cardName": "Plural Sacrifice Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you sacrifice one or more creatures, exile it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
