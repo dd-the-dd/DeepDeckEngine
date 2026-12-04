@@ -317,7 +317,7 @@ impl GameEngine {
             );
         }
         self.check_command_zone_state_based_actions();
-        self.check_life_totals_with_provider(provider.as_deref_mut())?;
+        self.check_life_totals_with_provider(provider)?;
         if self.state.outcome.is_none() {
             self.enqueue_state_triggers();
         }

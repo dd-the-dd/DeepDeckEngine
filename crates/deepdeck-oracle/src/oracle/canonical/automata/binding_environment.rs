@@ -2478,6 +2478,8 @@ impl BindingEnvironment {
             damage_source: None,
             declared_damage_source: None,
             sibling_target_slot: false,
+            source_relocation: None,
+            branch_moved_object: None,
         }
     }
 }

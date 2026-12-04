@@ -2935,7 +2935,7 @@ pub(in crate::oracle::canonical) use performer::{
     controller_reference_failure, damage_source_controller_at, object_relation_declaration_starts,
     performer_description, performer_modality, permission_sentence_end,
     person_shifted_permission_tokens, person_shifted_tokens, recognize_declaring_performer,
-    recognize_object_relation_declaration, recognize_performer,
+    recognize_object_relation_declaration, recognize_performer, same_controller_set_player,
 };
 pub(in crate::oracle::canonical) use referenced_permanent_action::{
     OwnerLibraryPlacement, ReferencedPermanentAction, ReferencedPermanentActionAttempt,
