@@ -1040,7 +1040,7 @@ fn read_occurrence_alternatives(
             Err(failure) => reading.reject(cursor, failure),
         }
     }
-    let local_readers: [LocalReader; 6] = [
+    let local_readers: [LocalReader; 7] = [
         recognize_source_attacked_event,
         recognize_combat_damage_to_player_event,
         // `SOURCE is dealt N or more damage`: the bounded total, before the
@@ -1048,6 +1048,9 @@ fn read_occurrence_alternatives(
         super::recognize_source_bounded_dealt_damage_event,
         recognize_source_dealt_damage_event,
         super::recognize_last_counter_removed_event,
+        // `a time counter is removed from SOURCE`, `one or more COUNTERS are
+        // removed from SOURCE` (CR 122.1, 603.2c).
+        super::recognize_counter_removal_event,
         // `a source you control deals damage ...` (CR 120.1).
         super::recognize_damage_source_event,
     ];

@@ -638,7 +638,7 @@ impl GameEngine {
                         Some(instance_id.clone()),
                         json!({ "counter": counter, "count": count, "remaining": remaining }),
                     );
-                    self.enqueue_counter_removed_triggers(&object, zone, counter, remaining);
+                    self.enqueue_counter_removed_triggers(&object, zone, counter, count, remaining);
                 }
                 if let Some(binding) = effect["bind"].as_str() {
                     bindings.insert(
@@ -1289,7 +1289,13 @@ impl GameEngine {
                 Some(instance_id.clone()),
                 json!({ "counter": counter, "count": count, "remaining": remaining }),
             );
-            self.enqueue_counter_removed_triggers(&object, "battlefield", &counter, remaining);
+            self.enqueue_counter_removed_triggers(
+                &object,
+                "battlefield",
+                &counter,
+                count,
+                remaining,
+            );
             changed.push(instance_id);
         }
         if let Some(binding) = effect["bind"].as_str() {

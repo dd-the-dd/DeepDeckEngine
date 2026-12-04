@@ -454,3 +454,67 @@ fn a_bare_activation_observer_sees_a_mana_ability_of_its_query() {
     engine.enqueue_mana_ability_activated_triggers(&their_elf, &["{G}".to_string()]);
     assert_eq!(triggered(&engine).len(), 1);
 }
+
+#[test]
+fn a_gain_or_lose_life_union_observes_each_kind_for_its_player_only() {
+    let mut engine = engine();
+    let mine = json!({ "kind": "controllerOf", "object": { "kind": "self" } });
+    add(
+        &mut engine,
+        0,
+        "witness",
+        "Creature",
+        vec![draw_rule(json!({
+            "kind": "oneOf",
+            "events": [
+                { "kind": "lifeGained", "player": mine },
+                { "kind": "lifeLost", "player": mine },
+            ],
+        }))],
+    );
+    engine.enqueue_life_gained_triggers("player-0", 2);
+    assert_eq!(triggered(&engine).len(), 1);
+    engine.enqueue_life_lost_triggers("player-0", 1);
+    assert_eq!(triggered(&engine).len(), 2);
+    engine.enqueue_life_gained_triggers("player-1", 2);
+    engine.enqueue_life_lost_triggers("player-1", 2);
+    assert_eq!(
+        triggered(&engine).len(),
+        2,
+        "an opponent's life change is not mine"
+    );
+}
+
+#[test]
+fn counter_removal_counts_each_counter_one_batch_or_the_last_one() {
+    let cases = [
+        // (event extras, removed, remaining, expected triggers)
+        (json!({}), 2, 1, 2),
+        (json!({ "aggregation": "oneOrMore" }), 2, 1, 1),
+        (json!({ "aggregation": "oneOrMore" }), 0, 3, 0),
+        (json!({ "last": true }), 1, 1, 0),
+        (json!({ "last": true }), 1, 0, 1),
+    ];
+    for (extras, removed, remaining, expected) in cases {
+        let mut engine = engine();
+        let mut event =
+            json!({ "kind": "counterRemoved", "object": { "kind": "self" }, "counter": "time" });
+        for (key, value) in extras.as_object().unwrap() {
+            event[key] = value.clone();
+        }
+        let mut rule = draw_rule(event);
+        rule["triggerZone"] = json!("exile");
+        let card = card_instance("player-0", &definition("rift", "Creature", vec![rule]), 0);
+        engine.state.players[0].exile.push(card.clone());
+        engine.enqueue_counter_removed_triggers(&card, "exile", "time", removed, remaining);
+        assert_eq!(
+            triggered(&engine).len(),
+            expected,
+            "{extras} {removed}/{remaining}"
+        );
+        // The same removal observed from the battlefield is not this rule's zone.
+        engine.enqueue_counter_removed_triggers(&card, "battlefield", "time", removed, remaining);
+        engine.enqueue_counter_removed_triggers(&card, "exile", "stun", removed, remaining);
+        assert_eq!(triggered(&engine).len(), expected);
+    }
+}

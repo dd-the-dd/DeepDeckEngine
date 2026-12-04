@@ -455,11 +455,20 @@ impl TriggerZone {
             // commander in the command zone (eminence) observe step
             // beginnings (`enqueue_step_triggers`) and every card-zone
             // publication (`engine::card_zone_observers`).
-            Self::Exile | Self::CommandZoneOrBattlefield => step_or_card_zone_observed(event),
+            // An exiled card also observes the removal of its own counters
+            // (`enqueue_counter_removed_triggers`, the suspend publication).
+            Self::Exile => step_or_card_zone_observed(event) || source_counter_removal(event),
+            Self::CommandZoneOrBattlefield => step_or_card_zone_observed(event),
             Self::Hand => false,
             Self::Command => command_zone_observes(event),
         }
     }
+}
+
+/// Whether a lowered event is the removal of the source's own counters
+/// (CR 122.1), published for the source in exile as on the battlefield.
+fn source_counter_removal(event: &Value) -> bool {
+    event["kind"].as_str() == Some("counterRemoved") && event["object"] == self_ref()
 }
 
 /// Lowered event kinds published only for face-up command-zone cards by
@@ -644,6 +653,7 @@ fn event_names_source(event: &GenericTriggerEventNode) -> bool {
                 | LocalTriggerEventNode::SourceAttacked { .. }
                 | LocalTriggerEventNode::SourceCycled { .. }
                 | LocalTriggerEventNode::LastCounterRemoved { .. }
+                | LocalTriggerEventNode::CounterRemoved { .. }
                 | LocalTriggerEventNode::SourceDealtDamage { .. }
         ),
         GenericTriggerEventNode::Conditioned { event, .. } => event_names_source(event),

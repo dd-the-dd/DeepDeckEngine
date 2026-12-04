@@ -1,0 +1,324 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "trigger-event-slots-player-verbs-batch24",
+  "cases": [
+    {
+      "id": "wax-wane-witness-exact-gain-or-lose-life-union",
+      "request": {
+        "cardName": "Wax-Wane Witness",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{3}{W}",
+        "oracleText": "Flying, vigilance\nWhenever you gain or lose life during your turn, this creature gets +1/+0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"oneOf\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"lifeGained\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"lifeLost\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "moonstone-harbinger-exact-gain-or-lose-life-union-once-each-turn",
+      "request": {
+        "cardName": "Moonstone Harbinger",
+        "typeLine": "Creature — Bat Warrior",
+        "manaCost": "{2}{B}",
+        "oracleText": "Flying\nWhenever you gain or lose life during your turn, Bats you control get +1/+0 and gain deathtouch until end of turn. This ability triggers only once each turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"lifeGained\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"lifeLost\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-lose-or-gain-life-reversed-order-opponent-actor",
+      "request": {
+        "cardName": "Ledger Probe",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{B}",
+        "oracleText": "Whenever an opponent loses or gains life, you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"lifeGained\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"lifeLost\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "riftmarked-knight-exact-last-counter-removed-while-exiled",
+      "request": {
+        "cardName": "Riftmarked Knight",
+        "typeLine": "Creature — Human Rebel Knight",
+        "manaCost": "{1}{W}{W}",
+        "oracleText": "Protection from black; flanking\nSuspend 3—{1}{W}{W}\nWhen the last time counter is removed from this card while it's exiled, create a 2/2 black Knight creature token with flanking, protection from white, and haste.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"counterRemoved\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"exile\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "veiling-oddity-exact-last-counter-removed-while-exiled",
+      "request": {
+        "cardName": "Veiling Oddity",
+        "typeLine": "Creature — Illusion",
+        "manaCost": "{3}{U}",
+        "oracleText": "Suspend 4—{1}{U}\nWhen the last time counter is removed from this card while it's exiled, creatures can't be blocked this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"counterRemoved\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"exile\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-time-counter-removed-while-exiled",
+      "request": {
+        "cardName": "Hourglass Probe",
+        "typeLine": "Creature — Dinosaur",
+        "manaCost": "{2}{R}",
+        "oracleText": "Suspend 3—{R}\nWhenever a time counter is removed from this card while it's exiled, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"counterRemoved\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"exile\""
+          },
+          {
+            "pointer": "",
+            "notContains": "\"oneOrMore\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-code-combination-one-or-more-counters-removed-battlefield-scry",
+      "request": {
+        "cardName": "Shedding Probe",
+        "typeLine": "Creature — Hydra",
+        "manaCost": "{X}{G}",
+        "oracleText": "Whenever one or more +1/+1 counters are removed from this creature, scry 1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"counterRemoved\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"oneOrMore\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-player-speaks-has-no-event-verb",
+      "request": {
+        "cardName": "Speech Probe",
+        "typeLine": "Creature — Human",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever a player speaks, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-counter-of-any-kind-removed-is-an-engine-gap",
+      "request": {
+        "cardName": "Any Counter Probe",
+        "typeLine": "Creature — Ooze",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever a counter is removed from this creature, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "trigger.event.engine-gap"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-counter-removed-from-a-target-is-not-a-source-event",
+      "request": {
+        "cardName": "Target Counter Probe",
+        "typeLine": "Creature — Ooze",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever a time counter is removed from target creature, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-gain-or-gain-life-repeats-a-lemma",
+      "request": {
+        "cardName": "Repeat Probe",
+        "typeLine": "Creature — Cleric",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever you gain or gain life, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-creature-dealt-damage-by-without-source-query",
+      "request": {
+        "cardName": "Damage Probe",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever a creature dealt damage by dies, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-your-next-upkeep-outside-a-delayed-frame",
+      "request": {
+        "cardName": "Upkeep Probe",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{1}{U}",
+        "oracleText": "At the beginning of your next upkeep, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
