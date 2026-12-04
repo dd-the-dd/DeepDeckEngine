@@ -542,6 +542,11 @@ pub(in crate::oracle::canonical) fn lower_local_activation_cost(
             "kind": "exert",
             "object": self_ref(),
         }),
+        // CR 107.6: the untap symbol untaps the source as a cost.
+        LocalActivationCostNode::UntapSelf => json!({
+            "kind": "untap",
+            "object": self_ref(),
+        }),
         // One cost over every card of the declared choice (CR 401.4).
         LocalActivationCostNode::PutCardsInLibrary(cost) => json!({
             "kind": "chosenObjectsCost",

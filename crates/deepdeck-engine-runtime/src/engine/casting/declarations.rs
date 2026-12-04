@@ -13,8 +13,9 @@ impl GameEngine {
     ) -> Option<Vec<CastingDeclaration>> {
         match value_kind(cost) {
             Some("compositeCost") => {
+                let parts = cost["costs"].as_array()?;
                 let mut expanded = assignments;
-                for (index, part) in cost["costs"].as_array()?.iter().enumerate() {
+                for (index, part) in parts.iter().enumerate() {
                     expanded = self.declarations_for_keyword_cost(
                         expanded,
                         part,
@@ -22,6 +23,21 @@ impl GameEngine {
                         &format!("{target_id}{index}"),
                     )?;
                 }
+                // CR 601.2h: the parts of one cost choose distinct objects
+                // (`Sacrifice three creatures`): no object pays two parts.
+                let part_ids = (0..parts.len())
+                    .map(|index| format!("{target_id}{index}"))
+                    .collect::<Vec<_>>();
+                expanded.retain(|assignment| {
+                    let chosen = part_ids
+                        .iter()
+                        .filter_map(|id| assignment.targets.get(id))
+                        .collect::<Vec<_>>();
+                    chosen
+                        .iter()
+                        .enumerate()
+                        .all(|(index, target)| !chosen[..index].contains(target))
+                });
                 Some(expanded)
             }
             Some("payMana") => Some(assignments),

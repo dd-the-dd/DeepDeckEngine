@@ -26,9 +26,16 @@ pub(in crate::oracle::canonical) fn parse_promoted_flashback(
     cursor.require(
         matches!(
             cost["kind"].as_str(),
-            Some("payMana" | "payLife" | "sacrificePermanent" | "discardCard" | "compositeCost")
+            Some(
+                "payMana"
+                    | "payLife"
+                    | "sacrificePermanent"
+                    | "discardCard"
+                    | "tap"
+                    | "compositeCost"
+            )
         ),
-        "a Flashback payment the graveyard-cast runtime pays alone: mana, life, a sacrifice or a discard",
+        "a Flashback payment the graveyard-cast runtime pays alone: mana, life, a sacrifice, a discard or a tap",
     )?;
     Ok(draft(
         json!({"kind":"keywordAbility", "source":self_ref(),

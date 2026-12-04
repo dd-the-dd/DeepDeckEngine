@@ -43,21 +43,29 @@ pub(in crate::oracle::canonical) fn parse_promoted_mana_equip(
 ) -> MachineResult<CanonicalRuleDraft> {
     let mut cursor = OracleTokenCursor::new("keyword-equip", input.tokens);
     let equip = recognize_mana_equip(&mut cursor)?;
-    // The attach runtime pays a mana cost or one sacrificed permanent; any
-    // other printed payment fails here instead of being accepted unpaid.
+    // The attach runtime pays one mana cost and the keyword-cost payments
+    // (life, chosen permanents sacrificed or tapped, chosen cards discarded)
+    // of the shared lowering; any other printed payment fails here instead
+    // of being accepted unpaid. `N` chosen objects are `N` parts.
     cursor.enter("keyword.equip.cost-support");
-    let [payment] = equip.costs.costs.as_slice() else {
-        return Err(cursor.fail(
-            "one Equip payment the attach runtime pays: a mana cost or one sacrificed permanent",
-        ));
-    };
-    let cost = lower_keyword_cost_payment(&cursor, payment)?;
+    let mut costs = Vec::new();
+    for payment in &equip.costs.costs {
+        costs.extend(lower_keyword_cost_parts(&cursor, payment)?);
+    }
     cursor.require(
-        matches!(
-            cost["kind"].as_str(),
-            Some("payMana" | "sacrificePermanent")
-        ),
-        "one Equip payment the attach runtime pays: a mana cost or one sacrificed permanent",
+        !costs.is_empty()
+            && costs
+                .iter()
+                .filter(|cost| cost["kind"].as_str() == Some("payMana"))
+                .count()
+                <= 1
+            && costs.iter().all(|cost| {
+                matches!(
+                    cost["kind"].as_str(),
+                    Some("payMana" | "payLife" | "sacrificePermanent" | "discardCard" | "tap")
+                )
+            }),
+        "Equip payments the attach runtime pays: at most one mana cost, life, and chosen permanents or cards",
     )?;
     let trace = cursor
         .transitions()
@@ -68,7 +76,7 @@ pub(in crate::oracle::canonical) fn parse_promoted_mana_equip(
 
     let mut ability = json!({
         "kind": "equip",
-        "costs": [cost],
+        "costs": costs,
     });
     if let Some(quality) = &equip.quality {
         ability["where"] = lower_permanent_object_predicate(&ObjectPredicate::Intersection(vec![

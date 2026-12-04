@@ -203,6 +203,20 @@ impl GameEngine {
                 && !self.activates_as_though_haste(permanent))
     }
 
+    /// CR 107.6, 302.6: `{Q}` needs a tapped source, and a creature's
+    /// ability with the untap symbol obeys the same continuous-control rule
+    /// as one with the tap symbol (haste lifts it).
+    pub(in crate::engine) fn permanent_cannot_pay_untap_symbol(
+        &self,
+        permanent: &CardInstance,
+    ) -> bool {
+        !permanent.tapped
+            || (permanent.summoning_sick
+                && self.permanent_is_creature(permanent)
+                && !self.permanent_has_effective_keyword(permanent, "haste")
+                && !self.activates_as_though_haste(permanent))
+    }
+
     pub(in crate::engine) fn ring_bearer_level(&self, permanent: &CardInstance) -> i64 {
         self.state
             .rule_modifiers

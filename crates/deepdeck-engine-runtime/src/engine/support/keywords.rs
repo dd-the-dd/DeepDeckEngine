@@ -315,7 +315,7 @@ pub(in crate::engine) fn flashback_ability_supported(value: &Value) -> bool {
     value_kind(value) == Some("flashback")
         && (matches!(
             value_kind(&value["cost"]),
-            Some("payMana" | "payLife" | "sacrificePermanent" | "discardCard")
+            Some("payMana" | "payLife" | "sacrificePermanent" | "discardCard" | "tap")
         ) && cost_supported(&value["cost"])
             || value_kind(&value["cost"]) == Some("compositeCost")
                 && value["cost"]["costs"].as_array().is_some_and(|costs| {

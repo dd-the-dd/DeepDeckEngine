@@ -267,6 +267,18 @@ impl GameEngine {
                 if has_tap_cost && self.permanent_cannot_pay_tap_symbol(permanent) {
                     continue;
                 }
+                // CR 107.6: `{Q}` needs the source tapped.
+                let has_untap_cost = rule["costs"].as_array().into_iter().flatten().any(|cost| {
+                    value_kind(cost) == Some("untap")
+                        && matches!(value_kind(&cost["object"]), Some("self" | "abilitySource"))
+                });
+                if has_untap_cost
+                    && (self.permanent_cannot_pay_untap_symbol(permanent)
+                        || self.static_untap_prohibited(permanent)
+                        || permanent.counters.get("stun").copied().unwrap_or(0) > 0)
+                {
+                    continue;
+                }
                 let life_cost = rule["costs"]
                     .as_array()
                     .into_iter()
