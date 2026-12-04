@@ -117,8 +117,13 @@ fn supports_known_effect(effect: &Value) -> bool {
                     )
                 })
         }
+        // CR 707.12: one copy of one card (`card`) or of each card of an
+        // object set (`cards`), each created in exile, where the copied
+        // cards are.
         Some("createCardCopy") => {
-            target_reference_supported(&effect["card"])
+            (effect.get("card").is_some() != effect.get("cards").is_some())
+                && effect.get("card").is_none_or(target_reference_supported)
+                && effect.get("cards").is_none_or(object_expression_supported)
                 && effect["fromZone"].as_str() == Some("exile")
                 && player_reference_supported(&effect["player"])
                 && effect["to"].as_str() == Some("exile")
@@ -346,63 +351,77 @@ impl GameEngine {
     ) -> Result<(), EngineError> {
         match value_kind(effect) {
             Some("createCardCopy") => {
-                let Some(TargetRef::Card { instance_id }) =
-                    self.resolve_target(&effect["card"], stack_object, bindings)
-                else {
-                    return Ok(());
+                // The copied cards, in effect order; only a card still in
+                // exile is copied (CR 400.7, 707.12).
+                let copied_ids = if effect.get("cards").is_some() {
+                    self.resolve_runtime_object_ids(
+                        &effect["cards"],
+                        stack_object,
+                        bindings,
+                        decisions,
+                    )
+                    .unwrap_or_default()
+                } else {
+                    match self.resolve_target(&effect["card"], stack_object, bindings) {
+                        Some(TargetRef::Card { instance_id }) => vec![instance_id],
+                        _ => Vec::new(),
+                    }
                 };
-                let Some(original) = self
-                    .state
-                    .players
+                let originals = copied_ids
                     .iter()
-                    .flat_map(|player| player.exile.iter())
-                    .find(|card| card.instance_id == instance_id)
-                    .cloned()
-                else {
-                    return Ok(());
-                };
+                    .filter_map(|instance_id| {
+                        self.state
+                            .players
+                            .iter()
+                            .flat_map(|player| player.exile.iter())
+                            .find(|card| &card.instance_id == instance_id)
+                            .cloned()
+                    })
+                    .collect::<Vec<_>>();
                 let Some(player_id) =
                     self.resolve_player(&effect["player"], stack_object, bindings)
                 else {
                     return Ok(());
                 };
                 let player_index = self.player_index(&player_id)?;
-                self.copy_sequence += 1;
-                let copy_id = format!("copy:card:{}:{}", original.instance_id, self.copy_sequence);
-                let mut copy = CardInstance {
-                    instance_id: copy_id.clone(),
-                    definition: original.definition,
-                    printed_definition: None,
-                    owner: player_id.clone(),
-                    controller: player_id.clone(),
-                    tapped: false,
-                    summoning_sick: false,
-                    damage_marked: 0,
-                    power_modifier: 0,
-                    toughness_modifier: 0,
-                    counters: BTreeMap::new(),
-                    flags: BTreeMap::from([("isSpellCopy".to_string(), true)]),
-                    battle_protector: None,
-                    attached_to: None,
-                };
-                self.admit_new_card_carrier(&mut copy)?;
-                self.state.players[player_index].exile.push(copy);
-                if let Some(binding_id) = effect["bind"].as_str() {
-                    bindings.insert(
-                        binding_id.to_string(),
-                        RuntimeBinding::Objects(vec![copy_id.clone()]),
+                let mut copy_ids = Vec::with_capacity(originals.len());
+                for original in originals {
+                    self.copy_sequence += 1;
+                    let copy_id =
+                        format!("copy:card:{}:{}", original.instance_id, self.copy_sequence);
+                    let mut copy = CardInstance {
+                        instance_id: copy_id.clone(),
+                        definition: original.definition,
+                        printed_definition: None,
+                        owner: player_id.clone(),
+                        controller: player_id.clone(),
+                        tapped: false,
+                        summoning_sick: false,
+                        damage_marked: 0,
+                        power_modifier: 0,
+                        toughness_modifier: 0,
+                        counters: BTreeMap::new(),
+                        flags: BTreeMap::from([("isSpellCopy".to_string(), true)]),
+                        battle_protector: None,
+                        attached_to: None,
+                    };
+                    self.admit_new_card_carrier(&mut copy)?;
+                    self.state.players[player_index].exile.push(copy);
+                    self.record_event(
+                        "cardCopyCreated",
+                        Some(player_id.clone()),
+                        Some(copy_id.clone()),
+                        json!({
+                            "copiedCardInstanceId": original.instance_id,
+                            "sourceCardInstanceId": stack_object.card.instance_id,
+                            "zone": "exile",
+                        }),
                     );
+                    copy_ids.push(copy_id);
                 }
-                self.record_event(
-                    "cardCopyCreated",
-                    Some(player_id),
-                    Some(copy_id.clone()),
-                    json!({
-                        "copiedCardInstanceId": instance_id,
-                        "sourceCardInstanceId": stack_object.card.instance_id,
-                        "zone": "exile",
-                    }),
-                );
+                if let Some(binding_id) = effect["bind"].as_str() {
+                    bindings.insert(binding_id.to_string(), RuntimeBinding::Objects(copy_ids));
+                }
             }
             Some("ceaseToExist") => {
                 let copy_ids = self
