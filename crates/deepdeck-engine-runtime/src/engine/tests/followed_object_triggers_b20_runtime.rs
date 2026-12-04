@@ -293,3 +293,44 @@ fn followed_object_lifetimes_are_validated() {
         Some("delayedCapture9_9"),
     ));
 }
+
+/// `Until your next upkeep,` (CR 503.1): the created rule still applies in
+/// the untap step of its controller's next turn and ends as that upkeep
+/// begins.
+#[test]
+fn an_until_next_upkeep_lifetime_ends_as_that_upkeep_begins() {
+    let rule = parsed_rule(
+        "Test Upkeep Watch",
+        "Instant",
+        "Tap target creature. Until your next upkeep, whenever that creature attacks, draw a card.",
+    );
+    let (install, _) = followed_install(&rule);
+    assert_eq!(
+        install["duration"]["kind"], "untilNextUpkeep",
+        "{install:#}"
+    );
+    let mut engine = two_allies();
+    install_followed(&mut engine, &rule, "followed-ally");
+    let modifier = engine
+        .state
+        .rule_modifiers
+        .iter()
+        .find(|modifier| value_kind(modifier) == Some("effectCreatedTrigger"))
+        .cloned()
+        .expect("the created trigger");
+    let next_turn = engine
+        .next_turn_number_for_player("player-0")
+        .expect("player-0 takes another turn");
+    assert_eq!(modifier["endsAtUpkeepOfTurn"], json!(next_turn));
+
+    engine.state.turn_number = next_turn - 1;
+    assert!(engine.created_rule_active(&modifier), "the turns before");
+    engine.state.turn_number = next_turn;
+    engine.state.step = GameStep::Untap;
+    assert!(
+        engine.created_rule_active(&modifier),
+        "that turn's untap step"
+    );
+    engine.state.step = GameStep::Upkeep;
+    assert!(!engine.created_rule_active(&modifier), "that upkeep");
+}

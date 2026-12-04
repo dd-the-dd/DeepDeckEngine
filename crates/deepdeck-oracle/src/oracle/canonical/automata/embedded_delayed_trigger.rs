@@ -22,6 +22,7 @@
 //!                 with the followed object in the subject role
 //! Lifetime     := "this" "turn"     -- unwritten: no stated duration (603.7c)
 //! PreposedLifetime := "until" "end" "of" "turn" | "until" "your" "next" "turn"
+//!                   | "until" ["the" "beginning" "of"] "your" "next" "upkeep"
 //! ```
 //!
 //! The enclosing effect sequence owns the action range the rule governs
@@ -164,6 +165,10 @@ pub(in crate::oracle::canonical) enum CreatedRuleLifetime {
     /// while the game lasts (CR 611.2a). Only consumers whose runtime keeps
     /// such a rule accept it; every other one fails explicitly.
     RestOfGame,
+    /// `until [the beginning of] your next upkeep` (CR 503.1, 611.2b): it
+    /// ends as the controller's next upkeep begins, after that turn's untap
+    /// step.
+    UntilYourNextUpkeep,
     /// No stated duration (CR 603.7c): a `when` trigger lasts until it
     /// triggers once, and a trigger over a followed object can trigger only
     /// while that object is the same object (CR 400.7). Each consumer
@@ -301,6 +306,12 @@ pub(in crate::oracle::canonical) fn recognize_created_rule_lifetime(
         super::recognize_rest_of_game(cursor)?;
         return Ok(CreatedRuleLifetime::RestOfGame);
     }
+    // The upkeep boundary is the shared permission-window reader's
+    // (`card_action.rs`).
+    if super::next_upkeep_window_starts(cursor) {
+        super::recognize_next_upkeep_window(cursor)?;
+        return Ok(CreatedRuleLifetime::UntilYourNextUpkeep);
+    }
     let duration = super::duration::recognize_effect_duration(cursor)?;
     cursor.enter("created-rule.lifetime");
     match duration {
@@ -309,7 +320,7 @@ pub(in crate::oracle::canonical) fn recognize_created_rule_lifetime(
             player: super::LocalPlayerReference::Controller,
         } => Ok(CreatedRuleLifetime::UntilYourNextTurn),
         _ => Err(cursor.fail(
-            "a created-rule lifetime: `this turn`, `until end of turn`, `until your next turn` or `for the rest of the game`",
+            "a created-rule lifetime: `this turn`, `until end of turn`, `until your next turn|upkeep` or `for the rest of the game`",
         )),
     }
 }

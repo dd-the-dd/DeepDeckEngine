@@ -927,6 +927,9 @@ fn lower_created_event_trigger(
         CreatedRuleLifetime::UntilYourNextTurn => {
             json!({"kind": "untilNextTurn", "player": controller()})
         }
+        CreatedRuleLifetime::UntilYourNextUpkeep => {
+            json!({"kind": "untilNextUpkeep", "player": controller()})
+        }
         // The runtime decides whether a created trigger may last that long.
         CreatedRuleLifetime::RestOfGame => json!({"kind": "restOfGame"}),
         // No stated duration (CR 603.7c): a trigger over a followed object

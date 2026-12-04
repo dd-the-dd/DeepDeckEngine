@@ -182,6 +182,7 @@ fn created_trigger_lifetime_supported(effect: &Value) -> bool {
         .is_none_or(|_| followed_object_captured(effect))
         && match value_kind(duration) {
             Some("whileFollowedObject") => effect.get(FOLLOWED_OBJECT).is_some(),
+            Some("untilNextUpkeep") => player_reference_supported(&duration["player"]),
             Some("untilTriggered") => effect["oneShot"] == json!(true),
             Some("restOfGame") => false,
             _ => lifetime_supported(duration),
@@ -282,6 +283,12 @@ impl GameEngine {
                 .resolve_player(&duration["player"], stack_object, bindings)
                 .and_then(|player_id| self.next_turn_number_for_player(&player_id))
                 .map_or_else(|| json!({}), |last| json!({ "expiresAfterTurn": last })),
+            // It ends as that player's next upkeep begins (CR 503.1), after
+            // the untap step of that turn.
+            Some("untilNextUpkeep") => self
+                .resolve_player(&duration["player"], stack_object, bindings)
+                .and_then(|player_id| self.next_turn_number_for_player(&player_id))
+                .map_or_else(|| json!({}), |turn| json!({ "endsAtUpkeepOfTurn": turn })),
             _ => json!({}),
         }
     }
@@ -295,6 +302,9 @@ impl GameEngine {
             && modifier["endsBeforeTurn"]
                 .as_u64()
                 .is_none_or(|end| turn < end)
+            && modifier["endsAtUpkeepOfTurn"]
+                .as_u64()
+                .is_none_or(|end| turn < end || (turn == end && self.state.step == GameStep::Untap))
     }
 
     /// Removes created rules whose lifetime ended.

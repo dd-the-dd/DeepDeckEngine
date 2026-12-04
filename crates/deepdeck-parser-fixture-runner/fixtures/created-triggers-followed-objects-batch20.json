@@ -206,6 +206,45 @@
       }
     },
     {
+      "id": "unused-combination-next-upkeep-lifetime-followed-attacker",
+      "request": {
+        "cardName": "Test Upkeep Watch",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Tap target creature. Until your next upkeep, whenever that creature attacks, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"installCreatedTrigger\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"duration\":{\"kind\":\"untilNextUpkeep\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"declaredAttacker\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"followedObject\":\"delayedCapture"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": "sibling-one-shot-followed-object-without-stated-duration",
       "request": {
         "cardName": "Test Patient Ambush",
@@ -292,6 +331,33 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-next-upkeep-lifetime-over-a-continuous-effect",
+      "request": {
+        "cardName": "Test Fleeting Rally",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Until your next upkeep, creatures you control get +1/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
           }
         ]
       }
