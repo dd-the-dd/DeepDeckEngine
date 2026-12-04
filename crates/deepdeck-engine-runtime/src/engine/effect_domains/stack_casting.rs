@@ -1128,3 +1128,7 @@ mod tests;
 #[cfg(test)]
 #[path = "cast_spell_query_runtime_tests.rs"]
 mod cast_spell_query_runtime_tests;
+
+#[cfg(test)]
+#[path = "hidden_zone_card_actions_runtime_tests.rs"]
+mod hidden_zone_card_actions_runtime_tests;

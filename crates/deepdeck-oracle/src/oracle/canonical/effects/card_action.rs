@@ -2753,6 +2753,7 @@ impl CardCollectionMemory {
                     *owner == LocalPlayerReference::Controller,
                     "a supported explicit library owner",
                 )?;
+                require_lowerable_stop_predicate(cursor, predicate, declarations)?;
                 let id = fresh("exiledUntil", &mut self.next_view);
                 self.allocated_ids.insert(id.clone());
                 let hit = fresh("exiledUntilMatch", &mut self.next_view);
@@ -2784,10 +2785,12 @@ impl CardCollectionMemory {
                 owner,
                 verb: CardCollectionVerb::Revealed,
             } => {
+                cursor.enter("lower.card-action.reveal-until");
                 cursor.require(
                     *owner == LocalPlayerReference::Controller,
                     "a supported explicit library owner",
                 )?;
+                require_lowerable_stop_predicate(cursor, predicate, declarations)?;
                 let count_ir = lower_targetless_numeric_expression(quantity, declarations)
                     .map_err(|error| cursor.fail(error.expectation()))?;
                 let maximum = match quantity {
@@ -3725,6 +3728,22 @@ fn lower_cast_graveyard_exile(
 /// Every mana-value comparison of a card predicate has a runtime operand.
 /// The shared predicate lowering omits a comparison it cannot represent,
 /// which would widen the query; this proof makes that an explicit failure.
+/// The stop query of a reveal- or exile-until (CR 701.20a) is evaluated on
+/// each card the action reveals: every numeric operand it compares with
+/// (`with lesser mana value`, `with mana value less than the number of
+/// eyestalk counters on this creature`) must be a declared or bound runtime
+/// value, never a comparison dropped from the stop query.
+fn require_lowerable_stop_predicate(
+    cursor: &mut OracleTokenCursor<'_>,
+    predicate: &ObjectPredicate,
+    declarations: TargetlessDeclarationSupport,
+) -> MachineResult<()> {
+    cursor.enter("lower.card-action.reveal-until.stop-query");
+    validate_object_predicate_numeric_expressions(predicate, declarations)
+        .map_err(|error| cursor.fail(error.expectation()))?;
+    require_lowerable_card_predicate(cursor, predicate)
+}
+
 fn require_lowerable_card_predicate(
     cursor: &OracleTokenCursor<'_>,
     predicate: &ObjectPredicate,
