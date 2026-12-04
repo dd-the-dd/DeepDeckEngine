@@ -36,6 +36,7 @@ fn any_player_ordinal_binds_only_the_unfiltered_casters_turn_history() {
         Some(SpellCastEventOrdinal {
             value: 2,
             basis: SpellCastOrdinalBasis::AllSpellsByCasterThisTurn,
+            scope: SpellCastOrdinalScope::Caster,
         })
     );
     assert_eq!(cursor.peek(), Some("you"));

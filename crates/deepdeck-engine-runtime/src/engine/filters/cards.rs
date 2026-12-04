@@ -131,6 +131,29 @@ pub(in crate::engine) fn spell_cast_event_matches_filter(
         Some("isLegendary") => event.detail["typeLine"]
             .as_str()
             .is_some_and(|type_line| type_line.starts_with("Legendary ")),
+        // CR 107.3: `{X}` in the recorded printed mana cost.
+        Some("manaCostContainsX") => event.detail["manaCost"]
+            .as_str()
+            .is_some_and(|cost| parse_mana_symbols(cost).iter().any(|symbol| symbol == "X")),
+        // CR 105.2: the recorded colors compared with a literal count.
+        Some("compare") if value_kind(&filter["left"]) == Some("colorCountOf") => {
+            let Some(left) = event.detail["colors"].as_array().map(Vec::len) else {
+                return false;
+            };
+            let Some(right) =
+                integer_value(&filter["right"]).and_then(|value| usize::try_from(value).ok())
+            else {
+                return false;
+            };
+            match filter["operator"].as_str() {
+                Some(">=") => left >= right,
+                Some(">") => left > right,
+                Some("<=") => left <= right,
+                Some("<") => left < right,
+                Some("==") => left == right,
+                _ => false,
+            }
+        }
         _ => false,
     }
 }

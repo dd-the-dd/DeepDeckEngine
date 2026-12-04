@@ -1,4 +1,4 @@
-use super::super::{MachineFailure, MachineResult, OracleTokenCursor};
+use super::super::{MachineFailure, MachineResult, OracleTokenCursor, parse_ordinal_word};
 use super::{
     EventActorScope, ObjectKind, ObjectPredicate, SpellCastQueryNode, TriggeringPlayerBinding,
     object_predicate_uses_x, recognize_ordinal_atom, try_recognize_event_actor_scope,
@@ -23,10 +23,20 @@ pub(in crate::oracle::canonical) enum SpellCastOrdinalSupport {
     MatchingSpellOrdinals,
 }
 
+/// Whose spells the ordinal counts (CR 601.2i): the event's caster's own
+/// spells this turn (`your second spell each turn`), or every spell of the
+/// turn whoever cast it (`the fourth spell of a turn is cast`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum SpellCastOrdinalScope {
+    Caster,
+    Turn,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct SpellCastEventOrdinal {
     pub value: i64,
     pub basis: SpellCastOrdinalBasis,
+    pub scope: SpellCastOrdinalScope,
 }
 
 /// One object or player a cast spell targets (CR 115.1, 601.2c).
@@ -73,6 +83,10 @@ pub(in crate::oracle::canonical) enum SpellCastRecordFact {
     /// `FromStartingDeck` of the ability controller, read on the cast card
     /// (`true` when it is from that deck).
     FromStartingDeck(bool),
+    /// `another SPELL` (CR 109.2): the cast card is not the ability source
+    /// itself (a source cast from the command zone does not observe its own
+    /// cast as another spell).
+    OtherThanSource,
 }
 
 /// `that targets [only] T [or T]...`: the spell's targets (CR 115.1).
@@ -95,6 +109,10 @@ pub(in crate::oracle::canonical) struct SpellCastEventNode {
     /// `cast or copy`: the same spell predicate also observes a copy of a
     /// spell (CR 707.10), a distinct event of the same lemma family.
     pub also_copy: bool,
+    /// `cast or cycle SOURCE`: the source card is also observed when its
+    /// controller cycles it (CR 702.29), a distinct event sharing the actor
+    /// and the source object.
+    pub also_cycle: bool,
     /// `that targets …`: a predicate on the spell's targets.
     pub targets: Option<SpellTargetsNode>,
     pub origin: Option<SpellOriginNode>,
@@ -127,6 +145,7 @@ struct SpellCastEventFrame {
     ordinal: Option<SpellCastEventOrdinal>,
     source_spell: bool,
     also_copy: bool,
+    also_cycle: bool,
     targets: Option<SpellTargetsNode>,
     origin: Option<SpellOriginNode>,
     turn: Option<SpellTurnNode>,
@@ -402,7 +421,9 @@ fn read_spell_cast_event_atom(
                 cursor.enter("event.spell-cast.caster");
                 frame.caster = try_recognize_event_actor_scope(cursor)?;
                 if frame.caster.is_none() {
-                    return Ok(None);
+                    // `the fourth spell of a turn is cast`: the passive of
+                    // the same cast event, without a written caster.
+                    return recognize_turn_ordinal_cast(cursor);
                 }
                 SpellCastEventState::Cast
             }
@@ -418,7 +439,18 @@ fn read_spell_cast_event_atom(
                 } else {
                     "casts"
                 })?;
-                if cursor
+                // `cast or cycle SOURCE` (CR 702.29): the cycling event of
+                // the same actor and the same source card.
+                let cycle = if frame.caster == Some(SpellCastEventCaster::Controller) {
+                    "cycle"
+                } else {
+                    "cycles"
+                };
+                if peek_word(cursor, 0, "or") && peek_word(cursor, 1, cycle) {
+                    cursor.enter("event.spell-cast.cycle-union");
+                    cursor.consume_phrase(&["or", cycle])?;
+                    frame.also_cycle = true;
+                } else if cursor
                     .peek()
                     .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))
                     && cursor.peek_ahead(1).is_some_and(|raw| {
@@ -434,11 +466,35 @@ fn read_spell_cast_event_atom(
             }
             SpellCastEventState::Determiner => {
                 cursor.enter("event.spell-cast.object-head");
-                if cursor.peek().is_some_and(|raw| {
+                if frame.also_cycle {
+                    // Only the source card is both cast and cycled.
+                    cursor.enter("event.spell-cast.cycle-union.source");
+                    cursor.require(
+                        frame.caster == Some(SpellCastEventCaster::Controller)
+                            && (super::current_source_name_at(cursor)
+                                || (peek_word(cursor, 0, "this")
+                                    && !peek_word(cursor, 1, "spell"))),
+                        "the source card its owner casts or cycles (`you cast or cycle this card`)",
+                    )?;
+                    let names = cursor.source_names().to_vec();
+                    super::recognize_source_reference(cursor, &names, None)?;
+                    frame.source_spell = true;
+                    frame.query = Some(SpellCastQueryNode {
+                        predicate: ObjectPredicate::ObjectKind(ObjectKind::Spell),
+                        caster: None,
+                    });
+                    SpellCastEventState::Complete
+                } else if cursor.peek().is_some_and(|raw| {
                     raw.eq_ignore_ascii_case("a") || raw.eq_ignore_ascii_case("an")
                 }) {
                     let article = cursor.peek().expect("checked article").to_string();
                     cursor.consume(&article)?;
+                    SpellCastEventState::Query
+                } else if peek_word(cursor, 0, "another") && !frame.also_copy {
+                    // `another SPELL` (CR 109.2): a fact of the cast record,
+                    // the cast card being other than the ability source.
+                    cursor.consume("another")?;
+                    frame.record.push(SpellCastRecordFact::OtherThanSource);
                     SpellCastEventState::Query
                 } else if ((cursor
                     .peek()
@@ -490,6 +546,7 @@ fn read_spell_cast_event_atom(
                 frame.ordinal = Some(SpellCastEventOrdinal {
                     value,
                     basis: SpellCastOrdinalBasis::AllSpellsByCasterThisTurn,
+                    scope: SpellCastOrdinalScope::Caster,
                 });
                 SpellCastEventState::Query
             }
@@ -615,7 +672,10 @@ fn read_spell_cast_event_atom(
                 // `your first spell during each opponent's turn`: the
                 // distributive turn owner already names the counting period
                 // of the ordinal, the turn (CR 500.1).
-                if !(frame.distributive_turn && !peek_word(cursor, 0, "each")) {
+                // `in a turn` names the same period as `each turn`.
+                if peek_word(cursor, 0, "in") {
+                    cursor.consume_phrase(&["in", "a", "turn"])?;
+                } else if !(frame.distributive_turn && !peek_word(cursor, 0, "each")) {
                     cursor.consume_phrase(&["each", "turn"])?;
                 }
                 SpellCastEventState::Complete
@@ -629,6 +689,7 @@ fn read_spell_cast_event_atom(
                     triggering_player: TriggeringPlayerBinding,
                     source_spell: frame.source_spell,
                     also_copy: frame.also_copy,
+                    also_cycle: frame.also_cycle,
                     targets: frame.targets,
                     origin: frame.origin,
                     turn: frame.turn,
@@ -637,6 +698,85 @@ fn read_spell_cast_event_atom(
             }
         };
     }
+}
+
+/// `the ORDINAL [QUERY] spell of a turn is cast` (CR 601.2i): the passive
+/// cast event without a written caster. The ordinal counts every spell of
+/// the turn that satisfies the same spell query, whoever cast it; the
+/// observed spell is that one. `Ok(None)` (nothing consumed) unless the
+/// definite ordinal and the `of a turn` period are written in this clause.
+fn recognize_turn_ordinal_cast(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<SpellCastEventNode>> {
+    let ordinal = peek_word(cursor, 0, "the")
+        .then(|| cursor.peek_ahead(1).and_then(parse_ordinal_word))
+        .flatten();
+    let Some(value) = ordinal else {
+        return Ok(None);
+    };
+    let period = (2..)
+        .map_while(|offset| cursor.peek_ahead(offset).map(|raw| (offset, raw)))
+        .take_while(|(_, raw)| !matches!(*raw, "," | "." | ";"))
+        .map(|(offset, _)| offset)
+        .find(|offset| {
+            ["of", "a", "turn"]
+                .iter()
+                .enumerate()
+                .all(|(index, word)| peek_word(cursor, offset + index, word))
+        });
+    let Some(period) = period else {
+        return Ok(None);
+    };
+    cursor.enter("event.spell-cast.turn-ordinal");
+    cursor.consume("the")?;
+    let raw = cursor.peek().unwrap_or_default().to_string();
+    cursor.consume(&raw)?;
+    cursor.enter("event.spell-cast.ordinal-value");
+    cursor.require(
+        value > 0 && i32::try_from(value).is_ok(),
+        "a positive runtime spell-cast ordinal",
+    )?;
+    cursor.enter("event.spell-cast.turn-ordinal.query");
+    let end = cursor.position() + period - 2;
+    let recognized = cursor.bounded(end, |cursor| {
+        super::recognize_object_noun_query(cursor, super::ObjectQueryContext::SOURCE_BOUND_EVENT)
+    })?;
+    let query = recognized.into_spell_cast_query(cursor)?;
+    cursor.enter("event.spell-cast.turn-ordinal.domain");
+    cursor.require(
+        query.caster.is_none()
+            && query.predicate.is_in_domain(ObjectKind::Spell)
+            && !object_predicate_uses_x(&query.predicate),
+        "an explicit spell-domain query without a caster relation",
+    )?;
+    cursor.enter("event.spell-cast.turn-ordinal.period");
+    cursor.consume_phrase(&["of", "a", "turn"])?;
+    cursor.enter("event.spell-cast.turn-ordinal.passive");
+    cursor.consume("is")?;
+    cursor.consume("cast")?;
+    let basis = if query.predicate == ObjectPredicate::ObjectKind(ObjectKind::Spell) {
+        SpellCastOrdinalBasis::AllSpellsByCasterThisTurn
+    } else {
+        SpellCastOrdinalBasis::MatchingSpellsByCasterThisTurn
+    };
+    cursor.enter("event.spell-cast.complete");
+    Ok(Some(SpellCastEventNode {
+        caster: SpellCastEventCaster::AnyPlayer,
+        query,
+        ordinal: Some(SpellCastEventOrdinal {
+            value,
+            basis,
+            scope: SpellCastOrdinalScope::Turn,
+        }),
+        triggering_player: TriggeringPlayerBinding,
+        source_spell: false,
+        also_copy: false,
+        also_cycle: false,
+        targets: None,
+        origin: None,
+        turn: None,
+        record: Vec::new(),
+    }))
 }
 
 #[cfg(test)]

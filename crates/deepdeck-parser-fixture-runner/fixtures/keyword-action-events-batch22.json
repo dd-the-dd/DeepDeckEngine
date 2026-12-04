@@ -1,0 +1,470 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "keyword-action-events-batch22",
+  "cases": [
+    {
+      "id": "exact-sarkhans-whelp-any-activation-of-a-planeswalker",
+      "request": {
+        "cardName": "Sarkhan's Whelp",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{2}{R}",
+        "oracleText": "Flying\nWhenever you activate an ability of a Sarkhan planeswalker, this creature deals 1 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "abilityActivated"
+              },
+              {
+                "pointer": "/event/includesManaAbilities",
+                "equals": true
+              },
+              {
+                "pointer": "/event/player",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rings-of-brighthearth-intervening-non-mana",
+      "request": {
+        "cardName": "Rings of Brighthearth",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Whenever you activate an ability, if it isn't a mana ability, you may pay {2}. If you do, copy that ability. You may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "nonManaAbilityActivated"
+              },
+              {
+                "pointer": "/event/player",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-opponent-activates-an-ability-of-an-artifact",
+      "request": {
+        "cardName": "Synthetic Artifact Watcher",
+        "typeLine": "Creature — Synthetic",
+        "manaCost": "{2}",
+        "oracleText": "Whenever an opponent activates an ability of an artifact, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "abilityActivated"
+              },
+              {
+                "pointer": "/event/includesManaAbilities",
+                "equals": true
+              },
+              {
+                "pointer": "/event/opponentOfSourceController",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-forbidden-orchard-tap-source-for-mana",
+      "request": {
+        "cardName": "Forbidden Orchard",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}: Add one mana of any color.\nWhenever you tap this land for mana, target opponent creates a 1/1 colorless Spirit creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event",
+                "equals": {
+                  "kind": "manaAbilityActivated",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-tap-this-creature-for-mana",
+      "request": {
+        "cardName": "Synthetic Mana Druid",
+        "typeLine": "Creature — Synthetic",
+        "manaCost": "{1}{G}",
+        "oracleText": "{T}: Add {G}.\nWhenever you tap this creature for mana, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event",
+                "equals": {
+                  "kind": "manaAbilityActivated",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-tap-a-land-for-mana-stays-controlled-permanent-observer",
+      "request": {
+        "cardName": "Synthetic Land Watcher",
+        "typeLine": "Creature — Synthetic",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you tap a land for mana, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "controlledPermanentManaAbilityActivated"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-nullstone-gargoyle-first-noncreature-spell-of-a-turn",
+      "request": {
+        "cardName": "Nullstone Gargoyle",
+        "typeLine": "Artifact Creature — Gargoyle",
+        "manaCost": "{9}",
+        "oracleText": "Flying\nWhenever the first noncreature spell of a turn is cast, counter that spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/event/spellCastOrdinal",
+                "equals": 1
+              },
+              {
+                "pointer": "/event/spellCastOrdinalScope",
+                "equals": "turn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-fourth-spell-of-a-turn",
+      "request": {
+        "cardName": "Synthetic Ordinal Sage",
+        "typeLine": "Creature — Synthetic",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever the fourth spell of a turn is cast, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/event/spellCastOrdinal",
+                "equals": 4
+              },
+              {
+                "pointer": "/event/spellCastOrdinalScope",
+                "equals": "turn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-turn-ordinal-with-caster-relation",
+      "request": {
+        "cardName": "Synthetic Ordinal Miss",
+        "typeLine": "Creature — Synthetic",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever the second spell you control of a turn is cast, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-owlin-spiralmancer-first-x-spell-each-turn",
+      "request": {
+        "cardName": "Owlin Spiralmancer",
+        "typeLine": "Creature — Bird Wizard",
+        "manaCost": "{2}{U}{R}",
+        "oracleText": "Flying\nWhenever you cast your first spell with {X} in its mana cost each turn, you may copy it. You may choose new targets for the copy. (A copy of a permanent spell becomes a token.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/event/spellCastOrdinal",
+                "equals": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-second-multicolored-spell-in-a-turn",
+      "request": {
+        "cardName": "Synthetic Prism Sage",
+        "typeLine": "Creature — Synthetic",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever you cast your second multicolored spell in a turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/event/spellCastOrdinal",
+                "equals": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-cast-another-elf-spell",
+      "request": {
+        "cardName": "Synthetic Elf Herald",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{1}{G}",
+        "oracleText": "Whenever you cast another Elf spell, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/event/excludeSource",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-warped-tusker-cast-or-cycle",
+      "request": {
+        "cardName": "Warped Tusker",
+        "typeLine": "Creature — Eldrazi Boar",
+        "manaCost": "{7}",
+        "oracleText": "When you cast or cycle Warped Tusker, create a 0/1 colorless Eldrazi Spawn creature token with \"Sacrifice this token: Add {C}.\"\nCycling {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "oneOf"
+              },
+              {
+                "pointer": "/event/events/1",
+                "equals": {
+                  "kind": "sourceCycled",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-or-cycle-another-spell",
+      "request": {
+        "cardName": "Synthetic Cycle Miss",
+        "typeLine": "Creature — Synthetic",
+        "manaCost": "{2}",
+        "oracleText": "When you cast or cycle a creature spell, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-unknown-player-keyword-verb",
+      "request": {
+        "cardName": "Synthetic Blorb Watcher",
+        "typeLine": "Creature — Synthetic",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you blorb a card, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    }
+  ]
+}
