@@ -841,3 +841,58 @@ pub(in crate::oracle::canonical) fn recognize_damage_prevention_rider(
     damage.unpreventable = true;
     Ok(())
 }
+
+/// `deals X damage to target player and each creature that player
+/// controls.`: the conjunct after `and` is a recipient group whose verb,
+/// source and amount are the previous damage action's (coordination
+/// ellipsis). The parent supplies that action; this child never invents a
+/// source. The conjunct is read after the previous action is recorded, so
+/// `that player` names the target that action declared (CR 608.2c).
+///
+/// Transactional: the conjunct must be one complete recipient group. Only
+/// an amount whose value cannot change between the two damage events (a
+/// literal or `X`) is shared; a declared or divided target group is a new
+/// declaration, never an elided recipient.
+pub(in crate::oracle::canonical) fn recognize_gapped_damage_recipient(
+    cursor: &mut OracleTokenCursor<'_>,
+    previous: &super::DamageEffectNode,
+    source: super::PermanentOperandNode,
+) -> MachineResult<super::DamageEffectNode> {
+    cursor.enter("effect.damage.gapped-recipient");
+    cursor.require(
+        matches!(
+            previous.amount,
+            NumericExpression::Atom(_) | NumericExpression::SourceCastX
+        ),
+        "a literal or `X` amount the elided damage conjunct shares",
+    )?;
+    let recipient = super::with_damage_source_subject(cursor, &source, |cursor| {
+        super::recognize_damage_recipient_group(cursor)
+    })?;
+    cursor.enter("effect.damage.gapped-recipient.group");
+    cursor.require(
+        !matches!(
+            recipient,
+            super::DamageRecipientNode::Targets(_) | super::DamageRecipientNode::Divided(_)
+        ),
+        "an undeclared recipient group after an elided damage verb",
+    )?;
+    // The group ends where a recipient group of the damage frame ends: the
+    // sentence, a clause comma, another coordinator, or a postposed `where X`.
+    cursor.enter("effect.damage.gapped-recipient.boundary");
+    cursor.require(
+        cursor.peek().is_none_or(|raw| {
+            matches!(raw, "." | "," | ";")
+                || raw.eq_ignore_ascii_case("and")
+                || raw.eq_ignore_ascii_case("then")
+                || raw.eq_ignore_ascii_case("where")
+        }),
+        "a recipient group ending its conjunct after the elided damage verb",
+    )?;
+    Ok(super::DamageEffectNode {
+        source,
+        amount: previous.amount.clone(),
+        recipient,
+        unpreventable: previous.unpreventable,
+    })
+}
