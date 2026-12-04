@@ -434,8 +434,14 @@ impl GameEngine {
                 rule_index,
             ) >= maximum;
         }
-        activation_limit_flag(limit, self.state.turn_number, rule_index)
-            .is_none_or(|flag| permanent.flags.get(&flag) == Some(&true))
+        // CR 606.3: an allowance may grant more uses of a once-each-turn
+        // limit (`twice each turn rather than only once`).
+        activation_limit_flag(limit, self.state.turn_number, rule_index).is_none_or(|flag| {
+            permanent.flags.get(&flag) == Some(&true)
+                && self
+                    .next_additional_activation_flag(permanent, rule, &flag)
+                    .is_none()
+        })
     }
 
     /// Whether `player_id` may begin to cast `card` from `source_zone` at

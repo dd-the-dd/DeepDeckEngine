@@ -66,6 +66,20 @@ pub(in crate::oracle::canonical) enum PermissionTurnWindowNode {
     Always,
     DuringYourTurns,
     OnceDuringYourTurns,
+    /// `Once each turn,`: one use in each turn, whoever's turn it is.
+    OnceEachTurn,
+}
+
+impl PermissionTurnWindowNode {
+    /// The window counts its uses: one each turn (CR 611.3a).
+    pub(in crate::oracle::canonical) fn once_each_turn(self) -> bool {
+        matches!(self, Self::OnceDuringYourTurns | Self::OnceEachTurn)
+    }
+
+    /// The window is open only during its controller's turns.
+    pub(in crate::oracle::canonical) fn controller_turns_only(self) -> bool {
+        matches!(self, Self::DuringYourTurns | Self::OnceDuringYourTurns)
+    }
 }
 
 /// One permitted action. `cast` reads the shared spell query; `play` reads
@@ -134,11 +148,15 @@ pub(in crate::oracle::canonical) enum PlayerPermissionNode {
     /// `you may have SOURCE assign its combat damage as though it weren't
     /// blocked` (CR 510.1c-d).
     AssignCombatDamageAsThoughUnblocked,
-    /// `you may pay MANA rather than pay the mana cost for SPELLS you cast`
-    /// (CR 118.9): an alternative cost for each matching spell.
+    /// `you may pay MANA rather than pay the mana cost for [a] SPELLS you
+    /// cast [from ZONE]` (CR 118.9): an alternative cost for each matching
+    /// spell, or for one spell per use (`a SPELL`) of a once-each-turn
+    /// `window`. The spell predicate keeps its cast origin member.
     AlternativeManaCost {
         cost: ManaCostNode,
         spells: ObjectPredicate,
+        one: bool,
+        window: PermissionTurnWindowNode,
     },
     /// `you may choose not to untap SOURCE during your untap step` (CR
     /// 502.3).
@@ -148,6 +166,16 @@ pub(in crate::oracle::canonical) enum PlayerPermissionNode {
     /// sickness for the permission's holder.
     ActivateAsThoughHaste {
         objects: ObjectQueryNode,
+    },
+    /// `you may activate [the] CLASS abilities [of PERMANENTS|SOURCE] any
+    /// time you could cast an instant` / `twice each turn rather than only
+    /// once` (CR 602.5d, 606.3): a timing or per-turn allowance over a
+    /// keyword class of activated abilities. `own_source` is the source's
+    /// own abilities (`her loyalty abilities`, `loyalty abilities of NAME`).
+    ActivationAllowance {
+        abilities: ActivatedAbilityPopulationNode,
+        own_source: bool,
+        allowance: ActivationAllowanceNode,
     },
     /// `PERMISSION, and you may PERMISSION`: allowances granted together by
     /// one static ability, in written order.
@@ -160,6 +188,17 @@ pub(in crate::oracle::canonical) enum PlayerPermissionNode {
         allowance: ManaSpendAllowanceNode,
         spells: ObjectPredicate,
     },
+}
+
+/// What an activation allowance changes for its abilities.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ActivationAllowanceNode {
+    /// `[on any player's turn] any time you could cast an instant`: instant
+    /// timing instead of the class's sorcery timing (CR 307.1, 606.3).
+    InstantTiming,
+    /// `twice each turn rather than only once`: this many more uses of the
+    /// class's once-each-turn limit (CR 606.3).
+    AdditionalUsesEachTurn(u32),
 }
 
 /// The source card's own casting permission.
@@ -794,7 +833,8 @@ fn permission_predicates<'a>(node: &'a PlayerPermissionNode, out: &mut Vec<&'a O
         | PlayerPermissionNode::ExertAsAttacks { .. }
         | PlayerPermissionNode::AssignCombatDamageAsThoughUnblocked
         | PlayerPermissionNode::MayChooseNotToUntap
-        | PlayerPermissionNode::ActivateAsThoughHaste { .. } => {}
+        | PlayerPermissionNode::ActivateAsThoughHaste { .. }
+        | PlayerPermissionNode::ActivationAllowance { .. } => {}
     }
 }
 
@@ -901,6 +941,9 @@ pub(in crate::oracle::canonical) enum StaticPermissionKind {
     ActivateAsThoughHaste,
     /// `spend MANA as though it were ... to cast SPELLS`.
     SpendManaAsThough,
+    /// `activate [the|her] CLASS abilities ... any time you could cast an
+    /// instant|twice each turn rather than only once`.
+    ActivationAllowance,
 }
 
 impl StaticPermissionKind {
@@ -913,6 +956,7 @@ impl StaticPermissionKind {
             Self::AlternativeManaCost => recognize_alternative_mana_cost_permission,
             Self::ActivateAsThoughHaste => recognize_haste_activation_permission,
             Self::SpendManaAsThough => recognize_spend_as_though_permission,
+            Self::ActivationAllowance => recognize_activation_allowance_permission,
         }
     }
 }
@@ -991,6 +1035,9 @@ pub(in crate::oracle::canonical) fn static_permission_kind(
         VerbLemma::Activate if peek_is(cursor, 3, "abilities") && peek_is(cursor, 4, "of") => {
             Some(StaticPermissionKind::ActivateAsThoughHaste)
         }
+        VerbLemma::Activate if activation_allowance_follows(cursor) => {
+            Some(StaticPermissionKind::ActivationAllowance)
+        }
         _ => None,
     }
 }
@@ -1004,6 +1051,46 @@ pub(in crate::oracle::canonical) fn try_recognize_static_player_permission(
     name_failure: Option<&NameResolutionFailure>,
 ) -> CastingPermissionRecognition {
     if let Some((window, width)) = permission_turn_window(cursor) {
+        // The window also governs an alternative mana cost (CR 118.9): its
+        // uses are counted like a cast allowance's.
+        let mut after = cursor.clone();
+        if after.advance_to(cursor.position() + width).is_ok()
+            && static_permission_kind(&after, name_links, name_failure)
+                == Some(StaticPermissionKind::AlternativeManaCost)
+        {
+            return match try_recognize_static_player_permission(
+                &mut after,
+                name_links,
+                name_failure,
+            ) {
+                CastingPermissionRecognition::Parsed(
+                    PlayerPermissionNode::AlternativeManaCost {
+                        cost, spells, one, ..
+                    },
+                ) => {
+                    *cursor = after;
+                    CastingPermissionRecognition::Parsed(
+                        PlayerPermissionNode::AlternativeManaCost {
+                            cost,
+                            spells,
+                            one,
+                            window,
+                        },
+                    )
+                }
+                CastingPermissionRecognition::FailedCommitted(failure)
+                | CastingPermissionRecognition::RejectedEnvelope(failure) => {
+                    CastingPermissionRecognition::FailedCommitted(failure)
+                }
+                CastingPermissionRecognition::Parsed(_)
+                | CastingPermissionRecognition::NotClaimed => {
+                    after.enter("permission.window.allowance");
+                    CastingPermissionRecognition::FailedCommitted(
+                        after.fail("an alternative mana cost governed by the turn window"),
+                    )
+                }
+            };
+        }
         return recognize_windowed_permission(cursor, window, width);
     }
     let Some(kind) = static_permission_kind(cursor, name_links, name_failure) else {
@@ -1077,6 +1164,107 @@ fn recognize_haste_activation_permission(
     }
     consume_words(cursor, &["had", "haste"])?;
     Ok(PlayerPermissionNode::ActivateAsThoughHaste { objects })
+}
+
+/// `you may activate [the|her|his|its] CLASS abilities`: the head of an
+/// activation allowance over a keyword class. Pure lookahead.
+fn activation_allowance_follows(cursor: &OracleTokenCursor<'_>) -> bool {
+    let mut probe = cursor.clone();
+    if probe.advance_to(cursor.position() + 3).is_err() {
+        return false;
+    }
+    if ["the", "her", "his", "its"]
+        .iter()
+        .any(|determiner| word_is(&probe, 0, determiner))
+        && probe.advance_to(probe.position() + 1).is_err()
+    {
+        return false;
+    }
+    ability_class_at(&probe)
+        .is_some_and(|(class, width)| class.is_some() && word_is(&probe, width, "abilities"))
+}
+
+/// `activate [the] CLASS abilities [of PERMANENTS] ALLOWANCE`, `activate
+/// her|his|its CLASS abilities ALLOWANCE` or `activate [the] CLASS abilities
+/// of SOURCE ALLOWANCE` (CR 602.5d, 606.3). The population is the shared
+/// activated-ability population; the source's own abilities are read by the
+/// shared source reference. ALLOWANCE is `[on any player's turn] any time
+/// you could cast an instant` or `twice each turn rather than only once`.
+fn recognize_activation_allowance_permission(
+    cursor: &mut OracleTokenCursor<'_>,
+    inputs: &SourcePermissionInputs<'_>,
+) -> MachineResult<PlayerPermissionNode> {
+    cursor.enter("permission.activation-allowance.verb");
+    consume_word(cursor, "activate")?;
+    let possessive = ["her", "his", "its"]
+        .iter()
+        .any(|pronoun| word_is(cursor, 0, pronoun));
+    if possessive || word_is(cursor, 0, "the") {
+        cursor.advance_to(cursor.position() + 1)?;
+    }
+    cursor.enter("permission.activation-allowance.abilities");
+    // `CLASS abilities of SOURCE`: the source reference must read whole.
+    let source_owner = ability_class_at(cursor).is_some_and(|(_, width)| {
+        let mut probe = cursor.clone();
+        probe.advance_to(cursor.position() + width).is_ok()
+            && word_is(&probe, 0, "abilities")
+            && word_is(&probe, 1, "of")
+            && probe.advance_to(probe.position() + 2).is_ok()
+            && recognize_source_reference(&mut probe, inputs.name_links, inputs.name_failure)
+                .is_ok()
+    });
+    let own_source = possessive || source_owner;
+    let abilities = if own_source {
+        let (class, width) = ability_class_at(cursor)
+            .ok_or_else(|| cursor.fail("a keyword class of activated abilities"))?;
+        cursor.advance_to(cursor.position() + width)?;
+        consume_word(cursor, "abilities")?;
+        if source_owner {
+            consume_word(cursor, "of")?;
+            recognize_source_reference(cursor, inputs.name_links, inputs.name_failure)?;
+        }
+        ActivatedAbilityPopulationNode {
+            class,
+            activators: None,
+            sources: None,
+            target: None,
+            excludes_mana_abilities: class.is_some(),
+            keyword_cost: false,
+        }
+    } else {
+        recognize_ability_population(cursor, inputs.name_links, inputs.name_failure)?
+    };
+    cursor.require(
+        abilities.class.is_some()
+            && abilities.activators.is_none()
+            && abilities.target.is_none()
+            && !abilities.keyword_cost,
+        "a keyword class of the holder's activated abilities, without another activator or a target",
+    )?;
+    cursor.enter("permission.activation-allowance.allowance");
+    let any_turn = word_is(cursor, 0, "on");
+    if any_turn {
+        consume_words(cursor, &["on", "any", "player's", "turn"])?;
+    }
+    let allowance = if word_is(cursor, 0, "any") {
+        consume_words(
+            cursor,
+            &["any", "time", "you", "could", "cast", "an", "instant"],
+        )?;
+        ActivationAllowanceNode::InstantTiming
+    } else {
+        cursor.require(!any_turn, "instant timing after `on any player's turn`")?;
+        consume_words(
+            cursor,
+            &["twice", "each", "turn", "rather", "than", "only", "once"],
+        )?;
+        ActivationAllowanceNode::AdditionalUsesEachTurn(1)
+    };
+    Ok(PlayerPermissionNode::ActivationAllowance {
+        abilities,
+        own_source,
+        allowance,
+    })
 }
 
 /// `spend MANA as though it were ... to cast SPELLS` (CR 609.4b): the shared
@@ -1350,7 +1538,12 @@ fn recognize_alternative_mana_cost_permission(
         &["rather", "than", "pay", "the", "mana", "cost", "for"],
     )?;
     cursor.enter("permission.alternative-cost.spells");
-    let spells = recognize_spell_cast_collection(cursor)?;
+    // `a colorless spell you cast`: one spell for each use of the permission.
+    let one = word_is(cursor, 0, "a") || word_is(cursor, 0, "an");
+    if one {
+        cursor.advance_to(cursor.position() + 1)?;
+    }
+    let spells = recognize_spell_cast_collection_with_origin(cursor)?;
     cursor.require(
         spells.caster == Some(SpellCasterScope::AbilityController)
             && !object_predicate_uses_x(&spells.predicate),
@@ -1359,11 +1552,14 @@ fn recognize_alternative_mana_cost_permission(
     Ok(PlayerPermissionNode::AlternativeManaCost {
         cost,
         spells: spells.predicate,
+        one,
+        window: PermissionTurnWindowNode::Always,
     })
 }
 
-/// `once during each of your turns ,` / `during each of your turns ,`: the
-/// turn window before the actor, and its width with the comma.
+/// `once during each of your turns ,` / `once each turn ,` / `during each
+/// of your turns ,`: the turn window before the actor, and its width with
+/// the comma.
 fn permission_turn_window(
     cursor: &OracleTokenCursor<'_>,
 ) -> Option<(PermissionTurnWindowNode, usize)> {
@@ -1375,6 +1571,12 @@ fn permission_turn_window(
     };
     if peek_is(cursor, 0, "once") && during(1) {
         Some((PermissionTurnWindowNode::OnceDuringYourTurns, 7))
+    } else if ["once", "each", "turn", ","]
+        .iter()
+        .enumerate()
+        .all(|(at, word)| peek_is(cursor, at, word))
+    {
+        Some((PermissionTurnWindowNode::OnceEachTurn, 4))
     } else if during(0) {
         Some((PermissionTurnWindowNode::DuringYourTurns, 6))
     } else {
