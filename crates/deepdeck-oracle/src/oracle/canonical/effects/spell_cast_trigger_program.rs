@@ -68,6 +68,7 @@ pub(in crate::oracle::canonical) fn try_parse_promoted_spell_cast_trigger_progra
         .with_sentence_conditionals()
         .with_unless_frames();
     context.frame.event_spell = true;
+    context.frame.event_spell_predicate = Some(event.query.predicate.clone());
     let sequence = match try_recognize_effect_sequence_with_context(
         &mut cursor,
         input.name_links,

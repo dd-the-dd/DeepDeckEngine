@@ -83,8 +83,9 @@ impl EffectCreatedRuleNode {
                 // already names; no other event reference is in scope.
                 DelayedTriggerEventNode::BoundObjectDeparture { .. } => FrameBindings::default(),
                 // `that spell` / `it`: the spell whose cast triggered it.
-                DelayedTriggerEventNode::NextSpellCast { .. } => FrameBindings {
+                DelayedTriggerEventNode::NextSpellCast { predicate } => FrameBindings {
                     event_spell: true,
+                    event_spell_predicate: Some(predicate.clone()),
                     ..FrameBindings::default()
                 },
                 // The references the created trigger's own event binds: the

@@ -524,6 +524,7 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
         | LocalEffectNode::CopyStackObject(_)
         | LocalEffectNode::AdditionalPhases(_)
         | LocalEffectNode::RepeatProcess(_)
+        | LocalEffectNode::CastSpellEntryCounters(_)
         | LocalEffectNode::Retarget(_)
         | LocalEffectNode::Amass(_)
         | LocalEffectNode::EmpowerJace(_)
@@ -764,6 +765,20 @@ fn created_token_set(body: &TokenCreationBodyNode) -> ObjectSetAntecedent {
     }
 }
 
+/// The token set one creation action produced: one body states its own
+/// number and types; several written bodies (`a 1/1 white Soldier creature
+/// token and a 2/2 green Bear creature token`) are always several tokens
+/// whose types differ, so `that token` names none of them (CR 111.1,
+/// 608.2c).
+fn created_tokens_set(node: &ExplicitTokenCreationNode) -> ObjectSetAntecedent {
+    let mut set = created_token_set(&node.body);
+    if !node.additional.is_empty() {
+        set.number = GrammaticalNumber::Plural;
+        set.selector = None;
+    }
+    set
+}
+
 /// The battlefield collection an action's own amount counted (`draw a card
 /// for each creature you control with a +1/+1 counter on it`), as the
 /// object set a later `those creatures` names: the count's query is the
@@ -814,14 +829,43 @@ fn counted_collection_set(effect: &LocalEffectNode) -> Option<ObjectSetAnteceden
 pub(in crate::oracle::canonical) fn prior_object_set(
     effects: &[LocalEffectNode],
 ) -> Option<ObjectSetAntecedent> {
-    let effect_index = effects.len().checked_sub(1)?;
+    prior_object_set_from(effects, None)
+}
+
+/// [`prior_object_set`] of a program step that starts with `inherited`, the
+/// tokens an earlier step created (`FrameBindings::inherited_created_tokens`):
+/// the set while every action of the step so far acted on it (CR 608.2c).
+pub(in crate::oracle::canonical) fn prior_object_set_from(
+    effects: &[LocalEffectNode],
+    inherited: Option<&ObjectSetAntecedent>,
+) -> Option<ObjectSetAntecedent> {
+    let Some(effect_index) = effects.len().checked_sub(1) else {
+        return inherited.cloned();
+    };
     let effect = &effects[effect_index];
     // Several permanents chosen on resolution (CR 608.2d).
     if let Some(set) = super::resolution_choice_object_set(effect, effect_index) {
         return Some(set);
     }
     if let LocalEffectNode::CreateExplicitTokens(node) = effect {
-        return Some(created_token_set(&node.body));
+        return Some(created_tokens_set(node));
+    }
+    // `Populate.` (CR 701.36a): the one token created as a copy of a chosen
+    // creature token you control, itself a creature token. The lowering
+    // binds the copy its reader names (`bind_created_token_readers`).
+    if let LocalEffectNode::ControllerKeywordAction(node) = effect
+        && node.action == super::ControllerKeywordAction::Populate
+    {
+        return Some(ObjectSetAntecedent {
+            denotes: ObjectSetDenotation::Bound(PermanentEffectReference::Observed(
+                TypedObservedEventObject::CreatedTokens,
+            )),
+            selector: Some(TargetSelector::Object(ObjectPredicate::CardType(
+                ObjectCardType::Creature,
+            ))),
+            number: GrammaticalNumber::Singular,
+            tokens: true,
+        });
     }
     // `Create a Food token. ... that token` (CR 111.10): one catalog token
     // kind; its quantity states the set's number. A choice among kinds
@@ -947,7 +991,7 @@ pub(in crate::oracle::canonical) fn prior_object_set(
         // recorded members of a collection) keeps that set as the
         // antecedent, whatever producer recorded it (CR 608.2c).
         PermanentOperandNode::BoundReference(reference) => {
-            prior_object_set(&effects[..effect_index])
+            prior_object_set_from(&effects[..effect_index], inherited)
                 .filter(|set| set.denotes == ObjectSetDenotation::Bound(*reference))
         }
         // `Untap all creatures you control. They gain flying`: the same
@@ -1407,22 +1451,34 @@ fn keeps_action_result(effect: &LocalEffectNode) -> bool {
 /// the program created exactly one token (`Create a token that's a copy of
 /// target creature you control. Sacrifice it at the beginning of the next
 /// end step.`): the one permanent a zone action on `it` names (CR 111.1,
-/// 608.2c). Several created tokens are a set, never `it`.
+/// 608.2c). Several created tokens are a set, never `it`. A step without a
+/// creation of its own reads the one token an earlier step created
+/// (`inherited`, `FrameBindings::inherited_created_tokens`).
 pub(in crate::oracle::canonical) fn singular_created_token_antecedent(
     reference: PermanentEffectReference,
     effects: &[LocalEffectNode],
+    inherited: Option<&ObjectSetAntecedent>,
 ) -> bool {
-    reference == PermanentEffectReference::Observed(TypedObservedEventObject::CreatedTokens)
-        && effects
-            .iter()
-            .rev()
-            .find_map(|effect| match effect {
-                LocalEffectNode::CreateExplicitTokens(node) => Some(node),
-                _ => None,
-            })
-            .is_some_and(|node| {
-                node.additional.is_empty() && node.body.quantity == NumericExpression::from(1)
-            })
+    if reference != PermanentEffectReference::Observed(TypedObservedEventObject::CreatedTokens) {
+        return false;
+    }
+    // `Populate.` creates exactly one token (CR 701.36a).
+    match effects.iter().rev().find_map(|effect| match effect {
+        LocalEffectNode::CreateExplicitTokens(node) => {
+            Some(node.additional.is_empty() && node.body.quantity == NumericExpression::from(1))
+        }
+        LocalEffectNode::ControllerKeywordAction(node)
+            if node.action == ControllerKeywordAction::Populate =>
+        {
+            Some(true)
+        }
+        _ => None,
+    }) {
+        Some(singular) => singular,
+        None => {
+            inherited.is_some_and(|set| set.tokens && set.number == GrammaticalNumber::Singular)
+        }
+    }
 }
 
 /// The action result a reference read after `effects` names: the latest

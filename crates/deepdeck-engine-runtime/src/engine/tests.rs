@@ -167,6 +167,9 @@ mod followed_object_triggers_b20_runtime;
 #[path = "tests/coin_flip_streak_b20_runtime.rs"]
 mod coin_flip_streak_b20_runtime;
 
+#[path = "tests/antecedent_producers_b21_runtime.rs"]
+mod antecedent_producers_b21_runtime;
+
 #[path = "tests/emblems_b17_runtime.rs"]
 mod emblems_b17_runtime;
 
