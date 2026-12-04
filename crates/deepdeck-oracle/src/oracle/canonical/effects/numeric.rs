@@ -637,6 +637,11 @@ fn lower_numeric_expression_in_context(
                 }
                 Some(count)
             }
+            // `the damage dealt to it this turn` naming a declared slot
+            // reads it through this context's target resolver.
+            NumericQuantity::DamageReceivedThisTurn(node) => {
+                lower_damage_received(node, target_binding)
+            }
             other => lower_numeric_quantity(other),
         },
         NumericExpression::CountDistinctCardTypes { zone, predicate } => {
@@ -1040,6 +1045,12 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
         NumericQuantity::Announced(_) => None,
         // CR 701.38a: a reader of the program's vote tally.
         NumericQuantity::Vote(quantity) => Some(super::lower_vote_quantity(quantity)),
+        // The operand's own object target, declared by the program pass
+        // (`declare_embedded_object_targets`).
+        NumericQuantity::DeclaredTargetProperty(node) => lower_declared_target_property(node),
+        // Without a target resolver only a recipient with a context-free
+        // value is lowered.
+        NumericQuantity::DamageReceivedThisTurn(node) => lower_damage_received(node, None),
     }
 }
 
@@ -1140,7 +1151,9 @@ pub(in crate::oracle::canonical) enum TargetNumericLoweringError {
 /// guaranteed to be a creature, or every branch names a creature subtype
 /// head (`target Dinosaur you control`), whose permanent is a creature or a
 /// Kindred permanent without power (CR 208.3) — never another value.
-fn selector_reads_creature_power_toughness(selector: &TargetSelector) -> bool {
+pub(in crate::oracle::canonical) fn selector_reads_creature_power_toughness(
+    selector: &TargetSelector,
+) -> bool {
     if selector_implies_nominal(
         selector,
         &ObjectPredicate::CardType(ObjectCardType::Creature),
