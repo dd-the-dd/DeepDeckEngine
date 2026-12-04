@@ -980,6 +980,17 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
             };
             Some(json!({ "kind": "countObjects", "objects": objects }))
         }
+        // One integer drawn from the inclusive range when the program binds
+        // it (`numeric_quantities.rs` of the engine); only a `bind` reads it.
+        NumericQuantity::RandomInteger { minimum, maximum } => Some(json!({
+            "kind": "randomInteger",
+            "minimum": minimum,
+            "maximum": maximum,
+        })),
+        // Locked at announcement: no resolving action re-reads it. Only the
+        // declaration binder of the defining program lowers its inner
+        // expression (`announced_value`).
+        NumericQuantity::Announced(_) => None,
     }
 }
 

@@ -402,39 +402,7 @@ pub(in crate::oracle::canonical) fn recognize_of_genitive_property(
         let raw = cursor.peek().unwrap_or_default().to_owned();
         cursor.consume(&raw)?;
         cursor.enter("numeric.of-genitive.antecedent");
-        let resolved = super::resolve_condition_antecedent(environment, &[nominal]);
-        // `the mana value of that spell`: the spell the cast record binds,
-        // unless a declared spell target of the program has that nominal.
-        let event_spell = environment.frame.event_spell
-            && nominal == super::TargetNominal::Domain(super::ObjectKind::Spell)
-            && property == super::SelectorNumericProperty::ManaValue;
-        let reference = match resolved {
-            Ok(reference @ super::PermanentEffectReference::Target(_)) => reference,
-            _ if event_spell => {
-                return Ok(NumericExpression::EventValue(
-                    super::EventNumericBinding::CastSpellManaValue,
-                ));
-            }
-            Ok(reference) => reference,
-            Err(_) => {
-                return Err(cursor.fail("a preceding target or an event object with this nominal"));
-            }
-        };
-        // An event's observed object is read only where the runtime records it.
-        if let super::PermanentEffectReference::Observed(observed) = reference {
-            cursor.require(
-                matches!(
-                    observed,
-                    super::TypedObservedEventObject::EventPermanent
-                        | super::TypedObservedEventObject::EnteringPermanent
-                        | super::TypedObservedEventObject::MovedOntoBattlefield
-                        | super::TypedObservedEventObject::CombatCounterpart
-                ),
-                "a preceding target or an event object with this nominal",
-            )?;
-        }
-        return super::bound_object_numeric_property(reference, property, nominal.as_predicate())
-            .map_err(|expected| cursor.fail(expected));
+        return nominal_antecedent_property(cursor, environment, nominal, property, false);
     }
     // `the PROPERTY of the VERBed NOUN`, `... of the NOUN VERBed this
     // way`, `... of the NOUN that died`: the one definite description
@@ -442,6 +410,105 @@ pub(in crate::oracle::canonical) fn recognize_of_genitive_property(
     // ability, the event's departed object) or fails explicitly.
     cursor.enter("numeric.of-genitive.description");
     super::recognize_described_object_property(cursor, environment, property)
+}
+
+/// The property of the one antecedent a definite nominal names (`that
+/// spell`, `the creature`), read through the binding environment's shared
+/// antecedent registry (CR 608.2c): a declared target keeps its slot; in a
+/// cast trigger `spell` without a declared spell target is the spell the
+/// cast record binds (CR 601.2c, 603.2); any other antecedent is read live
+/// while it is the same object, else as last known information (CR 400.7,
+/// 608.2h). With `cost_fallback` an unresolved nominal may still name the
+/// object a cost of this ability paid with, the farthest producer (CR
+/// 602.2b). Without any antecedent the read fails; it never mints one.
+fn nominal_antecedent_property(
+    cursor: &mut OracleTokenCursor<'_>,
+    environment: &super::BindingEnvironment,
+    nominal: super::TargetNominal,
+    property: super::SelectorNumericProperty,
+    cost_fallback: bool,
+) -> MachineResult<NumericExpression> {
+    let resolved = super::resolve_condition_antecedent(environment, &[nominal]);
+    let event_spell = environment.frame.event_spell
+        && nominal == super::TargetNominal::Domain(super::ObjectKind::Spell)
+        && property == super::SelectorNumericProperty::ManaValue;
+    let reference = match resolved {
+        Ok(reference @ super::PermanentEffectReference::Target(_)) => reference,
+        _ if event_spell => {
+            return Ok(NumericExpression::EventValue(
+                super::EventNumericBinding::CastSpellManaValue,
+            ));
+        }
+        Ok(reference) => reference,
+        Err(expected) if cost_fallback => {
+            return super::cost_paid_antecedent(environment, &[nominal], expected)
+                .map(|slot| slot.property(property))
+                .ok_or_else(|| {
+                    cursor.fail("a preceding target or an event object with this nominal")
+                });
+        }
+        Err(_) => {
+            return Err(cursor.fail("a preceding target or an event object with this nominal"));
+        }
+    };
+    // An event's observed object is read only where the runtime records it.
+    if let super::PermanentEffectReference::Observed(observed) = reference {
+        cursor.require(
+            matches!(
+                observed,
+                super::TypedObservedEventObject::EventPermanent
+                    | super::TypedObservedEventObject::EnteringPermanent
+                    | super::TypedObservedEventObject::MovedOntoBattlefield
+                    | super::TypedObservedEventObject::CombatCounterpart
+            ),
+            "a preceding target or an event object with this nominal",
+        )?;
+    }
+    super::bound_object_numeric_property(reference, property, nominal.as_predicate())
+        .map_err(|expected| cursor.fail(expected))
+}
+
+/// Lexical lookahead for the definite genitive `the NOUN's PROPERTY` (`the
+/// spell's mana value`, `the creature's power`): `the`, a registered nominal
+/// in the possessive and `power`, `toughness` or `mana value`. A participle
+/// description (`the sacrificed creature's power`) is not this form: the
+/// possessive must follow `the` directly.
+pub(in crate::oracle::canonical) fn definite_genitive_property_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    word_at(cursor, 0, "the")
+        && cursor
+            .token_slice(cursor.position() + 1, cursor.position() + 2)
+            .first()
+            .is_some_and(|token| {
+                token.token_type == "possessiveTypeWord"
+                    && super::possessive_nominal(&token.raw).is_some()
+            })
+        && property_width_at(cursor, 2).is_some()
+}
+
+/// `the NOUN's PROPERTY` as a numeric primary (CR 608.2c): the definite
+/// description names the one antecedent of its nominal, exactly as `that
+/// NOUN's PROPERTY` does, through the shared antecedent registry
+/// (`nominal_antecedent_property`). `Destroy target artifact. ... equal to
+/// the artifact's mana value` reads the declared slot; `Whenever a player
+/// casts a noncreature spell, ... where X is the spell's mana value` reads
+/// the cast record. Without an antecedent of that nominal the description
+/// is a committed diagnostic.
+pub(in crate::oracle::canonical) fn recognize_definite_genitive_property(
+    cursor: &mut OracleTokenCursor<'_>,
+    environment: &super::BindingEnvironment,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.definite-genitive.reference");
+    cursor.consume("the")?;
+    cursor.enter("numeric.definite-genitive.nominal");
+    let possessive = cursor.consume_type("possessiveTypeWord")?;
+    let nominal = super::possessive_nominal(&possessive.raw)
+        .ok_or_else(|| cursor.fail("a registered card type or object domain nominal"))?;
+    cursor.enter("numeric.definite-genitive.property");
+    let property = super::recognize_selector_numeric_property(cursor)?;
+    cursor.enter("numeric.definite-genitive.antecedent");
+    nominal_antecedent_property(cursor, environment, nominal, property, true)
 }
 
 /// A possessive registered card type or object domain (`creature's`,

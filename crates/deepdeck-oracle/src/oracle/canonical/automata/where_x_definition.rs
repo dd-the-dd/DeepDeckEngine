@@ -103,6 +103,24 @@ pub(in crate::oracle::canonical) fn recognize_optional_amount_reminder(
     cursor.consume_phrase(&[".", ")"])
 }
 
+/// The announcement qualifiers of a definition of X: the moment the spell
+/// is cast or the ability is activated (CR 601.2, 602.2).
+const ANNOUNCEMENT_MOMENTS: [&[&str]; 2] = [
+    &["as", "you", "cast", "this", "spell"],
+    &["as", "you", "activate", "this", "ability"],
+];
+
+/// The announcement qualifier at the cursor, if any.
+fn announcement_moment(cursor: &OracleTokenCursor<'_>) -> Option<&'static [&'static str]> {
+    ANNOUNCEMENT_MOMENTS.into_iter().find(|moment| {
+        moment.iter().enumerate().all(|(offset, word)| {
+            cursor
+                .peek_ahead(offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+        })
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum WhereXState {
     Separator,
@@ -159,6 +177,18 @@ pub(in crate::oracle::canonical) fn recognize_where_x_definition(
                 {
                     cursor.enter("numeric.where-x.resolution-moment");
                     cursor.consume_phrase(&["as", "this", "ability", "resolves"])?;
+                } else if let Some(moment) = announcement_moment(cursor) {
+                    // `as you cast this spell` / `as you activate this
+                    // ability` locks the value at announcement (CR 601.2b-d,
+                    // 602.2b): only the declarations announced with it read
+                    // it, which the program lowering proves.
+                    cursor.enter("numeric.where-x.announcement-moment");
+                    cursor.consume_phrase(moment)?;
+                    let value =
+                        cursor.require_value(expression.take(), "a populated definition of X")?;
+                    expression = Some(NumericExpression::Quantity(Box::new(
+                        super::NumericQuantity::Announced(value),
+                    )));
                 }
                 WhereXState::Complete
             }

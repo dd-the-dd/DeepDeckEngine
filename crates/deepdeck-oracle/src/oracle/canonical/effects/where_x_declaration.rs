@@ -27,6 +27,10 @@ enum DeclarationSite {
     Candidates,
     /// The declared number of targets (`up to X target creatures`).
     Cardinality,
+    /// The amount divided among the declared targets (`X damage divided as
+    /// you choose among any number of targets`): the division is announced
+    /// with the targets (CR 601.2d), so the amount is read then.
+    DividedQuantity,
 }
 
 fn kind(value: &Value) -> Option<&str> {
@@ -203,6 +207,13 @@ fn bind_at(
             Some(DeclarationSite::Cardinality) => Err(
                 "a number of targets read when they are chosen: a count or player fact of the declaring player, or counters on the source",
             ),
+            Some(DeclarationSite::DividedQuantity) if cardinality_amount(amount) => {
+                *value = amount.clone();
+                Ok(1)
+            }
+            Some(DeclarationSite::DividedQuantity) => Err(
+                "a divided amount read when the division is announced: a count or player fact of the declaring player, or counters on the source",
+            ),
             _ => Err("X as a target count or as the threshold of a candidate comparison"),
         };
     }
@@ -224,6 +235,7 @@ fn bind_at(
         }
         return Ok(replaced);
     }
+    let division = site.is_none() && kind(value) == Some("divideQuantityAmongTargets");
     match value {
         Value::Object(object) => {
             let mut replaced = 0;
@@ -231,6 +243,7 @@ fn bind_at(
                 let child_site = match key.as_str() {
                     "candidates" if site.is_none() => Some(DeclarationSite::Candidates),
                     "minimum" | "maximum" if site.is_none() => Some(DeclarationSite::Cardinality),
+                    "quantity" if division => Some(DeclarationSite::DividedQuantity),
                     _ => site,
                 };
                 replaced += bind_at(child, child_site, amount)?;

@@ -1,0 +1,800 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "numeric-language-batch19",
+  "cases": [
+    {
+      "id": "exact-volcanic-wind-divided-x-as-you-cast",
+      "request": {
+        "cardName": "Volcanic Wind",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "Volcanic Wind deals X damage divided as you choose among any number of target creatures, where X is the number of creatures on the battlefield as you cast this spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "divideQuantityAmongTargets"
+          },
+          {
+            "pointer": "",
+            "contains": "countPermanents"
+          },
+          {
+            "pointer": "",
+            "notContains": "\"whereX\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-jaws-of-stone-divided-x-as-you-cast",
+      "request": {
+        "cardName": "Jaws of Stone",
+        "typeLine": "Sorcery",
+        "manaCost": "{5}{R}",
+        "oracleText": "Jaws of Stone deals X damage divided as you choose among any number of targets, where X is the number of Mountains you control as you cast this spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "divideQuantityAmongTargets"
+          },
+          {
+            "pointer": "",
+            "contains": "Mountain"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-monstrous-onslaught-greatest-power-as-you-cast",
+      "request": {
+        "cardName": "Monstrous Onslaught",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{G}{G}",
+        "oracleText": "Monstrous Onslaught deals X damage divided as you choose among any number of target creatures, where X is the greatest power among creatures you control as you cast this spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "divideQuantityAmongTargets"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-endurance-bobblehead-up-to-x-as-you-activate",
+      "request": {
+        "cardName": "Endurance Bobblehead",
+        "typeLine": "Artifact — Bobblehead",
+        "manaCost": "{3}",
+        "oracleText": "{T}: Add one mana of any color.\n{3}, {T}: Up to X target creatures you control get +1/+0 and gain indestructible until end of turn, where X is the number of Bobbleheads you control as you activate this ability. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "Bobblehead"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-divided-x-forests-as-you-cast",
+      "request": {
+        "cardName": "Numeric Sibling Grove Fury",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}{G}",
+        "oracleText": "This spell deals X damage divided as you choose among any number of target creatures, where X is the number of Forests you control as you cast this spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "divideQuantityAmongTargets"
+          },
+          {
+            "pointer": "",
+            "contains": "Forest"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-announced-x-read-by-resolving-action",
+      "request": {
+        "cardName": "Numeric Near Miss Locked Surge",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Target creature gets +X/+0 until end of turn, where X is the number of creatures you control as you cast this spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "messageContains": "lower.where-x.announced"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-dovescape-the-spells-mana-value",
+      "request": {
+        "cardName": "Dovescape",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{W/U}{W/U}{W/U}",
+        "oracleText": "({W/U} can be paid with either {W} or {U}.)\nWhenever a player casts a noncreature spell, counter that spell. That player creates X 1/1 white and blue Bird creature tokens with flying, where X is the spell's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "triggeringSpell"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-induce-paranoia-the-spells-mana-value",
+      "request": {
+        "cardName": "Induce Paranoia",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Counter target spell. If {B} was spent to cast this spell, that spell's controller mills X cards, where X is the spell's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "manaValue"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-viashino-heretic-the-artifacts-mana-value",
+      "request": {
+        "cardName": "Viashino Heretic",
+        "typeLine": "Creature — Lizard",
+        "manaCost": "{2}{R}",
+        "oracleText": "{1}{R}, {T}: Destroy target artifact. This creature deals damage to that artifact's controller equal to the artifact's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "manaValue"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-catacomb-dragon-half-the-creatures-power",
+      "request": {
+        "cardName": "Catacomb Dragon",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{4}{B}{B}",
+        "oracleText": "Flying\nWhenever this creature becomes blocked by a nonartifact, non-Dragon creature, that creature gets -X/-0 until end of turn, where X is half the creature's power, rounded down.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "divide"
+          },
+          {
+            "pointer": "",
+            "contains": "power"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-the-creatures-toughness-after-destroy",
+      "request": {
+        "cardName": "Numeric Sibling Grim Tithe",
+        "typeLine": "Instant",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy target creature. You gain life equal to the creature's toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "toughness"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-the-creatures-power-without-antecedent",
+      "request": {
+        "cardName": "Numeric Near Miss Hollow Toll",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "You gain life equal to the creature's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "traceContainsState": "numeric.definite-genitive.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-cards-mana-value-without-card",
+      "request": {
+        "cardName": "Numeric Near Miss Empty Ledger",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draw cards equal to that card's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-predators-rapport-power-plus-its-toughness",
+      "request": {
+        "cardName": "Predator's Rapport",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Choose target creature you control. You gain life equal to that creature's power plus its toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"add\""
+          },
+          {
+            "pointer": "",
+            "contains": "toughness"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-phthisis-power-plus-its-toughness",
+      "request": {
+        "cardName": "Phthisis",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}{B}{B}{B}",
+        "oracleText": "Destroy target creature. Its controller loses life equal to its power plus its toughness.\nSuspend 5—{1}{B} (Rather than cast this card from your hand, you may pay {1}{B} and exile it with five time counters on it. At the beginning of your upkeep, remove a time counter. When the last is removed, you may cast it without paying its mana cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"add\""
+          },
+          {
+            "pointer": "",
+            "contains": "toughness"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-its-controller-gains-power-plus-its-toughness",
+      "request": {
+        "cardName": "Numeric Sibling Kind Return",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Exile target creature. Its controller gains life equal to its power plus its toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"add\""
+          },
+          {
+            "pointer": "",
+            "contains": "toughness"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-hapatos-might-random-integer",
+      "request": {
+        "cardName": "Hapato's Might",
+        "typeLine": "Instant",
+        "manaCost": "{2}{B}",
+        "oracleText": "Target creature gets +X/+0 until end of turn, where X is a number from 0 to 6 chosen at random.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "randomInteger"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-murgish-cemetery-random-integer-token-size",
+      "request": {
+        "cardName": "Murgish Cemetery",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{B}{B}",
+        "oracleText": "{3}{B}, Discard a card: Create an X/X black Zombie creature token, where X is a number from 2 to 6 chosen at random.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "randomInteger"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-random-integer-toughness-bonus",
+      "request": {
+        "cardName": "Numeric Sibling Fickle Ward",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Target creature gets +0/+X until end of turn, where X is a number from 1 to 3 chosen at random.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "randomInteger"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-inverted-random-range",
+      "request": {
+        "cardName": "Numeric Near Miss Backward Dice",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Target creature gets +X/+0 until end of turn, where X is a number from 6 to 0 chosen at random.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "traceContainsState": "numeric.random-integer.range"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-into-the-fire-draw-that-many-plus-one",
+      "request": {
+        "cardName": "Into the Fire",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Choose one —\n• Into the Fire deals 2 damage to each creature, planeswalker, and battle.\n• Put any number of cards from your hand on the bottom of your library, then draw that many cards plus one.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"add\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-valakut-awakening-draw-that-many-plus-one",
+      "request": {
+        "cardName": "Valakut Awakening // Valakut Stoneforge",
+        "typeLine": "Instant // Land",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "modal_dfc",
+        "faces": [
+          {
+            "id": "216f8ab4-8ec7-4ba2-97a1-fc6af0cd9324:face-0",
+            "name": "Valakut Awakening",
+            "typeLine": "Instant",
+            "manaCost": "{2}{R}",
+            "oracleText": "Put any number of cards from your hand on the bottom of your library, then draw that many cards plus one.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          },
+          {
+            "id": "216f8ab4-8ec7-4ba2-97a1-fc6af0cd9324:face-1",
+            "name": "Valakut Stoneforge",
+            "typeLine": "Land",
+            "manaCost": "",
+            "oracleText": "This land enters tapped.\n{T}: Add {R}.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"add\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-draw-that-many-plus-two",
+      "request": {
+        "cardName": "Numeric Sibling Tidal Reshuffle",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Put any number of cards from your hand on the bottom of your library, then draw that many cards plus two.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"add\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-simulacrum-damage-dealt-to-you-this-turn",
+      "request": {
+        "cardName": "Simulacrum",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "You gain life equal to the damage dealt to you this turn. Simulacrum deals damage to target creature you control equal to the damage dealt to you this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "countEventsThisTurn"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-chandras-incinerator-noncombat-damage-to-opponents",
+      "request": {
+        "cardName": "Chandra's Incinerator",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{5}{R}",
+        "oracleText": "This spell costs {X} less to cast, where X is the total amount of noncombat damage dealt to your opponents this turn.\nTrample\nWhenever a source you control deals noncombat damage to an opponent, this creature deals that much damage to target creature or planeswalker that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "countEventsThisTurn"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-combat-damage-dealt-to-your-opponents",
+      "request": {
+        "cardName": "Numeric Sibling Victory Toll",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "You gain life equal to the total amount of combat damage dealt to your opponents this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "countEventsThisTurn"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-x-cant-be-zero-without-x",
+      "request": {
+        "cardName": "Numeric Near Miss Zero Ban",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "Draw a card. X can't be 0.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
