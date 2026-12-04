@@ -83,6 +83,11 @@ impl GameEngine {
                 "spell casting from its declared source zone is prohibited",
             ));
         }
+        // CR 601.2h: the cards a graveyard-exile payment declared by count
+        // are chosen now, while paying, and named on the cast from here on.
+        let named_payments =
+            self.choose_deferred_graveyard_payments(action, &source_definition, provider)?;
+        let action = named_payments.as_ref().unwrap_or(action);
         let delve_maximum = self.checked_delve_payment_maximum(
             action,
             &source_definition,

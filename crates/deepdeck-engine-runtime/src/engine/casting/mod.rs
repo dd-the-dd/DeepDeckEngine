@@ -6,6 +6,7 @@ mod activation;
 mod card_declarations;
 mod costs;
 mod declarations;
+mod graveyard_exile_payment;
 mod keyword_costs;
 mod payment;
 mod permissions;
@@ -14,6 +15,9 @@ use super::*;
 
 pub(in crate::engine) use costs::{
     SpellCastOrigin, spell_grant_origin_admits, spell_grant_origin_supported,
+};
+pub(in crate::engine) use graveyard_exile_payment::{
+    DELVE_CARDS, declared_delve_payment, declared_payment_count, has_delve, payment_count_key,
 };
 
 #[derive(Clone, Debug)]

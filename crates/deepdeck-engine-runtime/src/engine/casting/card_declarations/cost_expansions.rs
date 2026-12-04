@@ -59,7 +59,9 @@ impl GameEngine {
         Ok(assignments)
     }
 
-    /// Expands declarations by every number of graveyard cards delve can exile.
+    /// Expands declarations by every number of graveyard cards delve can
+    /// exile. Which cards is chosen while paying (CR 601.2h, 702.66a): a
+    /// count is payable whenever that many other graveyard cards exist.
     pub(super) fn expand_delve_declarations<E>(
         &self,
         card: &CardDefinition,
@@ -67,25 +69,13 @@ impl GameEngine {
         casting_source: Option<&CardInstance>,
         mut assignments: Vec<CastingDeclaration>,
     ) -> Result<Vec<CastingDeclaration>, Failure<E>> {
-        if card.printed_rules().iter().any(|rule| {
-            value_kind(rule) == Some("keywordAbility")
-                && value_kind(&rule["ability"]) == Some("delve")
-        }) {
-            let graveyard_cards = self
-                .player_index(controller_id)
-                .ok()
-                .map(|player_index| {
-                    self.state.players[player_index]
-                        .graveyard
-                        .iter()
-                        .filter(|card| {
-                            casting_source
-                                .is_none_or(|source| source.instance_id != card.instance_id)
-                        })
-                        .map(|card| card.instance_id.clone())
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default();
+        if has_delve(card) {
+            let available = self
+                .delve_payment_candidates(
+                    controller_id,
+                    casting_source.map(|source| source.instance_id.as_str()),
+                )
+                .len();
             let mut expanded = Vec::new();
             for assignment in assignments {
                 let maximum = self
@@ -100,20 +90,14 @@ impl GameEngine {
                     .map(|cost| mana_cost_generic_amount(cost))
                     .sum::<i32>()
                     .max(0) as usize;
-                for count in 0..=maximum.min(graveyard_cards.len()) {
-                    let remaining = MAX_DECLARATION_OPTIONS.saturating_sub(expanded.len());
-                    if remaining == 0 {
+                for count in 0..=maximum.min(available) {
+                    if expanded.len() >= MAX_DECLARATION_OPTIONS {
                         break;
                     }
-                    for selection in Self::resolution_selections(&graveyard_cards, count, remaining)
-                    {
-                        let mut paid = assignment.clone();
-                        paid.decisions.insert(
-                            "delveCards".to_string(),
-                            Value::Array(selection.into_iter().map(Value::String).collect()),
-                        );
-                        expanded.push(paid);
-                    }
+                    let mut paid = assignment.clone();
+                    paid.decisions
+                        .insert(payment_count_key(DELVE_CARDS), Value::from(count));
+                    expanded.push(paid);
                 }
                 if expanded.len() >= MAX_DECLARATION_OPTIONS {
                     break;

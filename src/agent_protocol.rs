@@ -15,6 +15,13 @@ use tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tungstenite::http::StatusCode;
 use tungstenite::{Message, WebSocket, accept_hdr};
 
+/// Socket read timeout while an agent is idle between games.
+const AGENT_SOCKET_IDLE_POLL: Duration = Duration::from_millis(100);
+/// Socket read timeout while requests and replies are flowing.
+const AGENT_SOCKET_ACTIVE_POLL: Duration = Duration::from_millis(1);
+/// How long after the last message the connection keeps polling quickly.
+const AGENT_SOCKET_ACTIVE_WINDOW: Duration = Duration::from_secs(2);
+
 pub const AGENT_PROTOCOL_VERSION: &str = "mtg-agent/v1";
 pub const AGENT_MANIFEST_VERSION: &str = "agent-manifest/v1";
 pub const OBSERVATION_SCHEMA_VERSION: &str = "player-observation/v1";
@@ -783,9 +790,10 @@ fn handle_agent_websocket_with_key(
         outgoing,
         pending: Mutex::new(HashMap::new()),
     });
+    let mut read_timeout = AGENT_SOCKET_IDLE_POLL;
     socket
         .get_mut()
-        .set_read_timeout(Some(Duration::from_millis(100)))
+        .set_read_timeout(Some(read_timeout))
         .map_err(|error| error.to_string())?;
     registry()
         .lock()
@@ -806,15 +814,34 @@ fn handle_agent_websocket_with_key(
         }),
     )?;
 
+    // The engine queues decision requests on `incoming` while this thread is
+    // blocked reading the socket, so a request is only written once `read`
+    // returns. Poll quickly while the agent is exchanging messages so the next
+    // decision is not delayed by a full idle timeout, and back off once idle.
+    let mut last_activity = Instant::now();
     loop {
         while let Ok(outgoing) = incoming.try_recv() {
             if let Err(error) = write_json(&mut socket, &outgoing) {
                 unregister_connection(&agent_id, &connection);
                 return Err(error);
             }
+            last_activity = Instant::now();
+        }
+        let desired_timeout = if last_activity.elapsed() < AGENT_SOCKET_ACTIVE_WINDOW {
+            AGENT_SOCKET_ACTIVE_POLL
+        } else {
+            AGENT_SOCKET_IDLE_POLL
+        };
+        if desired_timeout != read_timeout {
+            if let Err(error) = socket.get_mut().set_read_timeout(Some(desired_timeout)) {
+                unregister_connection(&agent_id, &connection);
+                return Err(error.to_string());
+            }
+            read_timeout = desired_timeout;
         }
         match socket.read() {
             Ok(Message::Text(text)) => {
+                last_activity = Instant::now();
                 if let Ok(reply) = serde_json::from_str::<AgentReply>(&text) {
                     connection.deliver(reply);
                 }
@@ -1131,6 +1158,87 @@ mod tests {
         assert_eq!(accepted["startingAnalysisTimeoutMs"], 25_000);
         assert!(is_registered_agent_controller("agent:org.example.agent"));
         socket.close(None).expect("close websocket");
+        server.join().expect("server thread");
+    }
+
+    #[test]
+    fn websocket_round_trips_do_not_wait_for_the_idle_read_timeout() {
+        const ROUND_TRIPS: u32 = 20;
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test websocket listener");
+        let address = listener.local_addr().expect("listener address");
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("agent connection");
+            handle_agent_websocket(stream).expect("agent websocket protocol");
+        });
+        let mut agent_manifest = manifest();
+        agent_manifest.agent_id = "org.example.latency".to_string();
+        let (mut socket, _) =
+            tungstenite::connect(format!("ws://{address}/ai/agents/ws")).expect("websocket client");
+        socket
+            .send(Message::Text(
+                json!({
+                    "type": "registerAgent",
+                    "protocolVersion": AGENT_PROTOCOL_VERSION,
+                    "manifest": agent_manifest,
+                    "observationStream": "delta-event-stream",
+                    "timeoutCategory": "standard",
+                    "gameSharing": "private"
+                })
+                .to_string()
+                .into(),
+            ))
+            .expect("registration request");
+        socket.read().expect("registration response");
+        let client = std::thread::spawn(move || {
+            for _ in 0..ROUND_TRIPS {
+                let request: Value = serde_json::from_str(
+                    &socket
+                        .read()
+                        .expect("decision request")
+                        .into_text()
+                        .expect("text request"),
+                )
+                .expect("request json");
+                socket
+                    .send(Message::Text(
+                        json!({"type": "decision", "requestId": request["requestId"]})
+                            .to_string()
+                            .into(),
+                    ))
+                    .expect("decision reply");
+            }
+            socket.close(None).expect("close websocket");
+            while socket.read().is_ok() {}
+        });
+        let connection =
+            registered_connection("agent:org.example.latency").expect("registered connection");
+        // The first exchange can land while the connection is still idle.
+        connection
+            .request(
+                json!({"requestId": "warmup"}),
+                "warmup",
+                Duration::from_secs(5),
+            )
+            .expect("warmup reply");
+        let started = Instant::now();
+        for index in 1..ROUND_TRIPS {
+            let request_id = format!("decision-{index}");
+            let reply = connection
+                .request(
+                    json!({"requestId": request_id}),
+                    &request_id,
+                    Duration::from_secs(5),
+                )
+                .expect("agent reply");
+            assert_eq!(reply.request_id, request_id);
+        }
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < AGENT_SOCKET_IDLE_POLL * (ROUND_TRIPS - 1) / 2,
+            "{} round trips took {elapsed:?}",
+            ROUND_TRIPS - 1
+        );
+        client.join().expect("client thread");
         server.join().expect("server thread");
     }
 

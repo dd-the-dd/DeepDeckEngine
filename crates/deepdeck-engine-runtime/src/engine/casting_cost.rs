@@ -714,7 +714,14 @@ impl GameEngine {
         card: &CardDefinition,
         casting_source: Option<&CardInstance>,
     ) -> Result<usize, EngineError> {
-        let Some(value) = action.decisions.get("delveCards") else {
+        let Some(value) = action.decisions.get(DELVE_CARDS) else {
+            // A declared count is named by the payment choice before this
+            // check; an unnamed positive count would reduce the cost for free.
+            if declared_payment_count(&action.decisions, DELVE_CARDS).unwrap_or(0) > 0 {
+                return Err(EngineError::new(
+                    "delve cards must be chosen before the cost is paid",
+                ));
+            }
             return Ok(0);
         };
         let selected = value
@@ -755,7 +762,8 @@ impl GameEngine {
             ));
         }
         let mut decisions = action.decisions.clone();
-        decisions.remove("delveCards");
+        decisions.remove(DELVE_CARDS);
+        decisions.remove(&payment_count_key(DELVE_CARDS));
         let costs =
             self.checked_casting_mana_costs(card, &action.player_id, &decisions, casting_source)?;
         let maximum = costs.iter().try_fold(0_usize, |total, cost| {
@@ -948,15 +956,8 @@ impl GameEngine {
                 .ok_or_else(|| EngineError::new("casting reduction total exceeds i32"))?,
             self.minimum_casting_mana(controller_id, card),
         );
-        let delve_payment = if card.printed_rules().iter().any(|rule| {
-            value_kind(rule) == Some("keywordAbility")
-                && value_kind(&rule["ability"]) == Some("delve")
-        }) {
-            decisions
-                .get("delveCards")
-                .and_then(Value::as_array)
-                .map(|cards| i32::try_from(cards.len()).unwrap_or(i32::MAX))
-                .unwrap_or(0)
+        let delve_payment = if has_delve(card) {
+            i32::try_from(declared_delve_payment(decisions)).unwrap_or(i32::MAX)
         } else {
             0
         };

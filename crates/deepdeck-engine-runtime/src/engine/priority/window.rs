@@ -357,9 +357,10 @@ impl GameEngine {
             || action.decisions.contains_key("staticCastingCounterRemoval")
             || action
                 .decisions
-                .get("delveCards")
+                .get(DELVE_CARDS)
                 .and_then(Value::as_array)
                 .is_some_and(|cards| !cards.is_empty())
+            || declared_payment_count(&action.decisions, DELVE_CARDS).is_some_and(|count| count > 0)
             || action
                 .decisions
                 .get("historicExileCost")
