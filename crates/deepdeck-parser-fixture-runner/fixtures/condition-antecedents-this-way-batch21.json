@@ -1,0 +1,484 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "generic/condition-antecedents-this-way-batch21",
+  "cases": [
+    {
+      "id": "exact-earth-surge-distributed-member-condition",
+      "request": {
+        "cardName": "Earth Surge",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{G}",
+        "oracleText": "Each land gets +2/+2 as long as it's a creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"permanents\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Creature\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"condition\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-arcades-sabboth-distributed-negated-status",
+      "request": {
+        "cardName": "Arcades Sabboth",
+        "typeLine": "Legendary Creature — Elder Dragon",
+        "manaCost": "{2}{G}{G}{W}{W}{U}{U}",
+        "oracleText": "Flying\nAt the beginning of your upkeep, sacrifice Arcades Sabboth unless you pay {G}{W}{U}.\nEach untapped creature you control gets +0/+2 as long as it's not attacking.\n{W}: Arcades Sabboth gets +0/+1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"permanents\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"not\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"condition\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-distributed-member-color-condition",
+      "request": {
+        "cardName": "Distributed Color Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Each creature gets +1/+0 as long as it's red.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"permanents\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"condition\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-distributed-member-mixed-with-player-state",
+      "request": {
+        "cardName": "Distributed Mixed Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Each land gets +2/+2 as long as it's a creature and you control a Forest.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-viv-vision-source-event-subject-pronoun",
+      "request": {
+        "cardName": "Viv Vision, Teen Synthezoid",
+        "typeLine": "Legendary Artifact Creature — Robot Hero",
+        "manaCost": "{3}",
+        "oracleText": "Flying\nCybernetic Senses — Whenever Viv Vision attacks, draw a card if her power is 4 or greater.\nPower-up — {7}: Put two +1/+1 counters on Viv Vision. (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"drawCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"self\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-jett-reno-source-event-subject-instead",
+      "request": {
+        "cardName": "Jett Reno, Problem Solver",
+        "typeLine": "Legendary Creature — Human Artificer",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever Jett Reno becomes tapped, surveil 1. If her power is 4 or greater, instead draw a card.\nWhenever you face a dilemma, put a +1/+1 counter on Jett Reno. (You face a dilemma as you choose one or more modes for a spell or ability.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"conditional\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"drawCards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-source-event-subject-after-scry-toughness",
+      "request": {
+        "cardName": "Tapped Source Probe",
+        "typeLine": "Creature — Bird",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature becomes tapped, scry 1. If its toughness is 4 or greater, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"conditional\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"self\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-pronoun-with-two-declared-targets",
+      "request": {
+        "cardName": "Two Candidate Probe",
+        "typeLine": "Creature — Bird",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature attacks, tap target creature and target artifact. If it's red, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-armored-skyhunter-put-onto-battlefield-this-way",
+      "request": {
+        "cardName": "Armored Skyhunter",
+        "typeLine": "Creature — Cat Knight",
+        "manaCost": "{3}{W}",
+        "oracleText": "Flying\nWhenever this creature attacks, look at the top six cards of your library. You may put an Aura or Equipment card from among them onto the battlefield. If an Equipment is put onto the battlefield this way, you may attach it to a creature you control. Put the rest of those cards on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"binding\":\"movedOntoBattlefield\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Equipment\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-artifact-enters-this-way-draw",
+      "request": {
+        "cardName": "Entered Artifact Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Return target artifact card from your graveyard to the battlefield. If an artifact creature enters this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"conditional\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"binding\":\"movedOntoBattlefield\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"drawCards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-mass-put-onto-battlefield-this-way-gain-life",
+      "request": {
+        "cardName": "Mass Put Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Put all artifact cards from your graveyard onto the battlefield. If a Construct is put onto the battlefield this way, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"binding\":\"movedOntoBattlefield\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"gainLife\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-token-entered-this-way-has-no-card-move",
+      "request": {
+        "cardName": "Token Entry Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Create a 1/1 white Soldier creature token. If a token entered this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-threshold-preposed-instead-joins-spell",
+      "request": {
+        "cardName": "Threshold Instead Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Draw two cards.\nThreshold — If there are seven or more cards in your graveyard, instead draw three cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "compare",
+                    "left": {
+                      "kind": "countCards",
+                      "where": null,
+                      "zone": {
+                        "kind": "graveyard",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "operator": ">=",
+                    "right": {
+                      "kind": "integer",
+                      "value": 7
+                    }
+                  },
+                  "else": [
+                    {
+                      "count": {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      "kind": "drawCards",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "count": {
+                        "kind": "integer",
+                        "value": 3
+                      },
+                      "kind": "drawCards",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-threshold-instead-without-previous-instruction",
+      "request": {
+        "cardName": "Lone Instead Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Threshold — If there are seven or more cards in your graveyard, instead draw three cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.instead"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-kirtars-wrath-joined-replacing-prefix-gap",
+      "request": {
+        "cardName": "Kirtar's Wrath",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{W}{W}",
+        "oracleText": "Destroy all creatures. They can't be regenerated.\nThreshold — If there are seven or more cards in your graveyard, instead destroy all creatures, then create two 1/1 white Spirit creature tokens with flying. Creatures destroyed this way can't be regenerated.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "program.replacing.prefix"
+          }
+        ]
+      }
+    }
+  ]
+}
