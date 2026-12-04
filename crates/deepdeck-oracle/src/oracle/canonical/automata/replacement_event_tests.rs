@@ -48,24 +48,37 @@ fn a_replaced_draw_reads_its_exception_and_program() {
 
 #[test]
 fn an_unsupported_draw_program_or_condition_fails_after_the_event() {
-    for (text, state) in [
-        (
-            "If you would draw a card while your library has no cards in it, you win the game instead.",
-            "replacement.event.separator",
-        ),
-        (
-            "If you would draw a card, you may put a study counter on this enchantment instead.",
-            "replacement.program.draw",
-        ),
-        (
-            "If you would draw a card, draw a card instead.",
-            "replacement.program.draw.count",
-        ),
-    ] {
+    for (text, state) in [(
+        "If you would draw a card while your library has no cards in it, you win the game instead.",
+        "replacement.event.separator",
+    )] {
         match read(text) {
             ChildOutcome::Committed(failure) => assert_eq!(failure.state, state, "{text}"),
             _ => panic!("expected a committed failure: {text}"),
         }
+    }
+    // `draw a card instead` is no draw-count replacement (that program
+    // needs more draws than the one replaced): it is the general postposed
+    // `PROGRAM instead`, which skips the replaced draw (CR 614.11) and
+    // performs its own draw in its place.
+    let text = "If you would draw a card, draw a card instead.";
+    let ChildOutcome::Matched(node) = read(text) else {
+        panic!("expected a postposed-instead program: {text}");
+    };
+    assert_eq!(node.program, ReplacementProgramNode::SkipDraw, "{text}");
+    // The optional program is read as an ordinary effect program; a source
+    // noun it cannot resolve here fails inside that program body, after the
+    // replaced event committed.
+    let text = "If you would draw a card, you may put a study counter on this enchantment instead.";
+    match read(text) {
+        ChildOutcome::Committed(failure) => assert!(
+            failure
+                .trace
+                .iter()
+                .any(|transition| transition.state == "replacement.program.body"),
+            "{text}: {failure:?}"
+        ),
+        _ => panic!("expected a committed failure: {text}"),
     }
 }
 

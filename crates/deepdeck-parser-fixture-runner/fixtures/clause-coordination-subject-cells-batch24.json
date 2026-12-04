@@ -1,0 +1,1117 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "clause-coordination-subject-cells-batch24",
+  "cases": [
+    {
+      "id": "flame-wave-exact-elided-recipient",
+      "request": {
+        "cardName": "Flame Wave",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}{R}{R}{R}",
+        "oracleText": "Flame Wave deals 4 damage to target player or planeswalker and each creature that player or that planeswalker's controller controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"dealDamage\""
+              },
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "lavalanche-exact-elided-recipient-x",
+      "request": {
+        "cardName": "Lavalanche",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{B}{R}{G}",
+        "oracleText": "Lavalanche deals X damage to target player or planeswalker and each creature that player or that planeswalker's controller controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bonfire-of-the-damned-exact-elided-recipient",
+      "request": {
+        "cardName": "Bonfire of the Damned",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{X}{R}",
+        "oracleText": "Bonfire of the Damned deals X damage to target player or planeswalker and each creature that player or that planeswalker's controller controls.\nMiracle {X}{R} (You may cast this card for its miracle cost when you draw it if it's the first card you drew this turn.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "chandras-flame-wave-exact-elided-recipient-target-player",
+      "request": {
+        "cardName": "Chandra's Flame Wave",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Chandra's Flame Wave deals 2 damage to target player and each creature that player controls. Search your library and/or graveyard for a card named Chandra, Flame's Fury, reveal it, and put it into your hand. If you search your library this way, shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"dealDamage\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "chandra-flames-fury-exact-elided-recipient-loyalty",
+      "request": {
+        "cardName": "Chandra, Flame's Fury",
+        "typeLine": "Legendary Planeswalker — Chandra",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "+1: Chandra deals 2 damage to any target.\n−2: Chandra deals 4 damage to target creature and 2 damage to that creature's controller.\n−8: Chandra deals 10 damage to target player and each creature that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"dealDamage\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "chandra-pyrogenius-exact-elided-recipient-loyalty",
+      "request": {
+        "cardName": "Chandra, Pyrogenius",
+        "typeLine": "Legendary Planeswalker — Chandra",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "+2: Chandra deals 2 damage to each opponent.\n−3: Chandra deals 4 damage to target creature.\n−10: Chandra deals 6 damage to target player or planeswalker and each creature that player or that planeswalker's controller controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-elided-recipient-artifact-creatures-of-target-player",
+      "request": {
+        "cardName": "Cinder Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Cinder Probe deals 3 damage to target player and each artifact creature that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"dealDamage\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-elided-recipient-each-creature-of-target-player",
+      "request": {
+        "cardName": "Ember Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Ember Probe deals 2 damage to target player and each creature that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"dealDamage\""
+              }
+            ],
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players"
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "dealDamage",
+                  "recipient": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  },
+                  "source": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "dealDamage",
+                  "recipient": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "id": "targetPlayer",
+                        "kind": "chosenTarget"
+                      }
+                    },
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  },
+                  "source": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-elided-recipient-after-target-opponent",
+      "request": {
+        "cardName": "Opponent Cinder Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Opponent Cinder Probe deals 1 damage to target opponent and each creature that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"dealDamage\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-elided-recipient-with-a-computed-amount",
+      "request": {
+        "cardName": "Counted Cinder Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Counted Cinder Probe deals damage equal to the number of cards in your hand to target player and each creature that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-elided-damage-after-a-stat-change",
+      "request": {
+        "cardName": "Stat Then Damage Probe",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Target creature gets +1/+1 until end of turn and 1 damage to each opponent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-elided-recipient-is-a-new-target",
+      "request": {
+        "cardName": "Second Target Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Second Target Probe deals 2 damage to target player and target creature that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "phantasmal-form-exact-each-have-base-stats",
+      "request": {
+        "cardName": "Phantasmal Form",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Until end of turn, up to two target creatures each have base power and toughness 3/3, gain flying, and become blue Illusions in addition to their other colors and types.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "flying"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-have-base-stats-alone",
+      "request": {
+        "cardName": "Shrink Probe",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Up to two target creatures each have base power and toughness 1/1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-singular-subject-with-floating-each-have",
+      "request": {
+        "cardName": "Singular Each Probe",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Target creature each have base power and toughness 3/3 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "double-trouble-exact-distributive-doubling",
+      "request": {
+        "cardName": "Double Trouble",
+        "typeLine": "Instant",
+        "manaCost": "{4}{R}",
+        "oracleText": "Double the power of each creature you control until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              }
+            ],
+            "rule": {
+              "effects": [
+                {
+                  "bind": "iteratedMember0",
+                  "effects": [
+                    {
+                      "duration": {
+                        "kind": "untilEndOfCurrentTurn"
+                      },
+                      "kind": "modifyPowerToughness",
+                      "object": {
+                        "id": "iteratedMember0",
+                        "kind": "boundValue"
+                      },
+                      "power": {
+                        "kind": "powerOf",
+                        "object": {
+                          "id": "iteratedMember0",
+                          "kind": "boundValue"
+                        }
+                      },
+                      "toughness": {
+                        "kind": "integer",
+                        "value": 0
+                      }
+                    }
+                  ],
+                  "kind": "forEachObject",
+                  "objects": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "unnatural-growth-exact-distributive-doubling-both-stats",
+      "request": {
+        "cardName": "Unnatural Growth",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{G}{G}{G}{G}",
+        "oracleText": "At the beginning of each combat, double the power and toughness of each creature you control until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "thrakkus-exact-distributive-doubling-subtype",
+      "request": {
+        "cardName": "Thrakkus the Butcher",
+        "typeLine": "Legendary Creature — Dragon Peasant",
+        "manaCost": "{3}{R}{G}",
+        "oracleText": "Trample\nWhenever Thrakkus attacks, double the power of each Dragon you control until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "zopandrel-exact-distributive-doubling",
+      "request": {
+        "cardName": "Zopandrel, Hunger Dominus",
+        "typeLine": "Legendary Creature — Phyrexian Horror",
+        "manaCost": "{5}{G}{G}",
+        "oracleText": "Reach\nAt the beginning of each combat, double the power and toughness of each creature you control until end of turn.\n{G/P}{G/P}, Sacrifice two other creatures: Put an indestructible counter on Zopandrel. ({G/P} can be paid with either {G} or 2 life.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "rasaad-exact-distributive-doubling-intervening-condition",
+      "request": {
+        "cardName": "Rasaad yn Bashir",
+        "typeLine": "Legendary Creature — Human Monk",
+        "manaCost": "{2}{W}",
+        "oracleText": "Each creature you control assigns combat damage equal to its toughness rather than its power.\nWhenever Rasaad yn Bashir attacks, if you have the initiative, double the toughness of each creature you control until end of turn.\nChoose a Background (You can have a Background as a second commander.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-distributive-doubling-toughness-other-artifact-creatures",
+      "request": {
+        "cardName": "Bulwark Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Double the toughness of each other artifact creature you control until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-distributive-doubling-preposed-duration",
+      "request": {
+        "cardName": "Preposed Double Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Until end of turn, double the power and toughness of each creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-distributive-doubling-before-another-action",
+      "request": {
+        "cardName": "Double Then Draw Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Double the power of each creature you control until end of turn and draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-distributive-doubling-of-graveyard-cards",
+      "request": {
+        "cardName": "Graveyard Double Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Double the power of each creature card in your graveyard until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unnerving-assault-exact-coordinated-postposed-conditions",
+      "request": {
+        "cardName": "Unnerving Assault",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U/R}",
+        "oracleText": "Creatures your opponents control get -1/-0 until end of turn if {U} was spent to cast this spell, and creatures you control get +1/+0 until end of turn if {R} was spent to cast this spell. (Do both if {U}{R} was spent.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"conditional\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "invert-the-skies-exact-coordinated-postposed-conditions",
+      "request": {
+        "cardName": "Invert the Skies",
+        "typeLine": "Instant",
+        "manaCost": "{3}{G/U}",
+        "oracleText": "Creatures your opponents control lose flying until end of turn if {G} was spent to cast this spell, and creatures you control gain flying until end of turn if {U} was spent to cast this spell. (Do both if {G}{U} was spent.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"conditional\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "banish-into-fable-exact-then-coordinated-postposed-conditions",
+      "request": {
+        "cardName": "Banish into Fable",
+        "typeLine": "Instant",
+        "manaCost": "{4}{W}{U}",
+        "oracleText": "When you cast this spell from your hand, copy it if you control an artifact, then copy it if you control an enchantment. You may choose new targets for the copies.\nReturn target nonland permanent to its owner's hand. You create a 2/2 white Knight creature token with vigilance.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/then/0/mayChooseNewTargets",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/1/then/0/mayChooseNewTargets",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-copies-retarget-amends-each-conditional-copy",
+      "request": {
+        "cardName": "Twin Echo Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "When you cast this spell, copy it if you control an artifact, then copy it if you control a creature. You may choose new targets for the copies.\nTarget creature gets +2/+0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/then/0/mayChooseNewTargets",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/1/then/0/mayChooseNewTargets",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copies-retarget-after-a-sentence-that-ends-without-a-copy",
+      "request": {
+        "cardName": "Echo Draw Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "When you cast this spell, copy it if you control an artifact, then copy it if you control a creature. Draw a card. You may choose new targets for the copies.\nTarget creature gets +2/+0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.copy-stack-object.new-targets"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-coordinated-postposed-conditions-draw-and-life",
+      "request": {
+        "cardName": "Twin Condition Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Draw a card if you control an Island, and you gain 2 life if you control a Forest.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"conditional\""
+              }
+            ],
+            "rule": {
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "compare",
+                    "left": {
+                      "excludeSource": false,
+                      "kind": "countPermanents",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": {
+                        "kind": "subtypeContains",
+                        "value": "Island"
+                      }
+                    },
+                    "operator": ">=",
+                    "right": {
+                      "kind": "integer",
+                      "value": 1
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "count": {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      "kind": "drawCards",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "condition": {
+                    "kind": "compare",
+                    "left": {
+                      "excludeSource": false,
+                      "kind": "countPermanents",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": {
+                        "kind": "subtypeContains",
+                        "value": "Forest"
+                      }
+                    },
+                    "operator": ">=",
+                    "right": {
+                      "kind": "integer",
+                      "value": 1
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      "kind": "gainLife",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-postposed-condition-before-a-bare-comma",
+      "request": {
+        "cardName": "Bare Comma Condition Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Draw a card if you control an Island, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "valkyries-call-exact-stative-grant-and-copula",
+      "request": {
+        "cardName": "Valkyrie's Call",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "Whenever a nontoken, non-Angel creature you control dies, return that card to the battlefield under its owner's control with a +1/+1 counter on it. It has flying and is an Angel in addition to its other types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "flying"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-stative-grant-and-copula-colors",
+      "request": {
+        "cardName": "Risen Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Return target creature card from your graveyard to the battlefield. It has haste and is a black Zombie in addition to its other colors and types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "haste"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-stative-grant-without-copula-or-window",
+      "request": {
+        "cardName": "Bare Has Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Return target creature card from your graveyard to the battlefield. It has haste.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "shields-of-velis-vel-exact-declared-controller-chain",
+      "request": {
+        "cardName": "Shields of Velis Vel",
+        "typeLine": "Kindred Instant — Shapeshifter",
+        "manaCost": "{W}",
+        "oracleText": "Changeling (This card is every creature type.)\nCreatures target player controls get +0/+1 and gain all creature types until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-declared-controller-chain-loses-keyword",
+      "request": {
+        "cardName": "Grounding Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Creatures target opponent controls get -1/-0 and lose flying until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    }
+  ]
+}

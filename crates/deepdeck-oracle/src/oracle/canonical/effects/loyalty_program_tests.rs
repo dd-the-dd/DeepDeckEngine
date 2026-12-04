@@ -66,8 +66,10 @@ fn loyalty_ability_with_mana_effect_is_not_a_mana_ability() {
 
 #[test]
 fn loyalty_ability_near_misses_fail_explicitly() {
+    // `−X` is a supported announced cost (CR 107.3a); `+X` has no
+    // producer for its X.
     for text in [
-        "−X: Draw a card.",
+        "+X: Draw a card.",
         "+1: Frobnicate the planeswalker.",
         "−1: Draw a card. Surveil",
     ] {

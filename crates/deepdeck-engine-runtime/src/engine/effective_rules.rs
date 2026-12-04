@@ -69,6 +69,32 @@ const GRANTED_STATIC_EXCLUDED_MODIFIERS: [&str; 24] = [
     "controlAttachedPermanent",
 ];
 
+/// Whether every keyword of a granted keyword rule is read by a runtime
+/// reader that consults the granted layer (CR 702.1, 613.1f), so the grantee
+/// really has it: the equip activation list, the ward costs of a targeted
+/// permanent, the parameter readers of toxic and annihilator, and the shared
+/// has-keyword reader. A printed
+/// keyword whose runtime reads only the printed rules (cascade, kicker, ...)
+/// would be granted in name only, so its grant is refused.
+pub(super) fn granted_keyword_rule_executes(rule: &Value) -> bool {
+    let reads_granted = |ability: &Value| {
+        equip_ability_supported(ability)
+            || keyword_kind_supported(ability)
+            || ward_ability_supported(ability)
+            || matches!(
+                value_kind(ability),
+                Some("toxic" | "annihilator" | "undying" | "persist" | "exalted")
+            )
+    };
+    match value_kind(rule) {
+        Some("keywordAbility") => reads_granted(&rule["ability"]),
+        Some("keywordAbilityGroup") => rule["abilities"]
+            .as_array()
+            .is_some_and(|abilities| !abilities.is_empty() && abilities.iter().all(reads_granted)),
+        _ => false,
+    }
+}
+
 /// Validation of the layer-6 rule grants this module owns. `None` for any
 /// other modifier kind.
 pub(super) fn granted_rule_modifier_supported(modifier: &Value) -> Option<bool> {
@@ -77,6 +103,7 @@ pub(super) fn granted_rule_modifier_supported(modifier: &Value) -> Option<bool> 
         Some("grantKeywordAbility") => Some(
             static_object_selector_supported(&modifier["objects"])
                 && keyword_rule_supported(&modifier["ability"])
+                && granted_keyword_rule_executes(&modifier["ability"])
                 && condition_supported_or_absent,
         ),
         Some("grantStaticAbility") => Some(
@@ -740,7 +767,10 @@ impl GameEngine {
 
     /// Keyword abilities of the rules granted to a permanent by static
     /// `grantKeywordAbility` modifiers (`has toxic 2`, `has annihilator 1`).
-    fn granted_keyword_abilities(&self, permanent: &CardInstance) -> Vec<Value> {
+    pub(in crate::engine) fn granted_keyword_abilities(
+        &self,
+        permanent: &CardInstance,
+    ) -> Vec<Value> {
         // Cheap printed scan first: keyword reads are frequent.
         let any_keyword_grant = self
             .state

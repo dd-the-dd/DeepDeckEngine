@@ -865,19 +865,6 @@ impl GameEngine {
                 );
             }
         }
-        if action
-            .decisions
-            .get("dragonSmileZeroCost")
-            .and_then(Value::as_bool)
-            == Some(true)
-        {
-            self.record_event(
-                "dragonSmileZeroCast",
-                Some(action.player_id.clone()),
-                action.card_instance_id.clone(),
-                json!({ "sourceZone": "exile" }),
-            );
-        }
         self.enqueue_spell_cast_triggers(&action.player_id, &spell_definition, &{
             let mut decisions = action.decisions.clone();
             decisions.insert("conjured".to_string(), Value::Bool(card_was_conjured));

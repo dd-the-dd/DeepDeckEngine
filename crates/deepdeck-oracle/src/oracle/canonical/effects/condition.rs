@@ -346,6 +346,7 @@ fn lower_player_designation(node: &PlayerDesignationNode) -> Lowered {
             })
         }
         ConditionPlayerSubject::DefendingPlayer
+        | ConditionPlayerSubject::AttackingPlayer
         | ConditionPlayerSubject::OpponentsTogether
         | ConditionPlayerSubject::ObjectController(_) => {
             Err("a designation holder the condition lowering binds")
@@ -426,6 +427,12 @@ fn lower_cast_fact(node: &CastFactNode) -> Lowered {
             ManaSpentAmount::Total { operator, value } => {
                 compare(operator.ir_operator(), spent(None), integer(value))
             }
+            // One of the five colors reached the bound (colorless is not a
+            // color, CR 105.1).
+            ManaSpentAmount::SameColor(count) => or(ManaSpentAmount::SYMBOLS[..5]
+                .iter()
+                .map(|symbol| compare(">=", spent(Some(*symbol)), integer(i64::from(count))))
+                .collect()),
         };
         return Ok(if negated { not(fact) } else { fact });
     }
@@ -494,6 +501,16 @@ fn lower_comparison(
         // defending player the runtime binds for each combat check.
         ConditionPlayerSubject::DefendingPlayer => {
             let player = || json!({ "kind": "defendingPlayer" });
+            Ok(compare(
+                operator,
+                lower_condition_number(&comparison.left, player())?,
+                lower_condition_number(&comparison.right, player())?,
+            ))
+        }
+        // `attacking player` in a static block restriction: the active
+        // player, who attacks in that turn's combat (CR 506.2).
+        ConditionPlayerSubject::AttackingPlayer => {
+            let player = || json!({ "kind": "activePlayer" });
             Ok(compare(
                 operator,
                 lower_condition_number(&comparison.left, player())?,

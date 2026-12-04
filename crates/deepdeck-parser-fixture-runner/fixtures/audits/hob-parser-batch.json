@@ -374,26 +374,26 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 1,
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "triggeredAbility"
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "setBasePowerToughness"
+              },
+              {
+                "pointer": "",
+                "contains": "powerOf"
+              }
+            ]
           }
         ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "characteristic.power-toughness.numeric",
-            "found": "equal"
-          }
-        ]
+        "abilityCount": 1
       }
     },
     {

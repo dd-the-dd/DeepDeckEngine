@@ -797,7 +797,7 @@
       }
     },
     {
-      "id": "near-miss-draw-replacement-with-an-unsupported-program",
+      "id": "optional-draw-replacement-puts-a-counter-instead",
       "request": {
         "cardName": "Probe Study",
         "typeLine": "Enchantment",
@@ -807,14 +807,30 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "state": "replacement.program.draw"
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "replaceDraw"
+              },
+              {
+                "pointer": "",
+                "contains": "\"optional\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "putCounters"
+              }
+            ]
           }
-        ]
+        ],
+        "abilityCount": 1
       }
     },
     {

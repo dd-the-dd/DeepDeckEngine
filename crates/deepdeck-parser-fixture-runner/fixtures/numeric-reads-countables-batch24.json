@@ -1,0 +1,472 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "numeric-reads-countables-batch24",
+  "cases": [
+    {
+      "id": "exact-repay-in-kind-lowest-life-among-all-players",
+      "request": {
+        "cardName": "Repay in Kind",
+        "typeLine": "Sorcery",
+        "manaCost": "{5}{B}{B}",
+        "oracleText": "Each player's life total becomes the lowest life total among all players.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "opponentExtremum"
+              },
+              {
+                "pointer": "",
+                "contains": "eachPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-arbiter-of-knollridge-highest-life-among-all-players",
+      "request": {
+        "cardName": "Arbiter of Knollridge",
+        "typeLine": "Creature — Giant Wizard",
+        "manaCost": "{6}{W}",
+        "oracleText": "Vigilance\nWhen this creature enters, each player's life total becomes the highest life total among all players.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "opponentExtremum"
+              },
+              {
+                "pointer": "",
+                "contains": "eachPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-the-darkhold-lowest-life-among-all-players",
+      "request": {
+        "cardName": "The Darkhold",
+        "typeLine": "Legendary Artifact — Book",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "{T}: Put a sin counter on The Darkhold. Draw a card for each sin counter on it, then you lose 1 life for each card in your hand.\n{6}{B}{B}, {T}: Each player's life total becomes the lowest life total among all players. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "opponentExtremum"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "mortal-flesh-is-weak-known-gap-performer-controller-reference",
+      "request": {
+        "cardName": "Mortal Flesh Is Weak",
+        "typeLine": "Scheme",
+        "manaCost": "",
+        "oracleText": "When you set this scheme in motion, each opponent's life total becomes the lowest life total among your opponents.",
+        "layout": "scheme",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "clause.performer.controller-reference",
+            "found": "your"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-scourge-of-the-skyclaves-cda-highest-life-among-players",
+      "request": {
+        "cardName": "Scourge of the Skyclaves",
+        "typeLine": "Creature — Demon",
+        "manaCost": "{1}{B}",
+        "oracleText": "Kicker {4}{B}\nWhen you cast this spell, if it was kicked, each player loses half their life, rounded up.\nScourge of the Skyclaves's power and toughness are each equal to 20 minus the highest life total among players.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "opponentExtremum"
+              },
+              {
+                "pointer": "",
+                "contains": "eachPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-malignus-half-highest-life-among-opponents-rounded-up",
+      "request": {
+        "cardName": "Malignus",
+        "typeLine": "Creature — Elemental Spirit",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Malignus's power and toughness are each equal to half the highest life total among your opponents, rounded up.\nDamage that would be dealt by this creature can't be prevented.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "opponentExtremum"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-blood-tyrant-for-each-1-life-lost-this-way",
+      "request": {
+        "cardName": "Blood Tyrant",
+        "typeLine": "Creature — Vampire",
+        "manaCost": "{4}{U}{B}{R}",
+        "oracleText": "Flying, trample\nAt the beginning of your upkeep, each player loses 1 life. Put a +1/+1 counter on this creature for each 1 life lost this way.\nWhenever a player loses the game, put five +1/+1 counters on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-discordant-spirit-for-each-1-damage-dealt-to-you-this-turn",
+      "request": {
+        "cardName": "Discordant Spirit",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}{B}{R}",
+        "oracleText": "At the beginning of each end step, if it's an opponent's turn, put a +1/+1 counter on this creature for each 1 damage dealt to you this turn.\nAt the beginning of your end step, remove all +1/+1 counters from this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-springjack-shepherd-singular-mana-symbol-unit",
+      "request": {
+        "cardName": "Springjack Shepherd",
+        "typeLine": "Creature — Kithkin Wizard",
+        "manaCost": "{3}{W}",
+        "oracleText": "Chroma — When this creature enters, create a 0/1 white Goat creature token for each white mana symbol in the mana costs of permanents you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-witch-king-sky-scourge-their-total-power",
+      "request": {
+        "cardName": "Witch-king, Sky Scourge",
+        "typeLine": "Legendary Creature — Wraith Noble",
+        "manaCost": "{5}{B}{R}",
+        "oracleText": "Flying\nWhenever you attack with one or more Wraiths, exile the top X cards of your library, where X is their total power. You may play those cards this turn.\nUndying (When this creature dies, if it had no +1/+1 counters on it, return it to the battlefield under its owner's control with a +1/+1 counter on it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "aggregateObjects"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-token-count-for-each-1-life-lost-this-way",
+      "request": {
+        "cardName": "Unit Life Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each opponent loses 2 life. Create a 1/1 black Bat creature token with flying for each 1 life lost this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-gain-life-equal-to-highest-life-among-opponents",
+      "request": {
+        "cardName": "Extremum Life Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "You gain life equal to the highest life total among your opponents.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "opponentExtremum"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-gain-life-for-each-1-damage-dealt-to-opponents-this-turn",
+      "request": {
+        "cardName": "Unit Damage Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "At the beginning of your end step, you gain 1 life for each 1 damage dealt to your opponents this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-saproling-for-each-green-mana-symbol",
+      "request": {
+        "cardName": "Symbol Unit Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{G}",
+        "oracleText": "Create a 1/1 green Saproling creature token for each green mana symbol in the mana costs of permanents you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-gain-life-equal-to-their-total-toughness",
+      "request": {
+        "cardName": "Total Toughness Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever you attack with one or more Knights, you gain life equal to their total toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "aggregateObjects"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-power-of-target-player",
+      "request": {
+        "cardName": "Player Power Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Draw cards equal to the power of target player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-for-each-1-damage-dealt-this-way-without-producer",
+      "request": {
+        "cardName": "Unit Without Producer Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Create a 1/1 red Devil creature token for each 1 damage dealt this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.measure-unit.reader"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-for-each-1-damage-prevented-this-way",
+      "request": {
+        "cardName": "Prevented Unit Probe",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "You gain 1 life for each 1 damage prevented this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.measure-unit.participle"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-the-result-without-roll",
+      "request": {
+        "cardName": "Result Without Roll Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Draw X cards, where X is the result.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.random-result.reader"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-highest-life-total-among-creatures",
+      "request": {
+        "cardName": "Extremum Population Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "You gain life equal to the highest life total among creatures you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "player-set.possessor"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-their-total-power-without-plural-antecedent",
+      "request": {
+        "cardName": "Pronoun Without Set Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "You gain life equal to their total power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.plural-possessive-total.antecedent"
+          }
+        ]
+      }
+    }
+  ]
+}

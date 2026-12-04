@@ -465,6 +465,7 @@ pub(crate) fn validate_native_contextual_bindings(
         if !references_decision(rule, X_VALUE)
             || declares_number(rule, X_VALUE)
             || rule.get("activationXValue").is_some()
+            || loyalty_cost_announces_x(rule)
         {
             continue;
         }
@@ -801,6 +802,21 @@ fn references_kind(value: &Value, kind: &str) -> bool {
         Value::Array(items) => items.iter().any(|child| references_kind(child, kind)),
         _ => false,
     }
+}
+
+/// A `-X` loyalty cost (CR 107.3a, 606.4) is the producer of the X its
+/// ability reads: the engine announces X with the activation, from zero to
+/// the source's loyalty, without a separate number declaration.
+fn loyalty_cost_announces_x(rule: &Value) -> bool {
+    rule["kind"].as_str() == Some("activatedAbility")
+        && rule["costs"].as_array().into_iter().flatten().any(|cost| {
+            cost["kind"].as_str() == Some("payLoyalty")
+                && cost["amount"]["kind"].as_str() == Some("subtract")
+                && cost["amount"]["left"]["kind"].as_str() == Some("integer")
+                && cost["amount"]["left"]["value"].as_i64() == Some(0)
+                && cost["amount"]["right"]["kind"].as_str() == Some("decisionResult")
+                && cost["amount"]["right"]["decisionId"].as_str() == Some(X_VALUE)
+        })
 }
 
 fn declares_number(rule: &Value, decision_id: &str) -> bool {

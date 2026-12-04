@@ -455,7 +455,7 @@
       }
     },
     {
-      "id": "sibling-unless-you-collect-evidence-is-an-explicit-resolution-gap",
+      "id": "sibling-unless-you-collect-evidence-is-a-resolution-cost",
       "request": {
         "cardName": "Evidence Probe",
         "typeLine": "Sorcery",
@@ -465,12 +465,23 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "expectedContains": "collect evidence"
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "collectEvidence"
+              },
+              {
+                "pointer": "",
+                "contains": "costWasPaid"
+              }
+            ]
           }
         ]
       }

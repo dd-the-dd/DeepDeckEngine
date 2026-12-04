@@ -1200,6 +1200,36 @@ fn recognize_effect_sequence_attempt_scoped(
                             super::recognize_collection_member_damage(cursor, member)?,
                         );
                     }
+                    // `Double the power of each creature you control until
+                    // end of turn.` (CR 701.10b, 608.2c): every member doubles
+                    // its own value, so the collection is the same frame a
+                    // preposed `For each OBJECTS,` opens over its members.
+                    if memory.open_iteration.is_none()
+                        && memory.distributed.is_empty()
+                        && preposed_for_each.is_none()
+                        && let Some((domain, stats, operand_end)) =
+                            super::distributive_doubling_subject(
+                                cursor,
+                                memory.effects.len(),
+                                name_links,
+                                name_failure,
+                                &base_action_context,
+                            )
+                    {
+                        attempt_frame.commit();
+                        let member = memory.effects.len();
+                        open_iteration(&mut memory, domain);
+                        *cursor = operand_end;
+                        causative = false;
+                        let mut doubling_context = base_action_context.clone();
+                        doubling_context.preposed_duration = preposed_duration.clone();
+                        break super::recognize_member_doubling(
+                            cursor,
+                            member,
+                            stats,
+                            &doubling_context,
+                        )?;
+                    }
                     // `This turn, EFFECTS.` / `This turn, whenever EVENT,
                     // EFFECTS.` (CR 611.2a): the preposed current-turn window
                     // of the sentence, read before the ordinary readers so
@@ -1324,7 +1354,18 @@ fn recognize_effect_sequence_attempt_scoped(
                                 source => source.clone(),
                             };
                             if let Ok(node) = attempt.attempt(|child| {
-                                super::recognize_gapped_damage_predicate(child, source)
+                                super::recognize_gapped_damage_predicate(child, source.clone())
+                            }) {
+                                return Ok(LocalEffectNode::DealDamage(node));
+                            }
+                            // `deals X damage to target player and each
+                            // creature that player controls.`: a conjunct of
+                            // one recipient group shares the previous
+                            // action's source and amount (coordination
+                            // ellipsis); its references see that action's
+                            // declared target (`damage_clause.rs`).
+                            if let Ok(node) = attempt.attempt(|child| {
+                                super::recognize_gapped_damage_recipient(child, previous, source)
                             }) {
                                 return Ok(LocalEffectNode::DealDamage(node));
                             }
@@ -1576,6 +1617,17 @@ fn recognize_effect_sequence_attempt_scoped(
                                 distributed_rest = actions;
                                 return Ok(first);
                             }
+                            Ok(None) => {}
+                            Err(failure) => {
+                                attempt_frame.commit();
+                                return Err(failure);
+                            }
+                        }
+                        // `shuffle all|each PERMANENTS into their owners'
+                        // libraries`: the shared permanent selection, moved
+                        // and shuffled (CR 701.24b).
+                        match super::try_recognize_shuffle_selected_permanents(attempt) {
+                            Ok(Some(node)) => return Ok(LocalEffectNode::SelectedPermanents(node)),
                             Ok(None) => {}
                             Err(failure) => {
                                 attempt_frame.commit();
@@ -1865,6 +1917,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                     .map(|binding| super::PlayerBinding(binding.effect_index)),
                                 event_player: base_action_context.frame.event_player,
                                 defending_player: base_action_context.frame.defending_player,
+                                attack_event: base_action_context.frame.attack_event,
                                 object_antecedent: relation_antecedent.clone(),
                                 // The object-related player who performed
                                 // the previous action, else the player the
@@ -3389,9 +3442,16 @@ fn recognize_effect_sequence_attempt_scoped(
                             "a postposed condition that does not read the result of an earlier action",
                         )?;
                         cursor.enter("sequence.conditional.postposed-scope");
+                        // `A if C1, and B if C2.` / `copy it if C1, then copy
+                        // it if C2.`: a postposed condition gates only the
+                        // action it follows; a coordinated action of the same
+                        // sentence is outside its scope (CR 608.2c). The
+                        // conditional below is closed at the gated action, so
+                        // a following conjunct never joins its branch.
+                        let ends_sentence = matches!(cursor.peek(), None | Some("."));
                         cursor.require(
-                            matches!(cursor.peek(), None | Some(".")),
-                            "a postposed condition ending its sentence",
+                            ends_sentence || postposed_condition_conjunct_follows(cursor),
+                            "a postposed condition ending its sentence or its coordinated action",
                         )?;
                         // `ACTION if CONDITION. Otherwise, ACTION.`: the
                         // `Otherwise` sentence reads the antecedents known
@@ -3400,7 +3460,7 @@ fn recognize_effect_sequence_attempt_scoped(
                         // counters on it.`). After coordinated actions the
                         // antecedents before the gated one are not recorded:
                         // no `Otherwise` may follow, and one fails explicitly.
-                        let whole_sentence = gated == memory.sentence_start;
+                        let whole_sentence = gated == memory.sentence_start && ends_sentence;
                         let snapshot = if whole_sentence {
                             memory
                                 .sentence_anaphors
@@ -3457,8 +3517,12 @@ fn recognize_effect_sequence_attempt_scoped(
                             attempt_frame.commit();
                             // The copy of the sentence just closed, through a
                             // performer (`that player copies it`).
-                            let antecedent = super::last_copy_instruction_mut(&mut memory.effects);
-                            super::recognize_copy_new_targets_amendment(cursor, antecedent)?;
+                            // A plural `copies` over several single copies
+                            // amends each of them.
+                            super::recognize_program_copy_new_targets_amendment(
+                                cursor,
+                                &mut memory.effects,
+                            )?;
                             cursor.enter("sequence.copy-new-targets.terminator");
                             cursor.consume(".")?;
                         }
@@ -3790,7 +3854,9 @@ fn recognize_effect_sequence_attempt_scoped(
                             player,
                             quantified_subject,
                             performed_subject,
-                            acting_player: single.is_some_and(super::names_one_acting_player),
+                            acting_player: single.is_some_and(|effect| {
+                                super::names_one_acting_player(effect, &memory.effects)
+                            }),
                             event_player: context.frame.event_player || memory.event_player_named,
                             event_object,
                             // The singular target of a guarded counter is
@@ -4024,6 +4090,23 @@ fn guarded_singular_target(memory: &SequenceMemory, first_effect: usize) -> Opti
         .last_target
         .or(scoped)
         .filter(|binding| binding.effect_index >= first_effect)
+}
+
+/// `, and ACTION` / `, then ACTION` / `and ACTION` after a postposed
+/// condition: the next action of the same sentence, coordinated with the
+/// gated one. A bare comma is not a coordinator here (`if C, ACTION` is the
+/// preposed form of another sentence), so it is never claimed.
+fn postposed_condition_conjunct_follows(cursor: &OracleTokenCursor<'_>) -> bool {
+    let coordinator = |offset: usize| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("and") || raw.eq_ignore_ascii_case("then"))
+    };
+    let offset = usize::from(cursor.peek() == Some(","));
+    coordinator(offset)
+        && cursor
+            .peek_ahead(offset + 1)
+            .is_some_and(|raw| !matches!(raw, "." | "," | ";"))
 }
 
 /// True when a sentence condition reads the result of the action before it

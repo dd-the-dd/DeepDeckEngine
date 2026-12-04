@@ -67,9 +67,12 @@ pub(in crate::engine) fn cost_supported(cost: &Value) -> bool {
         // Without `counter`, each removed counter may be of any kind.
         Some("removeCountersFromControlledPermanents") => {
             (if cost.get("permanent").is_some() {
-                value_kind(&cost["permanent"]) == Some("self") && cost.get("where").is_none()
+                value_kind(&cost["permanent"]) == Some("self")
+                    && cost.get("where").is_none()
+                    && cost.get("excludeSource").is_none()
             } else {
                 card_filter_supported(&cost["where"])
+                    && cost.get("excludeSource").is_none_or(Value::is_boolean)
             }) && cost.get("counter").is_none_or(Value::is_string)
                 && integer_value(&cost["count"]).is_some_and(|count| count > 0)
         }

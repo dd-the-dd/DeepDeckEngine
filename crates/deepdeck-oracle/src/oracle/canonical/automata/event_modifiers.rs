@@ -292,10 +292,41 @@ fn elided_while_subject(
         Event::Local(
             Local::SourceAttacked { source }
             | Local::SourceEntered { source }
-            | Local::CombatDamageToPlayer { source, .. },
+            | Local::CombatDamageToPlayer { source, .. }
+            | Local::LastCounterRemoved { source, .. }
+            | Local::CounterRemoved { source, .. },
         ) => Some(*source),
         _ => None,
     }
+}
+
+/// `it's exiled` / `it's in exile` / `it is in your graveyard` after
+/// `while` (CR 113.6): the pronoun's one antecedent is the occurrence's own
+/// subject, the ability's source, and the copula states the zone it
+/// functions from. Returns that zone and the width of the phrase, or `None`
+/// (a lexical probe, nothing consumed) when no pronoun zone statement
+/// starts.
+fn source_pronoun_zone_at(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<(super::SourceZoneOfFunction, usize)> {
+    let copula = if cursor.peek().is_some_and(|raw| {
+        raw.eq_ignore_ascii_case("it's") || raw.eq_ignore_ascii_case("it\u{2019}s")
+    }) {
+        1
+    } else if word_at(cursor, 0, "it") && word_at(cursor, 1, "is") {
+        2
+    } else {
+        return None;
+    };
+    // `exiled` is the participle of the zone change into exile (CR 406.1):
+    // the object is in exile.
+    if word_at(cursor, copula, "exiled") {
+        return Some((super::SourceZoneOfFunction::Exile, copula + 1));
+    }
+    let (zones, width) = super::object_zones_at(cursor, copula)?;
+    let zone = super::SourceZoneOfFunction::from_zones(&zones)?;
+    zone.named_exactly_by(&zones)
+        .then_some((zone, copula + width))
 }
 
 /// `while STATUS` without a subject (CR 603.2): the registered status or
@@ -360,6 +391,20 @@ pub(in crate::oracle::canonical) fn recognize_while_condition(
         && cursor.peek_ahead(width) == Some(",")
     {
         cursor.enter("event.modifier.while.zone-of-function");
+        cursor.advance_to(cursor.position() + width)?;
+        return Ok(super::BooleanConditionNode::Atom(zone.atom()));
+    }
+    // `a time counter is removed from this card while it's exiled`: the
+    // same zone of function, stated with the pronoun of the occurrence's
+    // own source subject.
+    if let Some((zone, width)) = source_pronoun_zone_at(cursor)
+        && cursor.peek_ahead(width) == Some(",")
+    {
+        cursor.enter("event.modifier.while.source-pronoun-zone");
+        cursor.require(
+            elided_while_subject(event) == Some(super::LocalObjectReference::SourceSelf),
+            "the ability's own source as the occurrence subject the pronoun names",
+        )?;
         cursor.advance_to(cursor.position() + width)?;
         return Ok(super::BooleanConditionNode::Atom(zone.atom()));
     }

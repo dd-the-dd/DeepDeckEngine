@@ -533,7 +533,7 @@
       }
     },
     {
-      "id": "b16-near-miss-chains-discard-instead-program",
+      "id": "b16-near-miss-chains-discard-this-way-condition",
       "request": {
         "cardName": "Chains of Mephistopheles",
         "typeLine": "Enchantment",
@@ -549,7 +549,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "replacement.program.draw"
+            "state": "condition.sentence.atom-kind"
           }
         ]
       }

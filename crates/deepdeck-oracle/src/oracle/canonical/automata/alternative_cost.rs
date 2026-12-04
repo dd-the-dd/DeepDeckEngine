@@ -49,6 +49,22 @@ pub(in crate::oracle::canonical) fn recognize_pay_life_cost_with_verb(
                         super::verb_entry(super::VerbLemma::Pay).surface(payer.agreement.form())
                     ),
                 )?;
+                let word = |offset: usize, expected: &str| {
+                    cursor
+                        .peek_ahead(offset)
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+                };
+                if word(0, "life") && word(1, "equal") && word(2, "to") {
+                    // `pay life equal to EXPR` (CR 119.4, 107.1): the amount
+                    // is the shared `equal to` numeric reader, evaluated as
+                    // the cost is paid; the parent decides whether its route
+                    // pays an evaluated amount.
+                    cursor.enter("cost.pay-life.equal-to");
+                    cursor.consume_phrase(&["life", "equal", "to"])?;
+                    let amount = super::recognize_equal_to_amount_expression(cursor, None)?;
+                    cursor.enter("cost.pay-life.complete");
+                    return Ok(PayLifeCostNode { amount });
+                }
                 PayLifeCostState::Amount
             }
             PayLifeCostState::Amount => {

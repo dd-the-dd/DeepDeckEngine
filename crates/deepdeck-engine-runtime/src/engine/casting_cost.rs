@@ -1323,6 +1323,217 @@ pub(super) fn spell_target_modifier_supported(modifier: &Value) -> bool {
     })
 }
 
+/// The decision naming the static alternative cost a cast selected: its
+/// source identity and the exact modifier, revalidated before the cast.
+pub(super) const STATIC_ALTERNATIVE_COST: &str = "staticAlternativeCostAuthorization";
+/// The source whose once-each-turn alternative cost the cast used.
+const STATIC_ALTERNATIVE_COST_SOURCE: &str = "staticAlternativeCostSource";
+/// The zones a static alternative cost may name. It never permits a cast:
+/// the card must already be castable from that zone (CR 118.9, 601.2a-b).
+const STATIC_ALTERNATIVE_COST_ZONES: [&str; 2] = ["exile", "graveyard"];
+
+/// `alternativeCastingCost` (CR 118.9): a static alternative mana cost for
+/// spells its players cast from a zone through some other permission
+/// (`you may pay {0} rather than pay the mana cost for a spell you cast
+/// from exile`). It needs a supported player population, card filter and
+/// mana cost; its once-each-turn and controller-turn windows are optional.
+pub(super) fn static_alternative_cost_supported(modifier: &Value) -> bool {
+    let Some(fields) = modifier.as_object() else {
+        return false;
+    };
+    fields.keys().all(|key| {
+        matches!(
+            key.as_str(),
+            "kind"
+                | "players"
+                | "sourceZone"
+                | "where"
+                | "alternativeManaCost"
+                | "onceEachTurn"
+                | "duringControllerTurnOnly"
+        )
+    }) && matches!(
+        value_kind(&modifier["players"]),
+        Some("eachPlayer" | "opponentsOf" | "controllerOf")
+    ) && modifier["sourceZone"]
+        .as_str()
+        .is_some_and(|zone| STATIC_ALTERNATIVE_COST_ZONES.contains(&zone))
+        && static_card_filter_supported(&modifier["where"])
+        && modifier["alternativeManaCost"]
+            .as_str()
+            .is_some_and(|cost| !cost.is_empty() && !cost.contains("{X}"))
+        && modifier.get("onceEachTurn").is_none_or(Value::is_boolean)
+        && modifier
+            .get("duringControllerTurnOnly")
+            .is_none_or(Value::is_boolean)
+}
+
+/// The alternative mana cost a declaration selected through a static
+/// alternative cost (CR 601.2f: the total before increases and reductions).
+pub(super) fn static_alternative_mana_cost(decisions: &BTreeMap<String, Value>) -> Option<&str> {
+    decisions
+        .get(STATIC_ALTERNATIVE_COST)
+        .and_then(|authorization| authorization["policy"]["alternativeManaCost"].as_str())
+}
+
+impl GameEngine {
+    /// Whether `modifier` of `source` offers `player_id` its alternative
+    /// cost for `card` cast from `source_zone` now: its population, filter,
+    /// controller-turn window, and once-each-turn use by this source.
+    pub(super) fn static_alternative_cost_applies(
+        &self,
+        source: &CardInstance,
+        modifier: &Value,
+        player_id: &str,
+        card: &CardInstance,
+        source_zone: &str,
+    ) -> bool {
+        value_kind(modifier) == Some("alternativeCastingCost")
+            && static_alternative_cost_supported(modifier)
+            && modifier["sourceZone"].as_str() == Some(source_zone)
+            && match value_kind(&modifier["players"]) {
+                Some("eachPlayer") => true,
+                Some("opponentsOf") => source.controller != player_id,
+                Some("controllerOf") => source.controller == player_id,
+                _ => false,
+            }
+            && matches_card_filter(&card.definition, &modifier["where"])
+            // "During your turn": the window belongs to the source's
+            // controller, whichever population the cost is offered to.
+            && (modifier["duringControllerTurnOnly"].as_bool() != Some(true)
+                || self.state.players[self.state.active_player].id == source.controller)
+            && (modifier["onceEachTurn"].as_bool() != Some(true)
+                || !self.state.events.iter().any(|event| {
+                    event.turn_number == self.state.turn_number
+                        && event.kind == "spellCast"
+                        && event.player_id.as_deref() == Some(player_id)
+                        && event.detail["decisions"][STATIC_ALTERNATIVE_COST_SOURCE].as_str()
+                            == Some(source.instance_id.as_str())
+                }))
+    }
+
+    /// The declarations that pay a static alternative cost instead of the
+    /// card's mana cost, one copy of each ordinary declaration per applying
+    /// source and policy. The ordinary declarations remain offered: the
+    /// alternative cost is optional (CR 118.9).
+    pub(super) fn static_alternative_cost_declarations(
+        &self,
+        player_id: &str,
+        card: &CardInstance,
+        source_zone: &str,
+        declarations: &[CastingDeclaration],
+    ) -> Result<Vec<CastingDeclaration>, EngineError> {
+        let mut seen = Vec::<(String, Value)>::new();
+        let mut alternatives = Vec::new();
+        for (source, modifier) in self.battlefield_static_modifiers() {
+            if !self.static_alternative_cost_applies(
+                &source,
+                &modifier,
+                player_id,
+                card,
+                source_zone,
+            ) || seen
+                .iter()
+                .any(|(id, policy)| id == &source.instance_id && policy == &modifier)
+            {
+                continue;
+            }
+            seen.push((source.instance_id.clone(), modifier.clone()));
+            let identity = object_identity::object_identity_of(&source)?;
+            for declaration in declarations
+                .iter()
+                .filter(|d| CastingMode::of(&d.decisions).uses_ordinary_base())
+            {
+                let mut declaration = declaration.clone();
+                declaration
+                    .decisions
+                    .insert("withoutPayingManaCost".into(), json!(true));
+                declaration.decisions.insert(
+                    STATIC_ALTERNATIVE_COST.into(),
+                    json!({"source": identity, "policy": modifier}),
+                );
+                declaration.decisions.insert(
+                    STATIC_ALTERNATIVE_COST_SOURCE.into(),
+                    json!(source.instance_id),
+                );
+                if self.declared_x_is_legal_for_selected_casting_cost(
+                    &card.definition,
+                    player_id,
+                    &declaration.decisions,
+                ) {
+                    alternatives.push(declaration);
+                }
+            }
+        }
+        Ok(alternatives)
+    }
+
+    /// Revalidates a selected static alternative cost before any cost or
+    /// stack mutation: the same source incarnation still has the same
+    /// policy, and it still applies to the card in its cast zone.
+    pub(super) fn validate_static_alternative_cost(
+        &self,
+        action: &LegalAction,
+    ) -> Result<(), EngineError> {
+        let Some(authorization) = action.decisions.get(STATIC_ALTERNATIVE_COST) else {
+            return Ok(());
+        };
+        let invalid = || EngineError::new("selected static alternative cost is no longer active");
+        let zone = action
+            .decisions
+            .get("castSourceZone")
+            .and_then(Value::as_str)
+            .ok_or_else(invalid)?;
+        if action.kind != ActionKind::CastSpell
+            || action
+                .decisions
+                .get("withoutPayingManaCost")
+                .and_then(Value::as_bool)
+                != Some(true)
+        {
+            return Err(EngineError::new("invalid static alternative cost mode"));
+        }
+        let card_id = action.card_instance_id.as_deref().ok_or_else(invalid)?;
+        let player = self.player_index(&action.player_id)?;
+        let cards = match zone {
+            "exile" => &self.state.players[player].exile,
+            "graveyard" => &self.state.players[player].graveyard,
+            _ => return Err(invalid()),
+        };
+        let card = cards
+            .iter()
+            .find(|card| card.instance_id == card_id)
+            .ok_or_else(invalid)?;
+        let identity: object_identity::ObjectIdentity =
+            serde_json::from_value(authorization["source"].clone()).map_err(|_| invalid())?;
+        let policy = &authorization["policy"];
+        let (source, modifier) = self
+            .battlefield_static_modifiers()
+            .into_iter()
+            .find(|(source, modifier)| {
+                source.instance_id == identity.instance_id && modifier == policy
+            })
+            .ok_or_else(invalid)?;
+        if object_identity::object_identity_of(&source)? != identity
+            || action
+                .decisions
+                .get(STATIC_ALTERNATIVE_COST_SOURCE)
+                .and_then(Value::as_str)
+                != Some(identity.instance_id.as_str())
+            || !self.static_alternative_cost_applies(
+                &source,
+                &modifier,
+                &action.player_id,
+                card,
+                zone,
+            )
+        {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 #[path = "casting_cost_tests.rs"]
 mod tests;

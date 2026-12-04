@@ -488,6 +488,8 @@ impl GameEngine {
                         .is_some_and(|named| named != counter)
                     || (value_kind(&distribution_cost["permanent"]) == Some("self")
                         && action.card_instance_id.as_deref() != Some(instance_id))
+                    || (distribution_cost["excludeSource"].as_bool() == Some(true)
+                        && action.card_instance_id.as_deref() == Some(instance_id))
                 {
                     return Err(EngineError::new(
                         "activated counter-removal cost cannot be paid",

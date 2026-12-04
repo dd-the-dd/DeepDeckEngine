@@ -222,7 +222,7 @@
       }
     },
     {
-      "id": "razor-demon-exact-draft-blocked-by-ward-discard",
+      "id": "razor-demon-exact-draft-with-ward-discard",
       "request": {
         "cardName": "Razor Demon",
         "typeLine": "Creature — Demon",
@@ -232,12 +232,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "keyword.ward.cost"
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "discardCard"
+              }
+            ]
           }
         ]
       }

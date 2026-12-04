@@ -380,7 +380,7 @@
       }
     },
     {
-      "id": "near-miss-double-trouble-collection-is-refused",
+      "id": "double-trouble-collection-doubles-each-member",
       "request": {
         "cardName": "Double Trouble",
         "typeLine": "Instant",
@@ -390,12 +390,23 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "effect.double-characteristic.reference"
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              },
+              {
+                "pointer": "",
+                "contains": "powerOf"
+              }
+            ]
           }
         ]
       }

@@ -108,11 +108,7 @@ pub(in crate::oracle::canonical) fn try_parse_promoted_static_collection_keyword
             })),
             KeywordAtomNode::Ward { cost } => Ok(json!({
                 "kind":"grantWard","objects":objects.clone(),
-                "cost":lower_payable_resource_payment(
-                    &cursor,
-                    &cost,
-                    ResourcePaymentPayer::WardTargetingPlayer,
-                )?,
+                "cost":lower_ward_cost(&cursor, &cost)?,
             })),
             KeywordAtomNode::Protection { qualities } => Ok(json!({
                 "kind":"grantProtection","objects":objects.clone(),

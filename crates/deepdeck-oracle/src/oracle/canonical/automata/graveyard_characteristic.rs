@@ -189,11 +189,23 @@ pub(in crate::oracle::canonical) fn recognize_characteristic_defining_power_toug
                             token.token_type == "possessiveTypeWord"
                                 && registered_possessive_object(&token.raw)
                         });
+                // `This Vehicle's power`: a subtype genitive names the source
+                // through the shared possessive source reader.
+                let possessive_subtype = !possessive_this
+                    && cursor
+                        .peek()
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case("this"))
+                    && cursor
+                        .token_slice(cursor.position() + 1, cursor.position() + 2)
+                        .first()
+                        .is_some_and(|token| super::reference::possessive_source_noun(&token.raw));
                 frame.object = Some(if possessive_this {
                     cursor.enter("characteristic.power-toughness.source.possessive");
                     cursor.consume("this")?;
                     cursor.consume_type("possessiveTypeWord")?;
                     LocalObjectReference::SourceSelf
+                } else if possessive_subtype {
+                    super::reference::recognize_possessive_source_reference(cursor)?
                 } else {
                     recognize_source_reference(cursor, name_links, name_failure)?
                 });

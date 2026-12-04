@@ -506,23 +506,32 @@ impl GameEngine {
             .cloned()
             .collect::<Vec<_>>();
         for source in sources {
+            // Every alternative of a `oneOf` event (`gain or lose life`)
+            // is observed by its own kind's publication.
             for rule in self.effective_rules(&source).iter().filter(|rule| {
-                if !triggered_rule_supported(rule)
-                    || value_kind(&rule["event"]) != Some("lifeGained")
-                {
-                    return false;
-                }
-                match value_kind(&rule["event"]["player"]) {
-                    Some("controllerOf") => source.controller == player_id,
-                    Some("opponentsOf") => source.controller != player_id,
-                    Some("eachPlayer") => true,
-                    _ => false,
-                }
+                triggered_rule_supported(rule)
+                    && triggered_event_variants(&rule["event"])
+                        .iter()
+                        .any(|event| {
+                            value_kind(event) == Some("lifeGained")
+                                && match value_kind(&event["player"]) {
+                                    Some("controllerOf") => source.controller == player_id,
+                                    Some("opponentsOf") => source.controller != player_id,
+                                    Some("eachPlayer") => true,
+                                    _ => false,
+                                }
+                        })
             }) {
                 self.put_triggered_ability_on_stack_with_decisions(
                     &source,
                     rule.clone(),
-                    BTreeMap::from([("lifeGainedAmount".to_string(), Value::from(amount))]),
+                    BTreeMap::from([
+                        (
+                            "triggeringPlayerId".to_string(),
+                            Value::String(player_id.to_string()),
+                        ),
+                        ("lifeGainedAmount".to_string(), Value::from(amount)),
+                    ]),
                 );
                 if self.check_quantity_failure().is_err() {
                     return;
@@ -556,12 +565,16 @@ impl GameEngine {
                 .iter()
                 .filter(|rule| {
                     triggered_rule_supported(rule)
-                        && value_kind(&rule["event"]) == Some("lifeLost")
-                        && self.event_player_reference_matches(
-                            &rule["event"]["player"],
-                            &source,
-                            player_id,
-                        )
+                        && triggered_event_variants(&rule["event"])
+                            .iter()
+                            .any(|event| {
+                                value_kind(event) == Some("lifeLost")
+                                    && self.event_player_reference_matches(
+                                        &event["player"],
+                                        &source,
+                                        player_id,
+                                    )
+                            })
                 })
                 .cloned()
                 .collect::<Vec<_>>();

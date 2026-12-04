@@ -213,15 +213,15 @@ pub(in crate::oracle::canonical) struct UnlessGuardedActions {
 /// controller: the player who loses or gains life, performs a player action,
 /// or is dealt the damage. That player is the antecedent of an `unless`
 /// payer `they` / `that player`; the lowering reads the slot itself.
-pub(in crate::oracle::canonical) fn names_one_acting_player(effect: &LocalEffectNode) -> bool {
-    let single_player = |player: &LocalPlayerReference| match player {
-        LocalPlayerReference::Controller => false,
-        LocalPlayerReference::Bound(reference) => !matches!(
-            reference,
-            BoundPlayerReference::DefendingPlayer | BoundPlayerReference::ActingPlayer
-        ),
-        _ => true,
-    };
+///
+/// A slot bound to an earlier declaration (`its controller`, `that player`)
+/// names one player only when that declaration's slot holds at most one
+/// object or player (CR 118.12: one player chooses to pay); `effects` is the
+/// program the bindings index.
+pub(in crate::oracle::canonical) fn names_one_acting_player(
+    effect: &LocalEffectNode,
+    effects: &[LocalEffectNode],
+) -> bool {
     // A declared target names one payer only when its one slot can hold a
     // single player (`target player`, not `any number of target players`
     // or `any target`): CR 118.12 has one player choose to pay.
@@ -233,23 +233,68 @@ pub(in crate::oracle::canonical) fn names_one_acting_player(effect: &LocalEffect
                 && matches!(slot.selector, TargetSelector::Player(_))
         )
     };
+    // The declared slot an object binding names holds at most one object.
+    let singular_object_slot = |binding: TargetBinding| {
+        effects
+            .get(binding.effect_index)
+            .and_then(super::permanent_subject::declared_target_list)
+            .and_then(|targets| targets.slots.get(binding.slot_index))
+            .is_none_or(|slot| slot.cardinality.maximum == 1 && slot.count.is_none())
+    };
+    // The declaration an earlier player binding names holds one player.
+    let singular_player_binding = |binding: PlayerBinding| match effects.get(binding.0) {
+        Some(LocalEffectNode::PlayerAction(action)) => match &action.player {
+            PlayerEffectSubject::DeclaredTarget { target, .. } => one_player_slot(target),
+            _ => true,
+        },
+        Some(LocalEffectNode::DealDamage(damage)) => match &damage.recipient {
+            DamageRecipientNode::Targets(targets) => {
+                targets.slots.len() == 1
+                    && targets.slots[0].cardinality.maximum == 1
+                    && targets.slots[0].count.is_none()
+            }
+            _ => true,
+        },
+        Some(LocalEffectNode::Choose(choice)) => choice.declared_targets().is_none_or(|targets| {
+            targets.slots.len() == 1
+                && targets.slots[0].cardinality.maximum == 1
+                && targets.slots[0].count.is_none()
+        }),
+        _ => true,
+    };
+    let single_object_relation = |object: &PermanentEffectReference| match object {
+        PermanentEffectReference::TargetSet(_) => false,
+        PermanentEffectReference::Target(binding) => singular_object_slot(*binding),
+        _ => true,
+    };
+    let single_player = |player: &LocalPlayerReference| match player {
+        LocalPlayerReference::Controller => false,
+        LocalPlayerReference::ControllerOf(binding) => singular_object_slot(*binding),
+        LocalPlayerReference::ControllerOfQualified(reference) => {
+            singular_object_slot(reference.binding)
+        }
+        LocalPlayerReference::Bound(reference) => match reference {
+            BoundPlayerReference::DefendingPlayer | BoundPlayerReference::ActingPlayer => false,
+            BoundPlayerReference::Bound(binding) => singular_player_binding(*binding),
+            BoundPlayerReference::ObjectRelation { object, .. } => single_object_relation(object),
+            _ => true,
+        },
+    };
     match effect {
         LocalEffectNode::PlayerAction(action) => match &action.player {
             PlayerEffectSubject::Controller => false,
             PlayerEffectSubject::DeclaredTarget { target, .. } => one_player_slot(target),
-            PlayerEffectSubject::ObjectRelation { object, .. } => {
-                !matches!(object, PermanentEffectReference::TargetSet(_))
-            }
-            _ => true,
+            PlayerEffectSubject::ObjectRelation { object, .. } => single_object_relation(object),
+            PlayerEffectSubject::Bound(binding) => singular_player_binding(*binding),
+            PlayerEffectSubject::EventPlayer => true,
         },
         LocalEffectNode::LoseLife(life) => single_player(&life.player),
         LocalEffectNode::TargetPlayerLife(_) => true,
         LocalEffectNode::DealDamage(damage) => match &damage.recipient {
             DamageRecipientNode::Player(player) => single_player(player),
-            DamageRecipientNode::BoundPlayer(reference) => !matches!(
-                reference,
-                BoundPlayerReference::DefendingPlayer | BoundPlayerReference::ActingPlayer
-            ),
+            DamageRecipientNode::BoundPlayer(reference) => {
+                single_player(&LocalPlayerReference::Bound(*reference))
+            }
             DamageRecipientNode::Targets(targets) => one_player_slot(targets),
             _ => false,
         },
@@ -560,6 +605,7 @@ fn recognize_performed_payer(
         // Without a declared player, `that player` is the event's (CR 603.2).
         event_player: guarded.event_player && guarded.player.is_none(),
         defending_player: false,
+        attack_event: false,
         object_antecedent: guarded
             .target
             .map(|binding| ObjectSubjectAntecedent {

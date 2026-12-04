@@ -1,0 +1,452 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "derived-player-performers-batch24",
+  "cases": [
+    {
+      "id": "rishadan-pawnshop-exact-declared-permanent-shuffle",
+      "request": {
+        "cardName": "Rishadan Pawnshop",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{2}, {T}: Shuffle target nontoken permanent you control into its owner's library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"shuffleLibrariesHolding\""
+              },
+              {
+                "pointer": "",
+                "contains": "targetMovedPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shuffle-target-creature-sibling",
+      "request": {
+        "cardName": "Probe Tide",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Shuffle target creature into its owner's library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"shuffleLibrariesHolding\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shuffle-target-graveyard-card-stays-card-target",
+      "request": {
+        "cardName": "Probe Recall",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Shuffle target card from a graveyard into its owner's library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"shuffleLibrariesHolding\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shuffle-target-creature-into-hand-near-miss",
+      "request": {
+        "cardName": "Probe Misshuffle",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Shuffle target creature into its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "lilianas-defeat-exact-her-controller",
+      "request": {
+        "cardName": "Liliana's Defeat",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Destroy target black creature or black planeswalker. If that permanent was a Liliana planeswalker, her controller loses 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "his-owner-sibling",
+      "request": {
+        "cardName": "Probe Banishment",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Exile target planeswalker. His owner draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "her-controller-without-object-antecedent-near-miss",
+      "request": {
+        "cardName": "Probe Orphan",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Draw a card. Her controller loses 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "gandalf-exact-name-owner-shuffles-him",
+      "request": {
+        "cardName": "Gandalf, Wandering Wizard",
+        "typeLine": "Legendary Creature — Avatar Wizard",
+        "manaCost": "{4}{U}",
+        "oracleText": "Ward {3} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {3}.)\n{6}: Gandalf's owner shuffles him into their library and draws three cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"performer\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"shuffleLibrariesHolding\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "fblthp-known-gap-opponents-partitive-damage-event",
+      "request": {
+        "cardName": "Fblthp, Impossibly Lost",
+        "typeLine": "Legendary Creature — Homunculus",
+        "manaCost": "{1}{U}",
+        "oracleText": "When one or more of your opponents are dealt combat damage during your turn, draw two cards. If your library has no cards in it, you win the game. Fblthp's owner shuffles him into their library. (If you draw from an empty library this way, you still win the game.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.predicate.start",
+            "found": "of"
+          }
+        ]
+      }
+    },
+    {
+      "id": "etrata-known-gap-exiled-card-anaphor",
+      "request": {
+        "cardName": "Etrata, the Silencer",
+        "typeLine": "Legendary Creature — Vampire Assassin",
+        "manaCost": "{2}{U}{B}",
+        "oracleText": "Etrata can't be blocked.\nWhenever Etrata deals combat damage to a player, exile target creature that player controls and put a hit counter on that card. That player loses the game if they own three or more exiled cards with hit counters on them. Etrata's owner shuffles Etrata into their library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "reference.source.start",
+            "found": "that"
+          }
+        ]
+      }
+    },
+    {
+      "id": "name-controller-sacrifices-no-code-combination",
+      "request": {
+        "cardName": "Ransom Idol",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{1}: Ransom Idol's controller sacrifices a creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/performer",
+                "equals": {
+                  "kind": "controllerOfObject",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "its-owner-investigates-no-code-combination",
+      "request": {
+        "cardName": "Probe Evidence",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Exile target creature. Its owner investigates.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"performer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "its-owner-of-a-player-near-miss",
+      "request": {
+        "cardName": "Probe Ownerless",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Target player draws a card. Its owner loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "that-attacking-player-sibling",
+      "request": {
+        "cardName": "Probe Patron",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever a player attacks one of your opponents, that attacking player creates a Treasure token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/performer",
+                "equals": {
+                  "kind": "activePlayer"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "that-attacking-player-without-attack-near-miss",
+      "request": {
+        "cardName": "Probe Spellwatch",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever a player casts a spell, that attacking player loses 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "they-without-player-antecedent-near-miss",
+      "request": {
+        "cardName": "Probe Stranger",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Draw a card. They lose 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "target-player-discovers-performed-keyword-action",
+      "request": {
+        "cardName": "Probe Expedition",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Target player discovers 3.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"performer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exchange-life-totals-with-one-player-near-miss",
+      "request": {
+        "cardName": "Probe Lonely Trade",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target player exchanges life totals.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

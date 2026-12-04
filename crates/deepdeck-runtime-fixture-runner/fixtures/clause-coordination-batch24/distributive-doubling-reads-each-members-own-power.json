@@ -1,0 +1,103 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "clause-coordination-batch24/distributive-doubling-reads-each-members-own-power",
+  "seed": 24102,
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/clause-coordination-subject-cells-batch24.json",
+    "case": "double-trouble-exact-distributive-doubling",
+    "ability": 0
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "manaPool": [
+          "R",
+          "C",
+          "C",
+          "C",
+          "C"
+        ],
+        "hand": [
+          {
+            "id": "double-trouble",
+            "name": "Double Trouble",
+            "typeLine": "Instant",
+            "manaCost": "{4}{R}"
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "two-two",
+            "name": "Two Two",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2"
+          },
+          {
+            "id": "three-one",
+            "name": "Three One",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "3",
+            "toughness": "1"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "battlefield": [
+          {
+            "id": "their-bear",
+            "name": "Their Bear",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "double-trouble"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "permanentPowerToughness",
+      "playerId": "player-0",
+      "definitionId": "two-two",
+      "power": 4,
+      "toughness": 2
+    },
+    {
+      "kind": "permanentPowerToughness",
+      "playerId": "player-0",
+      "definitionId": "three-one",
+      "power": 6,
+      "toughness": 1
+    },
+    {
+      "kind": "permanentPowerToughness",
+      "playerId": "player-1",
+      "definitionId": "their-bear",
+      "power": 2,
+      "toughness": 2
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

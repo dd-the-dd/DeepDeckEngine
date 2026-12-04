@@ -1,6 +1,67 @@
 //! Lexical card-collection bindings shared by ordinary action sequences.
 use super::super::*;
 
+/// The libraries later instructions shuffle, read by a search of an earlier
+/// step (CR 701.23a): any library, and the controller's own library. A
+/// search of the controller's library is shuffled only by a shuffle of that
+/// library, never by another player's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct LaterLibraryShuffles {
+    pub any: bool,
+    pub controller: bool,
+}
+
+impl LaterLibraryShuffles {
+    pub(in crate::oracle::canonical) fn or(self, other: Self) -> Self {
+        Self {
+            any: self.any || other.any,
+            controller: self.controller || other.controller,
+        }
+    }
+
+    /// The libraries the actions `effects[start..]` of a sequence whose
+    /// performers were unwrapped (`performers[index]`, empty when none)
+    /// shuffle; `controller` is the library of `searcher`, the performer of
+    /// the search (`None`: the controller). A shuffle performed by that same
+    /// performer (`Target player searches ..., then shuffles`) or by every
+    /// player (`Each player shuffles`) shuffles the searched library; another
+    /// performer's does not.
+    pub(in crate::oracle::canonical) fn of_performed_effects(
+        effects: &[LocalEffectNode],
+        performers: &[Option<PerformerNode>],
+        start: usize,
+        searcher: Option<&PerformerNode>,
+    ) -> Self {
+        effects
+            .iter()
+            .enumerate()
+            .skip(start)
+            .map(|(index, effect)| {
+                let performer = performers.get(index).and_then(Option::as_ref);
+                Self {
+                    any: super::library_search_move::effect_shuffles_a_library(effect),
+                    controller: (performer == searcher
+                        || performer
+                            .is_some_and(super::library_search_move::performer_is_every_player))
+                        && super::library_search_move::effect_shuffles_controller_library(effect),
+                }
+            })
+            .fold(Self::default(), Self::or)
+    }
+
+    /// The libraries the written actions shuffle.
+    pub(in crate::oracle::canonical) fn of_effects(effects: &[LocalEffectNode]) -> Self {
+        Self {
+            any: effects
+                .iter()
+                .any(super::library_search_move::effect_shuffles_a_library),
+            controller: effects
+                .iter()
+                .any(super::library_search_move::effect_shuffles_controller_library),
+        }
+    }
+}
+
 #[derive(Clone, Default)]
 pub(in crate::oracle::canonical) struct CardCollectionMemory {
     view: Option<Value>,
@@ -88,7 +149,7 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// into your hand. If ..., put that card onto the battlefield instead.
     /// Then shuffle.`): a search of this step that ends at its selection is
     /// followed by its written shuffle (CR 701.23a) in program order.
-    later_step_shuffles_library: bool,
+    later_step_shuffles_library: LaterLibraryShuffles,
     /// The binding of the object an exile of the ability's own source
     /// became in exile (CR 400.7), when a later instruction of the program
     /// returns that source (`exile NAME, then return her to the battlefield
@@ -175,12 +236,15 @@ impl CardCollectionMemory {
 
     /// Records whether a later step of the program, after the step lowered
     /// next, shuffles a library (`lower_program_steps`).
-    pub(in crate::oracle::canonical) fn set_later_step_shuffles_library(&mut self, shuffles: bool) {
+    pub(in crate::oracle::canonical) fn set_later_step_shuffles_library(
+        &mut self,
+        shuffles: LaterLibraryShuffles,
+    ) {
         self.later_step_shuffles_library = shuffles;
     }
 
-    /// Whether a later step of the program shuffles a library.
-    pub(in crate::oracle::canonical) fn later_step_shuffles_library(&self) -> bool {
+    /// Which libraries a later step of the program shuffles.
+    pub(in crate::oracle::canonical) fn later_step_shuffles_library(&self) -> LaterLibraryShuffles {
         self.later_step_shuffles_library
     }
 
@@ -1569,10 +1633,21 @@ impl CardCollectionMemory {
         if let CardOperandNode::HiddenChoice(choice) = operand {
             return self.hidden_choice(cursor, choice, declarations, effects, target_decisions);
         }
-        if let CardOperandNode::PermanentTargets(_) = operand {
-            // A declared permanent is a card operand only of a look at its
-            // hidden face (CR 708.5); every other verb has its own frame.
-            return Err(cursor.fail("declared face-down permanents only as the object of a look"));
+        if let CardOperandNode::PermanentTargets(targets) = operand {
+            // Declared permanents moved as cards (`shuffle target nontoken
+            // permanent you control into its owner's library`, CR 701.24b):
+            // the controller declares each slot (CR 601.2c) through the
+            // shared permanent-target declaration, and the move reads the
+            // chosen objects. A look at a face-down permanent reads its own
+            // branch before this operand.
+            let value = super::declare_duplicated_permanents(
+                cursor,
+                targets,
+                &mut || self.allocate_selection_id("targetMovedPermanent"),
+                target_decisions,
+            )?;
+            self.mention(value.clone());
+            return Ok(value);
         }
         if let CardOperandNode::CommandZone { .. } = operand {
             // Only a cast reads the command zone (CR 903.8); no other verb

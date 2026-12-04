@@ -137,6 +137,8 @@ pub(in crate::oracle::canonical) fn equal_to_quantity_family_starts(
         // (`your speed`, `your highest commander tax ...`).
         || super::of_genitive_property_starts(cursor)
         || super::property_total_starts(cursor)
+        // `their total power`: the total over the plural antecedent.
+        || super::plural_possessive_total_starts(cursor)
         || super::ability_history_count_starts(cursor)
         || super::comparison_difference_starts(cursor)
         || super::difference_between_starts(cursor)
@@ -440,6 +442,12 @@ fn recognize_primary(
             && super::ability_history_count_starts(cursor)
         {
             return super::recognize_ability_history_count(cursor);
+        }
+        // `their total power`: the total over the plural object antecedent.
+        if query_context.kind.reads_definition_families()
+            && super::plural_possessive_total_starts(cursor)
+        {
+            return super::recognize_plural_possessive_total(cursor);
         }
         if query_context.kind.reads_definition_families() && super::property_total_starts(cursor) {
             return super::recognize_property_total(

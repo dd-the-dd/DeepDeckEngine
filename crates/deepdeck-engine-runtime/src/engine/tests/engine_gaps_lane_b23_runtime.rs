@@ -501,3 +501,335 @@ fn a_suspended_card_observes_from_exile() {
             .all(|(card, _)| card.instance_id != "plain-exile")
     );
 }
+
+/// Puts `spell` on the stack as `caster`'s cast spell and publishes its
+/// cast triggers; returns the instance ids of the triggered sources.
+fn cast_and_publish(engine: &mut GameEngine, caster: &str, spell: CardDefinition) -> Vec<String> {
+    let before = engine.state.stack.len();
+    engine.state.stack.push(StackObject {
+        id: format!("stack:{}", spell.id),
+        controller: caster.to_string(),
+        card: test_instance(&spell.id, spell.clone(), caster),
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: None,
+        ability_rule: None,
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::new(),
+    });
+    engine.record_event(
+        "spellCast",
+        Some(caster.to_string()),
+        Some(spell.id.clone()),
+        json!({"typeLine": spell.type_line, "cardName": spell.name}),
+    );
+    engine.enqueue_spell_cast_triggers(caster, &spell, &BTreeMap::new());
+    engine.state.stack[before + 1..]
+        .iter()
+        .map(|object| object.card.instance_id.clone())
+        .collect()
+}
+
+const EDGAR_MARKOV: &str = "Eminence \u{2014} Whenever you cast another Vampire spell, if Edgar Markov is in the command zone or on the battlefield, create a 1/1 black Vampire creature token.\nFirst strike, haste\nWhenever Edgar Markov attacks, put a +1/+1 counter on each Vampire you control.";
+
+fn edgar() -> CardInstance {
+    let mut edgar = test_instance(
+        "edgar",
+        test_definition("edgar", "Legendary Creature \u{2014} Vampire Knight"),
+        "player-0",
+    );
+    edgar.definition.name = "Edgar Markov".to_string();
+    edgar.definition.rules = parsed_rules(
+        "Edgar Markov",
+        "Legendary Creature \u{2014} Vampire Knight",
+        EDGAR_MARKOV,
+    );
+    edgar
+}
+
+fn vampire_tokens(engine: &GameEngine) -> usize {
+    engine.state.players[0]
+        .battlefield
+        .iter()
+        .filter(|card| card.definition.type_line.contains("Vampire") && card.definition.is_token)
+        .count()
+}
+
+/// Edgar Markov's eminence (CR 113.6, 903.3): from the command zone his
+/// owner's Vampire spell triggers it exactly once and the trigger creates
+/// the token; on the battlefield the same cast triggers it once too (the
+/// battlefield publication, not a second command-zone one); a non-Vampire
+/// spell triggers nothing.
+#[test]
+fn an_eminence_trigger_fires_once_from_the_command_zone_and_resolves() {
+    let vampire = test_definition("bloodline", "Creature \u{2014} Vampire");
+    let mut engine = test_engine(2);
+    engine.state.players[0].command_zone.push(edgar());
+    assert_eq!(
+        cast_and_publish(&mut engine, "player-0", vampire.clone()),
+        vec!["edgar".to_string()]
+    );
+    engine
+        .resolve_top_stack(&mut RandomAi::seeded(3))
+        .expect("the eminence trigger resolves");
+    assert_eq!(vampire_tokens(&engine), 1);
+
+    let mut engine = test_engine(2);
+    engine.state.players[0].command_zone.push(edgar());
+    let human = test_definition("villager", "Creature \u{2014} Human");
+    assert!(cast_and_publish(&mut engine, "player-0", human).is_empty());
+    assert!(
+        cast_and_publish(&mut engine, "player-1", vampire.clone()).is_empty(),
+        "an opponent's Vampire spell is not `you cast`"
+    );
+
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield.push(edgar());
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    assert_eq!(
+        cast_and_publish(&mut engine, "player-0", vampire),
+        vec!["edgar".to_string()],
+        "the battlefield incarnation triggers once"
+    );
+}
+
+const DEEP_SEA_KRAKEN: &str = "This creature can't be blocked.\nSuspend 9\u{2014}{2}{U} (Rather than cast this card from your hand, you may pay {2}{U} and exile it with nine time counters on it. At the beginning of your upkeep, remove a time counter. When the last is removed, you may cast it without paying its mana cost. It has haste.)\nWhenever an opponent casts a spell, if this card is suspended, remove a time counter from it.";
+
+/// Deep-Sea Kraken suspended in exile (CR 702.62b, 113.6k): an opponent's
+/// spell triggers its exile rule exactly once (the suspended-card cast
+/// publication skips a rule the card-zone observers read, so it is never
+/// published twice) and the trigger removes one time counter. The owner's
+/// own spell triggers nothing.
+#[test]
+fn a_suspended_card_trigger_fires_once_from_exile_and_resolves() {
+    let rules = parsed_rules(
+        "Deep-Sea Kraken",
+        "Creature \u{2014} Kraken",
+        DEEP_SEA_KRAKEN,
+    );
+    assert!(
+        rules
+            .iter()
+            .any(|rule| { crate::engine::zone_of_function::card_zone_trigger_rule(rule, "exile") }),
+        "the cast observer functions in exile"
+    );
+    let suspended = || {
+        let mut kraken = creature("kraken", "6");
+        kraken.definition.rules = rules.clone();
+        kraken.counters.insert("time".to_string(), 3);
+        kraken.flags.insert("suspended".to_string(), true);
+        kraken
+    };
+    let spell = test_definition("opt", "Instant");
+    let mut engine = test_engine(2);
+    engine.state.players[0].exile.push(suspended());
+    assert_eq!(
+        cast_and_publish(&mut engine, "player-1", spell.clone()),
+        vec!["kraken".to_string()],
+        "one publication of the exile rule"
+    );
+    engine
+        .resolve_top_stack(&mut RandomAi::seeded(4))
+        .expect("the time counter is removed");
+    assert_eq!(
+        engine.state.players[0].exile[0].counters.get("time"),
+        Some(&2)
+    );
+
+    let mut engine = test_engine(2);
+    engine.state.players[0].exile.push(suspended());
+    assert!(
+        cast_and_publish(&mut engine, "player-0", spell).is_empty(),
+        "its owner's spell is not an opponent's"
+    );
+}
+
+/// Dáin Ironfoot's Axe: `create a colorless Equipment artifact token named
+/// Axe with "Equipped creature gets +1/+0" and equip {2}.` The created
+/// token has the printed equip ability of its definition (CR 111.4,
+/// 702.6a): its controller pays {2} at sorcery speed to attach it, and the
+/// equipped creature gets +1/+0.
+#[test]
+fn a_created_equipment_token_equips_for_its_printed_cost() {
+    let rule = executable_rule(
+        "Axe Smith",
+        "Creature \u{2014} Dwarf",
+        "When this creature enters, create a colorless Equipment artifact token named Axe with \"Equipped creature gets +1/+0\" and equip {2}.",
+        0,
+    );
+    let mut engine = test_engine(2);
+    engine.state.active_player = 0;
+    engine.state.priority_player = Some(0);
+    engine.state.step = GameStep::PrecombatMain;
+    engine.state.players[0].battlefield = vec![creature("bearer", "2")];
+    for index in 0..2 {
+        engine.state.players[0].battlefield.push(mana_source(
+            &format!("mountain-{index}"),
+            "Basic Land \u{2014} Mountain",
+            "{R}",
+            None,
+        ));
+    }
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    execute_effects_at_resolution_start(
+        &mut engine,
+        &rule["effects"],
+        &stack_object("stack:smith", creature("smith", "1"), "triggeredAbility"),
+        &mut BTreeMap::new(),
+        &mut BTreeMap::new(),
+        &mut RandomAi::seeded(5),
+    )
+    .expect("the token is created");
+    let axe = engine.state.players[0]
+        .battlefield
+        .iter()
+        .find(|card| card.definition.name == "Axe")
+        .expect("the Axe token")
+        .instance_id
+        .clone();
+    let equip = engine
+        .legal_priority_actions(0)
+        .into_iter()
+        .find(|action| {
+            action.card_instance_id.as_deref() == Some(axe.as_str())
+                && action.decisions.get("equip") == Some(&Value::Bool(true))
+        })
+        .expect("two lands pay the token's equip {2}");
+    engine
+        .apply_priority_action(&equip, &mut RandomAi::seeded(5))
+        .expect("equip is activated");
+    assert!(
+        engine.state.players[0]
+            .battlefield
+            .iter()
+            .filter(|card| card.instance_id.starts_with("mountain"))
+            .all(|land| land.tapped),
+        "equip {{2}} was paid"
+    );
+    engine
+        .resolve_top_stack(&mut RandomAi::seeded(5))
+        .expect("equip resolves");
+    let attached = engine.state.players[0]
+        .battlefield
+        .iter()
+        .find(|card| card.instance_id == axe)
+        .and_then(|card| card.attached_to.clone());
+    assert_eq!(attached.as_deref(), Some("bearer"));
+    assert_eq!(current_power(&engine, "bearer"), 3);
+}
+
+/// Shadow of Doubt: `Players can't search libraries this turn.` The
+/// resolved spell installs a prohibition the search check reads like a
+/// static one (CR 611.2a, 701.23), and it ends with the turn.
+#[test]
+fn a_this_turn_search_prohibition_reaches_the_search_check() {
+    let rules = parsed_rules(
+        "Shadow of Doubt",
+        "Instant",
+        "({U/B} can be paid with either {U} or {B}.)\nPlayers can't search libraries this turn.\nDraw a card.",
+    );
+    let prohibition = rules
+        .iter()
+        .find(|rule| rule.to_string().contains("searchLibraries"))
+        .expect("the prohibition rule")
+        .clone();
+    let mut engine = test_engine(2);
+    let shadow = test_instance("shadow", test_definition("shadow", "Instant"), "player-1");
+    execute_effects_at_resolution_start(
+        &mut engine,
+        &prohibition["effects"],
+        &stack_object("stack:shadow", shadow, "spellAbility"),
+        &mut BTreeMap::new(),
+        &mut BTreeMap::new(),
+        &mut RandomAi::seeded(6),
+    )
+    .expect("the prohibition is installed");
+    assert!(engine.player_action_prohibited("player-0", "searchLibraries"));
+    let battlefield_before = engine.state.players[0].battlefield.len();
+    search_for_land(&mut engine).expect("the prohibited search still resolves");
+    assert_eq!(
+        engine.state.players[0].battlefield.len(),
+        battlefield_before
+    );
+    assert!(
+        engine
+            .state
+            .events
+            .iter()
+            .any(|event| event.kind == "librarySearchProhibited")
+    );
+
+    engine.state.turn_number += 1;
+    assert!(
+        !engine.player_action_prohibited("player-0", "searchLibraries"),
+        "the prohibition ended with its turn"
+    );
+    search_for_land(&mut engine).expect("the search resolves");
+    assert_eq!(
+        engine.state.players[0].battlefield.len(),
+        battlefield_before + 1
+    );
+}
+
+/// Lena's threshold is her last known power (CR 608.2h), which includes
+/// continuous effects: with `Legendary creatures you control get +2/+0`
+/// a 3-power Lena sacrificed as the cost compares with 5, so the 4-power
+/// creature gains indestructible and the 5-power one does not.
+#[test]
+fn a_source_bound_collection_reads_the_sacrificed_sources_last_known_power() {
+    let lena_text = "Sacrifice Lena: Creatures you control with power less than Lena's power gain indestructible until end of turn.";
+    let mut engine = test_engine(2);
+    engine.state.active_player = 0;
+    engine.state.priority_player = Some(0);
+    engine.state.step = GameStep::PrecombatMain;
+    let mut lena = creature("lena", "3");
+    lena.definition.name = "Lena, Selfless Champion".to_string();
+    lena.definition.type_line = "Legendary Creature \u{2014} Human Knight".to_string();
+    lena.definition.rules = parsed_rules(
+        "Lena, Selfless Champion",
+        "Legendary Creature \u{2014} Human Knight",
+        lena_text,
+    );
+    let mut banner = test_instance(
+        "banner",
+        test_definition("banner", "Enchantment"),
+        "player-0",
+    );
+    banner.definition.rules = parsed_rules(
+        "Banner Probe",
+        "Enchantment",
+        "Legendary creatures you control get +2/+0.",
+    );
+    engine.state.players[0].battlefield = vec![lena, banner];
+    for (id, power) in [("small", "2"), ("middle", "4"), ("large", "5")] {
+        engine.state.players[0]
+            .battlefield
+            .push(creature(id, power));
+    }
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    assert_eq!(current_power(&engine, "lena"), 5, "the anthem applies");
+    let activation = engine
+        .legal_priority_actions(0)
+        .into_iter()
+        .find(|action| {
+            action.kind == ActionKind::ActivateAbility
+                && action.card_instance_id.as_deref() == Some("lena")
+        })
+        .expect("Lena's sacrifice ability is offered");
+    engine
+        .apply_priority_action(&activation, &mut RandomAi::seeded(7))
+        .expect("Lena is sacrificed as the cost");
+    assert!(engine.permanent_position("lena").is_none());
+    engine
+        .resolve_top_stack(&mut RandomAi::seeded(7))
+        .expect("the ability resolves");
+    assert!(has_keyword(&engine, "small", "indestructible"));
+    assert!(has_keyword(&engine, "middle", "indestructible"));
+    assert!(!has_keyword(&engine, "large", "indestructible"));
+}

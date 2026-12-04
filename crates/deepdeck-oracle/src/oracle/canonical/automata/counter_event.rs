@@ -233,6 +233,125 @@ pub(in crate::oracle::canonical) fn recognize_counter_placement_event(
     })
 }
 
+/// Which counters of one removal are occurrences of a removal event (CR
+/// 122.1, 603.2c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum CounterRemovalOccurrence {
+    /// `a COUNTER counter is removed from SOURCE`: one occurrence per counter
+    /// removed, however many one instruction removes.
+    EachCounter,
+    /// `one or more COUNTERS are removed from SOURCE`: one occurrence per
+    /// removal that removed at least one matching counter.
+    Removal,
+}
+
+/// Whether the cursor stands on the passive subject of a counter removal:
+/// `a|an COUNTER counter is removed` or `one or more [COUNTER] counters are
+/// removed` (a lexical probe; nothing is consumed). The counter name is at
+/// most four tokens (`+1/+1`, `divinity`, `hour`).
+pub(in crate::oracle::canonical) fn counter_removal_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let removed = |offset: usize| {
+        cursor.peek_ahead(offset).is_some_and(|raw| {
+            super::is_verb_form(
+                raw,
+                super::VerbLemma::Remove,
+                super::VerbForm::PastParticiple,
+            )
+        })
+    };
+    if peek_is(cursor, 0, "a") || peek_is(cursor, 0, "an") {
+        // `a counter is removed`: a counter of any kind (offset 1).
+        return (1..=5).any(|offset| {
+            peek_is(cursor, offset, "counter")
+                && peek_is(cursor, offset + 1, "is")
+                && removed(offset + 2)
+        });
+    }
+    peek_is(cursor, 0, "one")
+        && peek_is(cursor, 1, "or")
+        && peek_is(cursor, 2, "more")
+        && (3..=7).any(|offset| {
+            peek_is(cursor, offset, "counters")
+                && peek_is(cursor, offset + 1, "are")
+                && removed(offset + 2)
+        })
+}
+
+/// Recognizes the passive counter-removal event of the ability's source
+/// (CR 122.1, 603.2c):
+///
+/// ```text
+/// CounterRemoval := ("a" | "an") [COUNTER_NAME] "counter" "is" "removed" "from" SOURCE
+///                 | "one" "or" "more" [COUNTER_NAME] "counters" "are" "removed"
+///                   "from" SOURCE
+/// ```
+///
+/// The counter kind, the occurrence (each counter or each removal) and the
+/// object losing the counters are independent attributes. `the last COUNTER
+/// counter is removed` keeps its own reader (`trigger_event.rs`). The object
+/// is the shared source reference; a counter removal from another object is
+/// an explicit failure (the removal observer reads the source only). The
+/// enclosing clause owns the modifier tail (`while it's exiled`), the comma
+/// and the body.
+pub(in crate::oracle::canonical) fn recognize_counter_removal_event(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+) -> MachineResult<super::LocalTriggerEventNode> {
+    cursor.enter("event.counter-removal.subject");
+    cursor.require(
+        counter_removal_starts(cursor),
+        "`a COUNTER counter is removed` or `one or more COUNTERS are removed`",
+    )?;
+    let (counter, occurrence, auxiliary) = if peek_is(cursor, 0, "one") {
+        (
+            recognize_counter_batch(cursor)?,
+            CounterRemovalOccurrence::Removal,
+            "are",
+        )
+    } else if peek_is(cursor, 0, "a") && peek_is(cursor, 1, "counter") {
+        // A counter of any kind: the parent lowers or refuses the kindless
+        // removal; the event grammar reads it like a named one.
+        cursor.consume_phrase(&["a", "counter"])?;
+        (None, CounterRemovalOccurrence::EachCounter, "is")
+    } else {
+        (
+            Some(recognize_singular_active_counter(cursor)?),
+            CounterRemovalOccurrence::EachCounter,
+            "is",
+        )
+    };
+    cursor.enter("event.counter-removal.passive");
+    cursor.consume(auxiliary)?;
+    // The participle is checked where the counter phrase actually ended,
+    // not only inside the start predicate's lookahead window.
+    let participle = cursor
+        .peek()
+        .filter(|raw| {
+            super::is_verb_form(
+                raw,
+                super::VerbLemma::Remove,
+                super::VerbForm::PastParticiple,
+            )
+        })
+        .map(str::to_string)
+        .ok_or_else(|| cursor.fail("the passive participle of `remove`"))?;
+    cursor.consume(&participle)?;
+    cursor.consume("from")?;
+    cursor.enter("event.counter-removal.object");
+    cursor.require(
+        source_reference_starts_at(cursor.position(), cursor.peek(), name_links, name_failure),
+        "the ability's source as the object losing the counters (no removal observer reads another object)",
+    )?;
+    let source = recognize_source_reference(cursor, name_links, name_failure)?;
+    cursor.enter("event.counter-removal.complete");
+    Ok(super::LocalTriggerEventNode::CounterRemoved {
+        source,
+        counter,
+        occurrence,
+    })
+}
+
 #[cfg(test)]
 #[path = "counter_event_tests.rs"]
 mod tests;

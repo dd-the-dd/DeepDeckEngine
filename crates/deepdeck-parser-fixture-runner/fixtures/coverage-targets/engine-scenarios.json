@@ -403,13 +403,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 4,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "keywordAbility"
           },
@@ -430,15 +430,6 @@
             "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "simple-keyword-list",
-            "state": "keyword.ward.cost",
-            "found": "Sacrifice"
           }
         ]
       }
@@ -1597,7 +1588,7 @@
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "keywordAbility"
           },
@@ -1610,11 +1601,8 @@
         ],
         "diagnostics": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "simple-keyword-list",
-            "state": "keyword.ward.cost",
-            "found": "Discard"
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure"
           }
         ]
       }
@@ -2846,26 +2834,26 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 1,
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "triggeredAbility"
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "setBasePowerToughness"
+              },
+              {
+                "pointer": "",
+                "contains": "optionalEffects"
+              }
+            ]
           }
         ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "reference.source.possessive",
-            "found": "creature's"
-          }
-        ]
+        "abilityCount": 1
       }
     },
     {
@@ -3550,32 +3538,31 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 2,
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 0,
             "status": "canonical",
-            "recognizer": "native",
-            "abilityType": "keywordAbility"
+            "recognizer": "native"
           },
           {
             "index": 1,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "activatedAbility"
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "shuffleLibrariesHolding"
+              },
+              {
+                "pointer": "",
+                "contains": "ownerOf"
+              }
+            ]
           }
         ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "effect.damage.action",
-            "found": "owner"
-          }
-        ]
+        "abilityCount": 2
       }
     },
     {

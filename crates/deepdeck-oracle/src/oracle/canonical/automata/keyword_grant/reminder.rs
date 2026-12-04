@@ -5,8 +5,8 @@ use crate::oracle::characteristic_vocabulary::{
 
 use super::super::super::{MachineFailure, MachineResult, OracleTokenCursor};
 use super::super::{
-    GrantedKeyword, ObjectCardType, ObjectPredicate, ProtectionQuality, ResourcePaymentNode,
-    recognize_resource_payment_predicate,
+    ActingSubject, GrantedKeyword, ObjectCardType, ObjectPredicate, ProtectionQuality,
+    WardCostNode, recognize_ward_cost_sequence,
 };
 use super::KeywordAtomNode;
 
@@ -1222,7 +1222,7 @@ fn recognize_reminder_schema(
 
 fn recognize_ward_reminder(
     cursor: &mut OracleTokenCursor<'_>,
-    printed_cost: &ResourcePaymentNode,
+    printed_cost: &WardCostNode,
 ) -> MachineResult<KeywordReminderNode> {
     cursor.enter("keyword.reminder.catalog");
     cursor.require(
@@ -1246,10 +1246,11 @@ fn recognize_ward_reminder(
         "controls", ",", "counter", "it", "unless", "that", "player",
     ])?;
     cursor.enter("keyword.ward.reminder.cost");
-    let reminder_cost = recognize_resource_payment_predicate(cursor)?;
+    // The same cost grammar as the printed cost, conjugated for the payer.
+    let reminder_cost = recognize_ward_cost_sequence(cursor, ActingSubject::THIRD_SINGULAR)?;
     cursor.enter("keyword.ward.reminder.cost-match");
     cursor.require(
-        printed_cost.same_resource(&reminder_cost),
+        printed_cost.same_cost(&reminder_cost),
         "a reminder cost equal to the printed Ward cost",
     )?;
     cursor.enter("keyword.ward.reminder.terminator");

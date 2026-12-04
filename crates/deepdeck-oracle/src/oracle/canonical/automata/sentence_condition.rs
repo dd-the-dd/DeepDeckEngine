@@ -433,12 +433,8 @@ pub(in crate::oracle::canonical) fn recognize_sentence_condition_atom(
     cursor: &mut OracleTokenCursor<'_>,
     context: &SentenceConditionContext<'_>,
 ) -> MachineResult<ConditionAtom> {
-    // A coordinated atom may restate the introducer (`If you do or if you
-    // control another Dinosaur`); the first atom's `if` is the parent's.
-    if word_is(cursor, 0, "if") {
-        cursor.enter("condition.sentence.restated-if");
-        cursor.consume("if")?;
-    }
+    // A restated introducer of a coordinated atom is read by the shared
+    // atom reader (`restated_introducer_follows_connective`).
     recognize_condition_atom(
         cursor,
         &ConditionContext::program(ConditionScope::Program, context),
@@ -451,6 +447,15 @@ pub(in crate::oracle::canonical) fn recognize_condition_atom(
     cursor: &mut OracleTokenCursor<'_>,
     context: &ConditionContext<'_>,
 ) -> MachineResult<ConditionAtom> {
+    // A coordinated atom may restate its parent's introducer right after
+    // the connective (`If you do or if you control another Dinosaur`,
+    // `Activate only if this land entered this turn or if you control a
+    // basic land`): the parent read the first `if`; every parent's Boolean
+    // list reads the restated one the same way.
+    if restated_introducer_follows_connective(cursor) {
+        cursor.enter("condition.restated-if");
+        cursor.consume("if")?;
+    }
     cursor.enter(context.atom_kind_state());
     // The source's name links are those of the ability: a parent that
     // supplied none (an activation restriction, a cost condition) reads the
@@ -472,6 +477,21 @@ pub(in crate::oracle::canonical) fn recognize_condition_atom(
     Ok(atom)
 }
 
+/// `if` right after the `and` / `or` connective of a Boolean condition list:
+/// the restated introducer of a coordinated atom. An `if` anywhere else is
+/// not an atom's word and stays unread. Lexical lookbehind only.
+fn restated_introducer_follows_connective(cursor: &OracleTokenCursor<'_>) -> bool {
+    let position = cursor.position();
+    word_is(cursor, 0, "if")
+        && position > 0
+        && cursor
+            .token_slice(position - 1, position)
+            .first()
+            .is_some_and(|token| {
+                token.raw.eq_ignore_ascii_case("or") || token.raw.eq_ignore_ascii_case("and")
+            })
+}
+
 fn read_condition_atom(
     cursor: &mut OracleTokenCursor<'_>,
     context: &ConditionContext<'_>,
@@ -487,6 +507,12 @@ fn read_condition_atom(
     // dealt (`If excess damage was dealt this way`, CR 120.4a).
     if super::excess_damage_condition_starts(cursor) {
         return super::recognize_excess_damage_condition_atom(cursor);
+    }
+    // Compare over the cards the source's linked abilities exiled: `a card
+    // is exiled with this land`, `three or more cards have been exiled with
+    // this artifact` (CR 607.2a).
+    if super::linked_exile_presence_starts(cursor) {
+        return super::recognize_linked_exile_presence_atom(cursor);
     }
     // EventHistory in the passive voice: `4 or more damage was dealt to it
     // this turn`, `a +1/+1 counter was put on a permanent under your control
@@ -1036,17 +1062,7 @@ fn recognize_bound_player_state_atom(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ConditionAtom> {
     cursor.enter("condition.bound-player.subject");
-    let environment = installed_binding_environment(cursor);
-    let subject = match super::recognize_condition_player_reference(cursor, &environment)? {
-        BoundPlayerReference::EventPlayer => ConditionPlayerSubject::EventPlayer,
-        BoundPlayerReference::DefendingPlayer => ConditionPlayerSubject::DefendingPlayer,
-        _ => {
-            cursor.enter("condition.bound-player.binding");
-            return Err(cursor.fail(
-                "the player the triggering event records; a declared player is not read by a condition",
-            ));
-        }
-    };
+    let subject = super::recognize_condition_player_subject(cursor)?;
     cursor.enter("condition.bound-player.verb");
     // `that player didn't cast a spell this turn`: the simple past of the
     // player's cast history (CR 601.2i).
@@ -1083,21 +1099,13 @@ fn recognize_bound_player_state_atom(
         )?;
         cursor.enter("condition.bound-player.comparative.than");
         cursor.consume("than")?;
-        cursor.consume("you")?;
-        let measure = || PlayerStateMeasure::ControlledPermanents {
-            predicate: query.predicate.clone(),
+        let measure = PlayerStateMeasure::ControlledPermanents {
+            predicate: query.predicate,
             exclude_source: false,
         };
-        return Ok(ConditionAtom::Compare(ConditionComparison {
-            subject,
-            left: ConditionNumber::Player(measure()),
-            operator: if more {
-                NumericComparisonOperator::GreaterThan
-            } else {
-                NumericComparisonOperator::LessThan
-            },
-            right: ConditionNumber::ControllerMeasure(measure()),
-        }));
+        return Ok(ConditionAtom::Compare(super::recognize_comparison_against(
+            cursor, subject, more, measure,
+        )?));
     }
     let proposition = recognize_controlled_permanents_proposition(cursor)?;
     Ok(player_state_atom(PlayerStateConditionNode {
@@ -1788,6 +1796,20 @@ fn recognize_mana_spent_amount(
     }
     cursor.enter("condition.cast.mana-spent.noun");
     cursor.consume("mana")?;
+    if color.is_none() && word_is(cursor, 0, "of") {
+        // `at least three mana of the same color`: some one color reaches
+        // the bound; the color itself is not named.
+        cursor.enter("condition.cast.mana-spent.same-color");
+        cursor.consume_phrase(&["of", "the", "same", "color"])?;
+        cursor.require(
+            threshold.operator == ThresholdOperator::AtLeast,
+            "a lower bound on the mana of one color",
+        )?;
+        let value = u8::try_from(threshold.value)
+            .map_err(|_| cursor.fail("a bounded amount of mana of one color"))?;
+        cursor.require(value > 0, "a positive amount of mana of one color")?;
+        return Ok(ManaSpentAmount::SameColor(value));
+    }
     match color {
         Some(index) => {
             cursor.require(
@@ -3034,19 +3056,7 @@ fn try_recognize_player_copula_atom(
             }
             subject
         }
-        None => {
-            let environment = installed_binding_environment(cursor);
-            match super::recognize_condition_player_reference(cursor, &environment)? {
-                BoundPlayerReference::EventPlayer => ConditionPlayerSubject::EventPlayer,
-                BoundPlayerReference::DefendingPlayer => ConditionPlayerSubject::DefendingPlayer,
-                _ => {
-                    cursor.enter("condition.player-copula.binding");
-                    return Err(cursor.fail(
-                        "the player the triggering event records; a declared player is not read by a condition",
-                    ));
-                }
-            }
-        }
+        None => super::recognize_condition_player_subject(cursor)?,
     };
     cursor.enter("condition.player-copula.copula");
     for _ in 0..parts.copula_width {

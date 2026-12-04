@@ -509,7 +509,7 @@
       }
     },
     {
-      "id": "near-miss-once-each-turn-alternative-cost-from-exile",
+      "id": "once-each-turn-alternative-cost-from-exile-is-a-static-cost",
       "request": {
         "cardName": "Probe Vault",
         "typeLine": "Artifact",
@@ -519,12 +519,23 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "engine.gap.permission-window"
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "alternativeCastingCost"
+              },
+              {
+                "pointer": "",
+                "contains": "onceEachTurn"
+              }
+            ]
           }
         ]
       }

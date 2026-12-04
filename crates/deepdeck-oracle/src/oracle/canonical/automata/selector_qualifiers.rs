@@ -582,9 +582,10 @@ pub(super) enum ComparativeForm {
     Possessive,
     /// `with the same name|mana value as ANCHOR`.
     SameCharacteristic,
-    /// `with mana value 2 or 3`: the candidate's property equals one of the
-    /// literal values joined by `or` (CR 202.3), a disjunction of the
-    /// shared equality comparison.
+    /// `with mana value 2 or 3`, `with mana value 4, 5, or 6`, `with power
+    /// 1 or 2`: the candidate's property equals one of the literal values of
+    /// a closed `or` series (CR 202.3), a disjunction of the shared equality
+    /// comparison.
     LiteralAlternatives,
 }
 
@@ -596,19 +597,68 @@ fn integer_literal_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<i
         .flatten()
 }
 
-/// `mana value N or M` at `offset` (after `with`), where the word after `M`
-/// is not a postfix direction (`2 or 3`, never `2 or less` / `2 or
-/// greater`, the threshold of the shared comparison). Only mana value: a
-/// literal mana value is a printed characteristic every consumer reads.
+/// The width of the numeric property word(s) at `offset` (`mana value`,
+/// `power`, `toughness`), if one starts there. Lexical lookahead only.
+fn literal_property_width_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize> {
+    if word_at(cursor, offset, "mana") && word_at(cursor, offset + 1, "value") {
+        Some(2)
+    } else if word_at(cursor, offset, "power") || word_at(cursor, offset, "toughness") {
+        Some(1)
+    } else {
+        None
+    }
+}
+
+/// The width of a closed series of integer literals at `offset`:
+///
+/// ```text
+/// Series := N ("," N)* [","] ("or" | "and/or") N (("or" | "and/or") N)*
+/// ```
+///
+/// (`2 or 3`, `4, 5, or 6`, `1, 2 or 3`). The series must be closed by its
+/// connector: a comma run without one (`4, 5,`) is no series, and the word
+/// after the last literal must not be a postfix direction (`2 or less`,
+/// `4 or greater` are thresholds of the shared comparison). Lexical
+/// lookahead only.
+fn literal_series_width_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize> {
+    integer_literal_at(cursor, offset)?;
+    let mut at = offset + 1;
+    let closing = |at: usize| {
+        (word_at(cursor, at, "or") || word_at(cursor, at, "and/or"))
+            && integer_literal_at(cursor, at + 1).is_some()
+    };
+    loop {
+        if closing(at) {
+            at += 2;
+            break;
+        }
+        if cursor.peek_ahead(at) == Some(",") && closing(at + 1) {
+            at += 3;
+            break;
+        }
+        if cursor.peek_ahead(at) == Some(",") && integer_literal_at(cursor, at + 1).is_some() {
+            at += 2;
+            continue;
+        }
+        return None;
+    }
+    // `2 or 3 or 4`: a repeated connector continues the closed series.
+    while closing(at) {
+        at += 2;
+    }
+    (!["less", "greater", "more", "fewer"]
+        .iter()
+        .any(|direction| word_at(cursor, at, direction)))
+    .then_some(at - offset)
+}
+
+/// `PROPERTY N or M` / `PROPERTY N, M, or K` at `offset` (after `with`),
+/// where the series is closed and is not a threshold (see
+/// [`literal_series_width_at`]). The compared property passes the
+/// consumer's property admission like any candidate comparison.
 fn literal_alternatives_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
-    word_at(cursor, offset, "mana")
-        && word_at(cursor, offset + 1, "value")
-        && integer_literal_at(cursor, offset + 2).is_some()
-        && word_at(cursor, offset + 3, "or")
-        && integer_literal_at(cursor, offset + 4).is_some()
-        && !["less", "greater", "more", "fewer"]
-            .iter()
-            .any(|direction| word_at(cursor, offset + 5, direction))
+    literal_property_width_at(cursor, offset)
+        .is_some_and(|width| literal_series_width_at(cursor, offset + width).is_some())
 }
 
 /// Width of `[equal or] greater|lesser` at `offset` and the operator it
@@ -774,35 +824,38 @@ pub(super) fn recognize_comparative_with(
     })
 }
 
-/// `PROPERTY N or M` after `with`: one equality comparison per literal,
-/// joined as a union (CR 202.3: the candidate's mana value is one of them).
-/// Each operand is a literal, which every consumer admits; the compared
-/// property still passes the consumer's property admission.
+/// `PROPERTY N or M` / `PROPERTY N, M, or K` after `with`: one equality
+/// comparison per literal, joined as a union (CR 107.1, 202.3: the
+/// candidate's value is one of them). Each operand is a literal, which every
+/// consumer admits; the compared property still passes the consumer's
+/// property admission. The comma run is read only when its connector closes
+/// it (`literal_series_width_at`); `mana value 4, 5,` fails here.
 fn recognize_literal_alternatives(
     cursor: &mut OracleTokenCursor<'_>,
     admission: super::ComparisonRhsAdmission,
 ) -> MachineResult<SelectorPredicate> {
     cursor.enter("selector.comparative.literal-alternatives.property");
     let property = recognize_selector_numeric_property(cursor)?;
+    cursor.enter("selector.comparative.literal-alternatives.series");
+    let width = cursor.require_value(
+        literal_series_width_at(cursor, 0),
+        "a series of integer literals closed by `or` (`2 or 3`, `4, 5, or 6`)",
+    )?;
+    let end = cursor.position() + width;
     let mut values = Vec::new();
-    loop {
+    while cursor.position() < end {
         cursor.enter("selector.comparative.literal-alternatives.value");
-        let value = cursor.require_value(integer_literal_at(cursor, 0), "an integer literal")?;
-        cursor.advance_to(cursor.position() + 1)?;
-        cursor.require(!values.contains(&value), "distinct literal alternatives")?;
-        values.push(value);
-        if !(word_at(cursor, 0, "or") && integer_literal_at(cursor, 1).is_some()) {
-            break;
+        if let Some(value) = integer_literal_at(cursor, 0) {
+            cursor.advance_to(cursor.position() + 1)?;
+            cursor.require(!values.contains(&value), "distinct literal alternatives")?;
+            values.push(value);
+            continue;
         }
-        cursor.consume("or")?;
+        // A separator of the closed series: `,`, `or` or `and/or`.
+        let separator = cursor.peek().unwrap_or_default().to_string();
+        cursor.consume(&separator)?;
     }
     cursor.enter("selector.comparative.literal-alternatives.direction");
-    cursor.require(
-        !["less", "greater", "more", "fewer"]
-            .iter()
-            .any(|direction| word_at(cursor, 0, direction)),
-        "literal alternatives, not a threshold direction",
-    )?;
     cursor.require(values.len() >= 2, "two or more literal alternatives")?;
     cursor.enter("selector.numeric-comparison.property-context");
     cursor.require(

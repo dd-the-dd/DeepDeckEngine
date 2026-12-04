@@ -330,28 +330,6 @@ impl GameEngine {
                         Value::String(source_id.to_string()),
                     );
                 }
-                let dragon_smile_zero = *source_zone == "exile"
-                    && self.state.players[self.state.active_player].id == player.id
-                    && self.player_has_battlefield_static_modifier(
-                        &player.id,
-                        "dragonSmileZeroFromExile",
-                    )
-                    && !self.state.events.iter().any(|event| {
-                        event.turn_number == self.state.turn_number
-                            && event.kind == "dragonSmileZeroCast"
-                            && event.player_id.as_deref() == Some(player.id.as_str())
-                    });
-                if dragon_smile_zero {
-                    declaration
-                        .decisions
-                        .insert("withoutPayingManaCost".to_string(), Value::Bool(true));
-                    declaration
-                        .decisions
-                        .insert("xValue".to_string(), Value::from(0));
-                    declaration
-                        .decisions
-                        .insert("dragonSmileZeroCost".to_string(), Value::Bool(true));
-                }
                 let spend_mana_as_any_type = permission.is_some_and(|permission| {
                     permission["spendManaAsAnyType"].as_bool() == Some(true)
                 });

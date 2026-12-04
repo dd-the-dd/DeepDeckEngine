@@ -99,6 +99,9 @@ pub(in crate::oracle::canonical) enum VerbLemma {
     Investigate,
     /// `scry N` (CR 701.18).
     Scry,
+    /// `discover N` (CR 701.57a); a performer discovers as its own
+    /// controller keyword action (`target player discovers 3`).
+    Discover,
     /// `surveil N` (CR 701.25).
     Surveil,
     /// `earthbend N` (the keyword action of the same name).
@@ -873,6 +876,18 @@ const VERB_LEXICON: &[VerbEntry] = &[
             past: "scried",
             past_participle: "scried",
             present_participle: "scrying",
+        },
+        frames: &[ArgumentFrame::KeywordAmount],
+        voices: &[Voice::Active],
+    },
+    VerbEntry {
+        lemma: VerbLemma::Discover,
+        forms: VerbForms {
+            base: "discover",
+            third_person_singular: "discovers",
+            past: "discovered",
+            past_participle: "discovered",
+            present_participle: "discovering",
         },
         frames: &[ArgumentFrame::KeywordAmount],
         voices: &[Voice::Active],

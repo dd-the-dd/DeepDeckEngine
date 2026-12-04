@@ -253,12 +253,27 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "effect.double-characteristic.reference"
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "playerHasInitiative"
+              },
+              {
+                "pointer": "",
+                "contains": "forEachObject"
+              },
+              {
+                "pointer": "",
+                "contains": "toughnessOf"
+              }
+            ]
           }
         ]
       }

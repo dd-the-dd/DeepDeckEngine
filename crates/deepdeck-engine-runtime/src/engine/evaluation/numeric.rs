@@ -536,6 +536,31 @@ impl GameEngine {
         controller_id: &str,
         source: Option<&CardInstance>,
     ) -> Option<i32> {
+        // A count of one named player's permanents (CR 109.4) is read for
+        // that player, not for the evaluating controller: `creatures the
+        // attacking player controls` counts the active player's (CR 506.2).
+        if value_kind(expression) == Some("countPermanents")
+            && expression["allPlayers"].as_bool() != Some(true)
+        {
+            let counted = match value_kind(&expression["player"]) {
+                Some("activePlayer") => self
+                    .state
+                    .players
+                    .get(self.state.active_player)
+                    .map(|player| player.id.clone()),
+                _ => numeric_evaluation::source_relative_numeric_player(
+                    &expression["player"],
+                    controller_id,
+                    source,
+                )
+                .map(ToOwned::to_owned),
+            };
+            if let Some(player_id) = counted
+                && player_id != controller_id
+            {
+                return self.numeric_expression_with_source(expression, &player_id, source);
+            }
+        }
         if let Some(value) = self.source_numeric_quantity(expression, source) {
             return value;
         }

@@ -240,8 +240,10 @@ fn a_draw_path_without_a_chooser_rejects_a_replacement_program() {
     assert_eq!(hand_sizes(&engine), (0, 0));
 }
 
+/// CR 614.5: two Notion Thieves feed each other's draws. Each replaces one
+/// draw of the chain once; the last modified draw is replaced by neither.
 #[test]
-fn replacements_feeding_each_others_draws_stop_explicitly() {
+fn replacements_feeding_each_others_draws_apply_once_each() {
     let mut engine = engine();
     install(&mut engine, "thief", notion_thief());
     let mut opposing = card_instance("player-1", &definition("thief-2", "Creature"), 91);
@@ -254,10 +256,50 @@ fn replacements_feeding_each_others_draws_stop_explicitly() {
     })];
     engine.state.players[1].battlefield.push(opposing);
     engine.state.step = GameStep::PrecombatMain;
-    let error = engine
+    engine
         .draw_cards_with_replacements("player-1", 1, &mut RefuseChoices)
-        .unwrap_err();
-    assert!(error.to_string().contains("keep replacing"));
+        .unwrap();
+    assert_eq!(
+        hand_sizes(&engine),
+        (0, 1),
+        "player-0's thief, then player-1's thief, then the draw happens"
+    );
+    let replaced = engine
+        .state
+        .events
+        .iter()
+        .filter(|event| event.kind == "cardDrawReplaced")
+        .count();
+    assert_eq!(replaced, 2);
+}
+
+/// `If you would draw a card, draw a card instead.`: the program's own draw
+/// is the modified event, which the same replacement does not replace again
+/// (CR 614.5); the player draws exactly one card.
+#[test]
+fn a_replacement_does_not_replace_the_draw_its_own_program_performs() {
+    let mut engine = engine();
+    install(
+        &mut engine,
+        "mirror",
+        replace_draw(controller(), false, vec![draw_one(controller())]),
+    );
+    engine.state.step = GameStep::PrecombatMain;
+    engine
+        .draw_cards_with_replacements("player-0", 2, &mut RefuseChoices)
+        .unwrap();
+    assert_eq!(
+        hand_sizes(&engine),
+        (2, 0),
+        "one card for each replaced draw"
+    );
+    let replaced = engine
+        .state
+        .events
+        .iter()
+        .filter(|event| event.kind == "cardDrawReplaced")
+        .count();
+    assert_eq!(replaced, 2, "each original draw is replaced once");
 }
 
 #[test]
@@ -320,4 +362,124 @@ fn a_prevention_shield_draw_takes_the_damage_paths_decision_provider() {
         )
         .unwrap_err();
     assert!(error.to_string().contains("without a decision provider"));
+}
+
+/// Answers every offered (`you may ... instead`) replacement the same way.
+struct AnswerOptional {
+    apply: bool,
+    calls: usize,
+}
+impl DecisionProvider for AnswerOptional {
+    fn choose(
+        &mut self,
+        _: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        assert_eq!(request.kind, DecisionKind::ReplacementChoice);
+        assert_eq!(
+            request.player_id, "player-0",
+            "the replacement's controller"
+        );
+        self.calls += 1;
+        request
+            .options
+            .iter()
+            .position(|action| {
+                action.decisions.get("optionalReplacement") == Some(&json!(self.apply))
+            })
+            .ok_or_else(|| EngineError::new("the optional answer is not offered"))
+    }
+}
+
+fn optional(mut modifier: Value) -> Value {
+    modifier["optional"] = json!(true);
+    modifier
+}
+
+/// CR 614.1a: `If you would draw a card, you may skip that draw instead.`
+/// The controller is asked as each draw would happen; declining lets the
+/// draw happen unmodified.
+#[test]
+fn an_optional_replacement_is_offered_for_each_draw() {
+    let mut engine = engine();
+    install(
+        &mut engine,
+        "familiar",
+        optional(replace_draw(controller(), false, Vec::new())),
+    );
+    engine.state.step = GameStep::PrecombatMain;
+    let mut decline = AnswerOptional {
+        apply: false,
+        calls: 0,
+    };
+    engine
+        .draw_cards_with_replacements("player-0", 1, &mut decline)
+        .unwrap();
+    assert_eq!(decline.calls, 1);
+    assert_eq!(hand_sizes(&engine), (1, 0), "declined: the draw happens");
+    let mut accept = AnswerOptional {
+        apply: true,
+        calls: 0,
+    };
+    engine
+        .draw_cards_with_replacements("player-0", 2, &mut accept)
+        .unwrap();
+    assert_eq!(accept.calls, 2, "asked once per replaced draw");
+    assert_eq!(hand_sizes(&engine), (1, 0), "both draws skipped");
+}
+
+/// `The next time you would draw a card this turn, ... instead`: the created
+/// replacement ends once it replaced one draw.
+#[test]
+fn a_next_time_replacement_is_used_up_by_the_draw_it_replaces() {
+    let mut engine = engine();
+    let source = card_instance("player-0", &definition("worship", "Enchantment"), 8);
+    let source_id = source.instance_id.clone();
+    engine.state.players[0].battlefield.push(source);
+    engine.state.step = GameStep::PrecombatMain;
+    engine.state.rule_modifiers.push(json!({
+        "kind":"createdDrawReplacement",
+        "playerId":"player-0",
+        "exceptFirstInDrawStep":false,
+        "effects":[],
+        "optional":false,
+        "nextTimeOnly":true,
+        "sourceCardInstanceId":source_id,
+        "controllerId":"player-0",
+        "expiresAfterTurn":engine.state.turn_number,
+    }));
+    engine
+        .draw_cards_with_replacements("player-0", 2, &mut RefuseChoices)
+        .unwrap();
+    assert_eq!(hand_sizes(&engine), (1, 0), "only the first draw replaced");
+    assert!(
+        engine
+            .state
+            .rule_modifiers
+            .iter()
+            .all(|modifier| value_kind(modifier) != Some("createdDrawReplacement"))
+    );
+}
+
+#[test]
+fn validators_type_the_optional_and_next_time_flags() {
+    assert_eq!(
+        draw_replacement_modifier_supported(&optional(notion_thief())),
+        Some(true)
+    );
+    let mut untyped = notion_thief();
+    untyped["optional"] = json!("yes");
+    assert_eq!(draw_replacement_modifier_supported(&untyped), Some(false));
+    let created = json!({
+        "kind":"installDrawReplacement",
+        "player":controller(),
+        "exceptFirstInDrawStep":false,
+        "effects":[],
+        "nextTimeOnly":true,
+        "duration":{"kind":"untilEndOfCurrentTurn"},
+    });
+    assert!(created_draw_replacement_supported(&created));
+    let mut untyped_created = created.clone();
+    untyped_created["nextTimeOnly"] = json!(1);
+    assert!(!created_draw_replacement_supported(&untyped_created));
 }

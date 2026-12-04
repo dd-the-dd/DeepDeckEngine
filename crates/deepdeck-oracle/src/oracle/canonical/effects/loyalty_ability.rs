@@ -18,11 +18,23 @@ pub(in crate::oracle::canonical) fn claims_promoted_loyalty_ability_family(
             .is_some_and(|token| token.raw == ":")
 }
 
-fn lower_loyalty_cost(cost: LoyaltyCostNode) -> Value {
+/// `payLoyalty` on the source (CR 606.4). `-X` pays zero minus the announced
+/// X (`xValue`): the engine offers each X from zero to the permanent's
+/// loyalty, and the cost itself is the producer of that X (CR 107.3a).
+pub(in crate::oracle::canonical) fn lower_loyalty_cost(cost: LoyaltyCostNode) -> Value {
     json!({
         "kind": "payLoyalty",
         "object": self_ref(),
-        "amount": integer(cost.delta),
+        "amount": match cost {
+            LoyaltyCostNode::Literal(delta) => integer(delta),
+            // Zero minus the announced X: the shared subtraction, so the
+            // cost reads like every other signed numeric expression.
+            LoyaltyCostNode::MinusX => json!({
+                "kind": "subtract",
+                "left": integer(0),
+                "right": decision_result("xValue"),
+            }),
+        },
     })
 }
 

@@ -23,6 +23,9 @@ pub(in crate::oracle::canonical) fn lower_selected_permanents_effects(
         if operand.query.exclude_source {
             objects["excludeSource"] = json!(true);
         }
+        if effect.action == SelectedPermanentAction::ShuffleIntoOwnerLibrary {
+            return Ok(shuffle_into_owner_libraries(objects, scope));
+        }
         return Ok(vec![match effect.action {
             SelectedPermanentAction::Untap => json!({"kind":"untapPermanents", "objects":objects}),
             // `tap all QUERY`: the established collection tap (CR 611.2c).
@@ -40,6 +43,9 @@ pub(in crate::oracle::canonical) fn lower_selected_permanents_effects(
                     exile["until"] = json!({"kind":"sourceLeavesBattlefield"});
                 }
                 exile
+            }
+            SelectedPermanentAction::ShuffleIntoOwnerLibrary => {
+                unreachable!("the shuffle is lowered before the single-instruction actions")
             }
         }]);
     };
@@ -73,9 +79,15 @@ pub(in crate::oracle::canonical) fn lower_selected_permanents_effects(
     if operand.query.exclude_source {
         candidates["excludeSource"] = json!(true);
     }
+    let choice = json!({"kind":"choosePermanents", "id":id, "player":controller(),
+        "candidates":candidates, "minimum":minimum, "maximum":maximum});
+    if effect.action == SelectedPermanentAction::ShuffleIntoOwnerLibrary {
+        let mut effects = vec![choice];
+        effects.extend(shuffle_into_owner_libraries(decision_result(&id), scope));
+        return Ok(effects);
+    }
     Ok(vec![
-        json!({"kind":"choosePermanents", "id":id, "player":controller(),
-            "candidates":candidates, "minimum":minimum, "maximum":maximum}),
+        choice,
         match effect.action {
             SelectedPermanentAction::Untap => {
                 json!({"kind":"untapPermanents", "objects":decision_result(&id)})
@@ -109,6 +121,32 @@ pub(in crate::oracle::canonical) fn lower_selected_permanents_effects(
                     "player":{"kind":"ownerOf","object":{"kind":"candidate"}},
                     "faceDown":false},
             }),
+            SelectedPermanentAction::ShuffleIntoOwnerLibrary => {
+                unreachable!("the shuffle is lowered before the single-instruction actions")
+            }
         },
     ])
+}
+
+/// `shuffle all|each QUERY into their owners' libraries` (CR 701.24b): the
+/// shared card mover puts every selected permanent into its owner's library
+/// (CR 400.3) in a random order, then each library that received one of them
+/// is shuffled once, whoever owns it.
+fn shuffle_into_owner_libraries(objects: Value, scope: Option<&str>) -> Vec<Value> {
+    let id = scope.map_or_else(
+        || "shuffledPermanents".to_string(),
+        |scope| format!("{scope}:shuffledPermanents"),
+    );
+    vec![
+        json!({
+            "kind":"moveCards",
+            "cards":objects,
+            "to":{"kind":"library",
+                "player":{"kind":"ownerOf","object":{"kind":"candidate"}},
+                "position":"bottom"},
+            "order":{"kind":"random"},
+            "bind":id,
+        }),
+        super::lower_shuffle_libraries_holding(json!({"kind":"boundObjects", "binding":id})),
+    ]
 }

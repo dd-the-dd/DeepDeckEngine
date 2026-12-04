@@ -391,7 +391,10 @@ pub(in crate::oracle::canonical) fn effect_created_rule_starts(
         return specialized_event_follows(cursor) || inline_lifetime_offset(cursor).is_some();
     }
     if word_at(cursor, 0, "the") && word_at(cursor, 1, "next") && word_at(cursor, 2, "time") {
-        return true;
+        // `The next time PLAYER would draw a card this turn, ...` is a
+        // created replacement sentence of the program, never a shield over
+        // the actions that follow (`replacement_event.rs`).
+        return !super::draw_replacement_sentence_starts(cursor);
     }
     // `If OBJECT would die`: a bound object (a pronoun, `that NOUN`, `that
     // creature or planeswalker`) whose clause reaches `would die` before the

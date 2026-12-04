@@ -1,6 +1,6 @@
 use super::super::{
-    ResourcePaymentNode, StaticCollectionKeywordRecognition, recognize_standalone_keyword_ability,
-    try_recognize_static_collection_keyword_grant,
+    ResolutionCostNode, ResourcePaymentNode, StaticCollectionKeywordRecognition, WardCostNode,
+    recognize_standalone_keyword_ability, try_recognize_static_collection_keyword_grant,
 };
 use super::*;
 use crate::oracle::syntax::recognize_entities;
@@ -12,7 +12,7 @@ fn life_ward_is_typed_resource_and_keeps_list_boundaries() {
     let list = recognize_standalone_keyword_ability(&mut cursor).unwrap();
     assert_eq!(list.keywords.len(), 2);
     assert!(matches!(&list.keywords[1],KeywordAtomNode::Ward {
-        cost:ResourcePaymentNode::Life(cost)
+        cost:WardCostNode::Program(ResolutionCostNode::Payment(ResourcePaymentNode::Life(cost)))
     } if cost.fixed_amount()==Some(3)));
     assert_eq!(cursor.position(), tokens.len());
 }
@@ -39,7 +39,9 @@ fn variable_and_source_relative_keyword_payments_are_not_payer_resources() {
     for text in [
         "Ward—Pay X life.",
         "Ward—Sacrifice this creature.",
-        "Ward—Discard a card.",
+        "Ward—Remove a +1/+1 counter from this creature.",
+        "Ward—Pay life equal to.",
+        "Ward—{3} or",
         "Ward—Pay 2147483648 life.",
         "Ward {X}",
         "Ward {NOPE}",
@@ -69,7 +71,7 @@ fn quoted_grant_retains_keyword_parameters_and_other_source_binding() {
     };
     assert!(grant.exclude_source);
     assert!(
-        matches!(&grant.keywords[0],KeywordAtomNode::Ward{cost:ResourcePaymentNode::Life(cost)} if cost.fixed_amount()==Some(2))
+        matches!(&grant.keywords[0],KeywordAtomNode::Ward{cost:WardCostNode::Program(ResolutionCostNode::Payment(ResourcePaymentNode::Life(cost)))} if cost.fixed_amount()==Some(2))
     );
     assert_eq!(cursor.position(), tokens.len());
 }

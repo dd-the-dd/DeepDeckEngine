@@ -45,7 +45,7 @@ pub(in crate::oracle::canonical) struct TemporaryKeywordGrantNode<
 pub(in crate::oracle::canonical) enum KeywordAtomNode {
     Parameterless(GrantedKeyword),
     Ward {
-        cost: ResourcePaymentNode,
+        cost: super::WardCostNode,
     },
     /// `protection from QUALITY …` (CR 702.16a), a parameterized atom.
     Protection {
@@ -159,23 +159,18 @@ pub(in crate::oracle::canonical) enum KeywordListRecognition {
     Failed(MachineFailure),
 }
 
+/// `Ward {N}` or `Ward—COST` (CR 702.21a). The dash introduces the shared
+/// imperative cost sequence the targeting player pays (`ward_cost`); every
+/// mana or life part keeps the fixed runtime bounds of the printed mana form.
 fn recognize_ward_resource_cost(
     cursor: &mut OracleTokenCursor<'_>,
-) -> MachineResult<ResourcePaymentNode> {
+) -> MachineResult<super::WardCostNode> {
     cursor.enter("keyword.ward.keyword");
     cursor.consume("ward")?;
     cursor.enter("keyword.ward.cost");
     let cost = if cursor.peek() == Some("—") {
         cursor.consume("—")?;
-        cursor.require(
-            crate::oracle::canonical::automata::lemma_at(
-                &cursor,
-                VerbLemma::Pay,
-                crate::oracle::canonical::automata::VerbAgreement::Base,
-            ),
-            "a fixed life payment after the Ward separator",
-        )?;
-        let cost = super::recognize_resource_payment(cursor)?;
+        let cost = super::recognize_ward_cost_sequence(cursor, super::ActingSubject::CONTROLLER)?;
         // `Ward—[cost].` is a sentence: its period precedes the reminder.
         if cursor.peek() == Some(".") && cursor.peek_ahead(1) == Some("(") {
             cursor.consume(".")?;
@@ -188,36 +183,78 @@ fn recognize_ward_resource_cost(
                 .is_some_and(|token| token.token_type == "manaSymbol"),
             "a mana cost for Ward",
         )?;
-        super::recognize_resource_payment(cursor)?
+        super::WardCostNode::resource(super::recognize_resource_payment(cursor)?)
     };
     cursor.enter("keyword.ward.cost-supported");
-    match &cost {
-        ResourcePaymentNode::Mana(mana) => {
-            if let Err(error) = mana.fixed_runtime_mana_value() {
-                let expected = match error {
-                    super::FixedRuntimeManaCostError::Variable => {
-                        "a fixed Ward mana cost without an unbound casting variable"
-                    }
-                    super::FixedRuntimeManaCostError::UnsupportedSymbol => {
-                        "supported whole-mana symbols in a Ward cost"
-                    }
-                    super::FixedRuntimeManaCostError::AmountOutOfRange => {
-                        "a complete Ward mana value fitting a nonnegative i32"
-                    }
-                };
-                return Err(cursor.fail(expected));
+    if let super::WardCostNode::Program(program) = &cost {
+        require_ward_cost_bounds(cursor, program)?;
+    }
+    Ok(cost)
+}
+
+/// Every mana part is a fixed runtime mana value and every life part a
+/// fixed amount fitting the runtime's life arithmetic.
+fn require_ward_cost_bounds(
+    cursor: &OracleTokenCursor<'_>,
+    cost: &super::ResolutionCostNode,
+) -> MachineResult<()> {
+    use super::ResolutionCostNode as Cost;
+    match cost {
+        Cost::Sequence(parts) => parts
+            .iter()
+            .try_for_each(|part| require_ward_cost_bounds(cursor, part)),
+        Cost::Payment(ResourcePaymentNode::Mana(mana)) => require_ward_mana_bounds(cursor, mana),
+        // Each written mana part of a scaled cost is bounded like a plain
+        // mana payment; the count is read when the cost is paid.
+        Cost::ScaledMana { base, per, .. } => {
+            if let Some(base) = base {
+                require_ward_mana_bounds(cursor, base)?;
             }
+            require_ward_mana_bounds(cursor, per)
         }
-        ResourcePaymentNode::Life(life) => cursor.require(
+        Cost::Payment(ResourcePaymentNode::Life(life)) => cursor.require(
             life.fixed_amount()
                 .is_some_and(|amount| (0..=i64::from(i32::MAX)).contains(&amount)),
             "a fixed nonnegative life amount fitting i32 for Ward",
-        )?,
-        ResourcePaymentNode::PlayerCounters(_) => {
-            return Err(cursor.fail("a mana or life Ward payment"));
+        ),
+        Cost::Payment(ResourcePaymentNode::PlayerCounters(_)) => {
+            Err(cursor.fail("a mana or life Ward payment"))
         }
+        // No mana or life amount to bound: the part's own grammar fixed it.
+        Cost::Sacrifice { .. }
+        | Cost::SacrificeSource
+        | Cost::ReturnToHand { .. }
+        | Cost::DiscardCard { .. }
+        | Cost::Blight { .. }
+        | Cost::TapObjects(_)
+        | Cost::RemoveSourceCounters { .. }
+        | Cost::ExileCard { .. }
+        | Cost::KeywordAction(_)
+        | Cost::Mill { .. }
+        | Cost::ExileGraveyardTop { .. }
+        | Cost::PutGraveyardCardsInLibrary { .. } => Ok(()),
     }
-    Ok(cost)
+}
+
+fn require_ward_mana_bounds(
+    cursor: &OracleTokenCursor<'_>,
+    mana: &super::ManaCostNode,
+) -> MachineResult<()> {
+    if let Err(error) = mana.fixed_runtime_mana_value() {
+        let expected = match error {
+            super::FixedRuntimeManaCostError::Variable => {
+                "a fixed Ward mana cost without an unbound casting variable"
+            }
+            super::FixedRuntimeManaCostError::UnsupportedSymbol => {
+                "supported whole-mana symbols in a Ward cost"
+            }
+            super::FixedRuntimeManaCostError::AmountOutOfRange => {
+                "a complete Ward mana value fitting a nonnegative i32"
+            }
+        };
+        return Err(cursor.fail(expected));
+    }
+    Ok(())
 }
 
 /// One list item. In a grant context (`quoted_type_line`), a parameterized
@@ -679,11 +716,7 @@ fn split_granted_atoms(
                     .abilities
                     .push(granted_keyword_rule(serde_json::json!({
                         "kind": "ward",
-                        "cost": super::super::lower_payable_resource_payment(
-                            cursor,
-                            &cost,
-                            super::super::ResourcePaymentPayer::WardTargetingPlayer,
-                        )?,
+                        "cost": super::super::lower_ward_cost(cursor, &cost)?,
                     })))
             }
             KeywordAtomNode::Protection { qualities } => {

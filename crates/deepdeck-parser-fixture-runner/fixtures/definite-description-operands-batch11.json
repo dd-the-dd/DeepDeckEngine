@@ -105,7 +105,7 @@
       }
     },
     {
-      "id": "exact-homing-lightning-coordinated-recipient-remains-unsupported",
+      "id": "exact-homing-lightning-coordinated-recipient",
       "request": {
         "cardName": "Homing Lightning",
         "typeLine": "Instant",
@@ -115,13 +115,23 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "selector.predicate.start"
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sharesCharacteristic"
+              },
+              {
+                "pointer": "",
+                "contains": "isAnchor"
+              }
+            ]
           }
         ]
       }

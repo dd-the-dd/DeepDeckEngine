@@ -2331,7 +2331,13 @@ fn lower_spell_targets(
             }
         })
         .collect::<MachineResult<Vec<_>>>()?;
-    Ok(json!({"only": targets.only, "anyOf": alternatives}))
+    let mut lowered = json!({"only": targets.only, "anyOf": alternatives});
+    // `only a single`: exactly one distinct target; absent otherwise so the
+    // established target filters keep their shape.
+    if targets.single {
+        lowered["single"] = json!(true);
+    }
+    Ok(lowered)
 }
 
 /// The characteristics the spell-cast history records for each spell: its
@@ -2623,6 +2629,35 @@ fn lower_local_event(
                 "counter": counter.as_str(),
                 "last": true,
             }))
+        }
+        // CR 122.1, 603.2c: the removal observer of the source's own
+        // counters. Without `aggregation` each removed counter is one
+        // occurrence; `oneOrMore` is one occurrence per removal.
+        LocalTriggerEventNode::CounterRemoved {
+            source,
+            counter,
+            occurrence,
+        } => {
+            cursor.enter("trigger.program.counter-removal-support");
+            cursor.require(
+                *source == LocalObjectReference::SourceSelf,
+                "the current source as the object losing the counters",
+            )?;
+            let Some(counter) = counter else {
+                return Err(engine_gap(
+                    cursor,
+                    "a counter-removal matcher for counters of any kind",
+                ));
+            };
+            let mut lowered = json!({
+                "kind": "counterRemoved",
+                "object": self_ref(),
+                "counter": counter.as_str(),
+            });
+            if *occurrence == CounterRemovalOccurrence::Removal {
+                lowered["aggregation"] = json!("oneOrMore");
+            }
+            Ok(lowered)
         }
         LocalTriggerEventNode::SourceCycled { source } => {
             cursor.require(
@@ -3047,6 +3082,10 @@ fn lower_player_action_union(
         let mut lowered = match action {
             PlayerEventAction::DiscardCard => json!({"kind": "playerDiscardedCard"}),
             PlayerEventAction::CycleCard => json!({"kind": "cardCycled"}),
+            // `gain or lose life` (CR 119.3, 119.10): each life-total change
+            // of the player is its own occurrence.
+            PlayerEventAction::GainLife => json!({"kind": "lifeGained"}),
+            PlayerEventAction::LoseLife => json!({"kind": "lifeLost"}),
             PlayerEventAction::NamedAction(id) => {
                 cursor.require(
                     SIGNALLED_NAMED_ACTIONS.contains(id),

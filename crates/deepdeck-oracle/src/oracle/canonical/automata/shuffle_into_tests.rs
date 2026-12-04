@@ -63,7 +63,9 @@ fn shuffling_a_library_alone_and_other_objects_stay_with_their_readers() {
     for text in [
         "shuffle your library.",
         "shuffle.",
-        "shuffle target artifact into its owner's library.",
+        // Target permanents are claimed here (see
+        // `target_permanents_are_claimed_with_their_owners_library`); a target card in a graveyard stays with the card operand.
+        "shuffle target card from your graveyard into your library.",
         "shuffles their graveyard into their library.",
     ] {
         let tokens = recognize_entities(text);
@@ -76,6 +78,26 @@ fn shuffling_a_library_alone_and_other_objects_stay_with_their_readers() {
         );
         assert_eq!(cursor.position(), 0, "{text}");
     }
+}
+
+#[test]
+fn target_permanents_are_claimed_with_their_owners_library() {
+    let tokens = recognize_entities("shuffle target artifact into its owner's library.");
+    let mut cursor = OracleTokenCursor::new("shuffle-into", &tokens);
+    let actions = try_recognize_shuffle_zones_into_library(&mut cursor)
+        .unwrap()
+        .expect("a target permanent list is claimed");
+    assert!(
+        matches!(
+            actions.as_slice(),
+            [CardActionNode::Move {
+                cards: CardOperandNode::PermanentTargets(_),
+                ..
+            }]
+        ),
+        "{actions:?}"
+    );
+    assert_eq!(cursor.peek(), Some("."));
 }
 
 #[test]

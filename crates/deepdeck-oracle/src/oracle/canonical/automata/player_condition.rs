@@ -99,11 +99,40 @@ pub(in crate::oracle::canonical) enum ConditionPlayerSubject {
     /// resolved through the shared antecedent resolver, read live while it
     /// is that object and as last known information after it left.
     ObjectController(super::PermanentEffectReference),
+    /// `attacking player` in a static block restriction: the active player,
+    /// who attacks in that turn's combat (CR 506.2). Only the static combat
+    /// restriction frame names it.
+    AttackingPlayer,
 }
 
 impl ConditionPlayerSubject {
     const fn is_controller(self) -> bool {
         matches!(self, Self::Controller)
+    }
+}
+
+/// `that player` / `defending player` / `its controller` as the subject of
+/// a condition: the one mapping from the binding environment's player
+/// reference to a condition subject. A player the program declared (`target
+/// player`) and an owner relation have no condition lowering yet and fail
+/// explicitly instead of being read as another player.
+pub(in crate::oracle::canonical) fn recognize_condition_player_subject(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ConditionPlayerSubject> {
+    let environment = super::installed_binding_environment(cursor);
+    match super::recognize_condition_player_reference(cursor, &environment)? {
+        super::BoundPlayerReference::EventPlayer => Ok(ConditionPlayerSubject::EventPlayer),
+        super::BoundPlayerReference::DefendingPlayer => Ok(ConditionPlayerSubject::DefendingPlayer),
+        super::BoundPlayerReference::ObjectRelation {
+            relation: super::ObjectPlayerRelation::Controller,
+            object,
+        } => Ok(ConditionPlayerSubject::ObjectController(object)),
+        _ => {
+            cursor.enter("condition.bound-player.binding");
+            Err(cursor.fail(
+                "the player the triggering event records or an object's controller; a declared player is not read by a condition",
+            ))
+        }
     }
 }
 

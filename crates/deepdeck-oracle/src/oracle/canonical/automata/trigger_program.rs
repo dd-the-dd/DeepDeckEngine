@@ -377,6 +377,19 @@ fn event_damage_complement(event: &GenericTriggerEventNode) -> Option<&DamageDea
 
 /// Attack events by the source or its attached creature: the runtime records
 /// the attacked player (or planeswalker controller) as the triggering player.
+/// The event is an attack declaration (CR 508.1): an object attack (of any
+/// multiplicity, `a player attacks` included) or the source's own attack.
+fn event_declares_attack(event: &GenericTriggerEventNode) -> bool {
+    event_names_defending_player(event)
+        || matches!(
+            event,
+            GenericTriggerEventNode::Object(super::ObjectEventNode {
+                verb: super::ObjectEventVerb::Attack,
+                ..
+            })
+        )
+}
+
 fn event_names_defending_player(event: &GenericTriggerEventNode) -> bool {
     matches!(
         event,
@@ -864,6 +877,7 @@ pub(in crate::oracle::canonical) fn event_frame(
     super::FrameBindings {
         event_player: event_names_player(event),
         defending_player: event_names_defending_player(event),
+        attack_event: event_declares_attack(event),
         combat_counterpart: event_names_combat_counterpart(event),
         combat_counterpart_role: super::counterpart_combat_role(event),
         event_object: event_object_slot(event),

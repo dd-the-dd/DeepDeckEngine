@@ -519,6 +519,14 @@ impl GameEngine {
                 .iter()
                 .filter(|rule| self.rule_active_for_source(permanent, rule)),
         );
+        // `have "Ward—Pay 3 life"`: a ward keyword granted as a rule (CR
+        // 702.21a, 613.1f) is read like a printed one.
+        costs.extend(
+            self.granted_keyword_abilities(permanent)
+                .into_iter()
+                .filter(|ability| ward_ability_supported(ability))
+                .map(|ability| ability["cost"].clone()),
+        );
         costs.extend(
             self.battlefield_static_modifiers()
                 .iter()

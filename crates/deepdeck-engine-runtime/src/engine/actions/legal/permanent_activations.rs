@@ -84,9 +84,12 @@ impl GameEngine {
                         .unwrap_or(0);
                     // One unit per removable counter: holder, kind, ordinal.
                     let only_source = value_kind(&cost["permanent"]) == Some("self");
+                    let other_than_source = cost["excludeSource"].as_bool() == Some(true);
                     let mut counter_units = Vec::new();
                     for candidate in player.battlefield.iter().filter(|candidate| {
                         candidate.controller == player.id
+                            && !(other_than_source
+                                && candidate.instance_id == permanent.instance_id)
                             && if only_source {
                                 candidate.instance_id == permanent.instance_id
                             } else {
@@ -156,9 +159,7 @@ impl GameEngine {
                 }
                 if rule["costs"].as_array().into_iter().flatten().any(|cost| {
                     value_kind(cost) == Some("payLoyalty")
-                        && value_kind(&cost["amount"]) == Some("negate")
-                        && value_kind(&cost["amount"]["operand"]) == Some("decisionResult")
-                        && cost["amount"]["operand"]["decisionId"].as_str() == Some("xValue")
+                        && minus_announced_decision(&cost["amount"]) == Some("xValue")
                 }) {
                     let maximum = permanent
                         .counters
@@ -319,21 +320,11 @@ impl GameEngine {
                         .filter(|cost| value_kind(cost) == Some("payLoyalty"))
                         .filter_map(|cost| {
                             integer_value(&cost["amount"]).or_else(|| {
-                                (value_kind(&cost["amount"]) == Some("negate"))
-                                    .then(|| {
-                                        let operand = &cost["amount"]["operand"];
-                                        (value_kind(operand) == Some("decisionResult"))
-                                            .then(|| {
-                                                operand["decisionId"]
-                                                    .as_str()
-                                                    .and_then(|id| declaration.decisions.get(id))
-                                                    .and_then(Value::as_i64)
-                                                    .and_then(|value| i32::try_from(value).ok())
-                                                    .map(|value| -value)
-                                            })
-                                            .flatten()
-                                    })
-                                    .flatten()
+                                minus_announced_decision(&cost["amount"])
+                                    .and_then(|id| declaration.decisions.get(id))
+                                    .and_then(Value::as_i64)
+                                    .and_then(|value| i32::try_from(value).ok())
+                                    .map(|value| -value)
                             })
                         })
                         .sum::<i32>();
@@ -668,4 +659,17 @@ impl GameEngine {
         }
         Ok(())
     }
+}
+
+/// The declared decision whose announced value a loyalty cost removes
+/// (`−X`, CR 107.3a, 606.4): zero minus a decision result, or its negation.
+fn minus_announced_decision(amount: &Value) -> Option<&str> {
+    let operand = match value_kind(amount) {
+        Some("negate") => &amount["operand"],
+        Some("subtract") if integer_value(&amount["left"]) == Some(0) => &amount["right"],
+        _ => return None,
+    };
+    (value_kind(operand) == Some("decisionResult"))
+        .then(|| operand["decisionId"].as_str())
+        .flatten()
 }

@@ -73,7 +73,7 @@
       }
     },
     {
-      "id": "known-gap-kellan-if-you-dont-after-a-cast",
+      "id": "kellan-if-you-dont-after-a-cast-is-a-measured-performance",
       "request": {
         "cardName": "Kellan, the Kid",
         "typeLine": "Legendary Creature — Human Faerie Rogue",
@@ -83,13 +83,23 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "state": "engine.gap.measured-performance"
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAnyNumber"
+              },
+              {
+                "pointer": "",
+                "contains": "onDeclined"
+              }
+            ]
           }
         ]
       }

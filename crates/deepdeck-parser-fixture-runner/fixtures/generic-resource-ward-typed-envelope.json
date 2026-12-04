@@ -61,7 +61,7 @@
       }
     },
     {
-      "id": "quoted-ward-unsupported-cost-keeps-the-ward-diagnostic",
+      "id": "quoted-ward-unsupported-cost-fails-in-its-cost-operand",
       "request": {
         "cardName": "Quoted Ward Probe",
         "typeLine": "Enchantment",
@@ -76,7 +76,8 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "keyword.ward.cost"
+            "state": "selector.search-card.card-noun",
+            "automaton": "static-collection-keyword"
           }
         ]
       }

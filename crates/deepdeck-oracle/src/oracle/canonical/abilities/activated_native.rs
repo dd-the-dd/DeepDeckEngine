@@ -607,7 +607,12 @@ pub(in crate::oracle::canonical) fn lower_local_activation_cost(
             match &cost.holder {
                 CounterDistributionHolder::Source => value["permanent"] = self_ref(),
                 CounterDistributionHolder::Permanents(object) => {
-                    value["where"] = lower_permanent_object_predicate(&object.predicate)
+                    value["where"] = lower_permanent_object_predicate(&object.predicate);
+                    // `from another creature you control`: the ability's
+                    // own source holds none of the removed counters.
+                    if object.exclude_source {
+                        value["excludeSource"] = json!(true);
+                    }
                 }
             }
             // Without a named kind, each removed counter may be of any kind.

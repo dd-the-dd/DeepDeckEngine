@@ -57,6 +57,9 @@ mod staged_spell_targets_runtime;
 #[path = "tests/object_to_zone_frame_runtime.rs"]
 mod object_to_zone_frame_runtime;
 
+#[path = "tests/derived_player_performers_runtime.rs"]
+mod derived_player_performers_runtime;
+
 #[path = "tests/zone_move_collections_runtime.rs"]
 mod zone_move_collections_runtime;
 
@@ -176,6 +179,8 @@ mod coin_flip_streak_b20_runtime;
 mod antecedent_producers_b21_runtime;
 #[path = "tests/engine_gaps_lane_b23_runtime.rs"]
 mod engine_gaps_lane_b23_runtime;
+#[path = "tests/engine_gaps_lane_b24_runtime.rs"]
+mod engine_gaps_lane_b24_runtime;
 
 #[path = "tests/emblems_b17_runtime.rs"]
 mod emblems_b17_runtime;
@@ -252,6 +257,8 @@ mod counter_stack_object_runtime;
 #[path = "tests/requiting_hex_runtime.rs"]
 mod requiting_hex_runtime;
 
+#[path = "tests/antecedent_registry_residuals_b24_runtime.rs"]
+mod antecedent_registry_residuals_b24_runtime;
 #[path = "tests/condition_action_outcomes_b23_runtime.rs"]
 mod condition_action_outcomes_b23_runtime;
 #[path = "tests/shared_group_action_result_runtime.rs"]
@@ -361,6 +368,9 @@ mod tap_objects_cost_runtime;
 
 #[path = "tests/payment_cost_contexts_runtime.rs"]
 mod payment_cost_contexts_runtime;
+
+#[path = "tests/cost_activation_frame_runtime.rs"]
+mod cost_activation_frame_runtime;
 
 #[path = "tests/unless_payment_runtime.rs"]
 mod unless_payment_runtime;
@@ -20869,6 +20879,8 @@ mod condition_referenced_object_predicates_runtime;
 mod event_slot_tails_b22_runtime;
 #[path = "tests/numeric_genitive_that_many_b20_runtime.rs"]
 mod numeric_genitive_that_many_b20_runtime;
+#[path = "tests/object_query_atoms_and_sets_batch24_runtime.rs"]
+mod object_query_atoms_and_sets_batch24_runtime;
 #[path = "tests/postnominal_operand_continuation_b21_runtime.rs"]
 mod postnominal_operand_continuation_b21_runtime;
 #[path = "tests/review_followups_b22_runtime.rs"]

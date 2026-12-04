@@ -61,10 +61,12 @@ pub(in crate::oracle::canonical) fn try_recognize_static_collection_activated_gr
         if envelope.finish().is_err() {
             return Ok(None);
         }
-        if !trial
-            .token_slice(start, end)
-            .iter()
-            .any(|token| token.raw == ":")
+        let body = trial.token_slice(start, end);
+        // A bracketed loyalty cost (`"[+1]: ..."`, CR 606.4) is a loyalty
+        // ability, never a mana ability (CR 605.1a): the quoted-ability
+        // grant of the static parent owns it.
+        if !body.iter().any(|token| token.raw == ":")
+            || body.first().is_some_and(|token| token.raw == "[")
         {
             return Ok(None);
         }
