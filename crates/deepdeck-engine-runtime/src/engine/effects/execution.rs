@@ -22,9 +22,22 @@ impl GameEngine {
             self.prohibited_library_search_choices(effects, stack_object, bindings);
         for (index, effect) in effects.iter().enumerate() {
             self.check_quantity_failure()?;
-            if self.skip_prohibited_search_instruction(effect, &prohibited_searches, decisions) {
-                continue;
-            }
+            let narrowed_search;
+            let effect =
+                match self.prohibited_search_instruction(effect, &prohibited_searches, decisions) {
+                    effect_domains::search_prohibition::ProhibitedSearchInstruction::Ordinary => {
+                        effect
+                    }
+                    effect_domains::search_prohibition::ProhibitedSearchInstruction::Skipped => {
+                        continue;
+                    }
+                    effect_domains::search_prohibition::ProhibitedSearchInstruction::Replaced(
+                        choice,
+                    ) => {
+                        narrowed_search = choice;
+                        &narrowed_search
+                    }
+                };
             let event_count_before = self.state.events.len();
             let libraries_before = self
                 .state

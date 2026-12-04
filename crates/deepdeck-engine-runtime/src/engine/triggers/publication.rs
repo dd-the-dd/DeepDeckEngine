@@ -130,6 +130,12 @@ impl GameEngine {
         }
         let trigger_limit_id = rule["triggerLimit"]["id"].as_str();
         let trigger_limit_kind = value_kind(&rule["triggerLimit"]);
+        // CR 400.7: a trigger limit counts the triggers of one object. A card
+        // that changed zones is a new object with a new incarnation, so its
+        // earlier triggers no longer count; an untracked card is one object.
+        let source_incarnation = Self::tracked_zone_identity(source)
+            .filter(|identity| !identity.is_empty())
+            .map(str::to_owned);
         if trigger_limit_id.is_some_and(|limit_id| {
             self.state.events.iter().any(|event| {
                 (trigger_limit_kind == Some("oncePerGameObject")
@@ -137,6 +143,7 @@ impl GameEngine {
                     && event.kind == "triggeredAbilityPutOnStack"
                     && event.card_instance_id.as_deref() == Some(source.instance_id.as_str())
                     && event.detail["triggerLimitId"].as_str() == Some(limit_id)
+                    && event.detail["sourceIncarnation"].as_str() == source_incarnation.as_deref()
             })
         }) {
             return trigger_multiplicity::TriggerPublicationOutcome::Suppressed;
@@ -216,17 +223,21 @@ impl GameEngine {
                 decisions: trigger_decisions,
                 targets: BTreeMap::new(),
             });
+            let mut detail = json!({
+                "additionalTrigger": copy_index > 0,
+                "cardName": source.definition.name,
+                "objectKind": "triggeredAbility",
+                "stackId": stack_id,
+                "triggerLimitId": trigger_limit_id,
+            });
+            if let Some(incarnation) = &source_incarnation {
+                detail["sourceIncarnation"] = json!(incarnation);
+            }
             self.record_event(
                 "triggeredAbilityPutOnStack",
                 Some(source.controller.clone()),
                 Some(source.instance_id.clone()),
-                json!({
-                    "additionalTrigger": copy_index > 0,
-                    "cardName": source.definition.name,
-                    "objectKind": "triggeredAbility",
-                    "stackId": stack_id,
-                    "triggerLimitId": trigger_limit_id,
-                }),
+                detail,
             );
             published_stack_ids.push(stack_id.clone());
             last_stack_id = stack_id;

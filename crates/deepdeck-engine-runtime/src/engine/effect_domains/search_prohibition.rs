@@ -2,7 +2,9 @@
 //! temporary `prohibitPlayerAction searchLibraries` forbids the search
 //! itself. A search is one ordinary selection whose result the program
 //! records with `recordLibrarySearch` (CR 701.23a); a prohibited searcher
-//! finds nothing, so that selection is empty and no search is recorded.
+//! finds nothing in a library, so a library-only selection is empty, a
+//! selection that also reads other zones chooses among those zones only,
+//! and no search is recorded.
 //! The program's other instructions still happen: a `then shuffle` still
 //! shuffles the library, a cost already paid stays paid (CR 101.2).
 use super::super::*;
@@ -29,48 +31,128 @@ impl GameEngine {
                         self.player_action_prohibited(&player_id, SEARCH_LIBRARIES)
                     })
             })
-            .filter_map(|record| searched_choice_id(&record["cards"]))
+            .flat_map(|record| searched_choice_ids(&record["cards"]))
             .map(ToOwned::to_owned)
             .collect()
     }
 
-    /// Executes one instruction of a program under its prohibited searches:
-    /// the search's selection finds no card and its record is not made.
-    /// `false` leaves the instruction to the ordinary executor.
-    pub(in crate::engine) fn skip_prohibited_search_instruction(
+    /// Executes one instruction of a program under its prohibited searches.
+    /// A selection among the library alone finds no card; a selection among
+    /// the library and other zones (`your graveyard and/or library`) still
+    /// chooses among the other zones, since only the library search is
+    /// forbidden (CR 701.23). The search's record is not made.
+    pub(in crate::engine) fn prohibited_search_instruction(
         &mut self,
         effect: &Value,
         prohibited: &BTreeSet<String>,
         decisions: &mut BTreeMap<String, Value>,
-    ) -> bool {
+    ) -> ProhibitedSearchInstruction {
         if prohibited.is_empty() {
-            return false;
+            return ProhibitedSearchInstruction::Ordinary;
         }
         match value_kind(effect) {
             Some("chooseCards") => {
                 let Some(id) = effect["id"].as_str().filter(|id| prohibited.contains(*id)) else {
-                    return false;
+                    return ProhibitedSearchInstruction::Ordinary;
                 };
-                decisions.insert(id.to_string(), Value::Array(Vec::new()));
+                let id = id.to_string();
+                let narrowed = choice_without_library(effect);
+                // A public-zone selection of the same search reads no library.
+                if narrowed.as_ref() == Some(effect) {
+                    return ProhibitedSearchInstruction::Ordinary;
+                }
                 self.record_event(
                     "librarySearchProhibited",
                     None,
                     None,
                     json!({ "decisionId": id }),
                 );
-                true
+                match narrowed {
+                    Some(choice) => ProhibitedSearchInstruction::Replaced(choice),
+                    None => {
+                        decisions.insert(id, Value::Array(Vec::new()));
+                        ProhibitedSearchInstruction::Skipped
+                    }
+                }
             }
-            Some("recordLibrarySearch") => {
-                searched_choice_id(&effect["cards"]).is_some_and(|id| prohibited.contains(id))
+            Some("recordLibrarySearch")
+                if searched_choice_ids(&effect["cards"])
+                    .iter()
+                    .any(|id| prohibited.contains(*id)) =>
+            {
+                ProhibitedSearchInstruction::Skipped
             }
-            _ => false,
+            _ => ProhibitedSearchInstruction::Ordinary,
         }
     }
 }
 
-/// The selection a search record reads: the found cards of one choice.
-fn searched_choice_id(cards: &Value) -> Option<&str> {
-    (value_kind(cards) == Some("decisionResult"))
-        .then(|| cards["decisionId"].as_str())
-        .flatten()
+/// How a program instruction runs under a search prohibition.
+pub(in crate::engine) enum ProhibitedSearchInstruction {
+    /// The ordinary executor runs the instruction unchanged.
+    Ordinary,
+    /// The instruction is done: an empty selection or an unmade record.
+    Skipped,
+    /// The selection runs among its zones other than the library.
+    Replaced(Value),
+}
+
+/// The search selection restricted to its searched zones other than a
+/// library, or `None` when the library is its only zone.
+fn choice_without_library(choice: &Value) -> Option<Value> {
+    if choice.get("candidates").is_some() || choice.get("from").is_none() {
+        // The library-only candidate form (`cards` of one library).
+        return None;
+    }
+    let mut choice = choice.clone();
+    choice["from"] = cards_without_library(&choice["from"])?;
+    for bound in ["minimum", "maximum"] {
+        if value_kind(&choice[bound]) == Some("countObjects") {
+            choice[bound]["objects"] = cards_without_library(&choice[bound]["objects"])
+                .unwrap_or_else(|| json!({ "kind": "union", "sets": [] }));
+        }
+    }
+    Some(choice)
+}
+
+/// A searched card set without its library members: a library zone's cards
+/// are removed from a union, and the left side of a difference is narrowed.
+/// `None` when nothing but a library remains.
+fn cards_without_library(cards: &Value) -> Option<Value> {
+    match value_kind(cards) {
+        Some("cardsInZone") if value_kind(&cards["zone"]) == Some("library") => None,
+        Some("union") => {
+            let sets = cards["sets"]
+                .as_array()?
+                .iter()
+                .filter_map(cards_without_library)
+                .collect::<Vec<_>>();
+            match sets.len() {
+                0 => None,
+                1 => sets.into_iter().next(),
+                _ => Some(json!({ "kind": "union", "sets": sets })),
+            }
+        }
+        Some("setDifference") => {
+            let mut difference = cards.clone();
+            difference["left"] = cards_without_library(&cards["left"])?;
+            Some(difference)
+        }
+        _ => Some(cards.clone()),
+    }
+}
+
+/// The selections a search record reads: the found cards of one choice,
+/// or the union of its slot choices and public-zone choice.
+fn searched_choice_ids(cards: &Value) -> Vec<&str> {
+    match value_kind(cards) {
+        Some("decisionResult") => cards["decisionId"].as_str().into_iter().collect(),
+        Some("union") => cards["sets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(searched_choice_ids)
+            .collect(),
+        _ => Vec::new(),
+    }
 }

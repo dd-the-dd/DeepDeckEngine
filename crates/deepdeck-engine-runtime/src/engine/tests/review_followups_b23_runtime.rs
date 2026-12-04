@@ -7,7 +7,9 @@
 //! - a life floor read through the shared static player possessive bounds
 //!   only the players it names (CR 614.1a);
 //! - a step trigger's `opponentsOf` and `playersExcept` owners are read from
-//!   the same observer `you` (its owner outside the battlefield, CR 109.5).
+//!   the same observer `you` (its owner outside the battlefield, CR 109.5);
+//! - a trigger limit counts one object's triggers: a card that changed
+//!   zones triggers again (CR 400.7).
 //!
 //! Each rule is parsed from Oracle text and certified executable.
 use super::*;
@@ -323,6 +325,73 @@ fn step_owner_populations_read_the_observers_you() {
         assert!(
             !engine.step_owner_matches(&reference, &exiled, "player-0", "player-0"),
             "{kind}: the owner's own step"
+        );
+    }
+}
+
+/// Publishes `rule` from the battlefield source `id` and returns the stack
+/// size afterwards.
+fn publish_from(engine: &mut GameEngine, id: &str, rule: &Value) -> usize {
+    let (player, index) = engine
+        .permanent_position(id)
+        .expect("the source is on the battlefield");
+    let source = engine.state.players[player].battlefield[index].clone();
+    engine.put_triggered_ability_on_stack(&source, rule.clone());
+    engine.state.stack.len()
+}
+
+/// CR 400.7: a trigger limit counts the triggers of one object. Once the
+/// card changes zones it is a new object, so `This ability triggers only
+/// once` and `only once each turn` start over; the same object stays
+/// limited.
+#[test]
+fn a_trigger_limit_starts_over_for_a_new_object() {
+    for (name, oracle) in [
+        (
+            "Acrobatic Cheerleader",
+            "Survival \u{2014} At the beginning of your second main phase, if this creature is tapped, put a flying counter on it. This ability triggers only once.",
+        ),
+        (
+            "Once Each Turn Probe",
+            "Whenever you gain life, put a +1/+1 counter on this creature. This ability triggers only once each turn.",
+        ),
+    ] {
+        let mut engine = test_engine(2);
+        let mut creature = card(
+            "limited",
+            name,
+            "Creature \u{2014} Human Survivor",
+            oracle,
+            "player-0",
+        );
+        creature.tapped = true;
+        let rule = creature.definition.rules[0].clone();
+        assert!(rule.get("triggerLimit").is_some(), "{name}: {rule:#}");
+        engine.state.players[0].battlefield = vec![creature];
+        engine
+            .admit_explicit_test_fixture_objects()
+            .expect("fixture objects are admitted");
+        assert_eq!(publish_from(&mut engine, "limited", &rule), 1, "{name}");
+        assert_eq!(
+            publish_from(&mut engine, "limited", &rule),
+            1,
+            "{name}: the same object is limited"
+        );
+        // The card leaves and returns: a new object (CR 400.7).
+        let mut returned = engine.state.players[0].battlefield.remove(0);
+        engine
+            .assign_new_object_incarnation(&mut returned)
+            .expect("a new incarnation");
+        engine.state.players[0].battlefield.push(returned);
+        assert_eq!(
+            publish_from(&mut engine, "limited", &rule),
+            2,
+            "{name}: the new object triggers again"
+        );
+        assert_eq!(
+            publish_from(&mut engine, "limited", &rule),
+            2,
+            "{name}: and is limited in turn"
         );
     }
 }

@@ -240,6 +240,106 @@ fn an_unprohibited_search_finds_its_card() {
     );
 }
 
+const SEARCH_GRAVEYARD_AND_LIBRARY: &str = "Search your graveyard and/or library for a creature card and put it onto the battlefield. If you search your library this way, shuffle.";
+
+/// Runs the graveyard-and/or-library search with the first option (`Search
+/// your library`) and the first offered card, under Mindlock Orb.
+fn prohibited_graveyard_and_library_search(graveyard_creature: bool) -> GameEngine {
+    let spell = executable_rule("Test Search", "Sorcery", SEARCH_GRAVEYARD_AND_LIBRARY, 0);
+    let mut engine = test_engine(2);
+    let mut orb = test_instance("orb", test_definition("orb", "Artifact"), "player-1");
+    orb.definition.rules = parsed_rules(
+        "Mindlock Orb",
+        "Artifact",
+        "Players can't search libraries.",
+    );
+    engine.state.players[1].battlefield.push(orb);
+    engine.state.players[0].library.insert(
+        0,
+        test_instance(
+            "library-bear",
+            test_definition("library-bear", "Creature \u{2014} Bear"),
+            "player-0",
+        ),
+    );
+    if graveyard_creature {
+        engine.state.players[0].graveyard.push(test_instance(
+            "graveyard-bear",
+            test_definition("graveyard-bear", "Creature \u{2014} Bear"),
+            "player-0",
+        ));
+    }
+    let source = test_instance("search", test_definition("search", "Sorcery"), "player-0");
+    let object = stack_object("stack:search", source, "spellAbility");
+    execute_effects_at_resolution_start(
+        &mut engine,
+        &spell["effects"],
+        &object,
+        &mut BTreeMap::new(),
+        &mut BTreeMap::new(),
+        &mut TakeFirstCard,
+    )
+    .expect("the prohibited search still resolves");
+    engine
+}
+
+/// CR 701.23: a prohibition forbids only the library search. A search of
+/// the graveyard and/or library still finds a graveyard card, never the
+/// library's card, and records no library search.
+#[test]
+fn a_search_prohibition_still_lets_other_searched_zones_be_searched() {
+    let engine = prohibited_graveyard_and_library_search(true);
+    let on_battlefield = |id: &str| {
+        engine.state.players[0]
+            .battlefield
+            .iter()
+            .any(|card| card.instance_id == id)
+    };
+    assert!(
+        on_battlefield("graveyard-bear"),
+        "the graveyard is searched"
+    );
+    assert!(!on_battlefield("library-bear"), "the library is not");
+    assert!(
+        engine.state.players[0]
+            .library
+            .iter()
+            .any(|card| card.instance_id == "library-bear")
+    );
+    assert!(
+        engine
+            .state
+            .events
+            .iter()
+            .any(|event| event.kind == "librarySearchProhibited")
+    );
+    assert!(
+        !engine
+            .state
+            .events
+            .iter()
+            .any(|event| event.kind == "librarySearched")
+    );
+}
+
+/// Near miss: with no graveyard match the prohibited search finds nothing.
+#[test]
+fn a_search_prohibition_with_no_other_zone_match_finds_nothing() {
+    let engine = prohibited_graveyard_and_library_search(false);
+    assert!(
+        engine.state.players[0]
+            .library
+            .iter()
+            .any(|card| card.instance_id == "library-bear")
+    );
+    assert!(
+        !engine.state.players[0]
+            .battlefield
+            .iter()
+            .any(|card| card.instance_id == "library-bear")
+    );
+}
+
 const FULL_PARTY: &str = "Whenever you attack with eight or more creatures, those creatures get +4/+4 until end of turn.";
 
 fn full_party_trigger(members: Option<Value>) -> StackObject {
