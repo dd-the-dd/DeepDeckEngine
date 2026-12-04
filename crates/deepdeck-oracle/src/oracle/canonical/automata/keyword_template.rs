@@ -147,6 +147,9 @@ pub(in crate::oracle::canonical) enum KeywordIntrinsic {
     /// CR 702.155a-b: the Saga's entry chapter choice and its chapter
     /// trigger restriction.
     ReadAhead,
+    /// CR 702.179a: a player who controls a permanent with start your
+    /// engines! and has no speed gets speed 1 (a state-based action).
+    StartYourEngines,
     /// CR 702.49a, 702.49c: an activated ability functioning only in hand
     /// whose effect puts this card onto the battlefield tapped and attacking
     /// what the returned attacker was attacking.
@@ -161,6 +164,7 @@ impl KeywordIntrinsic {
             Self::Ascend => Some("ascend"),
             Self::Storied => Some("storied"),
             Self::ReadAhead => Some("readAhead"),
+            Self::StartYourEngines => Some("startYourEngines"),
             Self::Ninjutsu => None,
         }
     }

@@ -730,6 +730,20 @@
       ]
     },
     {
+      "canonicalId": "start-your-engines",
+      "templateVersion": 1,
+      "lexeme": "start your engines!",
+      "parameter": "none",
+      "rulesClause": "start-your-engines.cr-702-179a",
+      "rulesSection": "702.179a",
+      "intrinsic": "startYourEngines",
+      "faceKind": "permanent",
+      "abilities": [],
+      "reminders": [
+        "If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4."
+      ]
+    },
+    {
       "canonicalId": "read-ahead",
       "templateVersion": 1,
       "lexeme": "read ahead",

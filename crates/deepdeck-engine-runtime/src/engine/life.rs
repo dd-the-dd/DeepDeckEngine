@@ -439,13 +439,15 @@ impl GameEngine {
                 let active_index = self.state.active_player;
                 let speed = self.state.players[active_index]
                     .counters
-                    .get("speed")
+                    .get(super::state_condition_atoms::SPEED_COUNTER)
                     .copied()
                     .unwrap_or(0);
-                if (1..4).contains(&speed) {
-                    self.state.players[active_index]
-                        .counters
-                        .insert("speed".to_string(), speed + 1);
+                // CR 702.179d: only a player with speed, below max speed.
+                if (1..super::state_condition_atoms::MAX_SPEED).contains(&speed) {
+                    self.state.players[active_index].counters.insert(
+                        super::state_condition_atoms::SPEED_COUNTER.to_string(),
+                        speed + 1,
+                    );
                     self.record_event(
                         "speedIncreased",
                         Some(active_player_id),
@@ -586,6 +588,52 @@ impl GameEngine {
     pub(super) fn notify_prepared_life_gain(&mut self, plan: &PreparedLifeGain) {
         if !plan.prevented {
             self.enqueue_life_gained_triggers(&plan.player_id, plan.amount);
+        }
+    }
+}
+
+/// The keyword kind of start your engines! (CR 702.179a).
+const START_YOUR_ENGINES: &str = "startYourEngines";
+
+impl GameEngine {
+    /// CR 702.179a, 704.5: a player who controls a permanent with start your
+    /// engines! and has no speed gets speed 1. Players have no speed until a
+    /// rule or effect sets it (CR 702.179b); a player whose speed is already
+    /// set keeps it. The permanent must have the ability now: an ability it
+    /// lost (CR 613.1f) or a phased-out permanent (CR 702.26b) starts nothing.
+    pub(super) fn start_engines_state_based_action(&mut self) {
+        let starting = self
+            .state
+            .players
+            .iter()
+            .filter(|player| {
+                !player.has_lost
+                    && !player
+                        .counters
+                        .contains_key(super::state_condition_atoms::SPEED_COUNTER)
+            })
+            .filter(|player| {
+                player
+                    .battlefield
+                    .iter()
+                    .filter(|permanent| !permanent.flags.get("phasedOut").copied().unwrap_or(false))
+                    .any(|permanent| {
+                        self.effective_rules(permanent).iter().any(|rule| {
+                            value_kind(rule) == Some("keywordAbility")
+                                && value_kind(&rule["ability"]) == Some(START_YOUR_ENGINES)
+                        })
+                    })
+            })
+            .map(|player| player.id.clone())
+            .collect::<Vec<_>>();
+        for player_id in starting {
+            let Ok(index) = self.player_index(&player_id) else {
+                continue;
+            };
+            self.state.players[index]
+                .counters
+                .insert(super::state_condition_atoms::SPEED_COUNTER.to_string(), 1);
+            self.record_event("speedSet", Some(player_id), None, json!({ "speed": 1 }));
         }
     }
 }
