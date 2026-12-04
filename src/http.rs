@@ -464,9 +464,13 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
 /// opponent libraries and hands are replaced by opaque cards while the
 /// acting player's own deck remains available for AlphaStar's pre-game
 /// knowledge.
+/// The observation an agent decides from. The pending decision is projected
+/// with the state so the cards it asks the viewer to choose among (a library
+/// search, a scry, Ponder's look) stay visible under their real instance ids,
+/// exactly as they do for a human seat.
 pub(crate) fn project_ai_state(
     state: crate::engine::GameState,
-    viewer_player_id: &str,
+    request: &crate::engine::EngineDecisionRequest,
 ) -> crate::engine::GameState {
     project_session_view(
         GameSessionView {
@@ -476,11 +480,11 @@ pub(crate) fn project_ai_state(
             revision: 0,
             state,
             calculated_stats: BTreeMap::new(),
-            decision: None,
+            decision: Some(request.clone()),
             error: None,
             match_state: None,
         },
-        viewer_player_id,
+        &request.player_id,
     )
     .state
 }
@@ -3114,6 +3118,21 @@ mod tests {
             }),
             options: Vec::new(),
         });
+        let scry_request = library_decision_view.decision.clone().unwrap();
+        let agent_during_scry =
+            project_ai_state(library_decision_view.state.clone(), &scry_request);
+        assert_eq!(
+            agent_during_scry.players[0].library[0].instance_id, "player-1:library:0",
+            "an agent must see the library cards its decision offers, under their real ids"
+        );
+        assert_eq!(
+            agent_during_scry.players[0].library[0].definition.name,
+            "Brainstorm"
+        );
+        assert_eq!(
+            agent_during_scry.players[1].library[0].definition.name,
+            "Hidden card"
+        );
         let visible_during_scry = project_session_view(library_decision_view, "player-1");
         assert_eq!(
             visible_during_scry.state.players[0].library[0]
