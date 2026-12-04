@@ -1,0 +1,476 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "clause-subject-frame-batch22",
+  "cases": [
+    {
+      "id": "exact-mana-short-possessor-player-loses-unspent-mana",
+      "request": {
+        "cardName": "Mana Short",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Tap all lands target player controls and that player loses all unspent mana.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"id\":\"possessorTargetPlayer\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"loseUnspentMana\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sleep-possessor-player-next-untap-step",
+      "request": {
+        "cardName": "Sleep",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Tap all creatures target player controls. Those creatures don't untap during that player's next untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"id\":\"possessorTargetPlayer\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-dovin-possessor-player-skips-untap-step",
+      "request": {
+        "cardName": "Dovin, Architect of Law",
+        "typeLine": "Legendary Planeswalker — Dovin",
+        "manaCost": "{4}{W}{U}",
+        "oracleText": "+1: You gain 2 life and draw a card.\n−1: Tap target creature. It doesn't untap during its controller's next untap step.\n−9: Tap all permanents target opponent controls. That player skips their next untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"id\":\"possessorTargetPlayer\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"skipTurnPart\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mogg-infestation-possessor-player-creates-tokens",
+      "request": {
+        "cardName": "Mogg Infestation",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Destroy all creatures target player controls. For each creature that died this way, that player creates two 1/1 red Goblin creature tokens.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"id\":\"possessorTargetPlayer\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"createTokens\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ember-gale-possessor-player-controls-damaged-creatures",
+      "request": {
+        "cardName": "Ember Gale",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}",
+        "oracleText": "Creatures target player controls can't block this turn. Ember Gale deals 1 damage to each white and/or blue creature that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"id\":\"possessorTargetPlayer\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-plan-for-all-outcomes-owner-of-up-to-one-other-target",
+      "request": {
+        "cardName": "Plan for All Outcomes",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{U}",
+        "oracleText": "When this enchantment enters, the owner of up to one other target nonland permanent puts it on their choice of the top or bottom of their library.\nWhenever you cast your first noncreature spell each turn, empower Jace 1. (Put a loyalty counter on a Jace token you control. If you don't control one, first create a blue Jace planeswalker token with \"[−1]: Surveil 1\" and \"[−3]: Draw a card.\")",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chooseTargets\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-untap-possessor-opponent-then-that-player-discards",
+      "request": {
+        "cardName": "Possessor Witness",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Untap all creatures target opponent controls. That player discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"id\":\"possessorTargetPlayer\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-controller-of-up-to-one-other-target-loses-life",
+      "request": {
+        "cardName": "Relation Witness",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "When this enchantment enters, the controller of up to one other target creature loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chooseTargets\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-owner-of-another-target-creature-draws",
+      "request": {
+        "cardName": "Relation Witness",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "When this enchantment enters, the owner of another target creature draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chooseTargets\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-its-owner-investigates",
+      "request": {
+        "cardName": "Combination Witness",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Exile target creature. Its owner investigates.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chooseTargets\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-two-possessors-leave-that-player-ambiguous",
+      "request": {
+        "cardName": "Possessor Witness",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Tap all creatures target player controls and all lands target opponent controls. That player skips their next untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "effect.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-players-creature-stays-possessive",
+      "request": {
+        "cardName": "Possessive Witness",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "That player's creature gains flying until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "effect.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-each-player-who-does-without-antecedent",
+      "request": {
+        "cardName": "Population Witness",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Each player who does draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "player-set.relative.who.performance.producer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-owners-of-those-cards-draw",
+      "request": {
+        "cardName": "Combination Witness",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Exile two target cards from graveyards. The owners of those cards draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "effect.start"
+          }
+        ]
+      }
+    }
+  ]
+}

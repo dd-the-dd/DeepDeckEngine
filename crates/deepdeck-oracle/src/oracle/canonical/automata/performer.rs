@@ -930,7 +930,8 @@ fn written_player_relation(raw: &str) -> Option<ObjectPlayerRelation> {
     }
 }
 
-/// True when the cursor starts `the owner|controller of target ...` or its
+/// True when the cursor starts `the owner|controller of target ...` (also
+/// `another target`, `up to one other target`) or its
 /// genitive word order `target NOUN's owner|controller`: a player subject
 /// that declares the object it is related to.
 pub(in crate::oracle::canonical) fn object_relation_declaration_starts(
@@ -945,19 +946,26 @@ pub(in crate::oracle::canonical) fn object_relation_declaration_starts(
         && cursor
             .peek_ahead(2)
             .is_some_and(|raw| raw.eq_ignore_ascii_case("of"))
-        && (cursor
-            .peek_ahead(3)
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("target"))
-            || ["up", "to", "one", "target"]
-                .iter()
-                .enumerate()
-                .all(|(index, word)| {
-                    cursor
-                        .peek_ahead(3 + index)
-                        .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
-                })))
+        && DECLARED_TARGET_OPENINGS.iter().any(|opening| {
+            opening.iter().enumerate().all(|(index, word)| {
+                cursor
+                    .peek_ahead(3 + index)
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+            })
+        }))
         || genitive_relation_head_offset(cursor).is_some()
 }
+
+/// The openings of one declared target phrase after `the owner of`: the
+/// target list reads the determiner, the `other` exclusion of the source
+/// (CR 115.1, 109.5) and the cardinality, and the declaration then requires
+/// one target permanent.
+const DECLARED_TARGET_OPENINGS: [&[&str]; 4] = [
+    &["target"],
+    &["another", "target"],
+    &["up", "to", "one", "target"],
+    &["up", "to", "one", "other", "target"],
+];
 
 /// The most tokens a declared target phrase spans before its genitive
 /// head (`target nonland, nontoken artifact or creature's`).
