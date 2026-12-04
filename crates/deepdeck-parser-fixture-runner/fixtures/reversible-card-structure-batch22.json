@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch22/reversible-card-structure",
+  "cases": [
+    {
+      "id": "exact-anointed-procession-reversible-one-printing",
+      "request": {
+        "cardName": "Anointed Procession // Anointed Procession",
+        "typeLine": "",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "reversible_card",
+        "faces": [
+          {
+            "id": "7246d45b-2185-4cdd-981b-5419b7d52bce",
+            "name": "Anointed Procession",
+            "typeLine": "Enchantment",
+            "manaCost": "{3}{W}",
+            "oracleText": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          },
+          {
+            "id": "7246d45b-2185-4cdd-981b-5419b7d52bce",
+            "name": "Anointed Procession",
+            "typeLine": "Enchantment",
+            "manaCost": "{3}{W}",
+            "oracleText": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "resultAssertions": [
+          {
+            "pointer": "/cardStructure/kind",
+            "equals": "reversible"
+          },
+          {
+            "pointer": "/cardStructure/parts/1",
+            "absent": true
+          },
+          {
+            "pointer": "/cardStructure/parts/0/faceIndex",
+            "equals": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-bloomvine-regent-sides-print-different-cards",
+      "request": {
+        "cardName": "Bloomvine Regent // Claim Territory // Bloomvine Regent",
+        "typeLine": "",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "reversible_card",
+        "faces": [
+          {
+            "id": "da1e019c-2ffb-412d-90d7-f2e5e5c44c4b",
+            "name": "Bloomvine Regent",
+            "typeLine": "Creature — Dragon",
+            "manaCost": "{3}{G}{G}",
+            "oracleText": "Flying\nWhenever this creature or another Dragon you control enters, you gain 3 life.",
+            "power": "4",
+            "toughness": "5",
+            "loyalty": null
+          },
+          {
+            "id": "da1e019c-2ffb-412d-90d7-f2e5e5c44c4b",
+            "name": "Claim Territory",
+            "typeLine": "Sorcery — Omen",
+            "manaCost": "{2}{G}",
+            "oracleText": "Flying\nWhenever this creature or another Dragon you control enters, you gain 3 life.",
+            "power": "4",
+            "toughness": "5",
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "card_face_structure_invalid",
+            "state": "structure.reversible-sides"
+          }
+        ]
+      }
+    }
+  ]
+}

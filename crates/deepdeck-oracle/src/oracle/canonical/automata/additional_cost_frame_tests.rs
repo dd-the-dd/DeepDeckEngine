@@ -71,13 +71,109 @@ fn unpayable_actions_fail_explicitly() {
             "As an additional cost to cast this spell, mill two cards.",
             "engine.gap.additional-cost-action",
         ),
+        // A random selection of a number nothing announces has no count
+        // producer; `all` fixes no announced number; a declinable or
+        // alternative announced number would be announced unconditionally.
         (
-            "As an additional cost to cast this spell, exile X cards from your graveyard.",
+            "As an additional cost to cast this spell, discard X cards at random.",
+            "engine.gap.additional-cost-action",
+        ),
+        (
+            "As an additional cost to cast this spell, you may exile X cards from your graveyard.",
+            "engine.gap.additional-cost-action",
+        ),
+        (
+            "As an additional cost to cast this spell, sacrifice any number of creatures or pay {3}.",
             "engine.gap.additional-cost-action",
         ),
         (
             "As an additional cost to cast this spell, discard this card.",
             "additional-cost.action.source",
+        ),
+    ] {
+        let failure = frame(text).expect_err(text);
+        assert_eq!(failure.state, state, "{text}");
+    }
+}
+
+/// A variable chosen-objects payment: the announced X, or a number the
+/// caster announces; `you may` with `any number of` is one announcement
+/// that may be zero. A random discard keeps its literal count.
+#[test]
+fn variable_and_random_payments_are_typed() {
+    let parsed =
+        frame("As an additional cost to cast this spell, exile X cards from your graveyard.")
+            .expect("an announced X");
+    assert!(matches!(
+        parsed.branches[0].actions[0],
+        AdditionalCostActionNode::VariableObjects {
+            action: ChosenCostAction::Exile,
+            count: VariableCostCount::AnnouncedX,
+            candidates: ChosenCostCandidates::Cards {
+                zone: PaymentOriginZone::Graveyard,
+                ..
+            },
+        }
+    ));
+    let parsed =
+        frame("As an additional cost to cast this spell, you may sacrifice one or more creatures.")
+            .expect("an announced number");
+    assert!(!parsed.optional, "declining is announcing zero");
+    assert!(matches!(
+        parsed.branches[0].actions[0],
+        AdditionalCostActionNode::VariableObjects {
+            action: ChosenCostAction::Sacrifice,
+            count: VariableCostCount::CasterChosen {
+                minimum: 0,
+                maximum: None
+            },
+            ..
+        }
+    ));
+    let parsed = frame("As an additional cost to cast this spell, discard a card at random.")
+        .expect("a random discard");
+    assert!(matches!(
+        parsed.branches[0].actions[0],
+        AdditionalCostActionNode::DiscardAtRandom { count: 1, .. }
+    ));
+}
+
+/// The reduction restates the frame's own variable payment: its noun and
+/// participle must name the paid objects and the action.
+#[test]
+fn payment_scaled_reduction_restates_its_payment() {
+    let parsed = frame(
+        "As an additional cost to cast this spell, you may exile any number of black cards from your hand. This spell costs {2} less to cast for each card exiled this way.",
+    )
+    .expect("a scaled reduction");
+    assert_eq!(
+        parsed.reduction,
+        Some(PaymentScaledReductionNode {
+            generic_per_object: 2
+        })
+    );
+    let parsed = frame(
+        "As an additional cost to cast this spell, you may sacrifice any number of creatures. This spell costs {1} less to cast for each creature sacrificed this way.",
+    )
+    .expect("a creature-type noun");
+    assert_eq!(
+        parsed.reduction,
+        Some(PaymentScaledReductionNode {
+            generic_per_object: 1
+        })
+    );
+    for (text, state) in [
+        (
+            "As an additional cost to cast this spell, you may exile any number of black cards from your hand. This spell costs {2} less to cast for each card discarded this way.",
+            "additional-cost.reduction.participle",
+        ),
+        (
+            "As an additional cost to cast this spell, you may sacrifice any number of creatures. This spell costs {2} less to cast for each artifact sacrificed this way.",
+            "additional-cost.reduction.noun",
+        ),
+        (
+            "As an additional cost to cast this spell, discard a card. This spell costs {2} less to cast for each card discarded this way.",
+            "additional-cost.reduction.antecedent",
         ),
     ] {
         let failure = frame(text).expect_err(text);

@@ -1,0 +1,545 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch22/casting-payment-schemas",
+  "cases": [
+    {
+      "id": "exact-march-of-wretched-sorrow-announced-hand-exile-scales-reduction",
+      "request": {
+        "cardName": "March of Wretched Sorrow",
+        "typeLine": "Instant",
+        "manaCost": "{X}{B}",
+        "oracleText": "As an additional cost to cast this spell, you may exile any number of black cards from your hand. This spell costs {2} less to cast for each card exiled this way.\nMarch of Wretched Sorrow deals X damage to target creature or planeswalker and you gain X life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/id",
+                "equals": "additionalCostChosenAmount"
+              },
+              {
+                "pointer": "/declaration/decisions/0/kind",
+                "equals": "chooseNumber"
+              },
+              {
+                "pointer": "/declaration/decisions/0/minimum",
+                "equals": {
+                  "kind": "integer",
+                  "value": 0
+                }
+              },
+              {
+                "pointer": "/declaration/decisions/0/maximum/kind",
+                "equals": "countCards"
+              },
+              {
+                "pointer": "/declaration/decisions/1/kind",
+                "equals": "chooseObjects"
+              },
+              {
+                "pointer": "/declaration/decisions/1/quantity",
+                "equals": {
+                  "kind": "exactly",
+                  "value": {
+                    "kind": "decisionResult",
+                    "decisionId": "additionalCostChosenAmount"
+                  }
+                }
+              },
+              {
+                "pointer": "/declaration/decisions/1/candidates/zone/kind",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/declaration/decisions/1/candidates/excludeSource",
+                "equals": true
+              },
+              {
+                "pointer": "/declaration/decisions/1/candidates/where/kind",
+                "equals": "colorContains"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0",
+                "equals": {
+                  "kind": "chosenObjectsCost",
+                  "action": "exile",
+                  "choice": "additionalCostChoiceX",
+                  "from": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/declaration/costReductions/0",
+                "equals": {
+                  "kind": "reduceOwnGenericCastingCost",
+                  "amount": {
+                    "kind": "multiply",
+                    "left": {
+                      "kind": "integer",
+                      "value": 2
+                    },
+                    "right": {
+                      "kind": "decisionResult",
+                      "decisionId": "additionalCostChosenAmount"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "",
+                "notContains": "additionalCostMode"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-march-of-otherworldly-light-other-color",
+      "request": {
+        "cardName": "March of Otherworldly Light",
+        "typeLine": "Instant",
+        "manaCost": "{X}{W}",
+        "oracleText": "As an additional cost to cast this spell, you may exile any number of white cards from your hand. This spell costs {2} less to cast for each card exiled this way.\nExile target artifact, creature, or enchantment with mana value X or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/additionalCosts/0/kind",
+                "equals": "chosenObjectsCost"
+              },
+              {
+                "pointer": "/declaration/costReductions/0/amount/left",
+                "equals": {
+                  "kind": "integer",
+                  "value": 2
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-sacrifice-any-number-of-creatures-creature-noun",
+      "request": {
+        "cardName": "Probe Offering",
+        "typeLine": "Sorcery",
+        "manaCost": "{6}{B}",
+        "oracleText": "As an additional cost to cast this spell, you may sacrifice any number of creatures. This spell costs {2} less to cast for each creature sacrificed this way.\nDraw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/maximum/kind",
+                "equals": "countPermanents"
+              },
+              {
+                "pointer": "/declaration/decisions/1/candidates/kind",
+                "equals": "permanents"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/action",
+                "equals": "sacrifice"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/from",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-tap-up-to-two-untapped-artifacts",
+      "request": {
+        "cardName": "Probe Conduit",
+        "typeLine": "Instant",
+        "manaCost": "{4}{U}",
+        "oracleText": "As an additional cost to cast this spell, tap up to two untapped artifacts you control. This spell costs {1} less to cast for each artifact tapped this way.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/maximum",
+                "equals": {
+                  "kind": "integer",
+                  "value": 2
+                }
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/action",
+                "equals": "tap"
+              },
+              {
+                "pointer": "/declaration/costReductions/0/amount/left",
+                "equals": {
+                  "kind": "integer",
+                  "value": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-skeletal-scrying-announced-x-graveyard-exile",
+      "request": {
+        "cardName": "Skeletal Scrying",
+        "typeLine": "Instant",
+        "manaCost": "{X}{B}",
+        "oracleText": "As an additional cost to cast this spell, exile X cards from your graveyard.\nYou draw X cards and you lose X life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/id",
+                "equals": "xValue"
+              },
+              {
+                "pointer": "/declaration/decisions/0/kind",
+                "equals": "chooseNumber"
+              },
+              {
+                "pointer": "/declaration/decisions/0/maximum/kind",
+                "equals": "countCards"
+              },
+              {
+                "pointer": "/declaration/decisions/0/maximum/zone/kind",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/declaration/decisions/1/quantity",
+                "equals": {
+                  "kind": "exactly",
+                  "value": {
+                    "kind": "decisionResult",
+                    "decisionId": "xValue"
+                  }
+                }
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/action",
+                "equals": "exile"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/from/kind",
+                "equals": "graveyard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-harvest-pyre-x-announced-without-mana-x",
+      "request": {
+        "cardName": "Harvest Pyre",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "As an additional cost to cast this spell, exile X cards from your graveyard.\nHarvest Pyre deals X damage to target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/id",
+                "equals": "xValue"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/kind",
+                "equals": "chosenObjectsCost"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"decisionId\":\"xValue\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-scorched-earth-discard-x-land-cards",
+      "request": {
+        "cardName": "Scorched Earth",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{R}",
+        "oracleText": "As an additional cost to cast this spell, discard X land cards.\nDestroy X target lands.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/additionalCosts/0/action",
+                "equals": "discard"
+              },
+              {
+                "pointer": "/declaration/decisions/1/candidates/excludeSource",
+                "equals": true
+              },
+              {
+                "pointer": "/declaration/decisions/1/candidates/where",
+                "contains": "Land"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sonic-burst-random-discard",
+      "request": {
+        "cardName": "Sonic Burst",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "As an additional cost to cast this spell, discard a card at random.\nSonic Burst deals 4 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/additionalCosts/0/kind",
+                "equals": "discardCards"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/count",
+                "equals": {
+                  "kind": "integer",
+                  "value": 1
+                }
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/selection",
+                "equals": {
+                  "kind": "random"
+                }
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/player",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              {
+                "pointer": "/declaration/decisions",
+                "equals": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-acceptable-losses-random-discard",
+      "request": {
+        "cardName": "Acceptable Losses",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}",
+        "oracleText": "As an additional cost to cast this spell, discard a card at random.\nAcceptable Losses deals 5 damage to target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/additionalCosts/0/selection/kind",
+                "equals": "random"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-random-discard-of-x-cards-has-no-count-producer",
+      "request": {
+        "cardName": "Probe Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{X}{R}",
+        "oracleText": "As an additional cost to cast this spell, discard X cards at random.\nDraw X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "engine.gap.additional-cost-action"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-declinable-announced-x",
+      "request": {
+        "cardName": "Probe Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{X}{U}",
+        "oracleText": "As an additional cost to cast this spell, you may exile X cards from your graveyard.\nDraw X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "engine.gap.additional-cost-action"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reduction-noun-does-not-name-the-paid-objects",
+      "request": {
+        "cardName": "Probe Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "As an additional cost to cast this spell, you may sacrifice any number of creatures. This spell costs {2} less to cast for each artifact sacrificed this way.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "additional-cost.reduction.noun"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reduction-without-a-variable-payment",
+      "request": {
+        "cardName": "Probe Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "As an additional cost to cast this spell, discard a card. This spell costs {2} less to cast for each card discarded this way.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "additional-cost.reduction.antecedent"
+          }
+        ]
+      }
+    }
+  ]
+}
