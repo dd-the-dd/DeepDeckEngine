@@ -376,22 +376,40 @@ fn counter_symbol_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
         .is_some_and(|token| token.token_type == "counterSymbol")
 }
 
-/// One registered player-counter symbol after a written amount: only the
-/// energy symbol `{E}` names a player counter (CR 107.14).
+/// The player counter a registered counter symbol names: `{E}` one energy
+/// counter (CR 107.14), `{TK}` one ticket counter (CR 107.17).
+pub(in crate::oracle::canonical) fn player_counter_symbol_name(raw: &str) -> Option<&'static str> {
+    if raw.eq_ignore_ascii_case("{E}") {
+        Some("energy")
+    } else if raw.eq_ignore_ascii_case("{TK}") {
+        Some("ticket")
+    } else {
+        None
+    }
+}
+
+/// One registered player-counter symbol (`player_counter_symbol_name`).
+fn consume_player_counter_symbol(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<&'static str> {
+    let symbol = cursor.consume_type("counterSymbol")?;
+    cursor.require_value(
+        player_counter_symbol_name(&symbol.raw),
+        "a registered player-counter symbol (`{E}`, `{TK}`)",
+    )
+}
+
+/// One registered player-counter symbol after a written amount.
 pub(in crate::oracle::canonical) fn recognize_written_amount_symbol(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<CounterName> {
     cursor.enter("player-action.counters.amount-symbol");
-    let symbol = cursor.consume_type("counterSymbol")?;
-    cursor.require(
-        symbol.raw.eq_ignore_ascii_case("{E}"),
-        "the registered energy-counter symbol `{E}`",
-    )?;
+    let name = consume_player_counter_symbol(cursor)?;
     cursor.require(
         !counter_symbol_at(cursor, 0),
         "one counter symbol after a written amount",
     )?;
-    Ok(CounterName::from_parts(["energy"]).expect("a non-empty counter name"))
+    Ok(CounterName::from_parts([name]).expect("a non-empty counter name"))
 }
 
 /// `(energy counters)` after a written amount of `{E}`: the reminder names
@@ -399,16 +417,23 @@ pub(in crate::oracle::canonical) fn recognize_written_amount_symbol(
 pub(in crate::oracle::canonical) fn recognize_uncounted_energy_reminder(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<()> {
+    let energy = CounterName::from_parts(["energy"]).expect("a non-empty counter name");
+    recognize_uncounted_counter_reminder(cursor, &energy)
+}
+
+/// `(energy counters)` / `(ticket counters)` after a written amount of one
+/// player-counter symbol: the reminder names the counter kind the symbol
+/// names, without restating the amount (CR 207.2).
+fn recognize_uncounted_counter_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+    counter: &CounterName,
+) -> MachineResult<()> {
     if cursor.peek() != Some("(") {
         return Ok(());
     }
     cursor.enter("player-action.counters.amount-reminder");
     cursor.consume("(")?;
-    let name = cursor.consume_type("counterTypeWord")?;
-    cursor.require(
-        name.raw.eq_ignore_ascii_case("energy"),
-        "the energy counter the symbol names",
-    )?;
+    cursor.consume(counter.as_str())?;
     cursor.consume("counters")?;
     cursor.consume(")")
 }
@@ -428,7 +453,7 @@ pub(in crate::oracle::canonical) fn recognize_player_counters_fragment(
         cursor.enter("player-action.counters.amount-of");
         cursor.consume_phrase(&["an", "amount", "of"])?;
         let counter = recognize_written_amount_symbol(cursor)?;
-        recognize_uncounted_energy_reminder(cursor)?;
+        recognize_uncounted_counter_reminder(cursor, &counter)?;
         cursor.enter("player-action.counters.amount-of.equal");
         cursor.consume_phrase(&["equal", "to"])?;
         let count = super::recognize_equal_to_amount_expression(cursor, None)?;
@@ -436,19 +461,22 @@ pub(in crate::oracle::canonical) fn recognize_player_counters_fragment(
     }
     cursor.enter("player-action.counters.symbol");
     let mut symbols = 0_i64;
+    let mut named: Option<&'static str> = None;
     while cursor
         .peek_token()
         .is_some_and(|token| token.token_type == "counterSymbol")
     {
-        let symbol = cursor.consume_type("counterSymbol")?;
+        let name = consume_player_counter_symbol(cursor)?;
+        // `{E}{E}` / `{TK}{TK}`: one kind of player counter per amount.
         cursor.require(
-            symbol.raw.eq_ignore_ascii_case("{E}"),
-            "the registered energy-counter symbol `{E}`",
+            named.is_none_or(|previous| previous == name),
+            "repeated symbols of one player-counter kind",
         )?;
+        named = Some(name);
         symbols += 1;
     }
-    if symbols > 0 {
-        let counter = CounterName::from_parts(["energy"]).expect("a non-empty counter name");
+    if let Some(name) = named {
+        let counter = CounterName::from_parts([name]).expect("a non-empty counter name");
         // CR 207.2: the reminder restates the symbols; it must agree.
         if cursor.peek() == Some("(") {
             cursor.enter("player-action.counters.reminder");
@@ -456,13 +484,9 @@ pub(in crate::oracle::canonical) fn recognize_player_counters_fragment(
             let count = recognize_numeric_expression(cursor, None)?;
             cursor.require(
                 count == NumericExpression::Atom(super::NumericAtom::Integer(symbols)),
-                "a reminder that counts the energy symbols",
+                "a reminder that counts the counter symbols",
             )?;
-            let name = cursor.consume_type("counterTypeWord")?;
-            cursor.require(
-                name.raw.eq_ignore_ascii_case("energy"),
-                "the energy counter the symbols name",
-            )?;
+            cursor.consume(name)?;
             recognize_counter_noun(cursor, &count)?;
             cursor.consume(")")?;
         }
@@ -476,7 +500,7 @@ pub(in crate::oracle::canonical) fn recognize_player_counters_fragment(
     // `that many {E} (energy counters)`: a written amount of one symbol.
     if counter_symbol_at(cursor, 0) {
         let counter = recognize_written_amount_symbol(cursor)?;
-        recognize_uncounted_energy_reminder(cursor)?;
+        recognize_uncounted_counter_reminder(cursor, &counter)?;
         return Ok(PlayerCountersNode { counter, count });
     }
     cursor.enter("player-action.counters.name");

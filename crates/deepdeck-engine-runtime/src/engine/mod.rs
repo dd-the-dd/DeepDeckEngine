@@ -42,6 +42,7 @@ mod adventure;
 mod attack_defender_restriction;
 mod attack_tax;
 mod attacking_entry;
+mod attractions;
 mod band_gate;
 mod battlefield_departure;
 mod battlefield_entry_batch;
@@ -295,6 +296,7 @@ mod triggers;
 mod turn;
 mod zones;
 
+pub use attractions::attach_attraction_lights;
 use card_facts::*;
 use casting::{
     CastingDeclaration, DELVE_CARDS, STAGED_TARGETS, SpellCastOrigin, TargetStaging,

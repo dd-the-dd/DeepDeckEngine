@@ -21,6 +21,10 @@
 //! mill a CARD             cardMilled       CR 701.17 (where, one per card)
 //! mill one or more CARDS  cardsMilled      CR 701.17 (where, one per action)
 //! lose the game           playerLostGame   CR 104.3, 800.4a
+//! open an Attraction      attractionOpened CR 701.51c
+//! roll to visit           attractionsVisitRolled CR 701.52a
+//! visit an Attraction     attractionVisited CR 701.52a (player form)
+//! claim the prize of an Attraction  attractionPrizeClaimed CR 702.159b
 //! When CONDITION          stateConditionMet CR 603.8
 //! ```
 //!
@@ -38,6 +42,10 @@ fn outcome_kind(action: PlayerEventAction) -> Option<&'static str> {
         PlayerEventAction::Proliferate => "proliferated",
         PlayerEventAction::Exert => "permanentExerted",
         PlayerEventAction::CompleteDungeon => "dungeonCompleted",
+        PlayerEventAction::OpenAttraction => "attractionOpened",
+        PlayerEventAction::RollToVisitAttractions => "attractionsVisitRolled",
+        PlayerEventAction::VisitAttraction => "attractionVisited",
+        PlayerEventAction::ClaimAttractionPrize => "attractionPrizeClaimed",
         _ => return None,
     })
 }

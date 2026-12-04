@@ -57,6 +57,12 @@ pub struct CardStructurePlan {
     /// (CR 311.2, 312.2, 314.2); `None` for every other card.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub command_zone_face: Option<CommandZoneFace>,
+    /// CR 718.1: an Attraction card of an Attraction deck. Its lit numbers
+    /// are an attribute of each printing (the same English name is printed
+    /// with different lights), never Oracle text: the plan only types the
+    /// face, and the deck builder attaches the printing's lights.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attraction_face: bool,
 }
 
 /// A card that remains in the command zone throughout the game and whose
@@ -104,6 +110,22 @@ impl CommandZoneFace {
     pub fn is_owned_for_the_game(self) -> bool {
         matches!(self, Self::Vanguard | Self::Conspiracy)
     }
+}
+
+/// CR 718.1, 205.3j: an Artifact card with the Attraction subtype after the
+/// type line's dash. Only the subtype words are read.
+pub fn attraction_face(type_line: &str) -> bool {
+    let Some((card_types, subtypes)) = type_line
+        .split_once('—')
+        .or_else(|| type_line.split_once(" - "))
+    else {
+        return false;
+    };
+    let has_word = |part: &str, word: &str| {
+        part.split(|c: char| !c.is_alphanumeric())
+            .any(|candidate| candidate.eq_ignore_ascii_case(word))
+    };
+    has_word(card_types, "artifact") && has_word(subtypes, "attraction")
 }
 
 /// Whether a face reads static abilities (CR 604.1): a permanent face reads
@@ -465,6 +487,12 @@ pub fn plan_card_structure(
         layout: request.layout.clone(),
         parts,
         command_zone_face: command_face,
+        attraction_face: attraction_face(
+            request
+                .faces
+                .first()
+                .map_or(request.type_line.as_str(), |face| face.type_line.as_str()),
+        ),
     })
 }
 

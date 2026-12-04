@@ -89,7 +89,9 @@ pub(super) fn variant_card_class(definition: &CardDefinition) -> Option<VariantC
 /// A planar or scheme card belongs to its variant deck, never to the
 /// library (CR 901.3, 904.3).
 pub(in crate::engine) fn is_variant_deck_card(definition: &CardDefinition) -> bool {
-    variant_card_class(definition).is_some() || owned_cards::is_owned_command_card(definition)
+    variant_card_class(definition).is_some()
+        || owned_cards::is_owned_command_card(definition)
+        || super::attractions::is_attraction_card(definition)
 }
 
 /// `controllerOf(self)`: the ability's controller, the only acting player

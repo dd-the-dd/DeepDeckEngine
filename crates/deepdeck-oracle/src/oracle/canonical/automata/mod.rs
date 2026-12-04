@@ -25,6 +25,7 @@ mod amass;
 mod arithmetic_expression;
 mod attach;
 mod attack_tax;
+mod attraction;
 mod become_types;
 mod binding_environment;
 mod block_restriction;
@@ -320,6 +321,7 @@ pub(super) use arithmetic_expression::{
 pub(super) use arithmetic_expression::read_numeric_amount;
 pub(super) use attach::*;
 pub(super) use attack_tax::*;
+pub(super) use attraction::*;
 pub(super) use become_types::*;
 pub(super) use binding_environment::*;
 pub(super) use block_restriction::*;
@@ -2643,6 +2645,9 @@ pub(super) enum ControllerKeywordAction {
     /// `planeswalk`, `abandon this scheme`, `set that scheme in motion`
     /// (CR 701.31-701.33, `command_zone_action.rs`).
     CommandZone(CommandZoneKeywordAction),
+    /// `open an Attraction`, `roll to visit your Attractions`, `claim the
+    /// prize` (CR 701.51, 701.52, 702.159b, `attraction.rs`).
+    Attraction(AttractionKeywordAction),
     /// `end the turn` (CR 723.1): the stack is exiled, combat ends and the
     /// turn proceeds to its cleanup step.
     EndTurn,
@@ -2658,7 +2663,11 @@ impl ControllerKeywordAction {
             "manifest" => Some(Self::Manifest),
             "end" => Some(Self::EndTurn),
             other => lexical_controller_action(other).or_else(|| {
-                CommandZoneKeywordAction::from_imperative_verb(other).map(Self::CommandZone)
+                CommandZoneKeywordAction::from_imperative_verb(other)
+                    .map(Self::CommandZone)
+                    .or_else(|| {
+                        AttractionKeywordAction::from_imperative_verb(other).map(Self::Attraction)
+                    })
             }),
         }
     }
