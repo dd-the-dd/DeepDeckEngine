@@ -608,6 +608,88 @@ pub(in crate::oracle::canonical) fn recognize_distributive_member_damage(
     })
 }
 
+/// `each QUERY deals DAMAGE-ARGUMENTS` (CR 608.2c): a universal permanent
+/// collection is a distributive, grammatically singular damage source;
+/// every member deals the damage the ordinary arguments describe, once per
+/// member, as the source of its own damage (CR 120.3). Lexical claim only:
+/// the shared contextual permanent operand reads the collection, and the
+/// shared damage clause must start right after it. Returns the iteration
+/// domain over that collection (its loop variable is `member`) and the
+/// cursor after the subject; the parent opens the frame and reads the
+/// predicate with [`recognize_collection_member_damage`].
+pub(in crate::oracle::canonical) fn distributive_collection_damage_subject<'tokens>(
+    cursor: &OracleTokenCursor<'tokens>,
+    member: usize,
+    name_links: &[crate::oracle::syntax::ResolvedNameLink],
+    name_failure: Option<&crate::oracle::syntax::NameResolutionFailure>,
+    context: &super::EffectRecognitionContext,
+) -> Option<(super::IterationDomain, OracleTokenCursor<'tokens>)> {
+    // `each of ...` distributes over declared targets (permanent_subject.rs).
+    if !peek_is(cursor, "each")
+        || cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("of"))
+    {
+        return None;
+    }
+    let mut subject_end = cursor.clone();
+    let super::PermanentOperandNode::Collection {
+        objects,
+        exclude_source,
+    } = super::recognize_contextual_permanent_operand(
+        &mut subject_end,
+        name_links,
+        name_failure,
+        context,
+    )
+    .ok()?
+    else {
+        return None;
+    };
+    if !objects.denotes_battlefield_permanents()
+        || !super::clause_starts(
+            &subject_end,
+            &damage_effect_clause_frame(SubjectVerbAgreement::Finite),
+        )
+    {
+        return None;
+    }
+    Some((
+        super::IterationDomain::Collection {
+            member,
+            objects,
+            exclude_source,
+        },
+        subject_end,
+    ))
+}
+
+/// The predicate of one member of `each QUERY deals ...`: the loop variable
+/// `member` is the damage source and the clause subject, so `itself`, `its
+/// power` and `its controller` name the member being iterated (CR 608.2c).
+/// The predicate ends its sentence: the parent's frame closes there, so no
+/// later action of the sentence is silently performed once per member.
+pub(in crate::oracle::canonical) fn recognize_collection_member_damage(
+    cursor: &mut OracleTokenCursor<'_>,
+    member: usize,
+) -> MachineResult<super::DamageEffectNode> {
+    cursor.enter("effect.distributive-damage.collection");
+    let reference = super::collection_member_reference(member);
+    let damage = super::with_distributive_member_subject(cursor, reference, |cursor| {
+        super::recognize_damage_predicate(
+            cursor,
+            super::PermanentOperandNode::BoundReference(reference),
+            SubjectVerbAgreement::Finite,
+        )
+    })?;
+    cursor.enter("effect.distributive-damage.collection.sentence-end");
+    cursor.require(
+        cursor.peek().is_none_or(|raw| raw == "."),
+        "the end of the distributive damage sentence (its frame closes there)",
+    )?;
+    Ok(damage)
+}
+
 #[cfg(test)]
 #[path = "damage_clause_tests.rs"]
 mod tests;

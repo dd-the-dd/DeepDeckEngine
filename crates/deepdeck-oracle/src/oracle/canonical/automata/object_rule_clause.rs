@@ -515,6 +515,124 @@ pub(in crate::oracle::canonical) fn try_recognize_object_rule_clause(
     }
 }
 
+/// `NAME and up to one other target creature can't be blocked this turn`,
+/// `this creature and target creature you control each get +1/+1 until
+/// end of turn` (CR 608.2c, 611.2a): a coordinated subject of one singular
+/// object (the source or a bound anaphor) and a second permanent operand.
+///
+/// ```text
+/// Coordinated := SINGULAR "and" OPERAND ["each" | "both"] PREDICATE
+/// PREDICATE   := get ... | gain ... | COMBAT-CLAUSE | become ... | don't untap ...
+/// ```
+///
+/// The plural predicate is the shared verb-chain predicate of a supplied
+/// subject (`permanent_action.rs`), read once per member from the same
+/// start; both members must end at the same token. One ordinary action per
+/// member results, in written order; no combined operation exists.
+/// `Ok(None)` makes no claim (the subject or the predicate start is not
+/// this frame's); once the predicate starts, failures are committed.
+pub(in crate::oracle::canonical) fn try_recognize_coordinated_object_subjects(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+    context: &EffectRecognitionContext,
+) -> MachineResult<Option<Vec<LocalEffectNode>>> {
+    if context.subject_verb_agreement != SubjectVerbAgreement::Finite {
+        return Ok(None);
+    }
+    let mut first_end = cursor.clone();
+    let Ok(first) =
+        recognize_contextual_permanent_operand(&mut first_end, name_links, name_failure, context)
+    else {
+        return Ok(None);
+    };
+    let singular_first = match &first {
+        PermanentOperandNode::Reference(_) => true,
+        PermanentOperandNode::BoundReference(reference) => super::singular_reference(*reference),
+        _ => false,
+    };
+    if !singular_first || !word_at(&first_end, 0, "and") {
+        return Ok(None);
+    }
+    let mut second_end = first_end.clone();
+    if second_end.advance_to(second_end.position() + 1).is_err() {
+        return Ok(None);
+    }
+    let Ok(second) =
+        recognize_contextual_permanent_operand(&mut second_end, name_links, name_failure, context)
+    else {
+        return Ok(None);
+    };
+    let mut predicate_start = second_end;
+    if word_at(&predicate_start, 0, "each") || word_at(&predicate_start, 0, "both") {
+        let _ = predicate_start.advance_to(predicate_start.position() + 1);
+    }
+    if !coordinated_predicate_starts(&predicate_start) {
+        return Ok(None);
+    }
+    // The subjects and a plural predicate this frame reads own the clause.
+    for member in [&first, &second] {
+        if let Some(failure) = super::permanent_action::subject_context_failure(
+            cursor,
+            member,
+            &predicate_start,
+            context,
+        ) {
+            return Err(failure);
+        }
+    }
+    let mut nodes = Vec::with_capacity(2);
+    let mut end: Option<OracleTokenCursor<'_>> = None;
+    for member in [first, second] {
+        let mut trial = predicate_start.clone();
+        trial.enter("object-rule.coordinated-subjects.predicate");
+        match super::permanent_action::recognize_verb_chain_action(
+            &mut trial,
+            member,
+            VerbAgreement::Base,
+            super::TypeChangeNumber::Plural,
+            name_links,
+            name_failure,
+            context,
+        ) {
+            PermanentActionAttempt::Parsed(node) => nodes.push(node),
+            PermanentActionAttempt::FailedCommitted(failure)
+            | PermanentActionAttempt::RejectedCandidate(failure) => return Err(failure),
+            PermanentActionAttempt::NotClaimed => {
+                return Err(trial.fail("a plural predicate shared by the coordinated subjects"));
+            }
+        }
+        if let Some(previous) = &end {
+            trial.enter("object-rule.coordinated-subjects.shared-predicate");
+            trial.require(
+                trial.position() == previous.position(),
+                "the same predicate read for every coordinated subject",
+            )?;
+        }
+        end = Some(trial);
+    }
+    if let Some(end) = end {
+        *cursor = end;
+    }
+    Ok(Some(nodes))
+}
+
+/// The plural predicates a coordinated object subject shares: a stat
+/// change, a keyword grant, the combat clause, a characteristic change or
+/// the negated untap clause. Lexical lookahead only.
+fn coordinated_predicate_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor.peek().is_some_and(|raw| {
+        is_verb_form(raw, VerbLemma::Get, VerbForm::Base)
+            || is_verb_form(raw, VerbLemma::Gain, VerbForm::Base)
+    }) || super::combat_clause_starts(cursor)
+        || super::untap_restriction_starts(cursor)
+        || super::become_types::characteristic_change_verb_starts(
+            cursor,
+            VerbAgreement::Base,
+            super::TypeChangeNumber::Plural,
+        )
+}
+
 fn recognize_object_rule_predicate(
     cursor: &mut OracleTokenCursor<'_>,
     predicate: ObjectRulePredicate,
