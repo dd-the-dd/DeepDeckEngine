@@ -9,6 +9,15 @@
 //! ```text
 //! WhereX := "," "where" "X" "is" Expression
 //! ```
+//!
+//! The same variable may be bounded by a separate sentence (CR 107.3, 601.2b:
+//! the bound applies when X is announced). This module also owns that
+//! sentence's reader; the ability parent that declares X applies the bound
+//! to its own declaration (`effects/x_value_constraint.rs`).
+//!
+//! ```text
+//! XConstraint := "X" ("can't" | "cannot") "be" ("0" | "greater" "than" Expression) "."
+//! ```
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{NumericExpression, recognize_variable_definition_expression};
 
@@ -42,6 +51,64 @@ pub(in crate::oracle::canonical) fn where_x_definition_starts(
                 .peek_ahead(i)
                 .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
         })
+}
+
+/// A bound on the announced value of X (CR 107.3).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum XValueConstraint {
+    /// `X can't be 0`: X is at least 1.
+    NonZero,
+    /// `X can't be greater than EXPR`: X is at most EXPR.
+    AtMost(NumericExpression),
+}
+
+fn negated_copula_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    cursor.peek_ahead(offset).is_some_and(|raw| {
+        raw.eq_ignore_ascii_case("can't")
+            || raw.eq_ignore_ascii_case("can\u{2019}t")
+            || raw.eq_ignore_ascii_case("cannot")
+    }) && cursor
+        .peek_ahead(offset + 1)
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("be"))
+}
+
+/// True at `X can't be`: the variable, the negated modal and the copula.
+pub(in crate::oracle::canonical) fn x_value_constraint_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("x"))
+        && negated_copula_at(cursor, 1)
+}
+
+/// Reads one complete `X can't be BOUND.` sentence and stops after its
+/// terminator. A bound the numeric grammar cannot read, or one that mentions
+/// X itself, fails explicitly; the sentence is never dropped.
+pub(in crate::oracle::canonical) fn recognize_x_value_constraint(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<XValueConstraint> {
+    cursor.enter("numeric.x-constraint.variable");
+    cursor.consume("x")?;
+    cursor.enter("numeric.x-constraint.negated-copula");
+    cursor.require(negated_copula_at(cursor, 0), "`can't be` after X")?;
+    let modal = cursor.peek().unwrap_or_default().to_string();
+    cursor.consume(&modal)?;
+    cursor.consume("be")?;
+    cursor.enter("numeric.x-constraint.bound");
+    let constraint = if cursor.peek() == Some("0") {
+        cursor.consume("0")?;
+        XValueConstraint::NonZero
+    } else {
+        cursor.consume_phrase(&["greater", "than"])?;
+        cursor.enter("numeric.x-constraint.maximum");
+        let maximum = recognize_variable_definition_expression(cursor)?;
+        cursor.require(!maximum.uses_x(), "a bound of X that does not mention X")?;
+        XValueConstraint::AtMost(maximum)
+    };
+    cursor.enter("numeric.x-constraint.terminator");
+    cursor.consume(".")?;
+    Ok(constraint)
 }
 
 /// Reads the optional parenthesized reminder that restates the rule of a

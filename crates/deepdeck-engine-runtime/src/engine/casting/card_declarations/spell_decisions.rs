@@ -24,6 +24,13 @@ impl GameEngine {
             integer_value(maximum).or_else(|| self.numeric_expression(maximum, controller_id))
         });
         let maximum = match explicit_maximum {
+            // `X can't be greater than N` (CR 107.3) bounds the announced
+            // X; the mana available still bounds what can be paid.
+            Some(maximum) if id == "xValue" => {
+                let budget =
+                    resolve_budget(controller_id, Some(card)).map_err(Failure::Dependency)?;
+                maximum.min(budget as i32)
+            }
             Some(maximum) => maximum,
             None if id == "xValue" || id == casting_cost::ADDITIONAL_COST_REPETITIONS_DECISION => {
                 resolve_budget(controller_id, Some(card)).map_err(Failure::Dependency)? as i32

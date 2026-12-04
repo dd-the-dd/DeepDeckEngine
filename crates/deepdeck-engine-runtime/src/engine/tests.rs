@@ -20788,3 +20788,5 @@ mod stack_object_subjects_runtime;
 mod clause_subject_verb_cells_b19_runtime;
 #[path = "tests/condition_atoms_batch19_runtime.rs"]
 mod condition_atoms_batch19_runtime;
+#[path = "tests/speed_and_rule_markers_b20_runtime.rs"]
+mod speed_and_rule_markers_b20_runtime;

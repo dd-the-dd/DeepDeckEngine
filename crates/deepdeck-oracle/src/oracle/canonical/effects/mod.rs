@@ -165,6 +165,7 @@ mod top_card_partition;
 mod top_cards_reorder;
 mod trigger_suppression;
 mod uncast_entry_replacement;
+mod x_value_constraint;
 mod zone_change;
 mod zone_change_search;
 mod zone_change_token;
@@ -235,6 +236,7 @@ pub(super) use program_resolution::*;
 pub(super) use rebound::*;
 pub(super) use sacrifice::*;
 pub(super) use stack_copy_lowering::*;
+pub(super) use x_value_constraint::*;
 pub(super) use zone_prohibition::*;
 
 pub(super) use hand_disruption::*;
