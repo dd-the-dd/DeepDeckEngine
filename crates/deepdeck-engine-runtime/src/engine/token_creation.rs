@@ -309,7 +309,6 @@ impl GameEngine {
             let instance_id = format!("{token_prefix}{next_token_index}");
             next_token_index += 1;
             created.instance_id = instance_id.clone();
-            created_ids.push(instance_id.clone());
             for counter in effect["counters"].as_array().into_iter().flatten() {
                 let Some(counter_name) = counter["counter"].as_str() else {
                     continue;
@@ -328,7 +327,10 @@ impl GameEngine {
                     .entry(counter_name.to_string())
                     .or_default() += count;
             }
-            self.apply_enter_replacements(&mut created, provider)?;
+            if !self.apply_enter_replacements_to_token(&mut created, provider)? {
+                continue;
+            }
+            created_ids.push(instance_id);
             prepared.push((controller_index, created));
         }
         let created_tokens = self.install_prepared_battlefield_entries(prepared);
@@ -727,7 +729,9 @@ impl GameEngine {
                     .entry(counter_name.to_string())
                     .or_default() += count;
             }
-            self.apply_enter_replacements(&mut created, provider)?;
+            if !self.apply_enter_replacements_to_token(&mut created, provider)? {
+                continue;
+            }
             created_ids.push(instance_id);
             prepared.push((controller_index, created));
         }

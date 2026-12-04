@@ -217,7 +217,16 @@ impl GameEngine {
                 draws,
                 counter_removals,
             } => {
-                self.commit_prevented_damage(events, draws, counter_removals, None)?;
+                self.commit_prevented_damage(
+                    events,
+                    draws,
+                    counter_removals,
+                    None,
+                    match quantity_provider.0.as_mut() {
+                        Some(provider) => Some(&mut **provider),
+                        None => None,
+                    },
+                )?;
                 return Ok(0);
             }
             super::damage_preparation::PreparedDamage::Ready(frame) => frame,

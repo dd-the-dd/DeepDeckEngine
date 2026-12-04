@@ -546,6 +546,29 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// does. The program parent publishes it (`publish_program_antecedents`);
     /// only the damage-source reader consumes it.
     pub damage_source: Option<PermanentEffectReference>,
+    /// A later slot of a target list is being read (`target permanent you
+    /// control and target permanent an opponent controls that shares a card
+    /// type with it`). Its object anaphor names an earlier slot of the same
+    /// declaration (CR 115.1, 601.2c), and the legality of a slot relative
+    /// to another chosen target is not modeled while targets are chosen, so
+    /// the anaphor is refused (`SIBLING_TARGET_ANCHOR`) rather than read
+    /// against the source. Installed only by [`with_sibling_target_slot`].
+    pub sibling_target_slot: bool,
+}
+
+/// The diagnostic of an object anaphor inside a later target slot of the
+/// same target list (`with_sibling_target_slot`).
+pub(in crate::oracle::canonical) const SIBLING_TARGET_ANCHOR: &str = "an object anaphor outside a later slot of the same target list; a slot relative to an earlier chosen target of the declaration is not supported (CR 601.2c)";
+
+/// Reads a later slot of a target list with the sibling-slot marker
+/// installed (`BindingEnvironment::sibling_target_slot`).
+pub(in crate::oracle::canonical) fn with_sibling_target_slot<T>(
+    cursor: &mut OracleTokenCursor<'_>,
+    read: impl FnOnce(&mut OracleTokenCursor<'_>) -> T,
+) -> T {
+    let mut environment = installed_binding_environment(cursor);
+    environment.sibling_target_slot = true;
+    with_installed_environment(cursor, environment, read)
 }
 
 /// The structural producer that published the singular object antecedent
@@ -1976,6 +1999,7 @@ impl BindingEnvironment {
             acting_player: false,
             object_producer: None,
             damage_source: None,
+            sibling_target_slot: false,
         }
     }
 }
@@ -3380,6 +3404,7 @@ fn recognize_determined_object_reference(
     departed_readable: bool,
 ) -> MachineResult<PermanentEffectReference> {
     cursor.enter("permanent.subject.nominal-anaphor");
+    cursor.require(!environment.sibling_target_slot, SIBLING_TARGET_ANCHOR)?;
     cursor.consume(determiner)?;
     cursor.enter("permanent.subject.nominal-anaphor.nominal");
     let Some((nominals, width)) = nominal_disjunction_at(cursor, 0) else {
@@ -3569,6 +3594,9 @@ pub(in crate::oracle::canonical) fn nominal_anaphor_environment(
 pub(in crate::oracle::canonical) fn resolve_pronoun_antecedent(
     environment: &BindingEnvironment,
 ) -> Result<PermanentEffectReference, &'static str> {
+    if environment.sibling_target_slot {
+        return Err(SIBLING_TARGET_ANCHOR);
+    }
     // The resolving spell a preposed cast fact just named is the nearest
     // antecedent of a bare pronoun (`If this spell was kicked, it deals`).
     if let Some(ObjectProducer::CastFactSpell(source)) = environment.object_producer {

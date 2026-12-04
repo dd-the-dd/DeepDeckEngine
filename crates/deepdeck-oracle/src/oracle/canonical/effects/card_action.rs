@@ -3328,6 +3328,23 @@ impl CardCollectionMemory {
                     to["enterWithCounters"] =
                         json!([{"counter": counters.counter.as_str(), "count": count}]);
                 }
+                // CR 610.3: an `until` exile returns the card to the zone it
+                // left. A library has no return position the text names, so
+                // cards exiled from a library are refused below.
+                let library_origin = match operand {
+                    CardOperandNode::LibraryTop(_) => true,
+                    CardOperandNode::ZoneCollection(query) => {
+                        query.zone == CardZoneName::Library
+                            || query.additional_zones.contains(&CardZoneName::Library)
+                    }
+                    CardOperandNode::Reference(_)
+                    | CardOperandNode::ObjectAntecedent { .. }
+                    | CardOperandNode::Selection(_)
+                    | CardOperandNode::RestatedAntecedent { .. } => {
+                        self.view_zone == Some(CardZoneName::Library)
+                    }
+                    _ => false,
+                };
                 if matches!(operand, CardOperandNode::LibraryTop(_))
                     && destination.zone == CardZoneName::Exile
                 {
@@ -3378,6 +3395,10 @@ impl CardCollectionMemory {
                     cursor.require(
                         destination.zone == CardZoneName::Exile && !destination.face_down,
                         "an `until` duration only on a face-up exile",
+                    )?;
+                    cursor.require(
+                        !library_origin,
+                        "an `until` exile of cards that did not come from a library",
                     )?;
                     movement["until"] = match until {
                         ZoneChangeUntilNode::SourceLeavesBattlefield => {

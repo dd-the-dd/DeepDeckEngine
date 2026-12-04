@@ -826,6 +826,29 @@
       }
     },
     {
+      "id": "near-miss-look-permission-without-a-supported-window",
+      "request": {
+        "cardName": "Look Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Exile the top card of your library face down. You may look at it any time.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "sequence.connector-or-end",
+            "found": "any"
+          }
+        ]
+      }
+    },
+    {
       "id": "sibling-play-lands-and-cast-spells-from-among-exiled",
       "request": {
         "cardName": "Play Probe",

@@ -858,14 +858,27 @@ impl GameEngine {
         draws: Vec<(String, usize)>,
         counter_removals: Vec<PreparedCounterRemoval>,
         batch_id: Option<usize>,
+        provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         for removal in &counter_removals {
             if !self.commit_prepared_counter_removal(removal) {
                 return Err(EngineError::new("prepared shield counter context changed"));
             }
         }
-        for (player, count) in draws {
-            self.draw_cards_without_state_check(&player, count)?;
+        // A shield's draw is an ordinary draw (CR 121.6): with a decision
+        // provider its replacements and dredge are offered; a path without
+        // one still refuses a replaced draw explicitly.
+        match provider {
+            Some(provider) => {
+                for (player, count) in draws {
+                    self.draw_cards_with_replacements(&player, count, provider)?;
+                }
+            }
+            None => {
+                for (player, count) in draws {
+                    self.draw_cards_without_state_check(&player, count)?;
+                }
+            }
         }
         self.publish_prepared_damage_events(events, batch_id);
         Ok(())

@@ -1528,7 +1528,9 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program"
+            "automaton": "generic-trigger-program",
+            "state": "sequence.connector-or-end",
+            "found": "drawn"
           }
         ]
       }

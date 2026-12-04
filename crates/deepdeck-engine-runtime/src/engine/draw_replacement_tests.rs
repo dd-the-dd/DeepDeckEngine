@@ -291,3 +291,33 @@ fn validators_accept_the_lowered_shapes_and_reject_near_misses() {
     unbounded["duration"] = json!({"kind":"untilYourNextTurn"});
     assert!(!created_draw_replacement_supported(&unbounded));
 }
+
+/// CR 121.6: the draw of a prevention shield (`prevent that damage. Draw a
+/// card`) is an ordinary draw: with the damage path's decision provider it
+/// is replaced like any other draw; without one it stays an explicit
+/// refusal rather than an unreplaced draw.
+#[test]
+fn a_prevention_shield_draw_takes_the_damage_paths_decision_provider() {
+    let mut engine = engine();
+    install(&mut engine, "thief", notion_thief());
+    engine
+        .commit_prevented_damage(
+            Vec::new(),
+            vec![("player-1".to_string(), 1)],
+            Vec::new(),
+            None,
+            Some(&mut RefuseChoices),
+        )
+        .expect("the shield draw is replaced through the provider");
+    assert_eq!(hand_sizes(&engine), (1, 0));
+    let error = engine
+        .commit_prevented_damage(
+            Vec::new(),
+            vec![("player-1".to_string(), 1)],
+            Vec::new(),
+            None,
+            None,
+        )
+        .unwrap_err();
+    assert!(error.to_string().contains("without a decision provider"));
+}
