@@ -572,6 +572,7 @@ impl GameEngine {
             requirement: &ManaRequirement,
             project: &mut P,
             prefix: &mut Vec<ManaActivation>,
+            ranks: &mut Vec<Option<usize>>,
             projections: &mut usize,
         ) -> Result<Option<ManaPayment>, EngineError>
         where
@@ -656,12 +657,43 @@ impl GameEngine {
                     None => Ok(None),
                 };
             }
+            // Closed production: every continuation activates some of these
+            // fixed-output producers, at most once per source.
+            if state.closed_production
+                && closed_production_cannot_pay(
+                    requirement,
+                    state
+                        .available_mana
+                        .iter()
+                        .map(|(_, symbol, _)| symbol.as_str()),
+                    state
+                        .choices
+                        .iter()
+                        .filter(|option| option.spendable_symbols > 0)
+                        .map(|option| {
+                            (option.source_id.as_str(), option.choice.symbols.as_slice())
+                        }),
+                )
+            {
+                return Ok(None);
+            }
             if prefix.len() >= MAX_ACTIVATIONS {
                 return Err(EngineError::new(
                     "ordered mana payment search exceeded its activation depth",
                 ));
             }
+            let last_rank = ranks.last().copied().flatten();
             for option in state.choices {
+                // Commuting activations are explored in battlefield order
+                // only: a later-ordered permutation reaches the same world
+                // and is visited after its ordered twin, so it cannot be the
+                // first payment found.
+                if let (Some(last), Some(rank)) = (last_rank, option.commuting_rank)
+                    && rank < last
+                {
+                    continue;
+                }
+                ranks.push(option.commuting_rank);
                 prefix.push(ManaActivation {
                     source_id: option.source_id,
                     origin: option.choice.origin.clone(),
@@ -671,8 +703,9 @@ impl GameEngine {
                     sacrifices_source: option.choice.sacrifices_source,
                     declaration: Some(Box::new(option.declaration)),
                 });
-                let outcome = visit(requirement, project, prefix, projections);
+                let outcome = visit(requirement, project, prefix, ranks, projections);
                 prefix.pop();
+                ranks.pop();
                 match outcome {
                     Ok(Some(payment)) => return Ok(Some(payment)),
                     Ok(None) => {}
@@ -694,8 +727,68 @@ impl GameEngine {
             }
         }
 
-        visit(requirement, project, &mut Vec::new(), &mut 0)
+        visit(
+            requirement,
+            project,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut 0,
+        )
     }
+}
+
+/// Whether no selection of at most one output per source, added to the
+/// pool, can hold the requirement's mana: fewer units than its colored,
+/// generic, snow and hybrid symbols (Phyrexian symbols can be paid with
+/// life, CR 107.4f), or fewer of one colored symbol than it requires.
+/// `outputs` are the spendable outputs, several per source when it has
+/// alternatives.
+pub(super) fn closed_production_cannot_pay<'a>(
+    requirement: &ManaRequirement,
+    pool: impl Iterator<Item = &'a str>,
+    outputs: impl Iterator<Item = (&'a str, &'a [String])>,
+) -> bool {
+    let positive = |amount: i32| usize::try_from(amount.max(0)).unwrap_or(0);
+    let mut reachable = BTreeMap::<&str, usize>::new();
+    let mut total = 0;
+    for symbol in pool {
+        total += 1;
+        *reachable.entry(symbol).or_default() += 1;
+    }
+    let mut source_maxima = BTreeMap::<(&str, Option<&str>), usize>::new();
+    for (source, symbols) in outputs {
+        let maximum = source_maxima.entry((source, None)).or_default();
+        *maximum = (*maximum).max(symbols.len());
+        for symbol in requirement.colored.keys() {
+            let produced = symbols
+                .iter()
+                .filter(|produced| *produced == symbol)
+                .count();
+            let maximum = source_maxima
+                .entry((source, Some(symbol.as_str())))
+                .or_default();
+            *maximum = (*maximum).max(produced);
+        }
+    }
+    for ((_, symbol), maximum) in source_maxima {
+        match symbol {
+            None => total += maximum,
+            Some(symbol) => *reachable.entry(symbol).or_default() += maximum,
+        }
+    }
+    let required = positive(requirement.generic)
+        + positive(requirement.snow)
+        + requirement
+            .colored
+            .values()
+            .copied()
+            .map(positive)
+            .sum::<usize>()
+        + requirement.hybrid.len();
+    total < required
+        || requirement.colored.iter().any(|(symbol, amount)| {
+            reachable.get(symbol.as_str()).copied().unwrap_or(0) < positive(*amount)
+        })
 }
 
 /// The mana a cast record distinguishes (CR 106.1, 601.2h): the five colors

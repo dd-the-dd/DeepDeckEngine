@@ -301,6 +301,17 @@ impl GameEngine {
                 };
                 requirement.add(&parsed);
             }
+            if self.ordered_payment_is_unreachable(
+                player_index,
+                &requirement,
+                excluded_sources,
+                spending_card,
+                ability_source,
+                spending_source_zone,
+            ) {
+                return Ok(None);
+            }
+            let mut worlds = mana_postcost_ordered::OrderedWorldCache::default();
             return Self::try_plan_ordered_mana_requirement(&requirement, &mut |prefix| {
                 self.project_ordered_mana_prefix(
                     player_index,
@@ -309,6 +320,7 @@ impl GameEngine {
                     spending_card,
                     ability_source,
                     spending_source_zone,
+                    &mut worlds,
                 )
             });
         }
@@ -338,6 +350,17 @@ impl GameEngine {
         context: &ManaProjectionContext<'_>,
     ) -> Result<Option<ManaPayment>, EngineError> {
         if self.requires_ordered_mana_payment(player_index) {
+            if self.ordered_payment_is_unreachable(
+                player_index,
+                &requirement,
+                excluded_sources,
+                spending_card,
+                ability_source,
+                spending_source_zone,
+            ) {
+                return Ok(None);
+            }
+            let mut worlds = mana_postcost_ordered::OrderedWorldCache::default();
             return Self::try_plan_ordered_mana_requirement(&requirement, &mut |prefix| {
                 self.project_ordered_mana_prefix(
                     player_index,
@@ -346,6 +369,7 @@ impl GameEngine {
                     spending_card,
                     ability_source,
                     spending_source_zone,
+                    &mut worlds,
                 )
             });
         }
