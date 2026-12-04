@@ -71,13 +71,7 @@ pub(in crate::oracle::canonical) fn definite_role_reference_starts(
             .peek_ahead(1)
             .is_some_and(|raw| role_lexeme(&raw).is_some())
         && singular_nominal_at(cursor, 2).is_some()
-        && !cursor.peek_ahead(3).is_some_and(|raw| {
-            [
-                "card", "cards", "spell", "spells", "token", "tokens", "type", "types",
-            ]
-            .iter()
-            .any(|noun| raw.eq_ignore_ascii_case(noun))
-        })
+        && !super::super::definite_noun_phrase_continues_at(cursor, 3)
 }
 
 /// The diagnostic of `the chosen NOUN` without a `choose` producer.

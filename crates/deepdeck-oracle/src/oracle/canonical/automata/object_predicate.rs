@@ -201,6 +201,12 @@ pub(in crate::oracle::canonical) struct TargetedPermanents {
 pub(in crate::oracle::canonical) struct TargetedObjects {
     pub players: Option<DamagedPlayer>,
     pub permanents: Option<TargetedPermanents>,
+    /// `targets only ...`: every target of the stack object is one of the
+    /// alternatives, and it has at least one target.
+    pub only: bool,
+    /// `targets only a single ...`: the stack object targets exactly one
+    /// object or player, however many times it is chosen (CR 115.1).
+    pub single: bool,
 }
 
 /// A relation of the object to a name, a player or the turn's history,

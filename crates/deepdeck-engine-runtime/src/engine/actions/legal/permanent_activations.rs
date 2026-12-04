@@ -55,6 +55,7 @@ impl GameEngine {
                     || self.ability_class_activation_prohibited(&rule)
                     || rule.get("activationCondition").is_some_and(|condition| {
                         value_kind(condition) != Some("targetsShareCreatureType")
+                            && !self.rule_sorcery_timing_waived(permanent, &rule, &player.id)
                             && !self.condition_value_with_source(
                                 condition,
                                 &player.id,
@@ -237,6 +238,14 @@ impl GameEngine {
                         continue;
                     }
                 }
+                // CR 701.59a, 701.61a: collect evidence and forage costs.
+                if !self.expand_keyword_action_activation_costs(
+                    player_index,
+                    &rule,
+                    &mut declarations,
+                ) {
+                    continue;
+                }
                 if let Some(cost) = rule["costs"]
                     .as_array()
                     .into_iter()
@@ -376,12 +385,13 @@ impl GameEngine {
                         continue;
                     }
                     if rule.get("activationCondition").is_some_and(|condition| {
-                        !self.condition_value_with_source(
-                            condition,
-                            &player.id,
-                            &declaration.decisions,
-                            Some(permanent),
-                        )
+                        !self.rule_sorcery_timing_waived(permanent, &rule, &player.id)
+                            && !self.condition_value_with_source(
+                                condition,
+                                &player.id,
+                                &declaration.decisions,
+                                Some(permanent),
+                            )
                     }) {
                         continue;
                     }

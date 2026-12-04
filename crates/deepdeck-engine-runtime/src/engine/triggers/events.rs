@@ -724,13 +724,20 @@ impl GameEngine {
                         .map(|(binding_id, value)| (binding_id.clone(), value.clone())),
                 );
             }
+            let mut rule = json!({
+                "kind": "triggeredAbility",
+                "source": { "kind": "self" },
+                "effects": modifier["effects"].clone(),
+            });
+            // The intervening `if` (CR 603.4): publication suppresses the
+            // trigger when it is false, and resolution checks it again. The
+            // trigger is consumed either way.
+            if let Some(condition) = modifier.get("condition") {
+                rule["condition"] = condition.clone();
+            }
             self.put_triggered_ability_on_stack_with_origin(
                 &source,
-                json!({
-                    "kind": "triggeredAbility",
-                    "source": { "kind": "self" },
-                    "effects": modifier["effects"].clone(),
-                }),
+                rule,
                 decisions,
                 trigger_multiplicity::TriggerOrigin::Delayed,
             );

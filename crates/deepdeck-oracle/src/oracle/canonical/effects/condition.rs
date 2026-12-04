@@ -116,7 +116,7 @@ fn lower_condition_atom(
         ConditionAtom::PlayerDesignation(node) => lower_player_designation(node),
         ConditionAtom::ObjectZone(node) => lower_object_zone(node, bindings),
         ConditionAtom::ObjectControl(node) => lower_object_control(node, bindings),
-        ConditionAtom::CastChoice(node) => Ok(lower_cast_choice(node)),
+        ConditionAtom::CastChoice(node) => lower_cast_choice(node),
         ConditionAtom::SpellCastOrdinal(node) => lower_spell_cast_ordinal(node),
         ConditionAtom::TopCard(node) => lower_top_card(node),
         ConditionAtom::MostCommonColor(node) => lower_most_common_color(node),
@@ -127,7 +127,7 @@ fn lower_condition_atom(
 /// `castChoiceMade { spell: self, choice, mode?, manaCost? }`: a choice made
 /// for the ability's own source as it was cast (CR 601.2b-f), read on the
 /// resolving spell's decisions or on the record of the permanent it became.
-fn lower_cast_choice(node: &CastChoiceNode) -> Value {
+fn lower_cast_choice(node: &CastChoiceNode) -> Lowered {
     let mut atom = json!({ "kind": "castChoiceMade", "spell": self_ref() });
     match &node.choice {
         CastChoice::GiftPromised => atom["choice"] = json!("gift"),
@@ -141,8 +141,34 @@ fn lower_cast_choice(node: &CastChoiceNode) -> Value {
             atom["choice"] = json!("alternativeCost");
             atom["manaCost"] = json!(cost);
         }
+        // Each fact is its own cast-time record (CR 601.2i): the revealed
+        // card of the optional reveal cost, or a controller comparison
+        // evaluated as the spell became cast.
+        CastChoice::AsCast(facts) => {
+            let facts = facts
+                .iter()
+                .map(|fact| {
+                    let mut fact_atom = atom.clone();
+                    match fact {
+                        CastTimeFact::Revealed(predicate) => {
+                            fact_atom["choice"] = json!("revealedCard");
+                            fact_atom["where"] = lower_card_object_predicate(predicate);
+                        }
+                        CastTimeFact::State(comparison) => {
+                            fact_atom["choice"] = json!("stateAsCast");
+                            fact_atom["condition"] = lower_comparison(comparison, None)?;
+                        }
+                    }
+                    Ok(fact_atom)
+                })
+                .collect::<Result<Vec<_>, &'static str>>()?;
+            atom = match <[Value; 1]>::try_from(facts) {
+                Ok([fact]) => fact,
+                Err(facts) => or(facts),
+            };
+        }
     }
-    if node.negated { not(atom) } else { atom }
+    Ok(if node.negated { not(atom) } else { atom })
 }
 
 /// `spellCastOrdinal { spell, ordinal, where? }`: the observed spell is its

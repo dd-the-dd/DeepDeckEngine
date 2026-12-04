@@ -546,6 +546,18 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// does. The program parent publishes it (`publish_program_antecedents`);
     /// only the damage-source reader consumes it.
     pub damage_source: Option<PermanentEffectReference>,
+    /// The declared target that dealt the damage of the program's latest
+    /// action, when it is that action's only declared permanent: its
+    /// recipient is a player, `any other target` or another group that is
+    /// no singular declared permanent (`Target creature you control deals
+    /// damage equal to its power to any other target. Then sacrifice it.`,
+    /// CR 120.3, 608.2c). The subject is the action's one permanent
+    /// referent, so a bare pronoun of a later clause without a nearer
+    /// antecedent names it. A recipient declared as a permanent competes
+    /// with it and nothing is published. The program parent publishes it
+    /// (`publish_program_antecedents`); `resolve_pronoun_antecedent` reads
+    /// it last.
+    pub declared_damage_source: Option<super::TargetBinding>,
     /// A later slot of a target list is being read (`target permanent you
     /// control and target permanent an opponent controls that shares a card
     /// type with it`). Its object anaphor names an earlier slot of the same
@@ -686,8 +698,57 @@ pub(in crate::oracle::canonical) fn publish_program_antecedents(
     environment.declared_objects = program_declared_objects(effects);
     environment.chosen_objects = program_chosen_objects(effects);
     environment.damage_source = latest_damage_source(effects);
+    environment.declared_damage_source = sole_declared_damage_source(effects);
     retype_moved_object(&mut environment, effects);
     environment
+}
+
+/// The declared damage source of the program's latest action when it is
+/// that action's only declared permanent
+/// (`BindingEnvironment::declared_damage_source`): exactly one target slot
+/// for the source, and a recipient that declares or names no singular
+/// permanent of its own (a player, a player population, `any other
+/// target`, the permanents of a collection). A recipient slot whose
+/// selector guarantees a permanent, or a bound object, competes with the
+/// source as the pronoun's referent and publishes nothing.
+fn sole_declared_damage_source(effects: &[super::LocalEffectNode]) -> Option<super::TargetBinding> {
+    let (effect_index, super::LocalEffectNode::DealDamage(damage)) =
+        effects.iter().enumerate().last()?
+    else {
+        return None;
+    };
+    let super::PermanentOperandNode::Targets(targets) = &damage.source else {
+        return None;
+    };
+    let [slot] = targets.slots.as_slice() else {
+        return None;
+    };
+    if slot.cardinality != super::TargetCardinality::EXACTLY_ONE
+        || !super::permanent_subject::selector_guarantees_permanent(&slot.selector)
+    {
+        return None;
+    }
+    fn competes(recipient: &super::DamageRecipientNode) -> bool {
+        match recipient {
+            super::DamageRecipientNode::Targets(targets)
+            | super::DamageRecipientNode::Divided(super::DividedDamageNode { targets, .. }) => {
+                targets.slots.iter().any(|slot| {
+                    super::permanent_subject::selector_guarantees_permanent(&slot.selector)
+                })
+            }
+            super::DamageRecipientNode::BoundObject(_)
+            | super::DamageRecipientNode::AttackedRecipient(_) => true,
+            super::DamageRecipientNode::All(groups) => groups.iter().any(competes),
+            super::DamageRecipientNode::Player(_)
+            | super::DamageRecipientNode::PlayerSet(_)
+            | super::DamageRecipientNode::EachPermanent(_)
+            | super::DamageRecipientNode::BoundPlayer(_) => false,
+        }
+    }
+    (!competes(&damage.recipient)).then_some(super::TargetBinding {
+        effect_index,
+        slot_index: 0,
+    })
 }
 
 /// The singular object that dealt the damage of the program's latest
@@ -832,6 +893,15 @@ pub(in crate::oracle::canonical) fn declared_card_target(
                 && target.cardinality == super::ExpressedTargetCardinality::EXACTLY_ONE,
             &target.predicate,
         )),
+        // `choose target card in a graveyard` declares the card without
+        // moving it; its readers name the declared target the same way.
+        super::LocalEffectNode::CardAction(super::CardActionNode::ChooseTargetCards(target)) => {
+            Some((
+                !target.unbounded
+                    && target.cardinality == super::ExpressedTargetCardinality::EXACTLY_ONE,
+                &target.predicate,
+            ))
+        }
         _ => None,
     }
 }
@@ -1999,6 +2069,7 @@ impl BindingEnvironment {
             acting_player: false,
             object_producer: None,
             damage_source: None,
+            declared_damage_source: None,
             sibling_target_slot: false,
         }
     }
@@ -3302,6 +3373,23 @@ pub(in crate::oracle::canonical) fn recognize_definite_object_reference(
     recognize_determined_object_reference(cursor, environment, "the", false)
 }
 
+/// Whether `the NOUN` names an antecedent of the environment for a read of
+/// its last known information (CR 608.2h). When it does and the operand
+/// reading above fails, the antecedent exists but cannot be acted on (an
+/// event object that left the battlefield, a moved card that is no longer a
+/// permanent): that refusal is committed, and no other reading of `the
+/// NOUN` (the source's own description) may replace it. Lexical trial only.
+pub(in crate::oracle::canonical) fn definite_object_antecedent_exists(
+    cursor: &OracleTokenCursor<'_>,
+    environment: &BindingEnvironment,
+) -> bool {
+    let mut trial = cursor.clone();
+    if super::definite_role_reference_starts(&trial) {
+        return super::recognize_definite_role_reference(&mut trial, environment).is_ok();
+    }
+    recognize_determined_object_reference(&mut trial, environment, "the", true).is_ok()
+}
+
 /// `that spell` names the spell a cast event records (CR 601.2i, 603.2)
 /// when the frame binds one and no declared target of the program is a
 /// spell the demonstrative could restate instead (`counter target spell
@@ -3590,10 +3678,36 @@ pub(in crate::oracle::canonical) fn nominal_anaphor_environment(
     nominal
 }
 
+/// The diagnostic of a singular object pronoun without an antecedent.
+pub(in crate::oracle::canonical) const PRONOUN_ANTECEDENT_MISSING: &str =
+    "a source binding or preceding singular permanent subject in this lexical scope";
+
 /// The one resolver of a singular object pronoun (`it`, `he`, `she`): the
-/// proven lexical antecedent of the position being read. A preceding plural
-/// set is a number mismatch, not an antecedent.
+/// proven lexical antecedent of the position being read
+/// (`resolve_lexical_pronoun_antecedent`), else the declared target that
+/// dealt the latest action's damage as that action's only declared
+/// permanent (`Target creature you control deals damage equal to its power
+/// to any other target. Then sacrifice it.`, CR 608.2c). A refused lexical
+/// antecedent (a plural set, a departed result, a sibling target slot)
+/// keeps its own diagnostic; only a missing one reads the damage source.
 pub(in crate::oracle::canonical) fn resolve_pronoun_antecedent(
+    environment: &BindingEnvironment,
+) -> Result<PermanentEffectReference, &'static str> {
+    match resolve_lexical_pronoun_antecedent(environment) {
+        Err(PRONOUN_ANTECEDENT_MISSING) => environment
+            .declared_damage_source
+            .map(PermanentEffectReference::Target)
+            .ok_or(PRONOUN_ANTECEDENT_MISSING),
+        resolved => resolved,
+    }
+}
+
+/// The lexical part of `resolve_pronoun_antecedent`: every antecedent the
+/// program's scope proves, without the latest damage action's declared
+/// source. The damage-source reader consults it, since it reads that source
+/// itself (`BindingEnvironment::damage_source`). A preceding plural set is
+/// a number mismatch, not an antecedent.
+pub(in crate::oracle::canonical) fn resolve_lexical_pronoun_antecedent(
     environment: &BindingEnvironment,
 ) -> Result<PermanentEffectReference, &'static str> {
     if environment.sibling_target_slot {
@@ -3633,7 +3747,7 @@ pub(in crate::oracle::canonical) fn resolve_pronoun_antecedent(
     if let Some(reference) = prior_step_target_reference(environment, &[]) {
         return Ok(reference);
     }
-    Err("a source binding or preceding singular permanent subject in this lexical scope")
+    Err(PRONOUN_ANTECEDENT_MISSING)
 }
 
 /// The diagnostic of a copied card without a producer in the program.
@@ -4139,7 +4253,9 @@ fn stack_selector_names_spell(selector: &TargetSelector, nominals: &[TargetNomin
             }
             super::StackItemPredicate::Ability(_)
             | super::StackItemPredicate::Colorless
-            | super::StackItemPredicate::Targets(_) => false,
+            | super::StackItemPredicate::Targets(_)
+            | super::StackItemPredicate::Controller(_)
+            | super::StackItemPredicate::Source(_) => false,
         }
     }
     nominals == [TargetNominal::Domain(ObjectKind::Spell)]

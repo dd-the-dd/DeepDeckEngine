@@ -77,6 +77,9 @@ pub(in crate::oracle::canonical) enum LocalActivationCostNode {
     /// `put this card from your graveyard on top of|on the bottom of your
     /// library`: the source card, activated from its owner's graveyard.
     PutSourceInLibrary(PaymentLibraryEnd),
+    /// A keyword action paid as a cost (CR 701): `waterbend {N}`, `collect
+    /// evidence N`, `forage`.
+    KeywordAction(super::KeywordActionPaymentNode),
 }
 
 /// N cards chosen from the payer's hand or graveyard and put on top of or on
@@ -327,6 +330,10 @@ impl ActivationCostSequenceNode {
             LocalActivationCostNode::ChosenX(chosen) => {
                 chosen.amount == ChosenObjectsAmount::AnnouncedX
             }
+            // `Waterbend {X}:` announces X like an `{X}` mana symbol.
+            LocalActivationCostNode::KeywordAction(
+                super::KeywordActionPaymentNode::Waterbend { amount, .. },
+            ) => *amount == NumericAtom::VariableX,
             _ => false,
         })
     }
@@ -432,6 +439,7 @@ impl ActivationCostSequenceNode {
                 | LocalActivationCostNode::Mill { .. }
                 | LocalActivationCostNode::PutCardsInLibrary(_)
                 | LocalActivationCostNode::Blight(_)
+                | LocalActivationCostNode::KeywordAction(_)
                 | LocalActivationCostNode::Designated(
                     DesignatedActivationCost::DiscardHand
                     | DesignatedActivationCost::ExileLibraryTop { .. }
@@ -1025,6 +1033,7 @@ pub(in crate::oracle::canonical) fn activation_cost_from_payment(
             )?;
             Ok(LocalActivationCostNode::ExertSelf)
         }
+        PaymentActionNode::KeywordAction(action) => activation_keyword_action(cursor, action),
         // The engine has no activation-cost program for these actions; the
         // cost fails here, explicitly, instead of being approximated.
         PaymentActionNode::Untap(_) | PaymentActionNode::Exert(_) => {
@@ -1034,6 +1043,31 @@ pub(in crate::oracle::canonical) fn activation_cost_from_payment(
                 "an activation cost the engine can pay (untap and exerting chosen permanents have no activation cost schema)",
             ))
         }
+    }
+}
+
+/// A keyword action as an activation cost (CR 701, 602.2b): waterbend
+/// (CR 701.67a, `{X}` is the activation's announced X), collect evidence
+/// with a literal amount (CR 701.59a) and forage (CR 701.61a). Behold and a
+/// collect-evidence X have no activation-cost program.
+fn activation_keyword_action(
+    cursor: &mut OracleTokenCursor<'_>,
+    action: super::KeywordActionPaymentNode,
+) -> MachineResult<LocalActivationCostNode> {
+    cursor.enter("activation.keyword-action");
+    match &action {
+        super::KeywordActionPaymentNode::Waterbend { .. }
+        | super::KeywordActionPaymentNode::Forage
+        | super::KeywordActionPaymentNode::CollectEvidence {
+            amount: NumericAtom::Integer(_),
+        } => Ok(LocalActivationCostNode::KeywordAction(action)),
+        super::KeywordActionPaymentNode::CollectEvidence {
+            amount: NumericAtom::VariableX,
+        }
+        | super::KeywordActionPaymentNode::Behold { .. } => Err(cursor.engine_gap(
+            crate::oracle::canonical::engine_gap::EngineGap::ActivationCostAction,
+            "an activation cost the engine can pay (behold and collecting X evidence have no activation cost schema)",
+        )),
     }
 }
 

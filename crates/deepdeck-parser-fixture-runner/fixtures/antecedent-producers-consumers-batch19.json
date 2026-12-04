@@ -1,0 +1,383 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "antecedent-producers-consumers-batch19",
+  "cases": [
+    {
+      "id": "special-move-exact-foot-toss-sacrifices-declared-damage-source",
+      "request": {
+        "cardName": "Special Move",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "Choose two —\n• Jump Kick — Destroy target artifact.\n• Dash Attack — Put two +1/+1 counters on target attacking or blocking creature you control.\n• Foot Toss — Target creature you control deals damage equal to its power to any other target. Then sacrifice it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sacrificePermanent"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "callous-sell-sword-exact-burn-together-sacrifices-declared-damage-source",
+      "request": {
+        "cardName": "Callous Sell-Sword // Burn Together",
+        "typeLine": "Creature — Human Soldier // Sorcery — Adventure",
+        "manaCost": "{1}{B} // {R}",
+        "oracleText": null,
+        "layout": "adventure",
+        "faces": [
+          {
+            "id": "770ee3da-d33e-466f-9a2e-ad2d08ef5012:face-0",
+            "name": "Callous Sell-Sword",
+            "typeLine": "Creature — Human Soldier",
+            "manaCost": "{1}{B}",
+            "oracleText": "This creature enters with a +1/+1 counter on it for each creature that died under your control this turn.",
+            "power": "2",
+            "toughness": "2",
+            "loyalty": null
+          },
+          {
+            "id": "770ee3da-d33e-466f-9a2e-ad2d08ef5012:face-1",
+            "name": "Burn Together",
+            "typeLine": "Sorcery — Adventure",
+            "manaCost": "{R}",
+            "oracleText": "Target creature you control deals damage equal to its power to any other target. Then sacrifice it.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-declared-source-damages-player-then-sacrificed",
+      "request": {
+        "cardName": "Probe Hurl",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Target creature you control deals 2 damage to target player. Sacrifice it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sacrificePermanent"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-counter-on-declared-damage-source",
+      "request": {
+        "cardName": "Probe Rally",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Target creature you control deals damage equal to its power to any other target. Then put a +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "putCounters"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-created-token-sacrificed-at-next-end-step",
+      "request": {
+        "cardName": "Probe Muster",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Create a 1/1 red Goblin creature token. Sacrifice it at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-competing-permanent-recipient-keeps-pronoun-unresolved",
+      "request": {
+        "cardName": "Probe Clash",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Target creature you control deals damage equal to its power to target creature you don't control. Then sacrifice it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "reference.source-or-anaphor.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-pronoun-without-antecedent",
+      "request": {
+        "cardName": "Probe Rush",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "It gains haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-sacrifice-pronoun-without-antecedent",
+      "request": {
+        "cardName": "Probe Offering",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Draw a card. Sacrifice it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "reference.source-or-anaphor.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-creature-after-instant-spell-cast",
+      "request": {
+        "cardName": "Probe Adept",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast an instant spell, that creature gains haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-player-doesnt-without-player-antecedent",
+      "request": {
+        "cardName": "Probe Demand",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Draw a card. If that player doesn't, you lose 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-wildgrowth-archaic-cast-spell-permanent-uncarried",
+      "request": {
+        "cardName": "Wildgrowth Archaic",
+        "typeLine": "Creature — Avatar",
+        "manaCost": "{2/G}{2/G}",
+        "oracleText": "Reach, trample\nConverge — This creature enters with a +1/+1 counter on it for each color of mana spent to cast it.\nWhenever you cast a creature spell, that creature enters with X additional +1/+1 counters on it, where X is the number of colors of mana spent to cast it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-bloodlord-of-vaasgoth-cast-spell-pronoun",
+      "request": {
+        "cardName": "Bloodlord of Vaasgoth",
+        "typeLine": "Creature — Vampire Warrior",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Bloodthirst 3 (If an opponent was dealt damage this turn, this creature enters with three +1/+1 counters on it.)\nFlying\nWhenever you cast a Vampire creature spell, it gains bloodthirst 3.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "reference.source-or-anaphor.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-sibling-artifact-spell-enters-with-counter",
+      "request": {
+        "cardName": "Probe Foundry",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast an artifact spell, that artifact enters with a +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-vraska-the-unseen-created-damage-source-participant",
+      "request": {
+        "cardName": "Vraska the Unseen",
+        "typeLine": "Legendary Planeswalker — Vraska",
+        "manaCost": "{3}{B}{G}",
+        "oracleText": "+1: Until your next turn, whenever a creature deals combat damage to Vraska, destroy that creature.\n−3: Destroy target nonland permanent.\n−7: Create three 1/1 black Assassin creature tokens with \"Whenever this token deals combat damage to a player, that player loses the game.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-porphyry-nodes-superlative-definite",
+      "request": {
+        "cardName": "Porphyry Nodes",
+        "typeLine": "Enchantment",
+        "manaCost": "{W}",
+        "oracleText": "At the beginning of your upkeep, destroy the creature with the least power. It can't be regenerated. If two or more creatures are tied for least power, you choose one of them.\nWhen there are no creatures on the battlefield, sacrifice this enchantment.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-power-sink-unless-payer-outcome",
+      "request": {
+        "cardName": "Power Sink",
+        "typeLine": "Instant",
+        "manaCost": "{X}{U}",
+        "oracleText": "Counter target spell unless its controller pays {X}. If that player doesn't, they tap all lands with mana abilities they control and lose all unspent mana.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.nominal"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,8 +1,6 @@
 //! Lower the typed future permission to the existing generic static modifiers.
 use super::super::*;
-use crate::oracle::{
-    characteristic_vocabulary::type_line_has_permanent_card_type, syntax::AbilityInput,
-};
+use crate::oracle::{card_structure::static_ability_source_face, syntax::AbilityInput};
 
 pub(in crate::oracle::canonical) enum CastingPermissionProgramAttempt {
     NotClaimed,
@@ -15,9 +13,10 @@ pub(in crate::oracle::canonical) fn try_parse_casting_permission(
     let mut cursor = OracleTokenCursor::new("static-casting-permission", input.tokens);
     // Spell instructions containing `you may cast` belong to resolution
     // parents. A card's own casting permission is a static ability of any
-    // card (CR 113.6), so it is the one kind read on a spell face.
+    // card (CR 113.6), so it is the one kind read on a spell face. A
+    // command-zone face's static ability functions there (CR 113.6, 902.6).
     let kind = static_permission_kind(&cursor, input.name_links, input.name_resolution_failure);
-    if !type_line_has_permanent_card_type(input.face_type_line)
+    if !static_ability_source_face(input.face_type_line)
         && kind != Some(StaticPermissionKind::SelfCast)
     {
         return CastingPermissionProgramAttempt::NotClaimed;
@@ -108,9 +107,12 @@ fn lower_player_permission(
                 "Offer the controller the choice to leave the source tapped",
             ],
         )),
-        PlayerPermissionNode::AlternativeManaCost { cost, spells } => {
-            lower_alternative_mana_cost_permission(cursor, &cost, spells)
-        }
+        PlayerPermissionNode::AlternativeManaCost {
+            cost,
+            spells,
+            one,
+            window,
+        } => lower_alternative_mana_cost_permission(cursor, &cost, spells, one, window),
         PlayerPermissionNode::Conjoined(nodes) => lower_conjoined_permissions(cursor, nodes),
         // CR 609.4b: the allowance applies to each matching spell the
         // source's controller casts while the static ability applies.
@@ -146,6 +148,19 @@ fn lower_player_permission(
                 ],
             ))
         }
+        PlayerPermissionNode::ActivationAllowance {
+            abilities,
+            own_source,
+            allowance,
+        } => Ok(static_permission(
+            vec![lower_activation_allowance(
+                cursor, &abilities, own_source, allowance,
+            )?],
+            &[
+                "Read the shared activated-ability population and the allowance",
+                "Replace the class's sorcery timing or extend its once-each-turn limit for the holder",
+            ],
+        )),
     }
 }
 
@@ -436,9 +451,7 @@ fn lower_zone_permission(
                             PermittedSpellScopeNode::Each => true,
                             // One spell per use: the once-per-turn window
                             // counts the uses (CR 611.3a).
-                            PermittedSpellScopeNode::One => {
-                                node.window == PermissionTurnWindowNode::OnceDuringYourTurns
-                            }
+                            PermittedSpellScopeNode::One => node.window.once_each_turn(),
                             PermittedSpellScopeNode::FirstEachTurn => false,
                         },
                     "the permission actor without a second caster relation",
@@ -450,10 +463,10 @@ fn lower_zone_permission(
                     "withoutPayingManaCost":node.base_cost == CastingBaseCostPolicyNode::WithoutManaCost,
                     "asThoughFlash":node.as_though_flash
                 });
-                if node.window != PermissionTurnWindowNode::Always {
+                if node.window.controller_turns_only() {
                     modifier["duringControllerTurnOnly"] = json!(true);
                 }
-                if node.window == PermissionTurnWindowNode::OnceDuringYourTurns {
+                if node.window.once_each_turn() {
                     modifier["onceEachTurn"] = json!(true);
                 }
                 if let Some(cost) = &additional_cost {
@@ -665,7 +678,31 @@ fn lower_alternative_mana_cost_permission(
     cursor: &mut OracleTokenCursor<'_>,
     cost: &ManaCostNode,
     spells: ObjectPredicate,
+    one: bool,
+    window: PermissionTurnWindowNode,
 ) -> MachineResult<CanonicalRuleDraft> {
+    // `you cast from your hand`: the cast origin member is the permission's
+    // zone. The waived base is executed only for casts from a hand.
+    cursor.enter("permission.alternative-cost.origin");
+    let (spells, origin) = split_cast_origin(&spells)
+        .ok_or_else(|| cursor.fail("one cast origin among the spell query's conditions"))?;
+    if let Some((origin, negated)) = origin {
+        if origin.zone != CastOriginZone::Hand {
+            return Err(cursor.engine_gap(
+                crate::oracle::canonical::engine_gap::EngineGap::PermissionWindow,
+                "an alternative mana cost for spells cast from outside a hand",
+            ));
+        }
+        cursor.require(
+            !negated && origin.caster_owned,
+            "a cast origin in the caster's own hand",
+        )?;
+    }
+    cursor.enter("permission.alternative-cost.scope");
+    cursor.require(
+        !one || window.once_each_turn(),
+        "one spell per use only under a once-each-turn window",
+    )?;
     let filter = require_spell_predicate(
         cursor,
         &SpellCastQueryNode {
@@ -673,12 +710,19 @@ fn lower_alternative_mana_cost_permission(
             caster: None,
         },
     )?;
+    let mut modifier = json!({
+        "kind":"castingPermission", "players":controller(), "sourceZone":"hand",
+        "where":filter, "withoutPayingManaCost":true, "asThoughFlash":false,
+        "alternativeManaCost":cost.as_oracle_cost(),
+    });
+    if window.controller_turns_only() {
+        modifier["duringControllerTurnOnly"] = json!(true);
+    }
+    if window.once_each_turn() {
+        modifier["onceEachTurn"] = json!(true);
+    }
     Ok(static_permission(
-        vec![json!({
-            "kind":"castingPermission", "players":controller(), "sourceZone":"hand",
-            "where":filter, "withoutPayingManaCost":true, "asThoughFlash":false,
-            "alternativeManaCost":cost.as_oracle_cost(),
-        })],
+        vec![modifier],
         &[
             "Read the alternative mana cost and the shared spell query of the controller's casts",
             "Waive the printed mana cost and pay the named mana instead",

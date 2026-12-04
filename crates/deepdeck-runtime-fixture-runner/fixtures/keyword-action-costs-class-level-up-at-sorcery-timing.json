@@ -1,0 +1,96 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "keyword-action-costs/class-level-up-from-level-one-as-a-sorcery",
+  "seed": 1906,
+  "rule": {
+    "kind": "activatedAbility",
+    "source": {
+      "kind": "self"
+    },
+    "costs": [
+      {
+        "kind": "payMana",
+        "manaCost": "{1}"
+      }
+    ],
+    "effects": [
+      {
+        "kind": "setClassLevel",
+        "object": {
+          "kind": "self"
+        },
+        "value": 2
+      }
+    ],
+    "activationCondition": {
+      "kind": "and",
+      "operands": [
+        {
+          "kind": "sorceryTiming"
+        },
+        {
+          "kind": "classLevelIs",
+          "object": {
+            "kind": "self"
+          },
+          "value": 1
+        }
+      ]
+    }
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 2,
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Payer",
+        "battlefield": [
+          {
+            "id": "source",
+            "name": "source",
+            "typeLine": "Enchantment — Class",
+            "manaCost": "{R}{G}"
+          }
+        ],
+        "manaPool": [
+          "C"
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "activateAbility",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "source",
+      "abilityRuleIndex": 0
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    },
+    {
+      "kind": "permanentCounter",
+      "playerId": "player-0",
+      "definitionId": "source",
+      "counter": "classLevel",
+      "equals": 2
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "classLeveled",
+      "equals": 1
+    }
+  ]
+}

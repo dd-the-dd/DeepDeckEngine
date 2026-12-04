@@ -158,6 +158,9 @@ mod effect_created_rules_runtime;
 #[path = "tests/created_delayed_triggers_b16_runtime.rs"]
 mod created_delayed_triggers_b16_runtime;
 
+#[path = "tests/created_rules_lifetimes_b19_runtime.rs"]
+mod created_rules_lifetimes_b19_runtime;
+
 #[path = "tests/emblems_b17_runtime.rs"]
 mod emblems_b17_runtime;
 
@@ -274,6 +277,9 @@ mod alternative_life_payment_runtime;
 
 #[path = "tests/static_player_permissions_runtime.rs"]
 mod static_player_permissions_runtime;
+
+#[path = "tests/cast_play_static_permissions_b19_runtime.rs"]
+mod cast_play_static_permissions_b19_runtime;
 
 #[path = "tests/object_domain_inference_runtime.rs"]
 mod object_domain_inference_runtime;
@@ -395,6 +401,8 @@ mod keyword_template_runtime;
 mod numeric_expression_runtime;
 #[path = "tests/object_qualifier_runtime.rs"]
 mod object_qualifier_runtime;
+#[path = "tests/object_query_relatives_batch19_runtime.rs"]
+mod object_query_relatives_batch19_runtime;
 #[path = "tests/player_quantity_replacement_runtime.rs"]
 mod player_quantity_replacement_runtime;
 #[path = "tests/plural_effect_subject_runtime.rs"]
@@ -20772,5 +20780,13 @@ mod could_enchant_relation_runtime;
 #[path = "tests/observed_collections_b18_runtime.rs"]
 mod observed_collections_b18_runtime;
 
+#[path = "tests/lowering_scopes_durations_b19_runtime.rs"]
+mod lowering_scopes_durations_b19_runtime;
+
 #[path = "tests/stack_object_subjects_runtime.rs"]
 mod stack_object_subjects_runtime;
+
+#[path = "tests/clause_subject_verb_cells_b19_runtime.rs"]
+mod clause_subject_verb_cells_b19_runtime;
+#[path = "tests/condition_atoms_batch19_runtime.rs"]
+mod condition_atoms_batch19_runtime;

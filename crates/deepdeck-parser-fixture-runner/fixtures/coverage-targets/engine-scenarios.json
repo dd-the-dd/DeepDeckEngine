@@ -2368,8 +2368,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 2,
         "abilities": [
           {
@@ -2380,18 +2380,27 @@
           },
           {
             "index": 1,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "activatedAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "sequence.connector-or-end",
-            "found": "from"
+            "abilityType": "activatedAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/candidates/kind",
+                "equals": "stackItems"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/where",
+                "contains": "\"sourceMatches\""
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "copyStackItem"
+              },
+              {
+                "pointer": "/effects/0/mayChooseNewTargets",
+                "equals": true
+              }
+            ]
           }
         ]
       }

@@ -141,16 +141,29 @@ fn an_ambiguous_missing_or_departed_antecedent_fails_explicitly() {
         node.object,
         ConditionObjectReference::DepartedTarget(TARGET)
     );
-    // A characteristic the departure does not record (its colors) is
+    // The departure records its effective colors and this turn's damage
+    // history (CR 608.2h), so the same last-known reader answers them.
+    for text in ["If it was white,", "If it was dealt damage this turn,"] {
+        let captured = read(text, &permanent_target_context(), None, false, &[TARGET])
+            .expect("the departure records colors and damage history");
+        let BooleanConditionNode::Atom(ConditionAtom::ObjectSatisfies(node)) = captured else {
+            panic!("a referenced-object atom for {text}");
+        };
+        assert_eq!(
+            node.object,
+            ConditionObjectReference::DepartedTarget(TARGET)
+        );
+    }
+    // A characteristic the departure does not record (its keywords) is
     // refused, not read on the new object.
     let uncaptured = read(
-        "If it was white,",
+        "If it had flying,",
         &permanent_target_context(),
         None,
         false,
         &[TARGET],
     )
-    .expect_err("a moved permanent's colors are not captured");
+    .expect_err("a moved permanent's keywords are not captured");
     assert_eq!(
         uncaptured.0,
         "condition.sentence.object.last-known-information"

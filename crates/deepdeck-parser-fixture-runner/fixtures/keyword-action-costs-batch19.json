@@ -1,0 +1,560 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "keyword-action-costs-batch19",
+  "cases": [
+    {
+      "id": "giant-koi-exact-waterbend-activation-cost",
+      "request": {
+        "cardName": "Giant Koi",
+        "typeLine": "Creature — Fish",
+        "manaCost": "{4}{U}{U}",
+        "oracleText": "Waterbend {3}: This creature can't be blocked this turn. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}.)\nIslandcycling {2} ({2}, Discard this card: Search your library for an Island card, reveal it, put it into your hand, then shuffle.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/costs/0/kind",
+                "equals": "payWaterbend"
+              },
+              {
+                "pointer": "/costs/0/amount",
+                "contains": "\"value\":3"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "aangs-iceberg-sibling-waterbend-activation-before-if-you-do",
+      "request": {
+        "cardName": "Aang's Iceberg",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Flash\nWhen this enchantment enters, exile up to one other target nonland permanent until this enchantment leaves the battlefield.\nWaterbend {3}: Sacrifice this enchantment. If you do, scry 2. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/costs/0/kind",
+                "equals": "payWaterbend"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "forensic-researcher-exact-collect-evidence-activation-cost",
+      "request": {
+        "cardName": "Forensic Researcher",
+        "typeLine": "Creature — Merfolk Detective",
+        "manaCost": "{2}{U}",
+        "oracleText": "{T}: Untap another target permanent you control.\n{T}, Collect evidence 3: Tap target creature you don't control. (To collect evidence 3, exile cards with total mana value 3 or greater from your graveyard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/costs",
+                "contains": "\"kind\":\"tap\""
+              },
+              {
+                "pointer": "/costs/1/kind",
+                "equals": "exileCardsWithTotalManaValue"
+              },
+              {
+                "pointer": "/costs/1/minimum",
+                "equals": 3
+              },
+              {
+                "pointer": "/costs/1/namedAction",
+                "equals": "collectEvidence"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "thornvault-forager-exact-forage-mana-ability-refused-by-mana-backend",
+      "request": {
+        "cardName": "Thornvault Forager",
+        "typeLine": "Creature — Squirrel Ranger",
+        "manaCost": "{1}{G}",
+        "oracleText": "{T}: Add {G}.\n{T}, Forage: Add two mana in any combination of colors. (To forage, exile three cards from your graveyard or sacrifice a Food.)\n{3}{G}, {T}: Search your library for a Squirrel card, reveal it, put it into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "state": "program.mana.backend-cost-context"
+          }
+        ],
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          },
+          {
+            "index": 2,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "synthetic-sibling-forage-and-collect-evidence-nonmana-activations",
+      "request": {
+        "cardName": "Keyword Cost Probe",
+        "typeLine": "Creature — Squirrel Detective",
+        "manaCost": "{1}{G}",
+        "oracleText": "{2}, Forage: Draw a card. (To forage, exile three cards from your graveyard or sacrifice a Food.)\n{1}{B}, Collect evidence 5: Target creature gets -2/-2 until end of turn. (To collect evidence 5, exile cards with total mana value 5 or greater from your graveyard.)\nWaterbend {X}: This creature gets +X/+0 until end of turn. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/costs/1",
+                "equals": {
+                  "kind": "forage"
+                }
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/costs/1/minimum",
+                "equals": 5
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/costs/0/kind",
+                "equals": "payWaterbend"
+              },
+              {
+                "pointer": "/costs/0/amount",
+                "contains": "xValue"
+              },
+              {
+                "pointer": "/declaration/decisions",
+                "contains": "xValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "osseous-exhale-exact-optional-behold-additional-cost",
+      "request": {
+        "cardName": "Osseous Exhale",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "As an additional cost to cast this spell, you may behold a Dragon. (You may choose a Dragon you control or reveal a Dragon card from your hand.)\nOsseous Exhale deals 5 damage to target attacking or blocking creature. If a Dragon was beheld, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "state": "condition.sentence.atom-kind"
+          }
+        ],
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/id",
+                "equals": "additionalCostMode"
+              },
+              {
+                "pointer": "/declaration/decisions/1/id",
+                "equals": "beholdSource"
+              },
+              {
+                "pointer": "/declaration/decisions/1/condition",
+                "contains": "\"value\":\"pay\""
+              },
+              {
+                "pointer": "/declaration/decisions/2/candidates/kind",
+                "equals": "permanents"
+              },
+              {
+                "pointer": "/declaration/decisions/2/candidates/where",
+                "contains": "Dragon"
+              },
+              {
+                "pointer": "/declaration/decisions/3/candidates/excludeSource",
+                "equals": true
+              },
+              {
+                "pointer": "/declaration/additionalCosts",
+                "contains": "\"kind\":\"revealCard\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "synthetic-sibling-behold-or-pay-alternative-additional-cost",
+      "request": {
+        "cardName": "Behold Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "As an additional cost to cast this spell, behold a Goblin or pay {2}.\nBehold Probe deals 3 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/options",
+                "equals": [
+                  "behold",
+                  "payMana"
+                ]
+              },
+              {
+                "pointer": "/declaration/decisions",
+                "contains": "beholdSource"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "spirit-water-revival-sibling-optional-waterbend-additional-cost",
+      "request": {
+        "cardName": "Spirit Water Revival",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "As an additional cost to cast this spell, you may waterbend {6}. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}.)\nDraw two cards. If this spell's additional cost was paid, instead shuffle your graveyard into your library, draw seven cards, and you have no maximum hand size for the rest of the game.\nExile Spirit Water Revival.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "condition.cast-choice.keyword-cost.keyword"
+          }
+        ],
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/ability/kind",
+                "equals": "waterbend"
+              },
+              {
+                "pointer": "/ability/cost/manaCost",
+                "equals": "{6}"
+              },
+              {
+                "pointer": "/ability/optional",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bard-class-exact-level-up-activations",
+      "request": {
+        "cardName": "Bard Class",
+        "typeLine": "Enchantment — Class",
+        "manaCost": "{R}{G}",
+        "oracleText": "(Gain the next level as a sorcery to add its ability.)\nLegendary creatures you control enter with an additional +1/+1 counter on them.\n{R}{G}: Level 2\nLegendary spells you cast cost {R}{G} less to cast. This effect reduces only the amount of colored mana you pay.\n{3}{R}{G}: Level 3\nWhenever you cast a legendary spell, exile the top two cards of your library. You may play them this turn.",
+        "layout": "class",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"setClassLevel\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"classLevelIs\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"sorceryTiming\""
+          },
+          {
+            "pointer": "",
+            "notContains": "reference.source.unresolved-name"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rogue-class-exact-level-up-activations",
+      "request": {
+        "cardName": "Rogue Class",
+        "typeLine": "Enchantment — Class",
+        "manaCost": "{U}{B}",
+        "oracleText": "(Gain the next level as a sorcery to add its ability.)\nWhenever a creature you control deals combat damage to a player, exile the top card of that player's library face down. You may look at it for as long as it remains exiled.\n{1}{U}{B}: Level 2\nCreatures you control have menace.\n{2}{U}{B}: Level 3\nYou may play cards exiled with this Class, and you may spend mana as though it were mana of any color to cast those spells.",
+        "layout": "class",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "ability-frame.permission.action",
+            "found": "play"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"setClassLevel\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"value\":3"
+          },
+          {
+            "pointer": "",
+            "notContains": "reference.source.unresolved-name"
+          }
+        ]
+      }
+    },
+    {
+      "id": "woe-strider-exact-escapes-with-counters",
+      "request": {
+        "cardName": "Woe Strider",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{2}{B}",
+        "oracleText": "When this creature enters, create a 0/1 white Goat creature token.\nSacrifice another creature: Scry 1.\nEscape—{3}{B}{B}, Exile four other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)\nThis creature escapes with two +1/+1 counters on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"choice\":\"escape\""
+              },
+              {
+                "pointer": "",
+                "contains": "+1/+1"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "aang-the-last-airbender-exact-airbend-effect-awaits-verb-row",
+      "request": {
+        "cardName": "Aang, the Last Airbender",
+        "typeLine": "Legendary Creature — Human Avatar Ally",
+        "manaCost": "{3}{W}",
+        "oracleText": "Flying\nWhen Aang enters, airbend up to one other target nonland permanent. (Exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)\nWhenever you cast a Lesson spell, Aang gains lifelink until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "state": "effect.unsupported-verb.airbend"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unless-you-collect-evidence-is-an-explicit-resolution-gap",
+      "request": {
+        "cardName": "Evidence Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Draw two cards. Then discard a card unless you collect evidence 3.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "expectedContains": "collect evidence"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-escapes-with-without-escape-keyword",
+      "request": {
+        "cardName": "Escape Probe",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{2}{B}",
+        "oracleText": "This creature escapes with two +1/+1 counters on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "composition.escape-record.producer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-level-header-without-class-type",
+      "request": {
+        "cardName": "Level Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "{2}{U}: Level 4",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "reference.source.unresolved-name"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "notContains": "setClassLevel"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-unpayable-keyword-action-in-activation-cost",
+      "request": {
+        "cardName": "Surveil Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}, Surveil 1: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "cost.payment.keyword-action"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-collect-evidence-additional-cost-is-an-explicit-gap",
+      "request": {
+        "cardName": "Evidence Cost Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "As an additional cost to cast this spell, you may collect evidence 6.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "engine.gap.additional-cost-action"
+          }
+        ]
+      }
+    }
+  ]
+}

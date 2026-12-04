@@ -54,6 +54,7 @@ pub(in crate::engine) fn declaration_shape_supported(rule: &Value) -> bool {
                     && decision["options"].as_array().is_some_and(|options| {
                         options.len() >= 2 && options.iter().all(Value::is_string)
                     })
+                    && decision.get("condition").is_none_or(condition_supported)
             }
             Some("chooseTargets") => {
                 decision["id"].is_string()

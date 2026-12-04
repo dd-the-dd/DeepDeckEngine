@@ -475,3 +475,78 @@ impl GameEngine {
         Ok(())
     }
 }
+
+/// The field of a record (a characteristic marker or granted rule on an
+/// object, or a rule modifier naming one) whose effect ends as this
+/// player's next turn begins (`until your next turn`, CR 611.2a).
+const ENDS_AT_TURN_OF: &str = "endsAtTurnOf";
+/// The turn the record was installed in: the turn it ends at is a later
+/// turn of that player, never the one in progress.
+const INSTALLED_TURN: &str = "installedTurn";
+
+/// Whether a record's `until your next turn` lifetime ends as
+/// `active_player_id` begins `turn_number`.
+fn turn_lifetime_ends(record: &Value, active_player_id: &str, turn_number: u32) -> bool {
+    record[ENDS_AT_TURN_OF].as_str() == Some(active_player_id)
+        && record[INSTALLED_TURN]
+            .as_u64()
+            .is_some_and(|installed| installed < u64::from(turn_number))
+}
+
+impl GameEngine {
+    /// `untilNextTurn` of one player reference: the lifetime a resolved
+    /// effect on an object carries when it lasts until that player's next
+    /// turn (CR 611.2a).
+    pub(in crate::engine) fn object_turn_lifetime_supported(duration: &Value) -> bool {
+        value_kind(duration) == Some("untilNextTurn")
+            && singular_player_reference_supported(&duration["player"])
+    }
+
+    /// Stamps `record` with the `until your next turn` lifetime `duration`
+    /// names: the player whose next turn ends it and the turn it began in.
+    /// `Ok(false)` leaves any other duration to its own record contract; an
+    /// unresolved player is an error, never an effect without an end.
+    pub(in crate::engine) fn stamp_object_turn_lifetime(
+        &self,
+        record: &mut Value,
+        duration: &Value,
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+    ) -> Result<bool, EngineError> {
+        if value_kind(duration) != Some("untilNextTurn") {
+            return Ok(false);
+        }
+        let player = self
+            .resolve_player(&duration["player"], stack_object, bindings)
+            .ok_or_else(|| EngineError::new("until-next-turn duration player is unresolved"))?;
+        record[ENDS_AT_TURN_OF] = Value::from(player);
+        record[INSTALLED_TURN] = Value::from(self.state.turn_number);
+        Ok(true)
+    }
+
+    /// Whether a rule an object carries is a record of a resolved effect
+    /// with an `until your next turn` lifetime: not a copiable value (CR
+    /// 707.2).
+    pub(in crate::engine) fn has_object_turn_lifetime(record: &Value) -> bool {
+        record.get(ENDS_AT_TURN_OF).is_some()
+    }
+
+    /// As `active_player_id`'s turn begins, every `until your next turn`
+    /// effect of that player installed in an earlier turn ends (CR 611.2a,
+    /// 500.1): the markers and granted rules recorded on battlefield
+    /// objects, and the rule modifiers naming an object.
+    pub(in crate::engine) fn end_object_turn_lifetimes(&mut self, active_player_id: &str) {
+        let turn_number = self.state.turn_number;
+        for player in &mut self.state.players {
+            for permanent in &mut player.battlefield {
+                permanent
+                    .definition
+                    .printed_rules_mut()
+                    .retain(|rule| !turn_lifetime_ends(rule, active_player_id, turn_number));
+            }
+        }
+        self.state
+            .rule_modifiers
+            .retain(|modifier| !turn_lifetime_ends(modifier, active_player_id, turn_number));
+    }
+}

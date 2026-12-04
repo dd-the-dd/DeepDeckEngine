@@ -285,14 +285,13 @@ fn unsupported_type_change_shapes_fail_explicitly() {
     for text in [
         // Two durations for one continuous effect.
         "Until end of turn, target creature becomes a Doctor until your next turn.",
-        // A duration that the runtime cannot end.
-        "Until your next turn, target creature becomes a Doctor.",
+        // A duration that the runtime cannot end (`until your next turn`
+        // ends at that turn's start; the end of that turn is not read).
+        "Until end of your next turn, target creature becomes a Doctor.",
         // Elision needs a preceding permanent subject.
         "Draw a card and becomes a Doctor.",
         // Only a creature has power and toughness (CR 208.1).
         "Until end of turn, target land becomes a 3/3 Elemental.",
-        // Additive colors have no color-set primitive here (CR 105.3).
-        "Target creature becomes a black Demon in addition to its other colors and types.",
         // The retained type must be a prior type, not a new one.
         "Until end of turn, target land becomes a 3/3 creature. It's still a creature.",
         // Two base power/toughness values for one effect.

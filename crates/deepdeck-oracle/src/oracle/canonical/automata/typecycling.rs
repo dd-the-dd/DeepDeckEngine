@@ -281,6 +281,7 @@ fn expansion_search(filter: ObjectPredicate) -> LibrarySearchEffectNode {
         maximum: 1,
         count: None,
         where_x: None,
+        exhaustive: false,
         destination: SearchDestination::Zone(CardZoneName::Hand),
         reveal: true,
         shuffle_order: SearchShuffleOrder::MoveThenShuffle,

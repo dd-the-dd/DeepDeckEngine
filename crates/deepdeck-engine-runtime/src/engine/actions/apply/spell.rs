@@ -619,6 +619,7 @@ impl GameEngine {
             self.enqueue_permanent_tapped_triggers(&source);
         }
         self.drain_linked_exile_returns(provider)?;
+        self.record_cast_time_snapshot(&stack_id, &action.targets);
         self.record_event(
             "spellCast",
             Some(action.player_id.clone()),

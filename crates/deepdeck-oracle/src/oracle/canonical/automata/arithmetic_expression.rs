@@ -137,6 +137,7 @@ pub(in crate::oracle::canonical) fn equal_to_quantity_family_starts(
         || super::mana_spent_amount_starts(cursor)
         || super::history_life_amount_starts(cursor)
         || super::event_damage_amount_starts(cursor)
+        || super::damage_history_amount_starts(cursor)
         || super::excess_damage_result_starts(cursor)
         || super::damage_dealt_result_starts(cursor)
         || super::random_result_starts(cursor)
@@ -293,6 +294,12 @@ fn recognize_primary(
         let environment = super::installed_binding_environment(cursor);
         return super::recognize_bound_object_property(cursor, &environment);
     }
+    // `the spell's mana value`, `the artifact's mana value`: the definite
+    // genitive names the same antecedent `that NOUN's` does.
+    if super::definite_genitive_property_starts(cursor) {
+        let environment = super::installed_binding_environment(cursor);
+        return super::recognize_definite_genitive_property(cursor, &environment);
+    }
     // `the power of that creature`, `the mana value of the exiled card`:
     // the postposed genitive of the same bound object.
     if super::of_genitive_property_starts(cursor) {
@@ -358,6 +365,12 @@ fn recognize_primary(
         query_context.kind,
         NumericReadKind::Query | NumericReadKind::Definition | NumericReadKind::Comparison
     ) {
+        // `a number from 0 to 6 chosen at random`: a drawn integer, before
+        // the literal `a` reads as one.
+        if query_context.kind == NumericReadKind::Definition && super::random_integer_starts(cursor)
+        {
+            return super::recognize_random_integer(cursor);
+        }
         // The latest random outcome (`the result`, `the number of coins
         // that came up heads`) before the generic `the number of` count.
         if query_context.kind == NumericReadKind::Definition && super::random_result_starts(cursor)
@@ -445,6 +458,11 @@ fn recognize_primary(
             }
             if super::event_damage_amount_starts(cursor) {
                 return super::recognize_event_damage_amount(cursor);
+            }
+            // `the damage dealt to you this turn` (CR 120.3): the turn's
+            // damage history, not an action result or an event amount.
+            if super::damage_history_amount_starts(cursor) {
+                return super::recognize_damage_history_amount(cursor);
             }
             if super::excess_damage_result_starts(cursor) {
                 return super::recognize_excess_damage_result(cursor);

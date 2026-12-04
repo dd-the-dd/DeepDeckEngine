@@ -48,6 +48,8 @@ pub(in crate::oracle::canonical) fn lower_created_land_mana_duration(
         Some(CreatedRuleLifetime::UntilYourNextTurn) => {
             Ok(json!({ "kind": "untilNextTurn", "player": controller() }))
         }
+        Some(CreatedRuleLifetime::RestOfGame) => Err(cursor
+            .fail("a created land mana replacement lasting this turn or until your next turn")),
         None => {
             Err(cursor
                 .fail("a created land mana replacement with a lifetime (`Until end of turn,`)"))

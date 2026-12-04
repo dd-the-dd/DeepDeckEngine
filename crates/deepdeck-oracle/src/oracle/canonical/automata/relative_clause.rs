@@ -50,6 +50,8 @@
 //!             | Pronoun Share
 //!             | Pronoun "convoked" Anchor                CR 702.51c
 //!             | Pronoun "could" "enchant" Anchor         CR 303.4a, 303.4f
+//!             | Pronoun ("crewed" | "saddled") Anchor "this" "turn"
+//!                                                      CR 702.122b, 702.171c
 //! Participle := "attached" "to"                        CR 301.5, 303.4
 //!             | "blocking" ["or" "blocked" "by"]        CR 509.1
 //!             | "blocked" "by"
@@ -451,14 +453,17 @@ enum CombatSubjectAnchor {
 ///
 /// ```text
 /// SubjectRelative := ["that"] ANCHOR ("is" | "'s") "blocking"   current block
+///                  | ["that"] ANCHOR "blocked" "this" "combat"  current combat
 ///                  | ["that"] ANCHOR "blocked" "this" "turn"    block history
 /// ANCHOR          := "it" | "this" NOUN | NAME
 /// ```
 ///
 /// The candidate is the attacking creature the anchor blocks: the
 /// `blockedBy` relation (or its this-turn history) with the anchor as the
-/// blocker. `it blocked this combat` names one combat, which no relation
-/// records, and is not claimed.
+/// blocker. `it blocked this combat` is the block pairs of the current
+/// combat (CR 509.1, 509.1h): the `blockedBy` relation, which reads a
+/// departed anchor's pairs from this combat's declarations while the
+/// candidate is still attacking.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct CombatSubjectRelative {
     pronoun: usize,
@@ -470,6 +475,7 @@ struct CombatSubjectRelative {
 const IS_BLOCKING: &[&str] = &["is", "blocking"];
 const CONTRACTED_BLOCKING: &[&str] = &["blocking"];
 const BLOCKED_THIS_TURN_VERB: &[&str] = &["blocked", "this", "turn"];
+const BLOCKED_THIS_COMBAT_VERB: &[&str] = &["blocked", "this", "combat"];
 
 /// The subject-relative combat clause at the cursor. A pure lookahead; the
 /// anchor's binding is proved by the reader.
@@ -516,6 +522,11 @@ fn combat_subject_relative_at(cursor: &OracleTokenCursor<'_>) -> Option<CombatSu
             ObjectRelationKind::BlockedByThisTurn,
             BLOCKED_THIS_TURN_VERB,
         )
+    } else if word_at(cursor, verb_at, "blocked")
+        && word_at(cursor, verb_at + 1, "this")
+        && word_at(cursor, verb_at + 2, "combat")
+    {
+        (ObjectRelationKind::BlockedBy, BLOCKED_THIS_COMBAT_VERB)
     } else {
         return None;
     };
@@ -660,6 +671,7 @@ pub(in crate::oracle::canonical) fn relative_clause_starts(cursor: &OracleTokenC
         && (copular_participle_at(cursor, 1).is_some()
             || share_verb_at(cursor, 1).is_some()
             || word_at(cursor, 1, "convoked")
+            || keyword_tap_history_at(cursor, 1).is_some()
             || could_enchant_at(cursor, 1))
     {
         return true;
@@ -817,13 +829,51 @@ pub(in crate::oracle::canonical) fn recognize_same_characteristic_relation(
     )))
 }
 
-/// `targets PLAYER|a QUERY` at `offset`. `targets only a single ...` is a
-/// count of the targets, not this relation, and is not claimed.
+/// `targets [only] PLAYER|a QUERY|ANCHOR` at `offset`. Lexical lookahead
+/// only; the anchor's binding is proved by the reader.
 fn targets_clause_starts(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
-    word_at(cursor, offset, "targets")
-        && (targeted_player_at(cursor, offset + 1).is_some()
-            || word_at(cursor, offset + 1, "a")
-            || word_at(cursor, offset + 1, "an"))
+    if !word_at(cursor, offset, "targets") {
+        return false;
+    }
+    let at = offset + 1 + usize::from(word_at(cursor, offset + 1, "only"));
+    targeted_player_at(cursor, at).is_some()
+        || word_at(cursor, at, "a")
+        || word_at(cursor, at, "an")
+        || cursor_after(cursor, at).is_some_and(|anchor| definite_anchor_starts(&anchor))
+}
+
+/// A bare player noun of a `single` alternative (`a single permanent or
+/// player`), whose article the `a single` head shares: `player` is any
+/// player, `opponent` an opponent of the ability controller.
+fn bare_targeted_player_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<(DamagedPlayer, usize)> {
+    if word_at(cursor, offset, "player") {
+        Some((DamagedPlayer::AnyPlayer, 1))
+    } else if word_at(cursor, offset, "opponent") {
+        Some((DamagedPlayer::OpponentOfAbilityController, 1))
+    } else {
+        None
+    }
+}
+
+/// The end of a bare object alternative of a `single` list: the `or`
+/// before a bare player noun (`permanent or player`), so the shared object
+/// query does not read the player noun as one of its own branches. `None`
+/// when no such player alternative follows before the clause ends.
+fn bare_object_alternative_end(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let mut offset = 0;
+    while let Some(raw) = cursor.peek_ahead(offset) {
+        if raw == "." || raw == "," || raw == ";" {
+            return None;
+        }
+        if raw.eq_ignore_ascii_case("or") && bare_targeted_player_at(cursor, offset + 1).is_some() {
+            return Some(cursor.position() + offset);
+        }
+        offset += 1;
+    }
+    None
 }
 
 /// The player a spell targets at `offset`, with its width.
@@ -843,18 +893,70 @@ fn targeted_player_at(
 }
 
 /// `targets you or a permanent you control` (CR 115.1): every alternative is
-/// a player relative to the ability controller or one permanent of the
-/// shared object query, whose own controller relation is kept. At most one
-/// player and one permanent alternative are stated.
+/// a player relative to the ability controller, one permanent of the
+/// shared object query, whose own controller relation is kept, or one
+/// definite permanent (`that targets this creature`: the candidate's
+/// targets include the anchor itself). At most one player and one permanent
+/// alternative are stated.
+///
+/// ```text
+/// Targets := "targets" ["only" ["a" "single"]] Alt ("or" Alt)*
+/// Alt     := PLAYER | ("a" | "an") QUERY | ANCHOR
+///          | "player" | "opponent" | QUERY      (bare, after `a single`)
+/// ```
+///
+/// `only` states that every target is one of the alternatives; `a single`
+/// that the stack object has exactly one target, chosen once or more
+/// (`targets only a single permanent or player`).
 fn recognize_targets_clause(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<ObjectPredicate> {
     cursor.enter("selector.relative-clause.targets");
     cursor.consume("targets")?;
+    let only = word_at(cursor, 0, "only");
+    if only {
+        consume_words(cursor, 1)?;
+    }
+    let single = word_at(cursor, 0, "a") && word_at(cursor, 1, "single");
+    if single {
+        cursor.enter("selector.relative-clause.targets.single");
+        cursor.require(
+            only,
+            "`targets only a single`: a single target is stated with `only`",
+        )?;
+        consume_words(cursor, 2)?;
+    }
     let mut targeted = TargetedObjects {
         players: None,
         permanents: None,
+        only,
+        single,
     };
     loop {
-        if let Some((player, width)) = targeted_player_at(cursor, 0) {
+        let player = targeted_player_at(cursor, 0)
+            .or_else(|| single.then(|| bare_targeted_player_at(cursor, 0)).flatten());
+        if player.is_none()
+            && !single
+            && !word_at(cursor, 0, "a")
+            && !word_at(cursor, 0, "an")
+            && definite_anchor_starts(cursor)
+        {
+            // `that targets this creature`, `that targets only it` (CR
+            // 115.1): the anchor is one of the stack object's targets.
+            cursor.enter("selector.relative-clause.targets.anchor");
+            cursor.require(
+                targeted.permanents.is_none(),
+                "one targeted permanent alternative",
+            )?;
+            let anchor = recognize_relation_anchor(cursor, true)?;
+            targeted.permanents = Some(TargetedPermanents {
+                predicate: Box::new(ObjectPredicate::Relation(ObjectRelation::Related(
+                    RelatedObject {
+                        kind: ObjectRelationKind::IsAnchor,
+                        anchor,
+                    },
+                ))),
+                controller: None,
+            });
+        } else if let Some((player, width)) = player {
             cursor.enter("selector.relative-clause.targets.player");
             cursor.require(
                 targeted.players.is_none(),
@@ -871,14 +973,22 @@ fn recognize_targets_clause(cursor: &mut OracleTokenCursor<'_>) -> MachineResult
                 targeted.permanents.is_none(),
                 "one targeted permanent alternative",
             )?;
-            let article = cursor.peek().unwrap_or_default().to_string();
-            cursor.require(
-                article.eq_ignore_ascii_case("a") || article.eq_ignore_ascii_case("an"),
-                "`a` or `an` before the targeted object",
-            )?;
-            cursor.consume(&article)?;
-            let query = super::recognize_object_noun_query(cursor, ObjectQueryContext::ORDINARY)?
-                .into_object_query(cursor)?;
+            if !single {
+                // After `a single`, every alternative shares that article.
+                let article = cursor.peek().unwrap_or_default().to_string();
+                cursor.require(
+                    article.eq_ignore_ascii_case("a") || article.eq_ignore_ascii_case("an"),
+                    "`a` or `an` before the targeted object",
+                )?;
+                cursor.consume(&article)?;
+            }
+            let query = match single
+                .then(|| bare_object_alternative_end(cursor))
+                .flatten()
+            {
+                Some(end) => cursor.bounded(end, read_targeted_object_query)?,
+                None => read_targeted_object_query(cursor)?,
+            };
             cursor.enter("selector.relative-clause.targets.object-domain");
             cursor.require(
                 query.denotes_battlefield_permanents() && !query.exclude_source,
@@ -903,13 +1013,23 @@ fn recognize_targets_clause(cursor: &mut OracleTokenCursor<'_>) -> MachineResult
         let another = word_at(cursor, 0, "or")
             && (targeted_player_at(cursor, 1).is_some()
                 || word_at(cursor, 1, "a")
-                || word_at(cursor, 1, "an"));
+                || word_at(cursor, 1, "an")
+                || (single && cursor.peek_ahead(1).is_some_and(|raw| raw != "."))
+                || cursor_after(cursor, 1).is_some_and(|anchor| definite_anchor_starts(&anchor)));
         if !another {
             break;
         }
         cursor.consume("or")?;
     }
     Ok(ObjectPredicate::Relation(ObjectRelation::Targets(targeted)))
+}
+
+/// The shared object query of one targeted-object alternative.
+fn read_targeted_object_query(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ObjectQueryNode> {
+    super::recognize_object_noun_query(cursor, ObjectQueryContext::ORDINARY)?
+        .into_object_query(cursor)
 }
 
 /// Whether every numeric comparison of `predicate` compares with a literal:
@@ -1025,6 +1145,28 @@ pub(in crate::oracle::canonical) fn relative_predicate_starts(
         || zone_arrival_width_at(cursor, 0).is_some()
         || same_characteristic_possession_at(cursor, 0).is_some()
         || could_enchant_at(cursor, 0)
+        || keyword_tap_history_at(cursor, 0).is_some()
+}
+
+/// `crewed ANCHOR` / `saddled ANCHOR` at `offset` (CR 702.122b, 702.171c):
+/// the relation of a creature tapped to pay the crew or saddle cost of a
+/// definite anchor. The clause closes with `this turn`, read by the
+/// recognizer. `saddled` without an anchor (`while saddled`) is the
+/// designation, not this relation. Pure lookahead.
+fn keyword_tap_history_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<ObjectRelationKind> {
+    let kind = if word_at(cursor, offset, "crewed") {
+        ObjectRelationKind::CrewedThisTurn
+    } else if word_at(cursor, offset, "saddled") {
+        ObjectRelationKind::SaddledThisTurn
+    } else {
+        return None;
+    };
+    cursor_after(cursor, offset + 1)
+        .is_some_and(|anchor| definite_anchor_starts(&anchor))
+        .then_some(kind)
 }
 
 /// `could enchant` at `offset`: the attachment-legality relation of an Aura
@@ -1065,6 +1207,19 @@ pub(in crate::oracle::canonical) fn recognize_relative_predicate(
                 kind: ObjectRelationKind::CouldEnchant,
                 anchor,
             },
+        )));
+    }
+    if let Some(kind) = keyword_tap_history_at(cursor, 0) {
+        // `target creature that crewed it this turn`, `a creature that
+        // saddled it this turn` (CR 702.122b, 702.171c): the creatures
+        // tapped this turn to pay a crew or saddle cost of the anchor.
+        cursor.enter("selector.relative-clause.keyword-cost-tapped");
+        consume_words(cursor, 1)?;
+        let anchor = recognize_relation_anchor(cursor, true)?;
+        cursor.enter("selector.relative-clause.keyword-cost-tapped.period");
+        cursor.consume_phrase(&["this", "turn"])?;
+        return Ok(ObjectPredicate::Relation(ObjectRelation::Related(
+            RelatedObject { kind, anchor },
         )));
     }
     if word_at(cursor, 0, "convoked") {
@@ -1584,6 +1739,12 @@ pub(in crate::oracle::canonical) enum ObjectRelationKind {
     /// 303.4f): its enchant ability allows the anchor and nothing (such as
     /// protection, CR 702.16c) prevents the attachment.
     CouldEnchant,
+    /// The candidate was tapped this turn to pay the cost of a crew ability
+    /// of the anchor (CR 702.122b, 702.122c).
+    CrewedThisTurn,
+    /// The candidate was tapped this turn to pay the cost of a saddle
+    /// ability of the anchor (CR 702.171c).
+    SaddledThisTurn,
 }
 
 impl ObjectRelationKind {
@@ -1600,6 +1761,8 @@ impl ObjectRelationKind {
             Self::DealtCombatDamageToThisTurn => "dealtCombatDamageToAnchorThisTurn",
             Self::IsAnchor => "isAnchor",
             Self::CouldEnchant => "couldEnchant",
+            Self::CrewedThisTurn => "crewedAnchorThisTurn",
+            Self::SaddledThisTurn => "saddledAnchorThisTurn",
         }
     }
 }
@@ -1625,6 +1788,8 @@ impl RelatedObject {
             | ObjectRelationKind::BlockedByThisTurn
             | ObjectRelationKind::DealtDamageToThisTurn
             | ObjectRelationKind::DealtCombatDamageToThisTurn
+            | ObjectRelationKind::CrewedThisTurn
+            | ObjectRelationKind::SaddledThisTurn
             // The identity of a battlefield permanent; a card in a zone has
             // no identity this relation reads.
             | ObjectRelationKind::IsAnchor => domain == ObjectKind::Permanent,

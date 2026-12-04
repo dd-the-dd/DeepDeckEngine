@@ -1,0 +1,399 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "same-name-search/any-number-never-exiles-a-same-name-battlefield-permanent",
+  "seed": 58,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": [
+        {
+          "id": "targetCard",
+          "kind": "chooseTargets",
+          "minimum": 1,
+          "maximum": 1,
+          "candidates": {
+            "kind": "cards",
+            "zone": {
+              "kind": "anyGraveyard"
+            },
+            "where": {
+              "kind": "not",
+              "operand": {
+                "kind": "and",
+                "operands": [
+                  {
+                    "kind": "typeLineContains",
+                    "value": "Basic"
+                  },
+                  {
+                    "kind": "cardTypeContains",
+                    "value": "Land"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "effects": [
+      {
+        "kind": "chooseCards",
+        "id": "searchedCards",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "from": {
+          "kind": "union",
+          "sets": [
+            {
+              "kind": "cardsInZone",
+              "zone": {
+                "kind": "graveyard",
+                "player": {
+                  "kind": "ownerOf",
+                  "object": {
+                    "kind": "chosenTarget",
+                    "id": "targetCard"
+                  }
+                }
+              },
+              "where": {
+                "kind": "sharesCharacteristic",
+                "object": {
+                  "kind": "chosenTarget",
+                  "id": "targetCard"
+                },
+                "characteristic": "name"
+              }
+            },
+            {
+              "kind": "cardsInZone",
+              "zone": {
+                "kind": "hand",
+                "player": {
+                  "kind": "ownerOf",
+                  "object": {
+                    "kind": "chosenTarget",
+                    "id": "targetCard"
+                  }
+                }
+              },
+              "where": {
+                "kind": "sharesCharacteristic",
+                "object": {
+                  "kind": "chosenTarget",
+                  "id": "targetCard"
+                },
+                "characteristic": "name"
+              }
+            },
+            {
+              "kind": "cardsInZone",
+              "zone": {
+                "kind": "library",
+                "player": {
+                  "kind": "ownerOf",
+                  "object": {
+                    "kind": "chosenTarget",
+                    "id": "targetCard"
+                  }
+                }
+              },
+              "where": {
+                "kind": "sharesCharacteristic",
+                "object": {
+                  "kind": "chosenTarget",
+                  "id": "targetCard"
+                },
+                "characteristic": "name"
+              }
+            }
+          ]
+        },
+        "minimum": 0,
+        "maximum": {
+          "kind": "countObjects",
+          "objects": {
+            "kind": "union",
+            "sets": [
+              {
+                "kind": "cardsInZone",
+                "zone": {
+                  "kind": "graveyard",
+                  "player": {
+                    "kind": "ownerOf",
+                    "object": {
+                      "kind": "chosenTarget",
+                      "id": "targetCard"
+                    }
+                  }
+                },
+                "where": {
+                  "kind": "sharesCharacteristic",
+                  "object": {
+                    "kind": "chosenTarget",
+                    "id": "targetCard"
+                  },
+                  "characteristic": "name"
+                }
+              },
+              {
+                "kind": "cardsInZone",
+                "zone": {
+                  "kind": "hand",
+                  "player": {
+                    "kind": "ownerOf",
+                    "object": {
+                      "kind": "chosenTarget",
+                      "id": "targetCard"
+                    }
+                  }
+                },
+                "where": {
+                  "kind": "sharesCharacteristic",
+                  "object": {
+                    "kind": "chosenTarget",
+                    "id": "targetCard"
+                  },
+                  "characteristic": "name"
+                }
+              },
+              {
+                "kind": "cardsInZone",
+                "zone": {
+                  "kind": "library",
+                  "player": {
+                    "kind": "ownerOf",
+                    "object": {
+                      "kind": "chosenTarget",
+                      "id": "targetCard"
+                    }
+                  }
+                },
+                "where": {
+                  "kind": "sharesCharacteristic",
+                  "object": {
+                    "kind": "chosenTarget",
+                    "id": "targetCard"
+                  },
+                  "characteristic": "name"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "kind": "moveCards",
+        "cards": {
+          "kind": "decisionResult",
+          "decisionId": "searchedCards"
+        },
+        "to": {
+          "kind": "exile",
+          "player": {
+            "kind": "ownerOf",
+            "object": {
+              "kind": "chosenTarget",
+              "id": "targetCard"
+            }
+          },
+          "faceDown": false
+        }
+      },
+      {
+        "kind": "shuffleZone",
+        "zone": {
+          "kind": "library",
+          "player": {
+            "kind": "ownerOf",
+            "object": {
+              "kind": "chosenTarget",
+              "id": "targetCard"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Extraction caster",
+        "life": 20,
+        "manaPool": [
+          "B"
+        ],
+        "hand": [
+          {
+            "id": "surgical-extraction",
+            "name": "Surgical Extraction",
+            "typeLine": "Instant",
+            "manaCost": "{B/P}"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Target owner",
+        "battlefield": [
+          {
+            "id": "battlefield-copy",
+            "name": "Putrid Imp",
+            "typeLine": "Creature — Imp",
+            "manaCost": "{B}",
+            "power": "1",
+            "toughness": "1"
+          }
+        ],
+        "graveyard": [
+          {
+            "id": "target-copy",
+            "name": "Putrid Imp",
+            "typeLine": "Creature — Imp",
+            "manaCost": "{B}",
+            "power": "1",
+            "toughness": "1"
+          },
+          {
+            "id": "graveyard-copy",
+            "name": "Putrid Imp",
+            "typeLine": "Creature — Imp",
+            "manaCost": "{B}",
+            "power": "1",
+            "toughness": "1"
+          }
+        ],
+        "hand": [
+          {
+            "id": "hand-copy",
+            "name": "Putrid Imp",
+            "typeLine": "Creature — Imp",
+            "manaCost": "{B}",
+            "power": "1",
+            "toughness": "1"
+          },
+          {
+            "id": "other-hand",
+            "name": "Dark Ritual",
+            "typeLine": "Instant",
+            "manaCost": "{B}"
+          }
+        ],
+        "library": [
+          {
+            "id": "library-copy",
+            "name": "Putrid Imp",
+            "typeLine": "Creature — Imp",
+            "manaCost": "{B}",
+            "power": "1",
+            "toughness": "1"
+          },
+          {
+            "id": "other-library",
+            "name": "Dark Ritual",
+            "typeLine": "Instant",
+            "manaCost": "{B}"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "surgical-extraction",
+      "declarationDecisions": {
+        "targetCard": [
+          {
+            "card": {
+              "instanceId": "player-1:target-copy:5"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "selectCards",
+      "count": 4,
+      "take": "forward"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "exile",
+      "definitionId": "target-copy",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "exile",
+      "definitionId": "graveyard-copy",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "exile",
+      "definitionId": "hand-copy",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "exile",
+      "definitionId": "library-copy",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "battlefield",
+      "definitionId": "battlefield-copy",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "hand",
+      "definitionId": "other-hand",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "library",
+      "definitionId": "other-library",
+      "equals": true
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "exile",
+      "equals": 4
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

@@ -353,6 +353,103 @@ pub(crate) fn expand_keyword_template_line(
     })
 }
 
+/// The level-up line of a Class (CR 716.2a): `[Cost]: Level N` means
+/// "[Cost]: This Class's level becomes N. Activate only if this Class is
+/// level N-1 and only as a sorcery." The pipeline calls this only for a line
+/// of a Class face that its structural header reader recognized; the costs
+/// are read again by the shared activation-cost sequence, the effect is the
+/// ordinary `setClassLevel` action and the restriction is the conjunction of
+/// the sorcery timing and the `classLevelIs` atom of the condition language.
+/// A cost the activation schema cannot represent fails at its own state.
+pub(crate) fn compile_class_level_up_line(
+    input: &AbilityInput<'_>,
+    level: i64,
+) -> CanonicalParseOutcome {
+    match lower_class_level_up(input, level) {
+        Ok((rule, trace)) => CanonicalParseOutcome::Parsed {
+            draft: draft(
+                rule,
+                &[
+                    "Recognize the Class level header of a Class face (CR 716.2a)",
+                    "Read its cost with the shared activation-cost sequence",
+                    "Set the Class level with the ordinary setClassLevel action",
+                    "Restrict activation to sorcery timing at level N-1 (CR 716.2a)",
+                    &trace,
+                ],
+            ),
+            recognizer: RecognizerProvenance::Native,
+        },
+        Err(failure) => CanonicalParseOutcome::Failed {
+            failure,
+            recognizer: RecognizerProvenance::Native,
+        },
+    }
+}
+
+fn lower_class_level_up(
+    input: &AbilityInput<'_>,
+    level: i64,
+) -> Result<(Value, String), MachineFailure> {
+    let mut cursor = OracleTokenCursor::new("class-level-up", input.tokens);
+    cursor.enter("class.level-up.costs");
+    let costs = recognize_named_activation_cost_sequence(&mut cursor, input.name_links)?;
+    cursor.enter("class.level-up.separator");
+    cursor.consume(":")?;
+    cursor.enter("class.level-up.keyword");
+    cursor.consume("level")?;
+    cursor.enter("class.level-up.level");
+    let printed = cursor.consume_type("quantity")?.raw.parse::<i64>().ok();
+    cursor.require(
+        printed == Some(level) && level >= 2,
+        "the announced Class level (2 or greater)",
+    )?;
+    cursor.enter("class.level-up.complete");
+    cursor.finish()?;
+    // The source of a level-up is the Class permanent itself.
+    cursor.enter("class.level-up.source-zone");
+    let zones = costs.source_zone_requirements();
+    cursor.require(
+        !zones.hand && !zones.graveyard,
+        "costs paid by a Class on the battlefield",
+    )?;
+    let lowered = costs
+        .costs
+        .iter()
+        .flat_map(lower_local_activation_costs)
+        .collect::<Vec<_>>();
+    let decisions = lower_activation_cost_decisions(&costs);
+    let mut rule = json!({
+        "kind": "activatedAbility",
+        "source": self_ref(),
+        "costs": lowered,
+        "effects": [{
+            "kind": "setClassLevel",
+            "object": self_ref(),
+            "value": level,
+        }],
+        "activationCondition": {
+            "kind": "and",
+            "operands": [
+                { "kind": "sorceryTiming" },
+                { "kind": "classLevelIs", "object": self_ref(), "value": level - 1 },
+            ],
+        },
+    });
+    if !decisions.is_empty() {
+        rule["declaration"] = json!({
+            "kind": "castingDeclaration",
+            "decisions": decisions,
+        });
+    }
+    let trace = cursor
+        .transitions()
+        .iter()
+        .map(|transition| transition.state)
+        .collect::<Vec<_>>()
+        .join(" -> ");
+    Ok((rule, trace))
+}
+
 /// The playable rules of one parsed ability rule: the rule itself, or every
 /// rule of a keyword expansion with the keyword's provenance attached.
 pub(crate) fn keyword_expansion_rules(rule: &Value) -> Vec<Value> {

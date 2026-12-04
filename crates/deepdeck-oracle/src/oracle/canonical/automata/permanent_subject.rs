@@ -463,7 +463,7 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
             | super::SingularPlayerAction::ReferencedCards { .. } => Local(None),
             // A hand action changes no permanent: the subject antecedent stays.
             super::SingularPlayerAction::Hand(_)
-            | super::SingularPlayerAction::ExtraTurn
+            | super::SingularPlayerAction::ExtraTurn(_)
             | super::SingularPlayerAction::Designation(_)
             | super::SingularPlayerAction::Skip(_)
             | super::SingularPlayerAction::Prohibition(_)
@@ -1091,6 +1091,10 @@ fn permanent_subject_environment(
     environment.objects = installed.objects;
     environment.declared_objects = installed.declared_objects;
     environment.chosen_objects = installed.chosen_objects;
+    // The declared source of the latest damage action is the fallback
+    // antecedent of a bare pronoun (`resolve_pronoun_antecedent`) for every
+    // permanent operand, not only for the sacrifice reader.
+    environment.declared_damage_source = installed.declared_damage_source;
     // The selector the program parent published for the same antecedent
     // (a moved permanent retyped from the object it was, CR 400.7) when
     // the context carries none; a different antecedent is never borrowed.
@@ -1764,18 +1768,21 @@ pub(in crate::oracle::canonical) fn recognize_contextual_permanent_operand(
     // source-only definite reading of the permanent operand below keeps its
     // own contract (`the permanent` of a keyword's reminder text).
     if super::plain_definite_object_anaphor_starts(cursor)
-        && !cursor.peek_ahead(2).is_some_and(|raw| {
-            ["card", "cards", "spell", "spells", "type", "types"]
-                .iter()
-                .any(|noun| raw.eq_ignore_ascii_case(noun))
-        })
+        && !super::definite_noun_phrase_continues_at(cursor, 2)
     {
         let environment = permanent_subject_environment(cursor, context);
         let mut trial = cursor.clone();
-        if let Ok(reference) = super::recognize_definite_object_reference(&mut trial, &environment)
-        {
-            *cursor = trial;
-            return Ok(PermanentOperandNode::BoundReference(reference));
+        match super::recognize_definite_object_reference(&mut trial, &environment) {
+            Ok(reference) => {
+                *cursor = trial;
+                return Ok(PermanentOperandNode::BoundReference(reference));
+            }
+            // The antecedent exists but this operand cannot act on it: the
+            // refusal is committed, never replaced by the source reading.
+            Err(failure) if super::definite_object_antecedent_exists(cursor, &environment) => {
+                return Err(failure);
+            }
+            Err(_) => {}
         }
     }
     // `those creatures`, `they`, `each of them`, `that token`: the object set

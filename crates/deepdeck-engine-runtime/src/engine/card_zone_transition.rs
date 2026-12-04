@@ -34,6 +34,8 @@ pub(super) fn node_requires_checkpoint(value: &serde_json::Value) -> bool {
                 | "counterSpell"
                 | "counterStackObject"
                 | "counterOpponentStackObjects"
+                | "counterStackObjects"
+                | "exileStackObjects"
                 | "suspendStackItem"
                 | "returnToOwnersHand"
                 | "exileFromTopUntil"

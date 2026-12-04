@@ -970,10 +970,16 @@ fn lower_local_effect_sequence_with_collections(
                         effects.extend(payment);
                         continue;
                     }
-                    // CR 500.7: the acting player takes the next turn.
-                    SingularPlayerAction::ExtraTurn => {
+                    // CR 500.7: the acting player takes the next turn; N
+                    // extra turns are N grants (each added turn is the next
+                    // one, so identical grants need no order).
+                    SingularPlayerAction::ExtraTurn(count) => {
                         cursor.enter("lower.player-action.extra-turn");
-                        effects.push(json!({"kind": "grantExtraTurn", "player": lowered.player}));
+                        for _ in 0..count.0 {
+                            effects.push(
+                                json!({"kind": "grantExtraTurn", "player": lowered.player.clone()}),
+                            );
+                        }
                         continue;
                     }
                     // CR 114.1: the acting player gets the rule object.
@@ -1477,7 +1483,12 @@ fn lower_local_effect_sequence_with_collections(
                         cursor.fail("one stack-object target slot for the counter action"),
                     ));
                 };
-                let (target_id, candidates, action) = lower_counter_action(slot, false);
+                let Some((target_id, candidates, action)) = lower_counter_action(slot, false)
+                else {
+                    return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                        cursor.fail("a counter target slot the stack-object IR represents"),
+                    ));
+                };
                 if decisions
                     .iter()
                     .any(|decision| decision["id"].as_str() == Some(target_id))
@@ -1567,12 +1578,34 @@ fn lower_local_effect_sequence_with_collections(
                     &mut decisions,
                     &mut target_bindings,
                 )?;
+                // CR 609.3: an effect removes as many counters as it can
+                // from any object; a stated amount other than a literal is
+                // the shared numeric lowering (`twice X`).
+                let amount = match &node.count {
+                    NumericExpression::Atom(NumericAtom::Integer(_))
+                    | NumericExpression::CountersOnRecipient { .. } => None,
+                    count => Some(lower_sequence_bound_amount(
+                        cursor,
+                        count,
+                        sequence,
+                        &target_bindings,
+                        context,
+                    )?),
+                };
                 for object in objects {
-                    let removal = lower_counter_removal(object, node).ok_or_else(|| {
-                        EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(
-                            "a literal counter removal from the ability's own object (the runtime removes counters only from its source)",
-                        ))
-                    })?;
+                    let removal = lower_counter_removal(object.clone(), node)
+                        .or_else(|| {
+                            super::permanent_subject::lower_effect_counter_removal(
+                                object,
+                                node,
+                                amount.as_ref(),
+                            )
+                        })
+                        .ok_or_else(|| {
+                            EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(
+                                "a counter removal from the source, a declared or bound object, or each member of a permanent query",
+                            ))
+                        })?;
                     effects.push(removal);
                 }
             }
@@ -1595,10 +1628,30 @@ fn lower_local_effect_sequence_with_collections(
                         cursor.fail("one object the counters are moved from"),
                     ));
                 };
+                // CR 122.5: one counter moved from a declared or bound
+                // object is removed or not; a larger count moved from
+                // another object than the source would put more counters
+                // than it removed, so it stays refused.
+                let single_counter = matches!(
+                    node.removal.count,
+                    NumericExpression::Atom(NumericAtom::Integer(1))
+                );
                 let mut removal = lower_counter_removal(source.clone(), &node.removal)
+                    .or_else(|| {
+                        single_counter
+                            .then(|| {
+                                super::permanent_subject::lower_effect_counter_removal(
+                                    source.clone(),
+                                    &node.removal,
+                                    None,
+                                )
+                            })
+                            .flatten()
+                            .filter(|removal| removal["permanent"]["kind"] != "eachPermanent")
+                    })
                     .ok_or_else(|| {
                         EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(
-                            "a literal counter removal from the ability's own object (the runtime removes counters only from its source)",
+                            "one counter moved from a declared or bound object, or a literal number from the ability's own object",
                         ))
                     })?;
                 let binding = action_result_binding(effect_index);
@@ -1674,14 +1727,12 @@ fn lower_local_effect_sequence_with_collections(
                 // object, so it is bound per lowered recipient below.
                 let recipient_count = match &node.count {
                     NumericExpression::CountersOnRecipient { counter } => {
+                        // A collection's members are each counted on their
+                        // own before any counter is put (`double the number
+                        // of +1/+1 counters on each creature you control`):
+                        // the runtime reads the member count of a count whose
+                        // object is the placement's own collection.
                         cursor.enter("lower.double-counters.recipient");
-                        if matches!(node.permanent, PermanentOperandNode::Collection { .. }) {
-                            return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
-                                cursor.fail(
-                                    "one doubled permanent; a per-member counter count over a collection has no runtime binding",
-                                ),
-                            ));
-                        }
                         Some(counter.as_str())
                     }
                     _ => None,
@@ -1805,10 +1856,11 @@ fn lower_local_effect_sequence_with_collections(
                 // this program already binds (CR 108.3, 109.4).
                 SearchedPlayer::Bound(subject) => {
                     cursor.enter("lower.library-search.bound-holder");
+                    // `its owner's library` may name a declared card target.
                     let holder = lower_bound_player_subject(
                         cursor,
                         subject,
-                        &target_bindings,
+                        &[target_bindings.as_slice(), card_target_bindings.as_slice()].concat(),
                         &declared_player_targets,
                     )?;
                     let lowered = lower_controller_search_of_holder(cursor, search, holder)?;
@@ -2406,7 +2458,11 @@ fn lower_local_effect_sequence_with_collections(
                 };
                 // The stack-object target slot (id and candidates) is the one
                 // the counter action declares; only the action differs.
-                let (target_id, mut candidates, _) = lower_counter_action(slot, false);
+                let Some((target_id, mut candidates, _)) = lower_counter_action(slot, false) else {
+                    return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                        cursor.fail("a copy target slot the stack-object IR represents"),
+                    ));
+                };
                 if let Some(scope) = copy.controller {
                     candidates["controller"] = lower_object_controller_scope(scope);
                 }
@@ -3823,7 +3879,12 @@ fn lower_local_effect_sequence_with_collections(
         },
     )?;
     action_starts.push((effects.len(), decisions.len()));
-    let result_object_plans = plan_action_result_objects(sequence, &action_starts, &mut effects);
+    let result_object_plans = plan_action_result_objects(
+        sequence,
+        &action_starts,
+        &card_target_bindings,
+        &mut effects,
+    );
     install_action_result_bindings(cursor, sequence, &action_starts, &mut effects)?;
     install_action_result_quantities(
         cursor,
@@ -3849,6 +3910,8 @@ fn lower_local_effect_sequence_with_collections(
     apply_delayed_frames(
         cursor,
         &sequence.delayed,
+        &sequence.conditionals,
+        &mut conditional_scopes.conditions,
         &target_bindings,
         &inherited_bindings,
         &mut action_starts,
@@ -4258,9 +4321,11 @@ impl ConditionalScopes {
             let (then_from, _) = action_starts[conditional.then_first];
             let (then_to, _) = action_starts[conditional.then_end];
             let (else_to, decisions_to) = action_starts[conditional.end()];
-            let condition = self.conditions[index]
-                .take()
-                .expect("every conditional is lowered at its first action");
+            // The intervening `if` of a delayed trigger moved onto that
+            // trigger (CR 603.4); it wraps no immediate action.
+            let Some(condition) = self.conditions[index].take() else {
+                continue;
+            };
             let (then, otherwise) = if conditional.replaced_first().is_some() {
                 // `instead`: the replaced sentence is the other branch.
                 let then = effects.drain(then_from..then_to).collect::<Vec<_>>();
@@ -4837,20 +4902,20 @@ fn apply_where_x_bindings(
             .iter()
             .any(references_x_value);
         cursor.enter("lower.where-x.definition");
+        // `... as you cast this spell` (CR 601.2b-d, 602.2b): the definition
+        // is read when the declarations are announced, never on resolution.
+        let announced = binding.expression.announced_value();
+        let definition = announced.unwrap_or(&binding.expression);
         // A property of a declared target reads the slot that declared it
         // (its last known information once it left, CR 608.2h).
-        let plain = lower_numeric_expression(&binding.expression);
-        let reads_target = plain.is_none() && binding.expression.requires_target_binding();
+        let plain = lower_numeric_expression(definition);
+        let reads_target = plain.is_none() && definition.requires_target_binding();
         // A countered spell leaves the stack (CR 701.6a): a definition that
         // reads nothing but declared targets is read before the counter,
         // while the spell is still there.
         let read_before_counter = reads_target
             .then(|| {
-                where_x_declaration::target_read_position(
-                    &binding.expression,
-                    &counter_slots,
-                    action_starts,
-                )
+                where_x_declaration::target_read_position(definition, &counter_slots, action_starts)
             })
             .flatten();
         let read_slots = if read_before_counter.is_some() {
@@ -4861,9 +4926,7 @@ fn apply_where_x_bindings(
         let value = plain
             .or_else(|| {
                 reads_target
-                    .then(|| {
-                        lower_numeric_expression_for_targets(&binding.expression, read_slots).ok()
-                    })
+                    .then(|| lower_numeric_expression_for_targets(definition, read_slots).ok())
                     .flatten()
             })
             .ok_or_else(|| {
@@ -4922,6 +4985,13 @@ fn apply_where_x_bindings(
             uses > 0 || declares_x,
             "an action or a target declaration in this sentence whose quantity is X",
         )?;
+        if announced.is_some() {
+            cursor.enter("lower.where-x.announced");
+            cursor.require(
+                declares_x && uses == 0,
+                "an X locked at announcement that only the declarations announced with it read (CR 601.2b-d, 602.2b)",
+            )?;
+        }
         if uses > 0 {
             let position =
                 read_before_counter.map_or(effect_from, |position| position.min(effect_from));
@@ -5189,6 +5259,14 @@ fn lower_unless_cost(
                     "a typed generic/X mana amount; colored variable payments need a wider cost program",
                 ))
             });
+    }
+    if let ResolutionCostNode::ScaledMana { base, per, count } = cost {
+        cursor.enter("lower.unless.cost.scaled-mana");
+        return lower_scaled_mana_payment(base.as_ref(), per, count).ok_or_else(|| {
+            EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                cursor.fail("a scaled mana amount the shared numeric lowering represents"),
+            )
+        });
     }
     let parts = match cost {
         ResolutionCostNode::Sequence(parts) => parts.as_slice(),

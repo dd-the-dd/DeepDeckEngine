@@ -100,7 +100,7 @@ pub(super) fn functions_only_off_battlefield(rule: &Value) -> bool {
 /// matcher its battlefield observers use. One list serves both zones: they
 /// share every publication site. The parser mirrors it
 /// (`trigger_program::CARD_ZONE_OBSERVED_EVENT_KINDS`).
-const CARD_ZONE_OBSERVED_EVENT_KINDS: [&str; 24] = [
+pub(super) const CARD_ZONE_OBSERVED_EVENT_KINDS: [&str; 24] = [
     "stepBegan",
     "cardDrawn",
     "lifeGained",

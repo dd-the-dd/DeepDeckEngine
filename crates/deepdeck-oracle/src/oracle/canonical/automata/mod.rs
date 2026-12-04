@@ -133,6 +133,7 @@ mod inline_choice;
 mod investigate;
 mod keyword;
 mod keyword_action;
+mod keyword_action_payment;
 mod keyword_action_reminder;
 mod keyword_grant;
 mod keyword_template;
@@ -226,7 +227,6 @@ mod retarget_action;
 mod riot;
 mod sacrifice_event;
 mod saga;
-mod same_name_search;
 mod scoped_mana;
 mod scoped_object_query;
 mod scry;
@@ -258,6 +258,7 @@ mod static_granted_activation;
 mod static_keyword_grant;
 mod static_player_predicate;
 mod static_spell_reduction;
+mod superlative_tie;
 mod surveil;
 mod suspend;
 mod target_card_zone_change;
@@ -421,6 +422,7 @@ pub(super) use hand_disruption::*;
 pub(super) use investigate::*;
 pub(super) use keyword::*;
 pub(super) use keyword_action::*;
+pub(super) use keyword_action_payment::*;
 pub(super) use keyword_action_reminder::*;
 pub(super) use keyword_grant::*;
 pub(super) use keyword_template::*;
@@ -512,7 +514,6 @@ pub(super) use retarget_action::*;
 pub(super) use riot::*;
 pub(super) use sacrifice_event::*;
 pub(super) use saga::*;
-pub(super) use same_name_search::*;
 pub(super) use scoped_mana::*;
 pub(super) use scoped_object_query::*;
 pub(super) use scry::*;
@@ -1639,6 +1640,14 @@ pub(super) enum StackItemPredicate {
     /// `that targets you or a creature you control` (CR 115.1): one of the
     /// stack object's targets is a listed player or permanent.
     Targets(TargetedObjects),
+    /// `you control`, `you don't control`, `an opponent controls` after a
+    /// stack item (CR 110.2, 113.8): the stack object's controller relative
+    /// to the ability controller, read by the shared player-relation reader.
+    Controller(ObjectControllerScope),
+    /// `from an artifact source` (CR 113.7): the characteristics of the
+    /// object that generated the ability (a spell is its own source), read
+    /// on the live permanent or its last known information (CR 113.7a).
+    Source(Box<ObjectPredicate>),
     Intersection(Vec<StackItemPredicate>),
     Union(Vec<StackItemPredicate>),
 }
@@ -2221,6 +2230,11 @@ pub(super) struct LibrarySearchEffectNode {
     /// postposed definition read right after the counted phrase it defines
     /// (CR 107.3). The sentence parent takes it and owns its scope.
     pub where_x: Option<NumericExpression>,
+    /// `for all cards ...` (CR 701.23b): the count is unbounded, and every
+    /// matching card of a searched public zone (a graveyard) is found; only
+    /// a hidden zone's matches may stay unfound. `false` for every other
+    /// quantity (`any number of`, `up to N`, a literal).
+    pub exhaustive: bool,
     pub destination: SearchDestination,
     pub reveal: bool,
     pub shuffle_order: SearchShuffleOrder,
@@ -2782,6 +2796,7 @@ pub(super) use game_state_condition::*;
 pub(super) use player_condition::*;
 pub(super) use sentence_condition::*;
 pub(super) use static_condition::*;
+pub(super) use superlative_tie::*;
 pub(super) use trigger_envelope::*;
 pub(super) use trigger_guard::*;
 pub(super) use trigger_program::*;

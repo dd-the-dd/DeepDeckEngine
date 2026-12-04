@@ -96,10 +96,13 @@ pub(in crate::oracle::canonical) fn claims_promoted_stack_item_counter_family(
         && tokens.last().is_some_and(|token| token.raw == ".")
 }
 
+/// The stack-object filter of `predicate`, `None` when a member has no IR
+/// representation. Callers refuse that slot explicitly instead of emitting a
+/// sentinel the runtime would have to reject.
 pub(in crate::oracle::canonical) fn lower_stack_item_filter(
     predicate: &StackItemPredicate,
-) -> Value {
-    match predicate {
+) -> Option<Value> {
+    Some(match predicate {
         StackItemPredicate::Ability(StackAbilityKind::Activated) => {
             json!({ "kind": "isActivatedAbility" })
         }
@@ -109,23 +112,70 @@ pub(in crate::oracle::canonical) fn lower_stack_item_filter(
         StackItemPredicate::Spell => json!({ "kind": "isSpell" }),
         StackItemPredicate::Colorless => json!({ "kind": "isColorless" }),
         StackItemPredicate::Targets(targeted) => lower_targets_relation(targeted),
-        StackItemPredicate::Intersection(operands) => {
-            and(operands.iter().map(lower_stack_item_filter).collect())
-        }
-        StackItemPredicate::Union(operands) => {
-            or(operands.iter().map(lower_stack_item_filter).collect())
-        }
-    }
+        // CR 110.2, 113.8: the stack object's controller, a role relative to
+        // the ability controller. An event player or a named player has no
+        // stack-filter binding, so the slot is refused.
+        StackItemPredicate::Controller(scope) => json!({
+            "kind": "controlledBy",
+            "controller": match scope {
+                ObjectControllerScope::AbilityController => "abilityController",
+                ObjectControllerScope::NotAbilityController => "notAbilityController",
+                ObjectControllerScope::OpponentOfAbilityController => "opponentOfAbilityController",
+                ObjectControllerScope::EventPlayer | ObjectControllerScope::Player(_) => {
+                    return None;
+                }
+            },
+        }),
+        // CR 113.7, 113.7a: the characteristics of the stack object's source.
+        StackItemPredicate::Source(predicate) => json!({
+            "kind": "sourceMatches",
+            "where": lower_permanent_object_predicate(predicate),
+        }),
+        StackItemPredicate::Intersection(operands) => and(operands
+            .iter()
+            .map(lower_stack_item_filter)
+            .collect::<Option<Vec<_>>>()?),
+        StackItemPredicate::Union(operands) => or(operands
+            .iter()
+            .map(lower_stack_item_filter)
+            .collect::<Option<Vec<_>>>()?),
+    })
 }
 
 /// One counter action and its single stack-object target declaration:
 /// `(target id, candidates, action)`. Shared by the compact counter family
-/// and the ordinary effect-sequence lowering.
+/// and the ordinary effect-sequence lowering. `None` refuses a slot the IR
+/// cannot represent: a stack filter without a binding, or a counter-and-exile
+/// of several targets (the collective action has no exile replacement, and
+/// the scalar action would counter only one of them).
 pub(in crate::oracle::canonical) fn lower_counter_action(
     slot: &TargetSlot,
     exile_instead: bool,
-) -> (&'static str, Value, Value) {
-    match &slot.selector {
+) -> Option<(&'static str, Value, Value)> {
+    if slot.cardinality.maximum > 1 && exile_instead {
+        return None;
+    }
+    let (target_id, candidates, action) = lower_scalar_counter_action(slot, exile_instead)?;
+    // `counter up to two target spells` (CR 701.6a): every declared member
+    // still on the stack is countered.
+    if slot.cardinality.maximum > 1 {
+        return Some((
+            target_id,
+            candidates,
+            json!({
+                "kind": "counterStackObjects",
+                "objects": {"kind": "chosenTargets", "id": target_id},
+            }),
+        ));
+    }
+    Some((target_id, candidates, action))
+}
+
+fn lower_scalar_counter_action(
+    slot: &TargetSlot,
+    exile_instead: bool,
+) -> Option<(&'static str, Value, Value)> {
+    Some(match &slot.selector {
         TargetSelector::Object(predicate) => {
             let candidates = lower_spell_target_candidates(predicate, None);
             let mut counter = json!({
@@ -155,7 +205,7 @@ pub(in crate::oracle::canonical) fn lower_counter_action(
             "targetStackObject",
             json!({
                 "kind": "stackItems",
-                "where": lower_stack_item_filter(predicate),
+                "where": lower_stack_item_filter(predicate)?,
             }),
             json!({
                 "kind": "counterStackObject",
@@ -165,27 +215,27 @@ pub(in crate::oracle::canonical) fn lower_counter_action(
         TargetSelector::Any | TargetSelector::Union(_) | TargetSelector::Player(_) => {
             unreachable!("counter automaton validates a stack-domain selector")
         }
-    }
+    })
 }
 
 pub(in crate::oracle::canonical) fn lower_counter_effect(
     effect: &CounterEffectNode,
     transitions: &[MachineTransition],
     exile_instead: bool,
-) -> CanonicalRuleDraft {
+) -> Option<CanonicalRuleDraft> {
     let slot = effect
         .target
         .slots
         .first()
         .expect("counter automaton validates one target slot");
-    let (target_id, candidates, effect) = lower_counter_action(slot, exile_instead);
+    let (target_id, candidates, effect) = lower_counter_action(slot, exile_instead)?;
     let trace = transitions
         .iter()
         .map(|transition| transition.state)
         .collect::<Vec<_>>()
         .join(" -> ");
 
-    draft(
+    Some(draft(
         json!({
             "kind": "spellAbility",
             "source": self_ref(),
@@ -206,7 +256,7 @@ pub(in crate::oracle::canonical) fn lower_counter_effect(
             "Lower to one chooseTargets decision and one atomic counter primitive",
             &trace,
         ],
-    )
+    ))
 }
 
 pub(in crate::oracle::canonical) fn parse_promoted_simple_counter(
@@ -237,11 +287,9 @@ pub(in crate::oracle::canonical) fn parse_promoted_counter_replacement(
         }),
         "a spell target for the `that spell` antecedent",
     )?;
-    Ok(lower_counter_effect(
-        &sequence.counter,
-        cursor.transitions(),
-        true,
-    ))
+    cursor.enter("lower.counter.target");
+    lower_counter_effect(&sequence.counter, cursor.transitions(), true)
+        .ok_or_else(|| cursor.fail("one spell target the counter-and-exile action represents"))
 }
 
 /// Claims the promoted numeric selector family at its explicit boundary.
@@ -312,5 +360,7 @@ fn parse_promoted_counter(
         sequence.connectors.is_empty(),
         "a single effect without a sequence connector",
     )?;
-    Ok(lower_counter_effect(effect, cursor.transitions(), false))
+    cursor.enter("lower.counter.target");
+    lower_counter_effect(effect, cursor.transitions(), false)
+        .ok_or_else(|| cursor.fail("a counter target slot the stack-object IR represents"))
 }

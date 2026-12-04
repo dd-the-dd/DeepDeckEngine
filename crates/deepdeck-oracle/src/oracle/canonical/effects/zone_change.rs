@@ -171,6 +171,26 @@ pub(in crate::oracle::canonical) fn lower_targeted_zone_change_node(
             || effect.regeneration == ZoneChangeRegenerationPolicy::Allowed,
         "a regeneration prohibition only on a destroy action",
     )?;
+    // `exile target spell`: the declared spells leave the stack for exile
+    // (CR 406.2); the battlefield exile action never reads a stack object.
+    if effect.action == ZoneChangeAction::Exile
+        && !effect.target.slots.is_empty()
+        && effect
+            .target
+            .slots
+            .iter()
+            .all(|slot| crate::oracle::canonical::automata::exiled_spell_selector(&slot.selector))
+    {
+        cursor.enter("lower.zone-change.exiled-spell");
+        cursor.require(
+            effect.until.is_none(),
+            "an exiled spell without an `until` duration",
+        )?;
+        return Ok(json!({
+            "kind": "exileStackObjects",
+            "objects": target,
+        }));
+    }
     let mut operation = lower_targeted_zone_change_effect(effect.action, target);
     if let Some(until) = effect.until {
         cursor.enter("lower.zone-change.until");

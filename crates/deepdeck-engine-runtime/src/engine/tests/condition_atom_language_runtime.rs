@@ -444,8 +444,8 @@ fn a_departed_target_is_read_on_the_type_line_its_departure_recorded() {
         !event_history::departed_object_condition_supported(&json!({
             "kind": "departedObjectMatches",
             "object": { "kind": "chosenTarget", "id": "target-0" },
-            "where": { "kind": "colorContains", "value": "Blue" },
+            "where": { "kind": "hasKeyword", "keyword": "flying" },
         })),
-        "a color is not recorded by a departure"
+        "a keyword is not recorded by a departure"
     );
 }

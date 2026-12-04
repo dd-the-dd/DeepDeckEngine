@@ -938,6 +938,7 @@ impl GameEngine {
                 .map(ToOwned::to_owned),
         );
         base_components.extend(caller_increases);
+        base_components.extend(Self::cast_frame_cost_increases(decisions));
 
         // CR 601.2f: base or alternative plus increases, then reductions
         // (colored first, CR 118.7b-c spilling into generic), then floors;
@@ -1050,11 +1051,26 @@ pub(super) fn modify_activation_cost_supported(modifier: &Value) -> bool {
         cost.as_str()
             .is_some_and(|cost| parse_mana_requirement(cost).is_some())
     });
+    activation_population_supported(abilities)
+        && matches!(
+            (reduction, increase),
+            (Some(true), None) | (None, Some(true))
+        )
+        && modifier.get("minimumOneMana").is_none_or(Value::is_boolean)
+        && (modifier.get("minimumOneMana").is_none() || reduction == Some(true))
+        && modifier.get("condition").is_none_or(condition_supported)
+}
+
+/// An activated-ability population a static modifier names: its class,
+/// activators, sources and targeted object, without mana abilities (they
+/// are activated while paying and keep their printed costs there).
+pub(super) fn activation_population_supported(abilities: &Value) -> bool {
     abilities.is_object()
-        && matches!((reduction, increase), (Some(true), None) | (None, Some(true)))
-        && abilities
-            .get("class")
-            .is_none_or(|class| class.as_str().is_some_and(|class| ACTIVATION_CLASSES.contains(&class)))
+        && abilities.get("class").is_none_or(|class| {
+            class
+                .as_str()
+                .is_some_and(|class| ACTIVATION_CLASSES.contains(&class))
+        })
         && abilities
             .get("activators")
             .is_none_or(player_reference_supported)
@@ -1064,12 +1080,7 @@ pub(super) fn modify_activation_cost_supported(modifier: &Value) -> bool {
         && abilities
             .get("target")
             .is_none_or(static_object_selector_supported)
-        // Mana abilities are activated while paying and keep their printed
-        // costs there; a population including them is not represented.
         && abilities["excludesManaAbilities"].as_bool() == Some(true)
-        && modifier.get("minimumOneMana").is_none_or(Value::is_boolean)
-        && (modifier.get("minimumOneMana").is_none() || reduction == Some(true))
-        && modifier.get("condition").is_none_or(condition_supported)
 }
 
 /// The mana value of cost components, counting each non-generic symbol once.
@@ -1082,7 +1093,7 @@ fn components_mana_value(costs: &[String]) -> i32 {
 }
 
 impl GameEngine {
-    fn activation_population_matches(
+    pub(super) fn activation_population_matches(
         &self,
         source: &CardInstance,
         abilities: &Value,

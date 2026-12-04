@@ -97,6 +97,28 @@ pub(super) fn numeric_quantity_supported(expression: &Value) -> Option<bool> {
     Some(supported)
 }
 
+/// The largest bound of a `randomInteger` range (the Oracle grammar's
+/// `RANDOM_INTEGER_MAXIMUM`): a larger bound is refused, not drawn.
+const RANDOM_INTEGER_MAXIMUM: i32 = 1000;
+
+/// `{ kind: randomInteger, minimum, maximum }`: `a number from A to B chosen
+/// at random`, drawn when a `bind` records it. It is no numeric expression
+/// of the shared evaluator (`numeric_quantity_supported` refuses it): the
+/// draw mutates the seeded generator, so only the binding instruction reads
+/// it, once, and every later reader reads the bound value.
+pub(super) fn random_integer_supported(expression: &Value) -> bool {
+    value_kind(expression) == Some("randomInteger")
+        && match (
+            integer_value(&expression["minimum"]),
+            integer_value(&expression["maximum"]),
+        ) {
+            (Some(minimum), Some(maximum)) => {
+                0 <= minimum && minimum <= maximum && maximum <= RANDOM_INTEGER_MAXIMUM
+            }
+            _ => false,
+        }
+}
+
 /// The kinds that read a resolving object, a binding or a source: no
 /// controller-relative value exists without them.
 fn object_relative_quantity(kind: Option<&str>) -> bool {
@@ -151,6 +173,24 @@ pub(super) fn cost_mana_value_binding(
 }
 
 impl GameEngine {
+    /// One integer drawn uniformly from the inclusive range of a
+    /// `randomInteger` expression with the engine's seeded generator, the
+    /// source of shuffles, dice and random selections: a replay from the
+    /// same seed and decisions draws the same value. No roll event is
+    /// published (CR 706.1 does not apply: no die is rolled).
+    pub(super) fn draw_random_integer(&mut self, expression: &Value) -> Result<i32, EngineError> {
+        if !random_integer_supported(expression) {
+            return Err(EngineError::new(
+                "a random integer range from a non-negative minimum up to a maximum no greater than 1000",
+            ));
+        }
+        let minimum = integer_value(&expression["minimum"])
+            .ok_or_else(|| EngineError::new("a random integer minimum"))?;
+        let maximum = integer_value(&expression["maximum"])
+            .ok_or_else(|| EngineError::new("a random integer maximum"))?;
+        Ok(rand::Rng::gen_range(&mut self.rng, minimum..=maximum))
+    }
+
     /// The cards of the collection's zone for `player_id`, or for every
     /// player still in the game with `allPlayers`, that satisfy `where`.
     fn zone_collection_cards(

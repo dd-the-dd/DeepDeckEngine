@@ -9,7 +9,8 @@
 //!               [WhereX] "."
 //! Attackers  := shared object query of creatures without a controller
 //!               relation (`creatures`, `nonblack creatures`)
-//! Protected  := "you" ["or" "planeswalkers" "you" "control"]
+//! Protected  := "you" ["or" ObjectQuery]   (the shared object query:
+//!               exactly `planeswalkers you control`)
 //! Amount     := "{N}" | "{X}"
 //! PerAttacker := "for" "each" ("creature" "they" "control" "that's"
 //!                "attacking" Protected-player | "of" "those" "creatures")
@@ -21,10 +22,10 @@
 //! typed slots; the amount is the shared numeric expression.
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
-    LocalPlayerReference, NumericAtom, NumericExpression, ObjectCardType, ObjectKind,
-    ObjectPredicate, StaticConditionContext, StaticConditionNode, recognize_object_query,
-    recognize_player_reference, recognize_static_condition, recognize_where_x_definition,
-    where_x_definition_starts,
+    LocalPlayerReference, NumericAtom, NumericExpression, ObjectCardType, ObjectControllerScope,
+    ObjectKind, ObjectPredicate, StaticConditionContext, StaticConditionNode,
+    recognize_object_query, recognize_player_reference, recognize_static_condition,
+    recognize_where_x_definition, where_x_definition_starts,
 };
 use crate::oracle::canonical::automata::{VerbForm, VerbLemma, is_verb_form};
 
@@ -214,8 +215,19 @@ pub(in crate::oracle::canonical) fn recognize_attack_tax_modifier(
             }
             AttackTaxState::ProtectedPlaneswalkers => {
                 if word_is(cursor, 0, "or") {
+                    // `or planeswalkers you control`: the shared object query,
+                    // which must name exactly the protected player's
+                    // planeswalkers (CR 508.1d).
                     cursor.enter("modifier.attack-tax.protected-planeswalkers");
-                    cursor.consume_phrase(&["or", "planeswalkers", "you", "control"])?;
+                    cursor.consume("or")?;
+                    let query = recognize_object_query(cursor)?;
+                    cursor.enter("modifier.attack-tax.protected-planeswalkers");
+                    cursor.require(
+                        query.predicate == ObjectPredicate::CardType(ObjectCardType::Planeswalker)
+                            && query.controller == Some(ObjectControllerScope::AbilityController)
+                            && !query.exclude_source,
+                        "the planeswalkers the protected player controls",
+                    )?;
                     protects_planeswalkers = true;
                 }
                 AttackTaxState::Exception

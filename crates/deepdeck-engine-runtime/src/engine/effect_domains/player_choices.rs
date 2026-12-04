@@ -179,13 +179,6 @@ impl GameEngine {
         if total == current {
             return Ok(true);
         }
-        let locked = self.state.rule_modifiers.iter().any(|modifier| {
-            value_kind(modifier) == Some("lifeTotalCannotChange")
-                && modifier["playerId"].as_str() == Some(player_id)
-        });
-        if locked {
-            return Ok(false);
-        }
         if total > current {
             let gain = total
                 .checked_sub(current)
@@ -194,7 +187,13 @@ impl GameEngine {
                 .prepare_life_gain(player_id, gain)?
                 .is_some_and(|plan| !plan.prevented));
         }
-        Ok(true)
+        // The loss is checked by the same preparation the loss itself runs
+        // (`life_loss_is_possible`), so a rule that forbids losing life
+        // forbids the exchange too.
+        let loss = current
+            .checked_sub(total)
+            .ok_or_else(|| EngineError::new("life-total exchange loss overflow"))?;
+        self.life_loss_is_possible(player_id, loss)
     }
 
     /// Moves the player's life total to `total` by a gain or a loss (CR

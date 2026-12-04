@@ -1288,12 +1288,12 @@
       }
     },
     {
-      "id": "near-miss-departed-color-is-not-recorded",
+      "id": "near-miss-departed-keyword-is-not-recorded",
       "request": {
         "cardName": "Departure Probe",
         "typeLine": "Sorcery",
         "manaCost": "{2}",
-        "oracleText": "Destroy target creature. If that creature was blue, draw a card.",
+        "oracleText": "Destroy target creature. If it had flying, draw a card.",
         "layout": "normal",
         "faces": []
       },

@@ -325,8 +325,91 @@ fn recognize_mana_retention(
     cursor.enter("mana.rider.retention.object");
     cursor.consume_phrase(&["this", "mana"])?;
     cursor.enter("mana.rider.retention.boundary");
-    cursor.consume_phrase(&["as", "steps", "and", "phases", "end"])?;
+    cursor.consume_phrase(&["as", "steps"])?;
+    // `as steps end` (firebending, CR 702.189a): inside one combat phase no
+    // phase ends before combat does, so the shorter boundary is the same
+    // retention only for `until end of combat`.
+    if duration == ManaRetentionDuration::Combat && word_at(cursor, 0, "end") {
+        cursor.consume("end")?;
+        return Ok(duration);
+    }
+    cursor.consume_phrase(&["and", "phases", "end"])?;
     Ok(duration)
+}
+
+/// Whether a retention sentence starts here that keeps `this mana` of an
+/// earlier production of the same program (`Whenever this Vehicle attacks,
+/// add {W}{W}{W} and you gain 3 life. Until end of turn, you don't lose this
+/// mana as steps and phases end.`). Lexical only.
+pub(in crate::oracle::canonical) fn mana_retention_amendment_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    mana_retention_starts(cursor)
+}
+
+/// The mana productions a program performs itself, in written order: its
+/// own `add` actions and those of its optional sentences. A production a
+/// performer makes (`that player adds ...`) is that player's mana, never
+/// `this mana` of the ability's controller.
+fn program_mana_productions<'a>(
+    effects: &'a mut [LocalEffectNode],
+    productions: &mut Vec<&'a mut AddManaEffectNode>,
+) {
+    for effect in effects.iter_mut() {
+        match effect {
+            LocalEffectNode::AddMana(production) => productions.push(production),
+            LocalEffectNode::OptionalSequence(sequence) => {
+                program_mana_productions(&mut sequence.effects, productions)
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Reads a retention sentence after the sentence that closed a production
+/// (CR 106.4, 500.4): `this mana` is the one production of the program, so
+/// the retention is the per-unit attribute of that production, as when the
+/// rider directly follows it. No production, several productions, or a
+/// production that already retains its mana is an explicit failure.
+pub(in crate::oracle::canonical) fn recognize_mana_retention_amendment(
+    cursor: &mut OracleTokenCursor<'_>,
+    effects: &mut [LocalEffectNode],
+) -> MachineResult<()> {
+    cursor.enter("mana.rider.retention.antecedent");
+    let mut productions = Vec::new();
+    program_mana_productions(effects, &mut productions);
+    cursor.require(
+        productions.len() == 1,
+        "exactly one mana production of this program as the antecedent of `this mana`",
+    )?;
+    let production = productions.pop().expect("one production was proven");
+    let duration = recognize_mana_retention(cursor)?;
+    cursor.enter("mana.rider.retention.antecedent");
+    let mut policy = match &*production {
+        AddManaEffectNode::Qualified { policy, .. } => policy.clone(),
+        _ => ManaSpendingPolicyNode {
+            restriction: None,
+            retained_until_end_of_turn: false,
+            retained_until_end_of_combat: false,
+        },
+    };
+    cursor.require(
+        !policy.retains(),
+        "one retention rider for the produced mana",
+    )?;
+    match duration {
+        ManaRetentionDuration::Turn => policy.retained_until_end_of_turn = true,
+        ManaRetentionDuration::Combat => policy.retained_until_end_of_combat = true,
+    }
+    let base = match &*production {
+        AddManaEffectNode::Qualified { production, .. } => (**production).clone(),
+        other => other.clone(),
+    };
+    *production = AddManaEffectNode::Qualified {
+        production: Box::new(base),
+        policy,
+    };
+    Ok(())
 }
 
 /// Whether a rider sentence about the produced mana starts here.

@@ -19,7 +19,7 @@ mod numeric;
 mod primitive_helpers;
 
 pub(crate) use abilities::keyword_template_expansion::{
-    expand_keyword_template_line, keyword_expansion_rules,
+    compile_class_level_up_line, expand_keyword_template_line, keyword_expansion_rules,
 };
 use abilities::*;
 use automata::*;
@@ -52,4 +52,8 @@ pub(crate) fn compile_named_token_catalog_rules(
     oracle: &str,
 ) -> Option<Vec<Value>> {
     automata::compile_named_token_catalog_rules(token_name, type_line, oracle)
+}
+
+pub(crate) fn card_zone_observed_event_kinds() -> &'static [&'static str] {
+    effects::trigger_card_zone_event_kinds()
 }

@@ -355,6 +355,63 @@ pub(in crate::oracle::canonical) fn lower_ordinary_permanent_subject(
     Ok(objects)
 }
 
+/// How a counter removal of an effect behaves when the object has fewer
+/// counters than the stated number: it removes as many as it can (CR 609.3).
+/// A removal without this field removes all or none (a cost, CR 118.3).
+pub(in crate::oracle::canonical) const REMOVE_AVAILABLE_COUNTERS: &str = "removeAvailable";
+
+/// The lowered object kinds a counter removal of an effect may name: the
+/// ability's own object, one declared or bound object, or each member of a
+/// permanent query (each member counted on its own, CR 122.1).
+fn counter_removal_object_supported(object: &Value) -> bool {
+    matches!(
+        object["kind"].as_str(),
+        Some(
+            "self"
+                | "abilitySource"
+                | "chosenTarget"
+                | "chosenObject"
+                | "boundObject"
+                | "singleBoundObject"
+                | "triggeringPermanent"
+                | "attachedPermanent"
+                | "observedEventObject"
+                | "eachPermanent"
+        )
+    )
+}
+
+/// `remove N COUNTER counters from OBJECT` as an effect on any object (CR
+/// 122.1): a literal or a lowered `amount` (`twice X`, `for each card in
+/// ...`) removed from the source, a declared or bound object, or each member
+/// of a permanent query. The removal records `shortfall`: an object with
+/// fewer counters loses all it has (CR 609.3). `None` when the count is
+/// neither a positive literal nor a lowered amount, or the object is none of
+/// these.
+pub(in crate::oracle::canonical) fn lower_effect_counter_removal(
+    object: Value,
+    effect: &PutCountersOnObjectEffectNode,
+    amount: Option<&Value>,
+) -> Option<Value> {
+    let count = match (&effect.count, amount) {
+        (NumericExpression::Atom(NumericAtom::Integer(count)), _) => {
+            (*count > 0).then(|| json!(count))?
+        }
+        (NumericExpression::CountersOnRecipient { .. }, _) => return None,
+        (_, Some(amount)) => amount.clone(),
+        (_, None) => return None,
+    };
+    counter_removal_object_supported(&object).then(|| {
+        json!({
+            "kind": "removeCounters",
+            "permanent": object,
+            "counter": effect.counter.as_str(),
+            "count": count,
+            "shortfall": REMOVE_AVAILABLE_COUNTERS,
+        })
+    })
+}
+
 #[cfg(test)]
 #[path = "resolution_cost_reader_tests.rs"]
 mod resolution_cost_reader_tests;

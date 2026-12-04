@@ -115,6 +115,13 @@ pub(in crate::oracle::canonical) fn lower_targets_relation(targeted: &TargetedOb
         }
         atom["permanents"] = query;
     }
+    // `targets only ...` / `targets only a single ...` (CR 115.1).
+    if targeted.only {
+        atom["only"] = json!(true);
+    }
+    if targeted.single {
+        atom["single"] = json!(true);
+    }
     atom
 }
 

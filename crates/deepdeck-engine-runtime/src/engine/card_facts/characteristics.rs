@@ -103,6 +103,8 @@ pub(in crate::engine) fn card_color_symbols(card: &CardDefinition) -> BTreeSet<S
     {
         symbols.insert(symbol.to_string());
     }
+    // CR 105.3: `in addition to its other colors` joins these colors.
+    symbols.extend(effect_domains::marker_added_colors(card));
     symbols
 }
 

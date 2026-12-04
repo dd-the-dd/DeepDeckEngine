@@ -180,7 +180,8 @@ fn supports_known_effect(effect: &Value) -> bool {
         Some("installLoseAllAbilities") => {
             super::characteristic_object_supported(&effect["object"])
                 && (value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
-                    || condition_durations::object_watched_duration_supported(&effect["duration"]))
+                    || condition_durations::object_watched_duration_supported(&effect["duration"])
+                    || GameEngine::object_turn_lifetime_supported(&effect["duration"]))
         }
         Some("grantAbility") => {
             let permanent_trigger_supported = (matches!(
@@ -270,8 +271,25 @@ fn supports_known_effect(effect: &Value) -> bool {
                     || keyword_rule_supported(&effect["ability"])
                     || value_kind(&effect["ability"]) == Some("staticAbility")
                         && rule_supported(&effect["ability"]));
+            // A complete rule granted to every object a battlefield operand
+            // names (one target, the declared targets, a bound or queried
+            // set), fixed when the effect begins (CR 611.2c), until the
+            // turn ends or until a player's next turn (CR 611.2a).
+            let turn_window_supported =
+                (super::battlefield_object_operand_supported(&effect["object"])
+                    || (value_kind(&effect["object"]) == Some("eachPermanent")
+                        && card_filter_supported(&effect["object"]["where"])))
+                    && (value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
+                        || GameEngine::object_turn_lifetime_supported(&effect["duration"]))
+                    && (triggered_rule_supported(&effect["ability"])
+                        || activated_rule_supported(&effect["ability"])
+                        || mana_rule_supported(&effect["ability"])
+                        || keyword_rule_supported(&effect["ability"])
+                        || value_kind(&effect["ability"]) == Some("staticAbility")
+                            && rule_supported(&effect["ability"]));
             permanent_trigger_supported
                 || permanent_bound_supported
+                || turn_window_supported
                 || watched_single_supported
                 || flashback_supported
                 || temporary_trigger_supported
@@ -491,11 +509,21 @@ impl GameEngine {
                         }
                         continue;
                     }
-                    self.state.rule_modifiers.push(json!({
+                    let mut modifier = json!({
                         "kind": "loseAllAbilities",
                         "cardInstanceId": instance_id,
-                        "expiresAfterTurn": self.state.turn_number,
-                    }));
+                    });
+                    // CR 611.2a: `until your next turn` ends as that turn
+                    // begins; otherwise the loss ends with this turn.
+                    if !self.stamp_object_turn_lifetime(
+                        &mut modifier,
+                        &effect["duration"],
+                        stack_object,
+                        bindings,
+                    )? {
+                        modifier["expiresAfterTurn"] = Value::from(self.state.turn_number);
+                    }
+                    self.state.rule_modifiers.push(modifier);
                 }
             }
             Some("grantAbility") => {
@@ -545,7 +573,9 @@ impl GameEngine {
                             json!({ "ability": ability, "duration": effect["duration"] }),
                         );
                     }
-                } else if value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn") {
+                } else if value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
+                    || value_kind(&effect["duration"]) == Some("untilNextTurn")
+                {
                     let instance_ids = if matches!(
                         value_kind(&effect["object"]),
                         Some("self" | "abilitySource")
@@ -574,14 +604,27 @@ impl GameEngine {
                             .map(|permanent| permanent.instance_id.clone())
                             .collect()
                     } else {
-                        self.resolve_target(&effect["object"], stack_object, bindings)
-                            .and_then(|target| match target {
-                                TargetRef::Permanent { instance_id } => Some(instance_id),
-                                _ => None,
-                            })
-                            .into_iter()
-                            .collect()
+                        // One target, the declared targets, a bound or
+                        // queried set: the battlefield objects it names now
+                        // (CR 611.2c).
+                        self.battlefield_operand_ids(
+                            &effect["object"],
+                            stack_object,
+                            bindings,
+                            decisions,
+                        )?
                     };
+                    // CR 611.2a: `until your next turn` ends as that turn
+                    // begins; otherwise the rule ends with this turn.
+                    let mut lifetime = json!({});
+                    if !self.stamp_object_turn_lifetime(
+                        &mut lifetime,
+                        &effect["duration"],
+                        stack_object,
+                        bindings,
+                    )? {
+                        lifetime["temporaryUntilTurn"] = Value::from(self.state.turn_number);
+                    }
                     for instance_id in instance_ids {
                         let Some((player_index, card_index)) =
                             self.permanent_position(&instance_id)
@@ -589,7 +632,11 @@ impl GameEngine {
                             continue;
                         };
                         let mut ability = effect["ability"].clone();
-                        ability["temporaryUntilTurn"] = Value::from(self.state.turn_number);
+                        if let (Some(ability), Some(lifetime)) =
+                            (ability.as_object_mut(), lifetime.as_object())
+                        {
+                            ability.extend(lifetime.clone());
+                        }
                         self.state.players[player_index].battlefield[card_index]
                             .definition
                             .printed_rules_mut()

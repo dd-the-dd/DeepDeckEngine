@@ -252,6 +252,13 @@ fn recognize_draw_action_attempt(
                         return Err(cursor.fail("a target-independent draw count").into());
                     }
                 }
+                // `draw that many cards plus one`: the shared postnominal
+                // offset of the counted noun.
+                if super::postnominal_offset_starts(cursor) {
+                    let count =
+                        cursor.require_value(memory.count.take(), "a populated draw count")?;
+                    memory.count = Some(super::recognize_postnominal_offset(cursor, count)?);
+                }
                 if matches!(
                     memory.count.as_ref(),
                     Some(NumericExpression::Divide { .. })

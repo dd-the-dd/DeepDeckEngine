@@ -1,0 +1,752 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "cast-play-and-static-permissions-batch19",
+  "cases": [
+    {
+      "id": "exact-elite-spellbinder-cast-this-way-costs-more",
+      "request": {
+        "cardName": "Elite Spellbinder",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{2}{W}",
+        "oracleText": "Flying\nWhen this creature enters, look at target opponent's hand. You may exile a nonland card from it. For as long as that card remains exiled, its owner may play it. A spell cast this way costs {2} more to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "grantPermission"
+              },
+              {
+                "pointer": "",
+                "contains": "castCostIncrease"
+              },
+              {
+                "pointer": "",
+                "contains": "\"manaCost\":\"{2}\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"casters\":\"any\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-soul-partition-cast-by-an-opponent-this-way-costs-more",
+      "request": {
+        "cardName": "Soul Partition",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Exile target nonland permanent. For as long as that card remains exiled, its owner may play it. A spell cast by an opponent this way costs {2} more to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "grantPermission"
+              },
+              {
+                "pointer": "",
+                "contains": "castCostIncrease"
+              },
+              {
+                "pointer": "",
+                "contains": "\"casters\":\"opponents\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-zero-incorporeal-sensate-cast-this-way-costs-more",
+      "request": {
+        "cardName": "Zero, Incorporeal Sensate",
+        "typeLine": "Legendary Artifact Creature — Medusan Scientist",
+        "manaCost": "{1}{W/B}{W/B}",
+        "oracleText": "Lifelink\nWhen Zero enters, look at target opponent's hand. You may exile a nonland card from it. For as long as that card remains exiled, its owner may play it. A spell cast this way costs {2} more to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "grantPermission"
+              },
+              {
+                "pointer": "",
+                "contains": "castCostIncrease"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-resolution-cast-target-sorcery-costs-more",
+      "request": {
+        "cardName": "Probe Rekindling",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "You may cast target sorcery card from your graveyard. A spell cast this way costs {1} more to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAnyNumber"
+              },
+              {
+                "pointer": "",
+                "contains": "castCostIncrease"
+              },
+              {
+                "pointer": "",
+                "contains": "\"manaCost\":\"{1}\""
+              },
+              {
+                "pointer": "",
+                "contains": "duringResolution"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-this-way-cost-without-a-cast",
+      "request": {
+        "cardName": "Probe Idle Tax",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draw a card. A spell cast this way costs {2} more to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "messageContains": "got A"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-leonin-shikari-equip-at-instant-speed",
+      "request": {
+        "cardName": "Leonin Shikari",
+        "typeLine": "Creature — Cat Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "You may activate equip abilities any time you could cast an instant.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "activateAsThoughInstant"
+              },
+              {
+                "pointer": "",
+                "contains": "\"class\":\"equip\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-equip-of-controlled-equipment-at-instant-speed",
+      "request": {
+        "cardName": "Probe Quartermaster",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{2}{W}",
+        "oracleText": "You may activate the equip abilities of Equipment you control any time you could cast an instant.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "activateAsThoughInstant"
+              },
+              {
+                "pointer": "",
+                "contains": "\"class\":\"equip\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"sources\":"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-oath-of-teferi-loyalty-twice-each-turn",
+      "request": {
+        "cardName": "Oath of Teferi",
+        "typeLine": "Legendary Enchantment",
+        "manaCost": "{3}{W}{U}",
+        "oracleText": "When Oath of Teferi enters, exile another target permanent you control. Return it to the battlefield under its owner's control at the beginning of the next end step.\nYou may activate the loyalty abilities of planeswalkers you control twice each turn rather than only once.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "additionalActivationsEachTurn"
+              },
+              {
+                "pointer": "",
+                "contains": "\"class\":\"loyalty\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"amount\":1"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-own-loyalty-abilities-at-instant-speed-on-any-turn",
+      "request": {
+        "cardName": "Probe Chronomancer",
+        "typeLine": "Legendary Planeswalker — Probe",
+        "manaCost": "{3}{U}",
+        "oracleText": "You may activate loyalty abilities of Probe Chronomancer on any player's turn any time you could cast an instant.\n+1: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "activateAsThoughInstant"
+              },
+              {
+                "pointer": "",
+                "contains": "\"class\":\"loyalty\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"sources\":{\"kind\":\"self\"}"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-equip-twice-each-turn-has-no-once-limit",
+      "request": {
+        "cardName": "Probe Armsmaster",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "You may activate equip abilities twice each turn rather than only once.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permission.activation-allowance.capability"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-echo-cost-alternative-is-not-a-mana-cost-permission",
+      "request": {
+        "cardName": "Thick-Skinned Goblin",
+        "typeLine": "Creature — Goblin Shaman",
+        "manaCost": "{1}{R}",
+        "oracleText": "You may pay {0} rather than pay the echo cost for permanents you control.\n{R}: This creature gains protection from red until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "ability-frame.permission.action"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-darksteel-monolith-once-each-turn-alternative-cost",
+      "request": {
+        "cardName": "Darksteel Monolith",
+        "typeLine": "Artifact",
+        "manaCost": "{8}",
+        "oracleText": "Indestructible\nOnce each turn, you may pay {0} rather than pay the mana cost for a colorless spell you cast from your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castingPermission"
+              },
+              {
+                "pointer": "",
+                "contains": "\"onceEachTurn\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"alternativeManaCost\":\"{0}\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"sourceZone\":\"hand\""
+              },
+              {
+                "pointer": "",
+                "notContains": "duringControllerTurnOnly"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-once-during-your-turns-alternative-cost-for-one-spell",
+      "request": {
+        "cardName": "Probe Foundry",
+        "typeLine": "Artifact",
+        "manaCost": "{5}",
+        "oracleText": "Once during each of your turns, you may pay {1} rather than pay the mana cost for an artifact spell you cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castingPermission"
+              },
+              {
+                "pointer": "",
+                "contains": "\"duringControllerTurnOnly\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"onceEachTurn\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"alternativeManaCost\":\"{1}\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-once-each-turn-alternative-cost-from-exile",
+      "request": {
+        "cardName": "Probe Vault",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Once each turn, you may pay {0} rather than pay the mana cost for a spell you cast from exile.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.permission-window"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-one-spell-alternative-cost-without-a-once-window",
+      "request": {
+        "cardName": "Probe Kiln",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "You may pay {0} rather than pay the mana cost for a colorless spell you cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permission.alternative-cost.scope"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tawnos-vanguard-flash-permission",
+      "request": {
+        "cardName": "Tawnos",
+        "typeLine": "Vanguard",
+        "manaCost": "",
+        "oracleText": "You may cast artifact, creature, and enchantment spells as though they had flash.",
+        "layout": "vanguard",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "grantFlashCasting"
+              },
+              {
+                "pointer": "",
+                "contains": "\"zone\":{\"kind\":\"command\"}"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-syrix-cast-this-card-from-graveyard-trigger",
+      "request": {
+        "cardName": "Syrix, Carrier of the Flame",
+        "typeLine": "Legendary Creature — Phoenix",
+        "manaCost": "{2}{B}{R}",
+        "oracleText": "Flying, haste\nAt the beginning of each end step, if a creature card left your graveyard this turn, target Phoenix you control deals damage equal to its power to any target.\nWhenever another Phoenix you control dies, you may cast this card from your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAnyNumber"
+              },
+              {
+                "pointer": "",
+                "contains": "\"triggerZone\":\"graveyard\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"sourceZone\":\"graveyard\""
+              },
+              {
+                "pointer": "",
+                "contains": "referencedObject"
+              },
+              {
+                "pointer": "",
+                "notContains": "originPresupposed"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sproutback-trudge-cast-this-creature-from-graveyard",
+      "request": {
+        "cardName": "Sproutback Trudge",
+        "typeLine": "Creature — Fungus Beast",
+        "manaCost": "{7}{G}{G}",
+        "oracleText": "This spell costs {X} less to cast, where X is the amount of life you gained this turn.\nTrample\nAt the beginning of your end step, if you gained life this turn, you may cast this creature from your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAnyNumber"
+              },
+              {
+                "pointer": "",
+                "contains": "\"triggerZone\":\"graveyard\""
+              },
+              {
+                "pointer": "",
+                "notContains": "originPresupposed"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-dies-trigger-casts-this-card-from-graveyard",
+      "request": {
+        "cardName": "Probe Ember Drake",
+        "typeLine": "Creature — Drake",
+        "manaCost": "{3}{R}",
+        "oracleText": "Flying\nWhen this creature dies, you may cast this card from your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAnyNumber"
+              },
+              {
+                "pointer": "",
+                "contains": "\"sourceZone\":\"graveyard\""
+              },
+              {
+                "pointer": "",
+                "notContains": "originPresupposed"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-enters-trigger-cannot-cast-this-card-from-graveyard",
+      "request": {
+        "cardName": "Probe Ash Drake",
+        "typeLine": "Creature — Drake",
+        "manaCost": "{3}{R}",
+        "oracleText": "Flying\nWhen this creature enters, you may cast this card from your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_card_composition_failure",
+            "abilityIndex": 1,
+            "state": "composition.source-origin.unproved"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1343,6 +1343,7 @@ impl GameEngine {
         decisions: &mut BTreeMap<String, Value>,
     ) -> bool {
         mark_aftermath_exile(&card.definition, source_zone, decisions);
+        self.record_resolution_cast_cost_increase(card, player_id, decisions);
         self.select_resolution_alternative_cost(card, player_id, decisions)
     }
 

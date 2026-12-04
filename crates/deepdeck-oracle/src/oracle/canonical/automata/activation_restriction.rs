@@ -28,6 +28,7 @@ use super::{
     source_zone_of_function_declaration_at, turn_window_starts,
 };
 use crate::oracle::ability_catalog::match_catalog_mechanic;
+use crate::oracle::syntax::ResolvedNameLink;
 
 /// `as a sorcery` (CR 307.1 timing) or `as an instant`, which restates the
 /// default timing of an activated ability (CR 602.2) and restricts nothing.
@@ -286,6 +287,20 @@ pub(in crate::oracle::canonical) fn recognize_activation_restrictions(
     Ok(node)
 }
 
+/// The restriction sentences of an ability whose name links are known: a
+/// condition may name the source by the card's name (`Activate only if
+/// Probe is attacking`, CR 201.5). The links are installed for the
+/// sentences only and the enclosing ones restored, whatever the outcome.
+pub(in crate::oracle::canonical) fn recognize_named_activation_restrictions(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+) -> MachineResult<ActivationRestrictionsNode> {
+    let previous = cursor.replace_source_names(Some(name_links.into()));
+    let restrictions = recognize_activation_restrictions(cursor);
+    cursor.replace_source_names(previous);
+    restrictions
+}
+
 /// One restriction sentence. `class_label` admits the reminder form
 /// `Activate each LABEL ability only once.` for that keyword only.
 pub(in crate::oracle::canonical) fn recognize_activation_restriction_sentence(
@@ -483,13 +498,15 @@ fn recognize_restriction_condition(
     if let Some(condition) = recognize_restriction_local_condition(cursor, end) {
         return Ok(condition);
     }
-    // No source subject: `it` has no antecedent in a restriction.
+    // No source subject: `it` has no antecedent in a restriction. The
+    // source may still be named by the card's name (the installed links).
+    let names = cursor.source_names().to_vec();
     let condition = cursor.bounded(end, |cursor| {
         recognize_static_condition(
             cursor,
             StaticConditionContext {
                 source_subject: false,
-                name_links: &[],
+                name_links: &names,
                 name_failure: None,
             },
         )
@@ -504,7 +521,8 @@ fn recognize_restriction_local_condition(
     end: usize,
 ) -> Option<RestrictionCondition> {
     let width = end - cursor.position();
-    if let Some((zone, zone_width)) = source_zone_of_function_declaration_at(cursor, &[], None)
+    if let Some((zone, zone_width)) =
+        source_zone_of_function_declaration_at(cursor, cursor.source_names(), None)
         && zone_width == width
         && zone.activation_zone().is_some()
     {

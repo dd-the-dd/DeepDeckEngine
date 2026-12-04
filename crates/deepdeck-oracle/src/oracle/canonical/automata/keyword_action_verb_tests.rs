@@ -92,12 +92,21 @@ fn doubling_near_misses_fail_explicitly() {
         failure_state("Double the amount of each type of unspent mana you have."),
         "effect.double-characteristic.operand"
     );
-    let collection = parse(
-        "Near Miss",
+    // Counter doubling over a collection reads each member's own count
+    // (CR 701.10e): it is a rule, unlike the temporary stat doubling above.
+    let collection = rule(
+        "Collection Probe",
         "Sorcery",
         "Double the number of +1/+1 counters on each creature you control.",
     );
-    assert!(collection.abilities[0].rule.is_none());
+    // Each member's own count: the count's object is the action's own
+    // collection (the runtime's per-member reading).
+    let put = &collection["effects"][0];
+    assert_eq!(put["kind"], "putCounters", "{collection}");
+    assert_eq!(put["counter"], "+1/+1", "{collection}");
+    assert_eq!(put["count"]["kind"], "counterCountOf", "{collection}");
+    assert_eq!(put["count"]["object"], put["permanent"], "{collection}");
+    assert_eq!(put["permanent"]["kind"], "eachPermanent", "{collection}");
     // `double strike` stays a keyword, not the keyword action.
     let grant = rule(
         "Strike Probe",

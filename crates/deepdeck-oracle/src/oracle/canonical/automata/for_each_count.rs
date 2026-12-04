@@ -1757,7 +1757,7 @@ pub(in crate::oracle::canonical) fn apply_for_each_multiplier(
             | SingularPlayerAction::Venture(_)
             | SingularPlayerAction::Proliferate(_)
             | SingularPlayerAction::Hand(_)
-            | SingularPlayerAction::ExtraTurn
+            | SingularPlayerAction::ExtraTurn(_)
             | SingularPlayerAction::Designation(_)
             | SingularPlayerAction::Skip(_)
             | SingularPlayerAction::Prohibition(_)
@@ -1894,10 +1894,10 @@ pub(in crate::oracle::canonical) fn recognize_superlative_holder_atom(
     };
     cursor.enter("condition.superlative-holder.tie");
     cursor.require(
-        word_at(cursor, 0, "or") && word_at(cursor, 1, "tied"),
+        super::superlative_tie_starts(cursor, None),
         "`or tied for the ...`: a holder that may share the extremum",
     )?;
-    cursor.consume_phrase(&["or", "tied", "for", "the"])?;
+    super::recognize_superlative_tie(cursor, None)?;
     let restated = cursor.peek().unwrap_or_default().to_owned();
     cursor.require(
         extremum_function(&restated) == Some(function),

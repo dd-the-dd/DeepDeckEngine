@@ -9,6 +9,9 @@
 //! - `setColors` (layer 5, CR 105.3): read by both effective color queries;
 //!   a declared spell's colors are recorded on its stack object's card the
 //!   same way, and dropped when that spell becomes a permanent (CR 400.7);
+//! - `addColors` (layer 5, CR 105.3: `in addition to its other colors`): the
+//!   stated colors join whatever colors the object has, in timestamp order
+//!   after the object's own latest color set;
 //! - `setBasePowerToughness` (layer 7b, CR 613.4b): read before counters and
 //!   modifications (layers 7c-d);
 //! - `switchPowerToughness` (layer 7d, CR 613.4d): a turn-scoped switch of
@@ -17,12 +20,15 @@
 //!
 //! The markers are characteristics, not abilities: an object that loses all
 //! abilities keeps them. `untilEndOfCurrentTurn` markers carry the existing
-//! `temporaryUntilTurn` cleanup contract (CR 514.2); `permanent` ones last
+//! `temporaryUntilTurn` cleanup contract (CR 514.2); `untilNextTurn` ones end
+//! as that player's next turn begins (CR 611.2a); `permanent` ones last
 //! while the object stays on the battlefield.
 use super::super::*;
 
 pub(in crate::engine) const CARD_TYPE_SET_MARKER: &str = "cardTypeSetModification";
 pub(in crate::engine) const COLOR_SET_MARKER: &str = "colorSetModification";
+/// A resolved `in addition to its other colors` change (CR 105.3).
+pub(in crate::engine) const COLOR_ADD_MARKER: &str = "colorAddModification";
 pub(in crate::engine) const BASE_POWER_TOUGHNESS_MARKER: &str = "basePowerToughnessModification";
 /// The field naming the stack object a marker was recorded on: such a
 /// marker belongs to the spell only, never to the permanent it becomes.
@@ -91,6 +97,7 @@ fn duration_supported(duration: &Value) -> bool {
         value_kind(duration),
         Some("permanent" | "untilEndOfCurrentTurn")
     ) || condition_durations::object_watched_duration_supported(duration)
+        || GameEngine::object_turn_lifetime_supported(duration)
 }
 
 pub(super) fn supports_effect(effect: &Value) -> Option<bool> {
@@ -114,7 +121,7 @@ fn supports_known_effect(effect: &Value) -> bool {
                             .is_some_and(|value| PERMANENT_CARD_TYPES.contains(&value))
                     })
             }),
-            Some("setColors") => {
+            Some("setColors" | "addColors") => {
                 effect["colors"].as_array().is_some_and(|colors| {
                     colors
                         .iter()
@@ -158,9 +165,48 @@ pub(in crate::engine) fn marker_card_types(definition: &CardDefinition) -> Optio
         .map(|marker| marker_strings(marker, "cardTypes"))
 }
 
-/// The latest color set recorded on this object, if any (CR 105.3).
+/// The colors the object's own layer-5 markers give it when one of them
+/// sets its colors (CR 105.3, 613.7): the latest color set, then every color
+/// a later `addColors` added. `None` when no marker sets the colors.
 pub(in crate::engine) fn marker_colors(definition: &CardDefinition) -> Option<Vec<String>> {
-    latest_marker(definition, COLOR_SET_MARKER).map(|marker| marker_strings(marker, "colors"))
+    let rules = definition.printed_rules();
+    let latest = rules
+        .iter()
+        .rposition(|rule| value_kind(rule) == Some(COLOR_SET_MARKER))?;
+    let mut colors = marker_strings(&rules[latest], "colors");
+    for color in added_colors(&rules[latest + 1..]) {
+        if !colors.contains(&color) {
+            colors.push(color);
+        }
+    }
+    Some(colors)
+}
+
+/// The colors `addColors` markers recorded on the object after its latest
+/// color set, or all of them without one (CR 105.3): they join whatever
+/// colors the object has from its printed characteristics and earlier
+/// effects.
+pub(in crate::engine) fn marker_added_colors(definition: &CardDefinition) -> Vec<String> {
+    let rules = definition.printed_rules();
+    let start = rules
+        .iter()
+        .rposition(|rule| value_kind(rule) == Some(COLOR_SET_MARKER))
+        .map_or(0, |latest| latest + 1);
+    added_colors(&rules[start..])
+}
+
+fn added_colors(rules: &[Value]) -> Vec<String> {
+    let mut colors = Vec::new();
+    for color in rules
+        .iter()
+        .filter(|rule| value_kind(rule) == Some(COLOR_ADD_MARKER))
+        .flat_map(|marker| marker_strings(marker, "colors"))
+    {
+        if !colors.contains(&color) {
+            colors.push(color);
+        }
+    }
+    colors
 }
 
 /// The latest base power/toughness recorded on this object (CR 613.4b).
@@ -213,11 +259,13 @@ impl GameEngine {
     /// a copiable value (CR 707.2), so a copy drops it.
     pub(in crate::engine) fn is_resolved_characteristic_marker(rule: &Value) -> bool {
         rule.get("temporaryUntilTurn").is_some()
+            || Self::has_object_turn_lifetime(rule)
             || matches!(
                 value_kind(rule),
                 Some(
                     CARD_TYPE_SET_MARKER
                         | COLOR_SET_MARKER
+                        | COLOR_ADD_MARKER
                         | BASE_POWER_TOUGHNESS_MARKER
                         | super::player_choices::EXCHANGED_STAT_MARKER
                         | "subtypeSetModification"
@@ -507,6 +555,15 @@ impl GameEngine {
                     json!({ "colors": colors, "duration": effect["duration"] }),
                 )
             }
+            Some("addColors") => {
+                let colors = chosen_or_stated_colors(&effect["colors"], decisions)?;
+                (
+                    COLOR_ADD_MARKER,
+                    json!({ "colors": colors }),
+                    "colorsAdded",
+                    json!({ "colors": colors, "duration": effect["duration"] }),
+                )
+            }
             Some("setBasePowerToughness") => {
                 let power = self.checked_runtime_numeric_expression(
                     &effect["power"],
@@ -544,12 +601,14 @@ impl GameEngine {
         if value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn") {
             marker["temporaryUntilTurn"] = Value::from(self.state.turn_number);
         }
+        // CR 611.2a: `until your next turn` ends as that turn begins.
+        self.stamp_object_turn_lifetime(&mut marker, &effect["duration"], stack_object, bindings)?;
         // CR 105.3: a declared spell's colors change while it is on the
         // stack (`Target spell or permanent becomes blue`). The marker is
         // recorded on the stack object's card, where every color query of
         // that spell reads it; the spell's next zone is a new object that
         // starts from its printed characteristics (CR 400.7).
-        if marker_kind == COLOR_SET_MARKER
+        if matches!(marker_kind, COLOR_SET_MARKER | COLOR_ADD_MARKER)
             && let Some(TargetRef::StackObject { stack_id }) =
                 self.resolve_target(&effect["object"], stack_object, bindings)
         {

@@ -684,7 +684,7 @@ pub(in crate::oracle::canonical) fn recognize_definite_player_description(
         "a superlative that singles out one player (`the player with the most life`)",
     )?;
     cursor.require(
-        !(word_at(cursor, 0, "or") && word_at(cursor, 1, "tied")),
+        !super::superlative_tie_starts(cursor, None),
         "one player; `or tied` names every tied player and is not a definite description",
     )?;
     query.unique = true;

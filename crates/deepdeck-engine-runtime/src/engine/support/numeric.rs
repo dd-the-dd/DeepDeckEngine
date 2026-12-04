@@ -197,6 +197,8 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
         Some("countPlayerCounters") => {
             player_reference_supported(&expression["player"]) && expression["counter"].is_string()
         }
+        // Every object on the stack: the bound of `any number of target spells`.
+        Some("countStackObjects") => true,
         Some("countTurnsTaken") => singular_player_reference_supported(&expression["player"]),
         Some("counterCountOf") => {
             (matches!(

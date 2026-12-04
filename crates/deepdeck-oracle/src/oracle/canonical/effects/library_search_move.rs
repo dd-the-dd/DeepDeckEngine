@@ -79,8 +79,58 @@ fn lower_search_effects(
         .map(|index| format!("{binding}/slot{index}"))
         .collect::<Vec<_>>();
     let found_cards = search_found_cards(search);
+    // `for all cards ...` (CR 701.23b): the matches of a searched public
+    // zone are all found, as one choice whose size is their count; only the
+    // hidden zones' matches are chosen freely. A slot search never says
+    // `all`, and an `and/or` search chooses its zones itself.
+    cursor.enter("lower.library-search.exhaustive");
+    cursor.require(
+        !search.exhaustive
+            || (search.slots.is_empty()
+                && search.shuffle_order != SearchShuffleOrder::IfLibrarySearched),
+        "an exhaustive search over one card phrase and fixed searched zones",
+    )?;
+    let finish = |mut effects: Vec<Value>| {
+        if search.reveal {
+            effects.push(json!({
+                "kind": "revealCards",
+                "cards": found_cards.clone(),
+            }));
+        }
+        effects
+    };
     let found = |zones: &[CardZoneName]| {
-        let mut effects = if search.slots.is_empty() {
+        let (public_zones, chosen_zones) = if search.exhaustive {
+            exhaustive_search_zones(zones)
+        } else {
+            (Vec::new(), zones.to_vec())
+        };
+        let zones = chosen_zones.as_slice();
+        let effects = if search.slots.is_empty() {
+            let mut effects = Vec::new();
+            if !public_zones.is_empty() {
+                let every_match = json!({
+                    "kind": "countObjects",
+                    "objects": searched_zone_cards(&holder, &public_zones, &filter),
+                });
+                // A search of public zones alone has only this choice.
+                let id = if zones.is_empty() {
+                    binding.clone()
+                } else {
+                    exhaustive_public_choice_id(&binding)
+                };
+                effects.push(json!({
+                    "kind": "chooseCards",
+                    "id": id,
+                    "player": player.clone(),
+                    "minimum": every_match.clone(),
+                    "maximum": every_match,
+                    "from": searched_zone_cards(&holder, &public_zones, &filter),
+                }));
+            }
+            if zones.is_empty() {
+                return finish(effects);
+            }
             let mut choice = search_choice(search, &binding, &player, &holder, zones, &filter);
             if let Some((minimum, maximum)) = &typed_bounds {
                 choice["minimum"] = minimum.clone();
@@ -93,17 +143,12 @@ fn lower_search_effects(
                     })
                 });
             }
-            vec![choice]
+            effects.push(choice);
+            effects
         } else {
             search_slot_choices(search, &slot_ids, &player, &holder, zones)
         };
-        if search.reveal {
-            effects.push(json!({
-                "kind": "revealCards",
-                "cards": found_cards.clone(),
-            }));
-        }
-        effects
+        finish(effects)
     };
     let record = json!({
         "kind": "recordLibrarySearch",
@@ -241,11 +286,38 @@ fn searched_zone_cards(holder: &Value, zones: &[CardZoneName], filter: &Value) -
     }
 }
 
+/// The searched zones of an exhaustive search (CR 701.23b), split into the
+/// public zones whose every match is found and the hidden zones whose
+/// matches the searcher may leave unfound (CR 400.2). Each keeps the
+/// written order.
+fn exhaustive_search_zones(zones: &[CardZoneName]) -> (Vec<CardZoneName>, Vec<CardZoneName>) {
+    zones
+        .iter()
+        .copied()
+        .partition(|zone| matches!(zone, CardZoneName::Graveyard | CardZoneName::Exile))
+}
+
+/// The id of the forced choice of every public-zone match of an exhaustive
+/// search, derived from the search's own binding.
+fn exhaustive_public_choice_id(binding: &str) -> String {
+    format!("{binding}/public")
+}
+
 /// The cards one search found: its choice's result, or the union of its
-/// slot choices (`a Forest card and a Plains card`).
+/// slot choices (`a Forest card and a Plains card`). An exhaustive search
+/// through a public zone found that zone's matches too.
 fn search_found_cards(search: &LibrarySearchEffectNode) -> Value {
     let binding = lower_collection_binding(search.binding);
-    if search.slots.is_empty() {
+    let (public_zones, hidden_zones) = exhaustive_search_zones(&search.origin.zones);
+    if search.exhaustive && !public_zones.is_empty() && !hidden_zones.is_empty() {
+        json!({
+            "kind": "union",
+            "sets": [
+                decision_result(&exhaustive_public_choice_id(&binding)),
+                decision_result(&binding),
+            ],
+        })
+    } else if search.slots.is_empty() {
         decision_result(&binding)
     } else {
         json!({

@@ -2963,14 +2963,18 @@ fn source_exclusion_clause_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     super::recognize_source_reference(&mut trial, &names, None).is_ok()
 }
 
-/// `except for` after an object set. Lexical lookahead only.
+/// `except for` after an object set, or `other than a|an` before an
+/// indefinite excluded characteristic (`target card in a graveyard other
+/// than a basic land card`). A bound anchor or the source after `other
+/// than` is read by the earlier exclusion branches. Lexical lookahead only.
 fn except_for_starts(cursor: &OracleTokenCursor<'_>) -> bool {
-    cursor
-        .peek()
-        .is_some_and(|raw| raw.eq_ignore_ascii_case("except"))
-        && cursor
-            .peek_ahead(1)
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("for"))
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    (word(0, "except") && word(1, "for"))
+        || (word(0, "other") && word(1, "than") && (word(2, "a") || word(2, "an")))
 }
 
 /// The width of a list connector at the cursor (`,`, `and`, `or`, `, and`,
@@ -3005,14 +3009,34 @@ fn recognize_except_for_list(
     context: ObjectQueryContext,
 ) -> MachineResult<(Option<ReadExclusion>, Option<RelationSite>)> {
     cursor.enter("selector.exclusion.except-for");
-    cursor.consume_phrase(&["except", "for"])?;
+    // `other than a|an QUERY` excludes one indefinite characteristic; it
+    // names no source and continues no list.
+    let indefinite = cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("other"));
+    if indefinite {
+        cursor.enter("selector.exclusion.other-than-indefinite");
+        cursor.consume_phrase(&["other", "than"])?;
+        let article = cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("a") || raw.eq_ignore_ascii_case("an"));
+        cursor.require(
+            article,
+            "an indefinite excluded characteristic after `other than`",
+        )?;
+    } else {
+        cursor.consume_phrase(&["except", "for"])?;
+    }
     let mut items = Vec::new();
     let mut source = None;
     loop {
         cursor.enter("selector.exclusion.except-for.source");
         let names = cursor.source_names().to_vec();
         let mut trial = cursor.clone();
-        if source.is_none() && super::recognize_source_reference(&mut trial, &names, None).is_ok() {
+        if !indefinite
+            && source.is_none()
+            && super::recognize_source_reference(&mut trial, &names, None).is_ok()
+        {
             source = Some(relation_site_at(cursor, 0)?);
             *cursor = trial;
             cursor.enter("selector.exclusion.except-for.connector");
@@ -3045,6 +3069,9 @@ fn recognize_except_for_list(
             "an excluded characteristic without its own player relation",
         )?;
         items.push(item.predicate);
+        if indefinite {
+            break;
+        }
         cursor.enter("selector.exclusion.except-for.connector");
         let Some(width) = exclusion_list_continues(cursor) else {
             break;
@@ -3943,21 +3970,163 @@ fn recognize_stack_item_selector(
                     1 => frame.branches.pop().expect("one stack-item branch"),
                     _ => StackItemPredicate::Union(frame.branches),
                 };
-                // `target spell or ability that targets you or a creature
-                // you control` (CR 115.1): the shared targets relation of
-                // the relative slot, over every branch of the selector.
-                return Ok(
-                    match super::recognize_stack_item_targets_relative(cursor)? {
-                        Some(targeted) => StackItemPredicate::Intersection(vec![
-                            selector,
-                            StackItemPredicate::Targets(targeted),
-                        ]),
-                        None => selector,
-                    },
-                );
+                return recognize_stack_item_postnominal(cursor, selector);
             }
         };
     }
+}
+
+/// The postnominal qualifiers of a stack-item selector, each read at most
+/// once and in any order, over every branch of the selector:
+///
+/// ```text
+/// Tail       := (Targets | Controller | Source)*
+/// Targets    := ("that" | "which") "targets" ...        relative_clause.rs
+/// Controller := PLAYER ("control" | "controls" | "don't control")
+/// Source     := "from" ("a" | "an") Kind ("or" Kind)* "source"
+/// Kind       := CHARACTERISTIC+                         (`noncreature`,
+///                                                       `artifact`, `colorless`)
+/// ```
+///
+/// `target spell or ability that targets you or a creature you control`
+/// (CR 115.1), `target activated ability you don't control` (CR 113.8) and
+/// `target activated ability from an artifact source` (CR 113.7). The
+/// controller subject is the shared player-relation reader; only a control
+/// relation relative to the ability controller is a stack object's
+/// controller, any other relation fails at its subject. A qualifier this
+/// tail does not read leaves the selector complete for its parent.
+fn recognize_stack_item_postnominal(
+    cursor: &mut OracleTokenCursor<'_>,
+    selector: StackItemPredicate,
+) -> MachineResult<StackItemPredicate> {
+    let mut operands = vec![selector];
+    let (mut targets, mut controller, mut source) = (false, false, false);
+    loop {
+        if !targets {
+            if let Some(targeted) = super::recognize_stack_item_targets_relative(cursor)? {
+                operands.push(StackItemPredicate::Targets(targeted));
+                targets = true;
+                continue;
+            }
+        }
+        if !controller {
+            if let Some(scope) = recognize_stack_item_controller(cursor)? {
+                operands.push(StackItemPredicate::Controller(scope));
+                controller = true;
+                continue;
+            }
+        }
+        if !source && stack_item_source_starts(cursor) {
+            operands.push(recognize_stack_item_source(cursor)?);
+            source = true;
+            continue;
+        }
+        break;
+    }
+    Ok(if operands.len() == 1 {
+        operands.pop().expect("one stack-item operand")
+    } else {
+        StackItemPredicate::Intersection(operands)
+    })
+}
+
+/// `you control` / `you don't control` / `an opponent controls` / `your
+/// opponents control` after a stack item: the shared player-relation
+/// reader, tried on a trial cursor. `None` when no control relation starts
+/// here (the parent keeps the words); a control relation whose player is
+/// not relative to the ability controller fails once its verb is read.
+fn recognize_stack_item_controller(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<ObjectControllerScope>> {
+    if !player_relation_subject_starts(cursor) {
+        return Ok(None);
+    }
+    let mut trial = cursor.clone();
+    let Ok((verb, relation)) = recognize_player_relation(&mut trial, None) else {
+        return Ok(None);
+    };
+    if verb != RelationVerb::Control || relation.site.past {
+        return Ok(None);
+    }
+    *cursor = trial;
+    cursor.enter("selector.stack-item.controller");
+    let scope = match relation.scope {
+        QuerySubjectScope::AbilityController => ObjectControllerScope::AbilityController,
+        QuerySubjectScope::NotAbilityController => ObjectControllerScope::NotAbilityController,
+        QuerySubjectScope::OpponentOfAbilityController => {
+            ObjectControllerScope::OpponentOfAbilityController
+        }
+        QuerySubjectScope::EventPlayer | QuerySubjectScope::Player(_) => {
+            return Err(cursor.fail(
+                "a stack object's controller relative to the ability controller (`you`, `an opponent`)",
+            ));
+        }
+    };
+    Ok(Some(scope))
+}
+
+/// `from a|an ...` after a stack item. Lexical lookahead only.
+fn stack_item_source_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    word(0, "from") && (word(1, "a") || word(1, "an"))
+}
+
+/// `from an artifact source`, `from a noncreature source`, `from an
+/// artifact or enchantment source` (CR 113.7): the source of the stack
+/// object has the characteristics, coordinated by `or`. Each alternative is
+/// a run of the shared characteristic atoms; `source` is the noun.
+fn recognize_stack_item_source(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<StackItemPredicate> {
+    cursor.enter("selector.stack-item.source");
+    cursor.consume("from")?;
+    let article = cursor.peek().unwrap_or_default().to_string();
+    cursor.consume(&article)?;
+    let mut branches = Vec::new();
+    loop {
+        cursor.enter("selector.stack-item.source.characteristics");
+        let mut atoms = Vec::new();
+        while object_predicate_atom_starts(cursor, AcceptedForms::SingularOnly) {
+            atoms.push(recognize_object_predicate_atom(
+                cursor,
+                AcceptedForms::SingularOnly,
+            )?);
+        }
+        cursor.require(
+            !atoms.is_empty(),
+            "a characteristic of the source (`artifact`, `noncreature`, `colorless`)",
+        )?;
+        branches.push(if atoms.len() == 1 {
+            atoms.pop().expect("one source characteristic")
+        } else {
+            ObjectPredicate::Intersection(atoms)
+        });
+        let another = cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))
+            && {
+                let mut probe = cursor.clone();
+                probe.advance_to(cursor.position() + 1).is_ok()
+                    && object_predicate_atom_starts(&probe, AcceptedForms::SingularOnly)
+            };
+        if !another {
+            break;
+        }
+        cursor.consume("or")?;
+    }
+    cursor.enter("selector.stack-item.source.noun");
+    cursor.consume("source")?;
+    Ok(StackItemPredicate::Source(Box::new(
+        if branches.len() == 1 {
+            branches.pop().expect("one source alternative")
+        } else {
+            ObjectPredicate::Union(branches)
+        },
+    )))
 }
 
 fn recognize_stack_item_branch(

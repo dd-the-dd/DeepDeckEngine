@@ -214,7 +214,83 @@ fn lower_action(
                 "count": integer(*amount),
             }));
         }
+        // Behold N QUALITY (CR 701.4a): the caster announces whether they
+        // choose permanents they control or reveal cards from their hand,
+        // then chooses N objects with the quality there. Choosing has no
+        // further cost; revealing is the reveal cost of each chosen card.
+        AdditionalCostActionNode::Behold { count, quality, .. } => {
+            let source = ids.next("beholdSource");
+            let permanents = ids.next("additionalCostBehold");
+            let cards = ids.next("additionalCostBeholdCard");
+            decisions.push(json!({
+                "id": source,
+                "kind": "chooseOption",
+                "options": [BEHOLD_PERMANENT, BEHOLD_CARD],
+            }));
+            let mut choose_permanents = object_choice(
+                &permanents,
+                json!({
+                    "kind": "permanents",
+                    "controller": controller(),
+                    "where": lower_permanent_object_predicate(quality),
+                }),
+                exactly(*count),
+            );
+            choose_permanents["condition"] = selection(&source, BEHOLD_PERMANENT);
+            decisions.push(choose_permanents);
+            // The spell being cast is not a card in its caster's hand.
+            let mut hand_cards = caster_cards(hand(controller()), quality);
+            hand_cards["excludeSource"] = json!(true);
+            let mut choose_cards = object_choice(&cards, hand_cards, exactly(*count));
+            choose_cards["condition"] = selection(&source, BEHOLD_CARD);
+            decisions.push(choose_cards);
+            costs.push(conditional_cost(
+                selection(&source, BEHOLD_CARD),
+                chosen_ids(&cards, *count)
+                    .into_iter()
+                    .map(|id| json!({ "kind": "revealCard", "card": chosen_object(&id) }))
+                    .collect(),
+            ));
+        }
+        // The frame admits waterbend only as the whole additional cost,
+        // lowered as the spell's waterbend keyword cost before any action.
+        AdditionalCostActionNode::Waterbend { .. } => costs.push(json!({
+            "kind": "keywordActionCost",
+            "action": "waterbend",
+        })),
     }
+}
+
+/// The options of a behold announcement (CR 701.4a).
+const BEHOLD_PERMANENT: &str = "permanent";
+const BEHOLD_CARD: &str = "card";
+
+/// `As an additional cost to cast this spell, [you may] waterbend {N}.`
+/// (CR 701.67a): the spell's waterbend keyword cost, optional when the
+/// caster may decline it.
+fn lone_waterbend_cost(frame: &AdditionalCostFrameNode) -> Option<Value> {
+    let [branch] = frame.branches.as_slice() else {
+        return None;
+    };
+    let [
+        AdditionalCostActionNode::Waterbend {
+            action: KeywordActionPaymentNode::Waterbend { mana, .. },
+        },
+    ] = branch.actions.as_slice()
+    else {
+        return None;
+    };
+    (!frame.repeatable).then(|| {
+        json!({
+            "kind": "keywordAbility",
+            "source": self_ref(),
+            "ability": {
+                "kind": "waterbend",
+                "cost": lower_resource_mana_payment(mana),
+                "optional": frame.optional,
+            },
+        })
+    })
 }
 
 fn conditional_cost(condition: Value, costs: Vec<Value>) -> Value {
@@ -255,6 +331,16 @@ pub(in crate::oracle::canonical) fn parse_additional_cost_frame(
 ) -> MachineResult<CanonicalRuleDraft> {
     let mut cursor = OracleTokenCursor::new("additional-cost", input.tokens);
     let frame = recognize_additional_cost_frame(&mut cursor)?;
+    if let Some(rule) = lone_waterbend_cost(&frame) {
+        return Ok(draft(
+            rule,
+            &[
+                "Recognize the shared additional-cost header from one token stream",
+                "Read waterbend with the catalog keyword-action payment reader",
+                "Pay it as the spell's waterbend keyword cost (CR 701.67a)",
+            ],
+        ));
+    }
     let mut ids = ChoiceIds::default();
     let mut decisions = Vec::new();
     let mut costs = Vec::new();
@@ -288,9 +374,13 @@ pub(in crate::oracle::canonical) fn parse_additional_cost_frame(
                     lower_action(action, &mut ids, &mut branch_decisions, &mut branch_costs);
                 }
                 // A choice belongs to the branch that pays with it: it is
-                // declared only when that branch is announced.
+                // declared only when that branch is announced (and when its
+                // own announcement inside the branch selects it).
                 for mut decision in branch_decisions {
-                    decision["condition"] = condition.clone();
+                    decision["condition"] = match decision.get("condition") {
+                        Some(own) => and(vec![condition.clone(), own.clone()]),
+                        None => condition.clone(),
+                    };
                     decisions.push(decision);
                 }
                 costs.push(conditional_cost(condition, branch_costs));

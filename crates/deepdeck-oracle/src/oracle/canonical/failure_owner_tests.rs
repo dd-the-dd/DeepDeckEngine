@@ -37,7 +37,7 @@ fn clause_heads_name_their_deepest_component() {
             "subject.object.verb.get",
         ),
         ("the top card of your library.", "subject.definite.no-verb"),
-        ("Look at the top card of your library.", "verb-unknown.look"),
+        ("Look at the top card of your library.", "verb.look"),
         (
             "Switch target creature's power and toughness.",
             "verb.switch",
@@ -78,7 +78,7 @@ fn every_sink_is_owned_and_keeps_its_child_evidence() {
             &[],
             None,
             "effect.start",
-            "effect.clause/verb-unknown.look",
+            "effect.clause/verb.look",
         ),
         (
             "discard your hand",
@@ -230,5 +230,5 @@ fn a_rebased_child_failure_is_owned_by_its_written_token() {
         "the body cursor restarts its indices"
     );
     let owned = assign_failure_owner(failure, &tokens);
-    assert_eq!(owned.owner, Some("effect.clause/verb-unknown.look"));
+    assert_eq!(owned.owner, Some("effect.clause/verb.look"));
 }

@@ -91,7 +91,15 @@ fn word_is(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> boo
         .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
 }
 
-fn contraction_is(cursor: &OracleTokenCursor<'_>, offset: usize, base: &str, tail: &str) -> bool {
+/// Whether the word at `offset` is the contraction `BASE'TAIL` (`it's`,
+/// `isn't`, `doesn't`), with either apostrophe: the one contraction test of
+/// the condition readers.
+pub(in crate::oracle::canonical) fn contraction_is(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+    base: &str,
+    tail: &str,
+) -> bool {
     cursor.peek_ahead(offset).is_some_and(|raw| {
         let raw = raw.replace('\u{2019}', "'").to_ascii_lowercase();
         raw == format!("{base}'{tail}")
@@ -2640,10 +2648,9 @@ fn recognize_most_common_color_atom(
     cursor.enter("condition.color-rank.collection");
     cursor.consume_phrase(&["all", "permanents"])?;
     cursor.enter("condition.color-rank.tie");
-    let tie_allowed =
-        word_is(cursor, 0, "or") && word_is(cursor, 1, "is") && word_is(cursor, 2, "tied");
+    let tie_allowed = super::recognize_superlative_tie(cursor, Some("is"))?;
     if tie_allowed {
-        cursor.consume_phrase(&["or", "is", "tied", "for", "most", "common"])?;
+        cursor.consume_phrase(&["most", "common"])?;
     }
     Ok(ConditionAtom::MostCommonColor(super::MostCommonColorNode {
         color,

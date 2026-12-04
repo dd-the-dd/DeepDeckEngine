@@ -1,0 +1,360 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "stack-zone-targets-batch19",
+  "cases": [
+    {
+      "id": "circular-logic-exact-unless-payment-repeated-per-counted-card",
+      "request": {
+        "cardName": "Circular Logic",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Counter target spell unless its controller pays {1} for each card in your graveyard.\nMadness {U} (If you discard this card, discard it into exile. When you do, cast it for its madness cost or put it into your graveyard.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"manaCost\":\"{1}\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"times\":{\"kind\":\"countCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"tryPayCost\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "spell-stutter-exact-base-plus-additional-generic-amount",
+      "request": {
+        "cardName": "Spell Stutter",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target spell unless its controller pays {2} plus an additional {1} for each Faerie you control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"genericAmount\":"
+              },
+              {
+                "pointer": "",
+                "notContains": "\"times\":"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-megatherium-sacrifice-unless-scaled-payment-in-a-trigger",
+      "request": {
+        "cardName": "Megatherium",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{2}{G}",
+        "oracleText": "Trample\nWhen this creature enters, sacrifice it unless you pay {1} for each card in your hand.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"times\":{\"kind\":\"countCards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-scaled-payment-of-a-written-x",
+      "request": {
+        "cardName": "Grammar Probe",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Counter target spell unless its controller pays {X} for each card in your graveyard.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "cost.resolution.scaled-mana.symbols"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-colored-additional-amount-has-no-generic-sum",
+      "request": {
+        "cardName": "Grammar Probe",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Counter target spell unless its controller pays {2} plus an additional {U} for each Faerie you control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "cost.resolution.scaled-mana.symbols"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "double-negative-exact-counter-a-declared-spell-collection",
+      "request": {
+        "cardName": "Double Negative",
+        "typeLine": "Instant",
+        "manaCost": "{U}{U}{R}",
+        "oracleText": "Counter up to two target spells.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"counterStackObjects\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chosenTargets\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"maximum\":2"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"spells\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-qualified-spell-collection-counter-before-a-draw",
+      "request": {
+        "cardName": "Grammar Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Counter up to two target creature spells. Draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"counterStackObjects\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Creature\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"drawCards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "mindbreak-trap-exact-exile-any-number-of-target-spells",
+      "request": {
+        "cardName": "Mindbreak Trap",
+        "typeLine": "Instant — Trap",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "If an opponent cast three or more spells this turn, you may pay {0} rather than pay this spell's mana cost.\nExile any number of target spells.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"exileStackObjects\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"chosenTargets\""
+          },
+          {
+            "pointer": "",
+            "notContains": "\"kind\":\"exilePermanent\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-scalar-exiled-spell-an-opponent-controls-then-life",
+      "request": {
+        "cardName": "Grammar Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Exile target spell an opponent controls. You gain 2 life.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"exileStackObjects\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chosenTarget\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"controller\":"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"gainLife\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exiled-spell-with-an-unproved-numeric-stack-filter",
+      "request": {
+        "cardName": "Grammar Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}{U}",
+        "oracleText": "Exile target spell with mana value 4 or less.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.zone-change.target.exiled-spell"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

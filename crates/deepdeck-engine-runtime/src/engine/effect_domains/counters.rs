@@ -36,10 +36,32 @@ fn member_collection_selector(selector: &Value) -> Value {
     selector
 }
 
-/// `removeCounters` of each member's own count from a permanent query.
+/// The `shortfall` of a counter removal an effect performs: it removes as
+/// many counters as the object has, up to the stated number (CR 609.3). A
+/// removal without it removes all or none, like a cost (CR 118.3).
+pub(in crate::engine) const REMOVE_AVAILABLE_COUNTERS: &str = "removeAvailable";
+
+/// Whether a `removeCounters` removes as many counters as it can.
+pub(in crate::engine) fn removes_available_counters(effect: &Value) -> bool {
+    effect["shortfall"].as_str() == Some(REMOVE_AVAILABLE_COUNTERS)
+}
+
+/// A removal's `shortfall`: absent (all or none) or `removeAvailable`.
+pub(in crate::engine) fn counter_removal_shortfall_supported(effect: &Value) -> bool {
+    effect
+        .get("shortfall")
+        .is_none_or(|shortfall| shortfall.as_str() == Some(REMOVE_AVAILABLE_COUNTERS))
+}
+
+/// `removeCounters` from each member of a permanent query: each member's
+/// own count, or one stated number each member loses as far as it can
+/// (`remove two loyalty counters from each planeswalker`, CR 609.3).
 fn member_counter_removal_supported(effect: &Value) -> bool {
     value_kind(effect) == Some("removeCounters")
-        && member_counter_count(effect)
+        && (member_counter_count(effect)
+            || (removes_available_counters(effect)
+                && value_kind(&effect["count"]) != Some("counterCountOf")
+                && numeric_expression_supported(&effect["count"])))
         && value_kind(&effect["permanent"]) == Some("eachPermanent")
         && effect["counter"].is_string()
         && counter_selection::counter_collection_selector_supported(&member_collection_selector(
@@ -103,8 +125,9 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && numeric_expression_supported(&effect["count"])
         }
         Some("removeCounters") => {
-            quantity_cost_payers::counter_removal_supported(effect)
-                || member_counter_removal_supported(effect)
+            counter_removal_shortfall_supported(effect)
+                && (quantity_cost_payers::counter_removal_supported(effect)
+                    || member_counter_removal_supported(effect))
         }
         Some("removeUpToCounters") => {
             target_reference_supported(&effect["permanent"])
@@ -550,7 +573,7 @@ impl GameEngine {
                 }
             }
             Some("removeCounters") if member_counter_removal_supported(effect) => {
-                self.remove_member_counters(effect, stack_object, bindings)?;
+                self.remove_member_counters(effect, stack_object, bindings, decisions)?;
             }
             Some("removeCounters") => {
                 let Some(instance_id) =
@@ -577,7 +600,16 @@ impl GameEngine {
                     _ => &mut self.state.players[player_index].exile[card_index],
                 };
                 let counters = object.counters.entry(counter.to_string()).or_default();
-                let removed = *counters >= count;
+                // CR 609.3: an effect removes as many as the object has; a
+                // cost-like removal removes all or none.
+                let shortfall = removes_available_counters(effect);
+                let count = if shortfall {
+                    count.min((*counters).max(0))
+                } else {
+                    count
+                };
+                // A partial removal that removed nothing was not performed.
+                let removed = *counters >= count && (count > 0 || !shortfall);
                 if removed {
                     *counters -= count;
                 }
@@ -1165,15 +1197,35 @@ impl GameEngine {
         effect: &Value,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
+        decisions: &BTreeMap<String, Value>,
     ) -> Result<(), EngineError> {
         let counter = effect["counter"]
             .as_str()
             .ok_or_else(|| EngineError::new("counter removal has no counter name"))?
             .to_string();
-        let counted = effect["count"]["counter"]
-            .as_str()
-            .ok_or_else(|| EngineError::new("member counter count has no counter name"))?
-            .to_string();
+        // Each member's own count, or one stated number evaluated once
+        // before any counter moves.
+        let stated = if member_counter_count(effect) {
+            None
+        } else {
+            Some(
+                self.checked_runtime_numeric_expression(
+                    &effect["count"],
+                    stack_object,
+                    bindings,
+                    decisions,
+                    "removeCounters.count",
+                )?
+                .max(0),
+            )
+        };
+        let counted = match stated {
+            Some(_) => String::new(),
+            None => effect["count"]["counter"]
+                .as_str()
+                .ok_or_else(|| EngineError::new("member counter count has no counter name"))?
+                .to_string(),
+        };
         let members = self.counter_collection_ids(
             &member_collection_selector(&effect["permanent"]),
             stack_object,
@@ -1183,7 +1235,8 @@ impl GameEngine {
         let removals = members
             .into_iter()
             .map(|instance_id| {
-                let count = self.member_counter_total(&instance_id, &counted);
+                let count =
+                    stated.unwrap_or_else(|| self.member_counter_total(&instance_id, &counted));
                 (instance_id, count)
             })
             .collect::<Vec<_>>();
@@ -1194,6 +1247,12 @@ impl GameEngine {
             };
             let object = &mut self.state.players[player_index].battlefield[card_index];
             let present = object.counters.get(&counter).copied().unwrap_or(0);
+            // CR 609.3: a stated number removes as many as the member has.
+            let count = if removes_available_counters(effect) {
+                count.min(present.max(0))
+            } else {
+                count
+            };
             if count <= 0 || present < count {
                 continue;
             }

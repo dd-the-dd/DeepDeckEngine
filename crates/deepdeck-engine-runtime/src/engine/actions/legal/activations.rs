@@ -352,10 +352,20 @@ impl GameEngine {
         active_main: bool,
         actions: &mut Vec<LegalAction>,
     ) -> Result<(), EngineError> {
-        if active_main && self.state.stack.is_empty() {
+        // CR 702.6a: equip only as a sorcery, unless a static allowance lets
+        // the player activate the permanent's equip abilities any time they
+        // could cast an instant.
+        let sorcery_timing = active_main && self.state.stack.is_empty();
+        {
             for permanent in &player.battlefield {
                 if self.player_activations_prohibited(&player.id)
                     || self.activation_prohibited(permanent, false)
+                    || (!sorcery_timing
+                        && !self.activation_instant_timing_allowed(
+                            permanent,
+                            Some("equip"),
+                            &player.id,
+                        ))
                 {
                     continue;
                 }

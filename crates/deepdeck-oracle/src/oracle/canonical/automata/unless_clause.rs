@@ -24,8 +24,8 @@ use super::{
     ObjectSubjectAntecedent, PaymentActionNode, PaymentObjectFilter, PaymentObjectsNode,
     PerformerContext, PerformerNode, PermanentEffectReference, PlayerBinding, PlayerEffectSubject,
     PlayerQuantifier, PlayerTargetBinding, ResolutionCostNode, TargetBinding,
-    conjugated_payment_action_starts, object_related_player_head_length,
-    project_resolution_cost_sequence, quantified_player_head,
+    conjugated_payment_action_starts, extend_scaled_mana_payment,
+    object_related_player_head_length, project_resolution_cost_sequence, quantified_player_head,
     recognize_boolean_condition_list_before_separator, recognize_condition_atom,
     recognize_conjugated_cost_sequence, recognize_performer,
 };
@@ -247,6 +247,8 @@ pub(in crate::oracle::canonical) fn recognize_unless_clause(
         )?;
     }
     let cost = project_resolution_cost_sequence(cursor, sequence)?;
+    // `pays {1} for each ...`, `pays {2} plus an additional {1} for each ...`.
+    let cost = extend_scaled_mana_payment(cursor, cost)?;
     cursor.enter("sequence.unless.complete");
     Ok(UnlessClauseNode::Payment { payer, cost })
 }
@@ -323,6 +325,9 @@ fn payer_relative(payment: &PaymentActionNode) -> bool {
         | PaymentActionNode::PutInLibrary { .. }
         | PaymentActionNode::Exert(_) => false,
         PaymentActionNode::Mill { .. } => true,
+        // A keyword action's definition names the performer's own objects
+        // (CR 701.4a, 701.59a, 701.61a, 701.67a).
+        PaymentActionNode::KeywordAction(_) => true,
     }
 }
 
