@@ -236,15 +236,32 @@ impl GameEngine {
                         .as_str()
                         .unwrap_or(&card.definition.name)
                         .to_string();
+                    // CR 707.9b: only a stated base power and toughness
+                    // replaces the copied card's own.
                     if operation.get("basePower").is_some()
                         || operation.get("baseToughness").is_some()
                     {
                         Self::remove_copied_power_toughness_definitions(&mut card.definition);
+                        card.definition.power =
+                            integer_value(&operation["basePower"]).map(|value| value.to_string());
+                        card.definition.toughness = integer_value(&operation["baseToughness"])
+                            .map(|value| value.to_string());
                     }
-                    card.definition.power =
-                        integer_value(&operation["basePower"]).map(|value| value.to_string());
-                    card.definition.toughness =
-                        integer_value(&operation["baseToughness"]).map(|value| value.to_string());
+                    for keyword in operation["grantKeywords"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                    {
+                        card.definition.printed_rules_mut().push(json!({
+                            "kind": "keywordAbility",
+                            "source": { "kind": "self" },
+                            "ability": { "kind": keyword },
+                        }));
+                    }
+                    if operation["tapped"].as_bool() == Some(true) {
+                        card.tapped = true;
+                    }
                     let added_types = operation["addTypes"]
                         .as_array()
                         .into_iter()

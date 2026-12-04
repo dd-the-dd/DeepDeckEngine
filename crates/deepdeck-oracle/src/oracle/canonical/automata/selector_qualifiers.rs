@@ -84,6 +84,31 @@ pub(super) fn with_qualifier_form(cursor: &OracleTokenCursor<'_>) -> Option<With
     if !word_at(cursor, 0, "with") {
         return None;
     }
+    qualifier_form_after_preposition(cursor)
+}
+
+/// `without` before a qualifier of one object (`without {X} in its mana
+/// cost`, `without mana abilities`, `without an even mana value`): the
+/// negation of the same atom `with` states. A set constraint (`different`,
+/// `total`, `equal`) or a superlative has no per-object negation and is
+/// not claimed. Pure lookahead.
+pub(super) fn without_qualifier_form(cursor: &OracleTokenCursor<'_>) -> Option<WithQualifierForm> {
+    if !word_at(cursor, 0, "without") {
+        return None;
+    }
+    qualifier_form_after_preposition(cursor).filter(|form| {
+        matches!(
+            form,
+            WithQualifierForm::ManaCostSymbol
+                | WithQualifierForm::ManaValueParity
+                | WithQualifierForm::AbilityPresence
+        )
+    })
+}
+
+/// The qualifier form after the preposition at the cursor (`with` or
+/// `without`). Pure lookahead.
+fn qualifier_form_after_preposition(cursor: &OracleTokenCursor<'_>) -> Option<WithQualifierForm> {
     if word_at(cursor, 1, "different") {
         return Some(WithQualifierForm::Distinct);
     }
@@ -159,8 +184,28 @@ pub(super) fn recognize_with_qualifier(
     form: WithQualifierForm,
     plural_head: bool,
 ) -> MachineResult<SelectorPredicate> {
+    recognize_qualifier_after(cursor, "with", form, plural_head)
+}
+
+/// Reads `without` and one per-object qualifier (see
+/// [`without_qualifier_form`]) as the negation of that qualifier.
+pub(super) fn recognize_without_qualifier(
+    cursor: &mut OracleTokenCursor<'_>,
+    form: WithQualifierForm,
+) -> MachineResult<SelectorPredicate> {
+    let qualifier = recognize_qualifier_after(cursor, "without", form, false)?;
+    Ok(SelectorPredicate::Not(Box::new(qualifier)))
+}
+
+/// One qualifier of this module after its preposition.
+fn recognize_qualifier_after(
+    cursor: &mut OracleTokenCursor<'_>,
+    preposition: &str,
+    form: WithQualifierForm,
+    plural_head: bool,
+) -> MachineResult<SelectorPredicate> {
     cursor.enter("selector.with-qualifier.relation");
-    cursor.consume("with")?;
+    cursor.consume(preposition)?;
     let qualifier = match form {
         WithQualifierForm::Distinct | WithQualifierForm::Total => {
             // `with different mana values and total mana value 6 or less`:

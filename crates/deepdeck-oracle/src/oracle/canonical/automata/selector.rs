@@ -1227,6 +1227,17 @@ fn recognize_object_query_frame_from(
                         .postnominal_qualifiers
                         .push(PostnominalQualifier { predicate, scope });
                     ObjectQueryState::ReadPostnominalQualifier
+                } else if let Some(form) = qualifiers::without_qualifier_form(cursor) {
+                    // `without {X} in its mana cost`, `without mana
+                    // abilities`: the negation of the per-object qualifier
+                    // `with` states.
+                    cursor.enter("selector.without-qualifier");
+                    let predicate = qualifiers::recognize_without_qualifier(cursor, form)?;
+                    frame.postnominal_qualifiers.push(PostnominalQualifier {
+                        predicate,
+                        scope: PostnominalQualifierScope::WholeQuery,
+                    });
+                    ObjectQueryState::ReadPostnominalQualifier
                 } else if cursor
                     .peek()
                     .is_some_and(|token| token.eq_ignore_ascii_case("without"))
@@ -2978,8 +2989,38 @@ fn except_for_starts(cursor: &OracleTokenCursor<'_>) -> bool {
             .peek_ahead(offset)
             .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
     };
-    (word(0, "except") && word(1, "for"))
-        || (word(0, "other") && word(1, "than") && (word(2, "a") || word(2, "an")))
+    if word(0, "except") && word(1, "for") {
+        return true;
+    }
+    if !(word(0, "other") && word(1, "than")) {
+        return false;
+    }
+    // `other than a|an QUERY`, or a bare plural characteristic list (`other
+    // than basic land cards`, `other than Werewolves and Wolves`). A bound
+    // object (`other than enchanted creature`) or the source is the
+    // identity exclusion read before this one.
+    let mut lookahead = cursor.clone();
+    word(2, "a")
+        || word(2, "an")
+        || (lookahead.advance_to(cursor.position() + 2).is_ok()
+            && object_selector_phrase_starts(&lookahead))
+}
+
+/// Whether the object phrase between `start` and `end` names its noun in
+/// the plural and never in the singular: a bare characteristic class, not a
+/// definite object written without its determiner. Lexical only.
+fn bare_plural_phrase(cursor: &OracleTokenCursor<'_>, start: usize, end: usize) -> bool {
+    let span = cursor.token_slice(start, end);
+    let numbers = (0..span.len())
+        .filter_map(|index| {
+            super::atom_surface_number(
+                &span[index].raw,
+                span.get(index + 1).map(|token| token.raw.as_str()),
+            )
+        })
+        .collect::<Vec<_>>();
+    numbers.contains(&super::GrammaticalNumber::Plural)
+        && !numbers.contains(&super::GrammaticalNumber::Singular)
 }
 
 /// The width of a list connector at the cursor (`,`, `and`, `or`, `, and`,
@@ -3015,30 +3056,29 @@ fn recognize_except_for_list(
 ) -> MachineResult<(Option<ReadExclusion>, Option<RelationSite>)> {
     cursor.enter("selector.exclusion.except-for");
     // `other than a|an QUERY` excludes one indefinite characteristic; it
-    // names no source and continues no list.
-    let indefinite = cursor
+    // names no source and continues no list. `other than PLURALS` excludes a
+    // list of bare plural characteristics, as `except for` does.
+    let other_than = cursor
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("other"));
-    if indefinite {
+    let mut indefinite = false;
+    if other_than {
         cursor.enter("selector.exclusion.other-than-indefinite");
         cursor.consume_phrase(&["other", "than"])?;
-        let article = cursor
+        indefinite = cursor
             .peek()
             .is_some_and(|raw| raw.eq_ignore_ascii_case("a") || raw.eq_ignore_ascii_case("an"));
-        cursor.require(
-            article,
-            "an indefinite excluded characteristic after `other than`",
-        )?;
     } else {
         cursor.consume_phrase(&["except", "for"])?;
     }
+    let bare_plural = other_than && !indefinite;
     let mut items = Vec::new();
     let mut source = None;
     loop {
         cursor.enter("selector.exclusion.except-for.source");
         let names = cursor.source_names().to_vec();
         let mut trial = cursor.clone();
-        if !indefinite
+        if !other_than
             && source.is_none()
             && super::recognize_source_reference(&mut trial, &names, None).is_ok()
         {
@@ -3057,6 +3097,7 @@ fn recognize_except_for_list(
             "an excluded object phrase after `except for`",
         )?;
         consume_optional_selector_article(cursor)?;
+        let item_start = cursor.position();
         let item = recognize_object_query_frame(
             cursor,
             ObjectQueryContext {
@@ -3073,6 +3114,13 @@ fn recognize_except_for_list(
             item.relations.is_empty(),
             "an excluded characteristic without its own player relation",
         )?;
+        if bare_plural {
+            cursor.enter("selector.exclusion.other-than-plural");
+            cursor.require(
+                bare_plural_phrase(cursor, item_start, cursor.position()),
+                "a bare plural characteristic after `other than` (a singular names a definite object)",
+            )?;
+        }
         items.push(item.predicate);
         if indefinite {
             break;
@@ -5036,8 +5084,8 @@ fn named_qualifier_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
 }
 
 /// Token length of one card name `offset` tokens ahead (CR 201.2): one or
-/// more capitalized words, possibly joined by lowercase `of`/`the` before
-/// another capitalized word (`Monk of the Open Hand`), and an epithet after
+/// more capitalized words, possibly joined by a chain of lowercase `of`/`the`
+/// before another capitalized word (`Monk of the Open Hand`), and an epithet after
 /// a comma (`Jace, Arcane Strategist`, `Gideon, the Oathsworn`) when that
 /// epithet ends the name at a list, clause or sentence boundary. Pure
 /// lookahead.
@@ -5059,12 +5107,21 @@ fn card_name_width_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<u
             .is_some_and(|raw| raw == "of" || raw == "the")
     };
     // The end of a run of capitalized words and joiners starting at `at`.
+    // Joiners chain (`of the` in `Cleric of the Forward Order`) but always
+    // lead to another capitalized word: a trailing `of` (`named Fenric of
+    // your choice`) is never part of the name.
     let run_end = |mut at: usize| {
         loop {
             if capitalized(at) {
                 at += 1;
-            } else if joiner(at) && capitalized(at + 1) {
-                at += 2;
+                continue;
+            }
+            let mut joined = at;
+            while joiner(joined) {
+                joined += 1;
+            }
+            if joined > at && capitalized(joined) {
+                at = joined + 1;
             } else {
                 return at;
             }

@@ -71,6 +71,8 @@ pub(in crate::engine) fn card_filter_supported(filter: &Value) -> bool {
             | object_event_history::PUT_THERE_FROM_BATTLEFIELD
             | object_event_history::PUT_THERE_THIS_TURN
             | object_event_history::MILLED_THIS_TURN
+            | object_event_history::DISCARDED_THIS_TURN
+            | object_event_history::CYCLED_THIS_TURN
             | "dealtDamageToControllerThisTurn"
             | "wasDealtDamageThisTurn"
             | "attackedThisTurn"

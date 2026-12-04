@@ -633,6 +633,17 @@ fn recognize_type_retention_clause<Subject>(
     })?;
     cursor.consume("other")?;
     cursor.enter("effect.become-types.retention.class");
+    if colors_admitted && word_at(cursor, 0, "colors") && !word_at(cursor, 1, "and") {
+        // `becomes blue in addition to its other colors` (CR 105.3): the
+        // stated colors are added; the types are not restated.
+        cursor.consume("colors")?;
+        cursor.require(
+            change.colors.is_some() && !change.names_types() && change.chosen_subtype.is_none(),
+            "stated colors alone, which `its other colors` retains",
+        )?;
+        change.characteristics.colors_retained = true;
+        return Ok(());
+    }
     if colors_admitted && word_at(cursor, 0, "colors") {
         cursor.consume_phrase(&["colors", "and"])?;
         cursor.require(change.colors.is_some(), "stated colors the retention adds")?;
@@ -663,6 +674,17 @@ fn recognize_type_retention_clause<Subject>(
     cursor.consume("types")?;
     change.retention = TypeChangeRetention::InAdditionToOtherTypes;
     Ok(())
+}
+
+/// After a complement without type nouns (a color set, a chosen subtype):
+/// the retention clause `in addition to its other colors|types` when it
+/// follows, else the coordination of further verbs.
+fn retention_or_coordination(cursor: &OracleTokenCursor<'_>) -> BecomeTypesState {
+    if word_at(cursor, 0, "in") && word_at(cursor, 1, "addition") {
+        BecomeTypesState::Retention
+    } else {
+        BecomeTypesState::Coordination
+    }
 }
 
 /// Prenominal supertypes after the article (`a legendary 4/4 red Dragon`,
@@ -767,7 +789,7 @@ fn run_become_frame<'tokens, Subject: Clone>(
                         cursor.consume_phrase(&["the", "chosen", "type"])?;
                     }
                     change.chosen_subtype = Some(ChosenSubtypeClass::ProgramChoice);
-                    BecomeTypesState::Coordination
+                    retention_or_coordination(cursor)
                 } else if word_at(cursor, 0, "the")
                     && (word_at(cursor, 1, "creature") || word_at(cursor, 1, "basic"))
                 {
@@ -785,7 +807,7 @@ fn run_become_frame<'tokens, Subject: Clone>(
                         ChosenSubtypeClass::BasicLandType
                     });
                     cursor.consume_phrase(&["of", "your", "choice"])?;
-                    BecomeTypesState::Coordination
+                    retention_or_coordination(cursor)
                 } else if numeric_power_toughness_starts(cursor) {
                     // A plural subject: `become 0/1 Plant creatures`.
                     cursor.require(
@@ -805,7 +827,7 @@ fn run_become_frame<'tokens, Subject: Clone>(
                         {
                             BecomeTypesState::Types
                         } else {
-                            BecomeTypesState::Coordination
+                            retention_or_coordination(cursor)
                         }
                     } else {
                         BecomeTypesState::Types

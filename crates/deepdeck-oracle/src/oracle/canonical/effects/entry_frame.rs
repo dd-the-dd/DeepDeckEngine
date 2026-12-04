@@ -25,6 +25,7 @@ pub(in crate::oracle::canonical) enum ReplacementFrameAttempt {
 
 const OPTIONAL_ENTRY_DECISION: &str = "optionalEntryReplacement";
 const ENTRY_COPY_DECISION: &str = "entryCopy";
+const ENTRY_GRAVEYARD_COPY_DECISION: &str = "graveyardEntryCopy";
 const ENTRY_REVEAL_DECISION: &str = "entryReveal";
 const BASIC_LAND_TYPES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 
@@ -96,6 +97,9 @@ fn lower_entry_copy(
     optional: bool,
     tapped: bool,
 ) -> MachineResult<(Value, Value)> {
+    if let Some(graveyard) = copy.graveyard {
+        return lower_entry_graveyard_copy(cursor, copy, graveyard, optional, tapped);
+    }
     cursor.enter("replacement.entry-frame.copy.lowering");
     cursor.require(
         !copy.object.exclude_source,
@@ -162,6 +166,79 @@ fn lower_entry_copy(
                 .map(|keyword| keyword.canonical_name())
                 .collect::<Vec<_>>()
         );
+    }
+    Ok((decision, operation))
+}
+
+/// The copy of a card chosen in a graveyard (CR 400.1, 707.2): the decision
+/// chooses among the cards of the stated graveyards matching the shared card
+/// query, and the replacement copies the chosen card's copiable values. The
+/// exceptions are the shared copiable-value list; the replacement applies a
+/// stated name, literal base power and toughness, added subtypes and granted
+/// keywords. Any other exception fails here. `tapped` applies only when a
+/// card is copied (CR 614.1c), as for a permanent copy.
+fn lower_entry_graveyard_copy(
+    cursor: &mut OracleTokenCursor<'_>,
+    copy: &EntryCopyNode,
+    graveyard: EntryCopyGraveyard,
+    optional: bool,
+    tapped: bool,
+) -> MachineResult<(Value, Value)> {
+    cursor.enter("replacement.entry-frame.graveyard-copy.lowering");
+    cursor.require(
+        copy.object.controller.is_none() && !copy.object.exclude_source,
+        "a copied graveyard card without a controller or source exclusion",
+    )?;
+    cursor.require(
+        domain_filter_is_representable(&copy.object.predicate),
+        "a copied-card predicate representable without erasing a Boolean branch",
+    )?;
+    let filter = lower_card_object_predicate(&copy.object.predicate);
+    cursor.require(
+        !filter.is_null(),
+        "a copied-card predicate that constrains the graveyard card",
+    )?;
+    let mut decision = json!({
+        "id": ENTRY_GRAVEYARD_COPY_DECISION,
+        "kind": "chooseGraveyardCard",
+        "optional": optional,
+        "where": filter,
+    });
+    if graveyard == EntryCopyGraveyard::Controller {
+        decision["graveyardOf"] = json!("enteringController");
+    }
+    let mut operation = json!({
+        "kind": "copyEnteringGraveyardCard",
+        "decisionId": ENTRY_GRAVEYARD_COPY_DECISION,
+        // `enter tapped as a copy`: tapped only when a card is copied, as
+        // for a permanent copy.
+        "tapped": tapped,
+    });
+    cursor.enter("replacement.entry-frame.graveyard-copy.exception");
+    let exceptions =
+        lower_copy_exception_list(&copy.exceptions).map_err(|expected| cursor.fail(expected))?;
+    let mut keywords = Vec::new();
+    for exception in exceptions {
+        match exception["kind"].as_str() {
+            Some("setName") => operation["name"] = exception["name"].clone(),
+            Some("setBasePowerToughness")
+                if exception["power"]["kind"] == "integer"
+                    && exception["toughness"]["kind"] == "integer" =>
+            {
+                operation["basePower"] = exception["power"].clone();
+                operation["baseToughness"] = exception["toughness"].clone();
+            }
+            Some("addSubtypes") => operation["addTypes"] = exception["subtypes"].clone(),
+            Some("grantKeyword") => keywords.push(exception["keyword"].clone()),
+            _ => {
+                return Err(cursor.fail(
+                    "a graveyard-copy exception the entry copy applies: a name, literal base power and toughness, added subtypes or keywords",
+                ));
+            }
+        }
+    }
+    if !keywords.is_empty() {
+        operation["grantKeywords"] = Value::Array(keywords);
     }
     Ok((decision, operation))
 }

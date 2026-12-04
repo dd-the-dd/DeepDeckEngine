@@ -200,13 +200,23 @@ fn recognize_activate_use(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<M
     cursor.enter("mana.policy.ability-source");
     cursor.consume("of")?;
     consume_optional_article(cursor)?;
-    let query = recognize_object_query(cursor)?;
+    let mut query = recognize_object_query(cursor)?;
     // `land sources`, `an Assassin source`: the type names the objects
     // whose abilities are a use; `source` adds no further restriction.
     if word_at(cursor, 0, "source") || word_at(cursor, 0, "sources") {
         cursor.enter("mana.policy.ability-source.noun");
         let noun = cursor.peek().unwrap_or_default().to_owned();
+        let plural = noun.eq_ignore_ascii_case("sources");
         cursor.consume(&noun)?;
+        // `a creature source of the chosen type`: the shared postnominal
+        // list of the source continues after its noun.
+        cursor.enter("mana.policy.ability-source.postnominal");
+        query.predicate = super::continue_unrelated_predicate(
+            cursor,
+            super::ObjectQueryContext::ORDINARY,
+            query.predicate,
+            plural,
+        )?;
     }
     cursor.enter("mana.policy.ability-source.predicate");
     cursor.require(

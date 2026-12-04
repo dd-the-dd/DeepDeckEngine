@@ -60,11 +60,25 @@ pub(in crate::oracle::canonical) struct EntryCounterNode {
 }
 
 /// `as a copy of QUERY[, except ...]` (CR 707.9): the permanent enters with
-/// the copiable values of a chosen battlefield permanent.
+/// the copiable values of a chosen battlefield permanent, or of a chosen
+/// card in a graveyard when the query states that location.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct EntryCopyNode {
     pub object: ObjectQueryNode,
+    /// `in a graveyard` / `in your graveyard` after the copied card (CR
+    /// 400.1, 707.2): the card is chosen among the cards of those
+    /// graveyards, not among battlefield permanents.
+    pub graveyard: Option<EntryCopyGraveyard>,
     pub exceptions: TokenCopyExceptionsNode,
+}
+
+/// The graveyards an entering copy chooses its card from (CR 404.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum EntryCopyGraveyard {
+    /// `in a graveyard`: any player's graveyard.
+    Any,
+    /// `in your graveyard`: the entering permanent's controller's.
+    Controller,
 }
 
 /// The domain of a choice made as a permanent enters (CR 614.12).
@@ -323,12 +337,16 @@ fn scale_entry_counters(
 }
 
 /// The end of an object query read inside the frame: before `on the
-/// battlefield`, a comma, a period or `from`.
+/// battlefield`, a comma, a period, `from` or a graveyard location `in a|your
+/// graveyard`.
 fn query_end(cursor: &OracleTokenCursor<'_>) -> usize {
     let mut offset = 0;
     while let Some(raw) = cursor.peek_ahead(offset) {
         if matches!(raw, "," | ".")
             || raw.eq_ignore_ascii_case("from")
+            || (raw.eq_ignore_ascii_case("in")
+                && (word_at(cursor, offset + 1, "a") || word_at(cursor, offset + 1, "your"))
+                && word_at(cursor, offset + 2, "graveyard"))
             || (raw.eq_ignore_ascii_case("on")
                 && word_at(cursor, offset + 1, "the")
                 && word_at(cursor, offset + 2, "battlefield"))
@@ -362,15 +380,20 @@ fn recognize_entry_copy(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Ent
     cursor.enter("replacement.entry-frame.copy.object");
     consume_choice_determiner(cursor)?;
     let end = query_end(cursor);
-    let object = cursor.bounded(end, recognize_object_query)?;
-    cursor.enter("replacement.entry-frame.copy.domain");
-    cursor.require(
-        object.denotes_battlefield_permanents(),
-        "a battlefield permanent to copy (CR 707.2)",
-    )?;
-    if word_at(cursor, 0, "on") {
-        cursor.consume_phrase(&["on", "the", "battlefield"])?;
-    }
+    let mut object = cursor.bounded(end, recognize_object_query)?;
+    let graveyard = if word_at(cursor, 0, "in") && word_at(cursor, 2, "graveyard") {
+        Some(recognize_entry_copy_graveyard(cursor, &mut object)?)
+    } else {
+        cursor.enter("replacement.entry-frame.copy.domain");
+        cursor.require(
+            object.denotes_battlefield_permanents(),
+            "a battlefield permanent to copy (CR 707.2)",
+        )?;
+        if word_at(cursor, 0, "on") {
+            cursor.consume_phrase(&["on", "the", "battlefield"])?;
+        }
+        None
+    };
     let exceptions = if cursor.peek() == Some(",") && word_at(cursor, 1, "except") {
         let exceptions = recognize_copy_exceptions(cursor, false)?;
         // An entering copy has no resolving ability to keep (CR 614.1c).
@@ -383,7 +406,65 @@ fn recognize_entry_copy(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Ent
     } else {
         TokenCopyExceptionsNode::default()
     };
-    Ok(EntryCopyNode { object, exceptions })
+    Ok(EntryCopyNode {
+        object,
+        graveyard,
+        exceptions,
+    })
+}
+
+/// `in a graveyard` / `in your graveyard` after the copied card noun (CR
+/// 400.1, 707.2), then the shared postnominal continuation of that card
+/// (`that was put there from the battlefield this turn`), composed with the
+/// card query. The copied object is then a card, never a controlled
+/// permanent.
+fn recognize_entry_copy_graveyard(
+    cursor: &mut OracleTokenCursor<'_>,
+    object: &mut ObjectQueryNode,
+) -> MachineResult<EntryCopyGraveyard> {
+    cursor.enter("replacement.entry-frame.copy.graveyard");
+    cursor.require(
+        object.controller.is_none()
+            && !object.exclude_source
+            && object.predicate.is_in_domain(super::ObjectKind::Card),
+        "a card noun without a controller before its graveyard (CR 404.1)",
+    )?;
+    cursor.consume("in")?;
+    let graveyard = if word_at(cursor, 0, "a") {
+        cursor.consume("a")?;
+        EntryCopyGraveyard::Any
+    } else if word_at(cursor, 0, "your") {
+        cursor.consume("your")?;
+        EntryCopyGraveyard::Controller
+    } else {
+        return Err(cursor.fail("`a graveyard` or `your graveyard` holding the copied card"));
+    };
+    cursor.consume("graveyard")?;
+    cursor.enter("replacement.entry-frame.copy.graveyard.postnominal");
+    let end = query_end_after_location(cursor);
+    let head = object.predicate.clone();
+    object.predicate = cursor.bounded(end, |cursor| {
+        super::continue_unrelated_predicate(
+            cursor,
+            super::ObjectQueryContext::ORDINARY,
+            head,
+            false,
+        )
+    })?;
+    Ok(graveyard)
+}
+
+/// The end of the postnominal continuation after the copied card's zone:
+/// before a comma or a period (the exceptions and the sentence end).
+fn query_end_after_location(cursor: &OracleTokenCursor<'_>) -> usize {
+    let mut offset = 0;
+    while let Some(raw) = cursor.peek_ahead(offset) {
+        if matches!(raw, "," | ".") {
+            break;
+        }
+        offset += 1;
+    }
+    cursor.position() + offset
 }
 
 /// `choose DOMAIN` as the permanent enters.
