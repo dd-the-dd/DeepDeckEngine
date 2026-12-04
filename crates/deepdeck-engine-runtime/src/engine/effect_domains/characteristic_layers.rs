@@ -325,8 +325,17 @@ impl GameEngine {
         for modifier in self.characteristic_defining_modifiers(card) {
             match value_kind(&modifier) {
                 Some("setBasePowerToughness") => {
-                    power = Some(self.static_numeric_expression(card, &modifier["power"]));
-                    toughness = Some(self.static_numeric_expression(card, &modifier["toughness"]));
+                    // The object is its own affected object (CR 604.3).
+                    power = Some(self.static_numeric_expression_for_object(
+                        card,
+                        &modifier["power"],
+                        card,
+                    ));
+                    toughness = Some(self.static_numeric_expression_for_object(
+                        card,
+                        &modifier["toughness"],
+                        card,
+                    ));
                 }
                 Some("setPower") => {
                     power = Some(self.static_numeric_expression(card, &modifier["power"]));

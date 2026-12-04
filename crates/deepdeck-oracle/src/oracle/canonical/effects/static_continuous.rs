@@ -1154,20 +1154,17 @@ fn read_object_predicates(
                 }
             }
             Some(StaticPredicateHead::Grant) if word_in(cursor.peek_ahead(1), &["base"]) => {
-                // `have base power and toughness P/T` (CR 613.4b, layer 7b).
+                // `have base power and [base] toughness (P/T | each equal to
+                // POSS PROPERTY)` (CR 613.4b, layer 7b).
                 cursor.consume(&verb)?;
                 *committed = true;
                 cursor.enter("static.continuous.base-power-toughness");
-                cursor.consume_phrase(&["base", "power", "and", "toughness"])?;
-                let statistics = recognize_numeric_power_toughness(cursor)?.literal();
-                let statistics =
-                    cursor.require_value(statistics, "a literal base power and toughness")?;
-                modifiers.push(json!({
-                    "kind": "setBasePowerToughness",
-                    "objects": objects.clone(),
-                    "power": integer(statistics.power),
-                    "toughness": integer(statistics.toughness),
-                }));
+                cursor.consume_phrase(&["base", "power", "and"])?;
+                if word_in(cursor.peek(), &["base"]) {
+                    cursor.consume("base")?;
+                }
+                cursor.consume("toughness")?;
+                modifiers.push(read_base_stats_value(cursor, objects, subject_number)?);
             }
             Some(StaticPredicateHead::Grant) => {
                 cursor.consume(&verb)?;
@@ -1312,6 +1309,24 @@ fn read_object_predicates(
                             .map_err(|expected| cursor.fail(expected))?,
                     );
                     changes_types = true;
+                    if word_in(cursor.peek(), &["with"])
+                        && word_in(cursor.peek_ahead(1), &["power", "base"])
+                    {
+                        // `an artifact creature with power and toughness each
+                        // equal to its mana value` (CR 613.4b): the stated
+                        // base power and toughness of the typed objects.
+                        cursor.enter("static.continuous.type-change.with-stats");
+                        cursor.consume("with")?;
+                        if word_in(cursor.peek(), &["base"]) {
+                            cursor.consume("base")?;
+                        }
+                        cursor.consume_phrase(&["power", "and"])?;
+                        if word_in(cursor.peek(), &["base"]) {
+                            cursor.consume("base")?;
+                        }
+                        cursor.consume("toughness")?;
+                        modifiers.push(read_base_stats_value(cursor, objects, number)?);
+                    }
                 }
             }
             Some(StaticPredicateHead::NegatedCopula(number)) => {
@@ -1332,7 +1347,9 @@ fn read_object_predicates(
             Some(StaticPredicateHead::Entry) => {
                 cursor.consume(&verb)?;
                 *committed = true;
-                modifiers.push(read_collection_entry_modification(cursor, objects)?);
+                modifiers.extend(read_collection_entry_modifications(
+                    cursor, input, objects,
+                )?);
             }
             Some(StaticPredicateHead::AbilityLoss) => {
                 cursor.consume(&verb)?;
@@ -1456,6 +1473,15 @@ fn read_object_predicates(
                 read_object_pronoun(cursor, subject_number)?;
                 cursor.consume_phrase(&["do", "so"])?;
                 modifiers.push(block_requirement_modifier(objects));
+            }
+            Some(StaticPredicateHead::KeywordActionContribution) => {
+                *committed = true;
+                modifiers.push(read_keyword_action_contribution(
+                    cursor,
+                    objects,
+                    subject_number,
+                    source_subject,
+                )?);
             }
             None => {
                 return Err(cursor.fail(
@@ -2021,6 +2047,15 @@ fn read_characteristic_copula(
 ) -> Option<BecomeTypesNode<()>> {
     let mut trial = cursor.clone();
     let complement = recognize_characteristic_copula_complement(&mut trial, number).ok()?;
+    // A stated amount (`each equal to its mana value`) names each affected
+    // object; the frame's own stats reader owns it, never the shared
+    // complement's lowering.
+    if complement
+        .base_power_toughness()
+        .is_some_and(|statistics| statistics.literal().is_none())
+    {
+        return None;
+    }
     let states_more_than_types = complement.base_power_toughness().is_some()
         || complement.colors.is_some()
         || !complement.supertypes.is_empty()
@@ -2504,6 +2539,9 @@ enum StaticPredicateHead {
     BlockRequirement,
     /// `can't have or gain KEYWORDS` (CR 613.1f).
     KeywordProhibition,
+    /// `crews Vehicles as though its power were N greater` (CR 702.122,
+    /// 702.171, 702.184): what the objects contribute to a keyword action.
+    KeywordActionContribution,
 }
 
 impl StaticPredicateHead {
@@ -2561,6 +2599,9 @@ fn static_predicate_head(cursor: &OracleTokenCursor<'_>) -> Option<StaticPredica
         && word_in(cursor.peek_ahead(2), &["able"])
     {
         return Some(StaticPredicateHead::BlockRequirement);
+    }
+    if contribution_action_at(cursor, 0).is_some() {
+        return Some(StaticPredicateHead::KeywordActionContribution);
     }
     if word_in(cursor.peek(), &["isn't"]) {
         return Some(StaticPredicateHead::NegatedCopula(
@@ -2625,25 +2666,105 @@ fn read_player_control(
     Ok(json!({ "kind": "controlAttachedPermanent", "attachment": self_ref() }))
 }
 
-/// `enter tapped` / `enter with an additional COUNTER counter on them [for
-/// each …]` (CR 614.1c-d): a replacement applied to every permanent of a
-/// battlefield collection as it enters, generated by this static ability.
-/// The source's own entry belongs to the entry-replacement frame.
-fn read_collection_entry_modification(
+/// `enter MODIFICATION (("and" | "," ["and"]) MODIFICATION)*` (CR 614.1c-d,
+/// 616.1): the entry modifications this static ability applies to every
+/// permanent of a battlefield collection as it enters. MODIFICATION :=
+/// `tapped` | `untapped` | `with N additional COUNTER counter(s) on them [for
+/// each …]` | `as a copy of SOURCE` (CR 707.9, 616.1c). Each modification is
+/// one independent replacement on the same collection; an unknown one fails
+/// at its first word. The source's own entry belongs to the entry-replacement
+/// frame.
+pub(in crate::oracle::canonical) fn read_collection_entry_modifications(
     cursor: &mut OracleTokenCursor<'_>,
+    input: &AbilityInput<'_>,
     objects: &Value,
-) -> MachineResult<Value> {
+) -> MachineResult<Vec<Value>> {
     cursor.enter("static.continuous.entry-modification");
     cursor.require(
         objects["kind"] == "permanents",
         "a permanent collection entering the battlefield (the source's own entry is a replacement frame)",
     )?;
+    let mut modifiers = Vec::new();
+    loop {
+        modifiers.push(read_collection_entry_modification(cursor, input, objects)?);
+        let width = match cursor.peek() {
+            Some(",") if word_in(cursor.peek_ahead(1), &["and"]) => 2,
+            Some(",") => 1,
+            Some(raw) if raw.eq_ignore_ascii_case("and") => 1,
+            _ => break,
+        };
+        if !entry_modification_starts_at(cursor, width) {
+            break;
+        }
+        cursor.enter("static.continuous.entry-modification.connector");
+        cursor.advance_to(cursor.position() + width)?;
+    }
+    let kinds = modifiers
+        .iter()
+        .filter_map(|modifier| modifier["kind"].as_str())
+        .collect::<Vec<_>>();
+    cursor.enter("static.continuous.entry-modification.consistency");
+    cursor.require(
+        !(kinds.contains(&"permanentsEnterTapped")
+            && kinds.contains(&"controlledPermanentsEnterUntapped")),
+        "an entry that is not both tapped and untapped",
+    )?;
+    Ok(modifiers)
+}
+
+/// Whether an entry modification starts at `offset`. Lexical lookahead only.
+pub(in crate::oracle::canonical) fn entry_modification_starts_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    word_in(cursor.peek_ahead(offset), &["tapped", "untapped", "with"])
+        || (word_in(cursor.peek_ahead(offset), &["as"])
+            && word_in(cursor.peek_ahead(offset + 1), &["a"])
+            && word_in(cursor.peek_ahead(offset + 2), &["copy"]))
+}
+
+fn read_collection_entry_modification(
+    cursor: &mut OracleTokenCursor<'_>,
+    input: &AbilityInput<'_>,
+    objects: &Value,
+) -> MachineResult<Value> {
+    cursor.enter("static.continuous.entry-modification.item");
     if cursor
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("tapped"))
     {
         cursor.consume("tapped")?;
         return Ok(json!({ "kind": "permanentsEnterTapped", "objects": objects.clone() }));
+    }
+    if word_in(cursor.peek(), &["untapped"]) {
+        // CR 614.1c: each entering permanent of the collection enters
+        // untapped; the collection is read by its filter and controller.
+        cursor.consume("untapped")?;
+        cursor.enter("static.continuous.entry-modification.untapped");
+        // `other` excludes nothing here: the modifier applies while its source
+        // is on the battlefield, so an entering permanent is never the source.
+        cursor.require(
+            objects.get("ownership").is_none(),
+            "an untapped entry collection read by its characteristics and controller",
+        )?;
+        return Ok(json!({
+            "kind": "controlledPermanentsEnterUntapped",
+            "where": objects.get("where").cloned().unwrap_or(Value::Null),
+            "player": objects
+                .get("controller")
+                .cloned()
+                .unwrap_or_else(|| json!({ "kind": "eachPlayer" })),
+        }));
+    }
+    if word_in(cursor.peek(), &["as"]) {
+        // `as a copy of SOURCE` (CR 707.9, 616.1c): each entering permanent
+        // of the collection enters with the source's copiable values.
+        cursor.enter("static.continuous.entry-modification.copy");
+        cursor.consume_phrase(&["as", "a", "copy", "of"])?;
+        cursor.enter("static.continuous.entry-modification.copy.object");
+        recognize_source_reference(cursor, input.name_links, input.name_resolution_failure)?;
+        return Ok(json!({
+            "kind": "permanentsEnterAsCopy",
+            "objects": objects.clone(),
+            "copyOf": self_ref(),
+        }));
     }
     cursor.enter("static.continuous.entry-counters");
     cursor.consume("with")?;
@@ -2753,6 +2874,188 @@ fn read_untap_step_exclusion(cursor: &mut OracleTokenCursor<'_>) -> MachineResul
         "`step` after the untap step owner",
     )?;
     cursor.advance_to(cursor.position() + 1)
+}
+
+/// The value of a stated base power and toughness after `[base] power and
+/// [base] toughness` (CR 613.4b, layer 7b): a literal `P/T`, or `each equal
+/// to POSS mana value` (CR 208.1: one amount for both), where the possessive
+/// names each affected object (CR 611.3a): the engine evaluates the amount
+/// for that object. The object's own power or toughness would define the
+/// value it sets; that read fails explicitly.
+fn read_base_stats_value(
+    cursor: &mut OracleTokenCursor<'_>,
+    objects: &Value,
+    number: TypeChangeNumber,
+) -> MachineResult<Value> {
+    cursor.enter("static.continuous.base-stats.value");
+    let (power, toughness) = if word_in(cursor.peek(), &["each"]) {
+        cursor.consume_phrase(&["each", "equal", "to"])?;
+        cursor.enter("static.continuous.base-stats.affected-object");
+        read_possessive(cursor, number)?;
+        let property = recognize_selector_numeric_property(cursor)?;
+        cursor.require(
+            property == SelectorNumericProperty::ManaValue,
+            "a property of each affected object other than the power or toughness it sets (mana value)",
+        )?;
+        let amount = json!({ "kind": "manaValueOf", "object": affected_object_reference() });
+        (amount.clone(), amount)
+    } else {
+        let statistics = recognize_numeric_power_toughness(cursor)?.literal();
+        let statistics = cursor.require_value(statistics, "a literal base power and toughness")?;
+        (integer(statistics.power), integer(statistics.toughness))
+    };
+    Ok(json!({
+        "kind": "setBasePowerToughness",
+        "objects": objects.clone(),
+        "power": power,
+        "toughness": toughness,
+    }))
+}
+
+/// The object a static modifier is being applied to (CR 611.3a): the
+/// engine evaluates an amount reading it once per affected object.
+fn affected_object_reference() -> Value {
+    json!({ "kind": "affectedObject" })
+}
+
+/// One keyword action whose cost taps permanents for their total power,
+/// its verb forms and the object its Oracle verb phrase names (CR 702.122a
+/// Vehicles, 702.171a Mounts, 702.184a stationed permanents).
+struct ContributionAction {
+    action: &'static str,
+    singular: &'static str,
+    plural: &'static str,
+    objects: &'static [&'static str],
+}
+
+const CONTRIBUTION_ACTIONS: [ContributionAction; 3] = [
+    ContributionAction {
+        action: "crew",
+        singular: "crews",
+        plural: "crew",
+        objects: &["Vehicles"],
+    },
+    ContributionAction {
+        action: "saddle",
+        singular: "saddles",
+        plural: "saddle",
+        objects: &["Mounts"],
+    },
+    ContributionAction {
+        action: "station",
+        singular: "stations",
+        plural: "station",
+        objects: &["permanents", "Spacecraft"],
+    },
+];
+
+/// The contribution action whose verb (either number) is at `offset` and
+/// whose object follows it. Lexical lookahead only.
+fn contribution_action_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<&'static ContributionAction> {
+    CONTRIBUTION_ACTIONS.iter().find(|candidate| {
+        word_in(
+            cursor.peek_ahead(offset),
+            &[candidate.singular, candidate.plural],
+        ) && word_in(cursor.peek_ahead(offset + 1), candidate.objects)
+    })
+}
+
+/// `ACTION OBJECTS (("," | "and" | ", and") ACTION OBJECTS)* CONTRIBUTION`
+/// (CR 702.122, 702.171, 702.184), where CONTRIBUTION :=
+/// `as though POSS power were (N greater | doubled | tripled)`
+/// | `using POSS toughness rather than POSS power`. The verbs agree with the
+/// subject; the possessive names the subject (each affected object). The
+/// contribution changes only the power the keyword action reads.
+fn read_keyword_action_contribution(
+    cursor: &mut OracleTokenCursor<'_>,
+    objects: &Value,
+    number: TypeChangeNumber,
+    source_subject: bool,
+) -> MachineResult<Value> {
+    let mut actions: Vec<&'static str> = Vec::new();
+    loop {
+        cursor.enter("static.continuous.contribution.action");
+        let action = cursor.require_value(
+            contribution_action_at(cursor, 0),
+            "a keyword action that taps permanents for their power (crew, saddle, station)",
+        )?;
+        cursor.require(
+            word_in(
+                cursor.peek(),
+                &[match number {
+                    TypeChangeNumber::Singular => action.singular,
+                    TypeChangeNumber::Plural => action.plural,
+                }],
+            ),
+            "a keyword-action verb agreeing in number with the static subject",
+        )?;
+        cursor.require(!actions.contains(&action.action), "distinct keyword actions")?;
+        cursor.advance_to(cursor.position() + 2)?;
+        actions.push(action.action);
+        let width = match cursor.peek() {
+            Some(",") if word_in(cursor.peek_ahead(1), &["and"]) => 2,
+            Some(",") => 1,
+            Some(raw) if raw.eq_ignore_ascii_case("and") => 1,
+            _ => break,
+        };
+        if contribution_action_at(cursor, width).is_none() {
+            break;
+        }
+        cursor.advance_to(cursor.position() + width)?;
+    }
+    fn possessive(
+        cursor: &mut OracleTokenCursor<'_>,
+        number: TypeChangeNumber,
+        source_subject: bool,
+    ) -> MachineResult<()> {
+        cursor.enter("static.continuous.contribution.possessive");
+        // A named source's gendered possessive (CR 201.5).
+        if source_subject && word_in(cursor.peek(), &["his", "her"]) {
+            return cursor.advance_to(cursor.position() + 1);
+        }
+        read_possessive(cursor, number)
+    }
+    cursor.enter("static.continuous.contribution.manner");
+    let contribution = if word_in(cursor.peek(), &["using"]) {
+        // `using its toughness rather than its power`.
+        cursor.consume("using")?;
+        possessive(cursor, number, source_subject)?;
+        cursor.consume_phrase(&["toughness", "rather", "than"])?;
+        possessive(cursor, number, source_subject)?;
+        cursor.consume("power")?;
+        json!({ "kind": "toughnessInsteadOfPower" })
+    } else {
+        cursor.consume_phrase(&["as", "though"])?;
+        possessive(cursor, number, source_subject)?;
+        cursor.consume_phrase(&["power", "were"])?;
+        cursor.enter("static.continuous.contribution.amount");
+        if word_in(cursor.peek(), &["doubled", "tripled"]) {
+            let factor = if word_in(cursor.peek(), &["doubled"]) {
+                2
+            } else {
+                3
+            };
+            cursor.advance_to(cursor.position() + 1)?;
+            json!({ "kind": "powerFactor", "factor": factor })
+        } else {
+            let amount = match recognize_numeric_atom(cursor)? {
+                NumericAtom::Integer(amount) if amount > 0 => amount,
+                _ => return Err(cursor.fail("a positive literal power bonus")),
+            };
+            cursor.enter("static.continuous.contribution.direction");
+            cursor.consume("greater")?;
+            json!({ "kind": "powerBonus", "amount": amount })
+        }
+    };
+    Ok(json!({
+        "kind": "keywordActionContribution",
+        "objects": objects.clone(),
+        "actions": actions,
+        "contribution": contribution,
+    }))
 }
 
 fn read_subject_pronoun(

@@ -12,11 +12,17 @@ use super::*;
 /// The count field naming the object a static modifier is applied to.
 pub(in crate::engine) const EXCLUDE_AFFECTED_OBJECT: &str = "excludeAffectedObject";
 
+/// The object reference naming the affected object itself (`each equal to
+/// its mana value` on a collection subject, CR 611.3a).
+pub(in crate::engine) const AFFECTED_OBJECT: &str = "affectedObject";
+
 /// Whether an expression reads the affected object of its modifier.
 pub(in crate::engine) fn reads_affected_object(expression: &Value) -> bool {
     match expression {
         Value::Object(map) => {
-            map.get(EXCLUDE_AFFECTED_OBJECT).is_some() || map.values().any(reads_affected_object)
+            map.get(EXCLUDE_AFFECTED_OBJECT).is_some()
+                || map.get("kind").and_then(Value::as_str) == Some(AFFECTED_OBJECT)
+                || map.values().any(reads_affected_object)
         }
         Value::Array(items) => items.iter().any(reads_affected_object),
         _ => false,
@@ -51,6 +57,8 @@ pub(in crate::engine) fn affected_object_amount_supported(expression: &Value) ->
                 && expression.get("excludeSource").is_none()
                 && numeric_expression_supported(&without_affected_object(expression))
         }
+        // CR 202.3: the affected object's own mana value.
+        Some("manaValueOf") => value_kind(&expression["object"]) == Some(AFFECTED_OBJECT),
         _ => false,
     }
 }
@@ -83,6 +91,9 @@ impl GameEngine {
             Some("multiply") => side("left").saturating_mul(side("right")),
             Some("divide") => {
                 divide_integer(side("left"), side("right"), &expression["round"]).unwrap_or(0)
+            }
+            Some("manaValueOf") if value_kind(&expression["object"]) == Some(AFFECTED_OBJECT) => {
+                mana_value(&object.definition)
             }
             Some("countPermanents") => {
                 let count =

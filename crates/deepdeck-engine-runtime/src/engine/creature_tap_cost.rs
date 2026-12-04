@@ -16,7 +16,57 @@
 //! The same check generalizes the spell-side teamwork payment (selected
 //! untapped creatures, summed power): one legality rule for the declared set,
 //! read by enumeration, validation and payment.
+//!
+//! A `keywordActionContribution` static modifier changes the power a
+//! permanent contributes to the keyword actions it names (CR 702.122,
+//! 702.171, 702.184: `crews Vehicles as though its power were 2 greater`,
+//! `saddles Mounts and crews Vehicles using its toughness rather than its
+//! power`, `stations permanents as though its power were tripled`). Only the
+//! keyword action's own power read changes; the permanent's power does not.
+//! Every applying modifier composes in one order: the toughness basis first,
+//! then the factors, then the bonuses.
 use super::*;
+
+pub(super) const KEYWORD_ACTION_CONTRIBUTION: &str = "keywordActionContribution";
+
+/// The keyword actions whose cost reads the tapped permanents' power.
+const CONTRIBUTION_ACTIONS: [&str; 3] = ["crew", "saddle", "station"];
+
+/// Schema of a contribution modifier; `None` for any other modifier.
+pub(super) fn keyword_action_contribution_supported(modifier: &Value) -> Option<bool> {
+    if value_kind(modifier) != Some(KEYWORD_ACTION_CONTRIBUTION) {
+        return None;
+    }
+    let actions = modifier["actions"].as_array().is_some_and(|actions| {
+        !actions.is_empty()
+            && actions.iter().all(|action| {
+                action
+                    .as_str()
+                    .is_some_and(|action| CONTRIBUTION_ACTIONS.contains(&action))
+            })
+    });
+    let contribution = match value_kind(&modifier["contribution"]) {
+        Some("toughnessInsteadOfPower") => true,
+        Some("powerBonus") => integer_value(&modifier["contribution"]["amount"]).is_some(),
+        Some("powerFactor") => integer_value(&modifier["contribution"]["factor"])
+            .is_some_and(|factor| factor >= 1),
+        _ => false,
+    };
+    Some(
+        actions
+            && contribution
+            && static_object_selector_supported(&modifier["objects"])
+            && modifier.get("condition").is_none_or(condition_supported),
+    )
+}
+
+/// The keyword action whose cost an activated rule pays: its keyword
+/// provenance when it is one of the contribution actions.
+fn contribution_action(rule: &Value) -> Option<&str> {
+    rule["keywordProvenance"]["keyword"]
+        .as_str()
+        .filter(|keyword| CONTRIBUTION_ACTIONS.contains(keyword))
+}
 
 pub(super) const TOTAL_POWER_TAP_COST: &str = "tapPermanentsWithTotalPower";
 
@@ -90,14 +140,68 @@ impl GameEngine {
             .collect()
     }
 
-    fn total_power_of(&self, instance_ids: &[String]) -> i32 {
+    fn total_power_of(&self, rule: &Value, instance_ids: &[String]) -> i32 {
         instance_ids
             .iter()
             .filter_map(|instance_id| self.permanent_position(instance_id))
             .map(|(player_index, card_index)| {
-                self.current_power(&self.state.players[player_index].battlefield[card_index])
+                self.keyword_cost_power(
+                    rule,
+                    &self.state.players[player_index].battlefield[card_index],
+                )
             })
             .sum()
+    }
+
+    /// The power `permanent` contributes to the cost of `rule`: its current
+    /// power, changed by every active contribution modifier naming the
+    /// rule's keyword action (CR 702.122, 702.171, 702.184). A rule that is
+    /// not a keyword action's reads the current power.
+    pub(super) fn keyword_cost_power(&self, rule: &Value, permanent: &CardInstance) -> i32 {
+        let Some(action) = contribution_action(rule) else {
+            return self.current_power(permanent);
+        };
+        let modifiers = self
+            .battlefield_static_modifiers()
+            .into_iter()
+            .filter(|(source, modifier)| {
+                value_kind(modifier) == Some(KEYWORD_ACTION_CONTRIBUTION)
+                    && modifier["actions"]
+                        .as_array()
+                        .is_some_and(|actions| actions.iter().any(|named| named == action))
+                    && Self::static_selector_matches(source, &modifier["objects"], permanent)
+                    && modifier.get("condition").is_none_or(|condition| {
+                        self.condition_value_with_source(
+                            condition,
+                            &source.controller,
+                            &BTreeMap::new(),
+                            Some(source),
+                        )
+                    })
+            })
+            .map(|(_, modifier)| modifier["contribution"].clone())
+            .collect::<Vec<_>>();
+        let mut contribution = if modifiers
+            .iter()
+            .any(|contribution| value_kind(contribution) == Some("toughnessInsteadOfPower"))
+        {
+            self.current_toughness(permanent)
+        } else {
+            self.current_power(permanent)
+        };
+        for contribution_change in &modifiers {
+            if value_kind(contribution_change) == Some("powerFactor") {
+                let factor = integer_value(&contribution_change["factor"]).unwrap_or(1);
+                contribution = contribution.saturating_mul(factor);
+            }
+        }
+        for contribution_change in &modifiers {
+            if value_kind(contribution_change) == Some("powerBonus") {
+                let amount = integer_value(&contribution_change["amount"]).unwrap_or(0);
+                contribution = contribution.saturating_add(amount);
+            }
+        }
+        contribution
     }
 
     /// Expands each activation declaration with every legal tapped set of
@@ -132,7 +236,7 @@ impl GameEngine {
                         MAX_DECLARATION_OPTIONS.saturating_sub(selections.len()),
                     )
                     .into_iter()
-                    .filter(|selection| self.total_power_of(selection) >= minimum_power),
+                    .filter(|selection| self.total_power_of(rule, selection) >= minimum_power),
                 );
             }
             let mut expanded = Vec::new();
@@ -210,7 +314,7 @@ impl GameEngine {
                     ));
                 }
             }
-            if self.total_power_of(&selected) < minimum_power {
+            if self.total_power_of(rule, &selected) < minimum_power {
                 return Err(EngineError::new(format!(
                     "the tapped permanents need total power {minimum_power} or greater"
                 )));
