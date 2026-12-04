@@ -18,6 +18,31 @@ pub(super) fn attacked_recipient_reference_supported(reference: &Value) -> bool 
         ) || target_reference_supported(&reference["object"]))
 }
 impl GameEngine {
+    /// The printed type line and commander status of a damage source as it
+    /// deals damage: the resolved profile's card, else the source on the
+    /// battlefield or the stack. `None` when the source cannot be found, so
+    /// the record states nothing instead of a guess.
+    fn damage_source_record(
+        &self,
+        source: &str,
+        profile: Option<&super::source_lki::ResolvedDamageSource>,
+    ) -> Option<(String, bool)> {
+        let card = match profile {
+            Some(profile) => Some(&profile.card),
+            None => self
+                .state
+                .players
+                .iter()
+                .flat_map(|player| player.battlefield.iter())
+                .chain(self.state.stack.iter().map(|object| &object.card))
+                .find(|card| card.instance_id == source),
+        }?;
+        Some((
+            card.definition.type_line.clone(),
+            card.definition.is_commander,
+        ))
+    }
+
     /// What the referenced object attacks, while it is an attacking creature
     /// of the current combat and that player or permanent is still in the
     /// game. An object that is not attacking names no recipient.
@@ -296,19 +321,23 @@ impl GameEngine {
                         .or_default() += toxic;
                 }
                 dealt_amount = amount;
-                self.record_event(
-                    "damageDealt",
-                    Some(player_id.clone()),
-                    None,
-                    json!({
-                        "amount": amount,
-                        "combat": combat,
-                        "source": source,
-                        "infect": infect,
-                        "toxic": toxic,
-                        "sourceControllerId": source_characteristics.as_ref().map(|value| &value.0),
-                    }),
-                );
+                let mut dealt_detail = json!({
+                    "amount": amount,
+                    "combat": combat,
+                    "source": source,
+                    "infect": infect,
+                    "toxic": toxic,
+                    "sourceControllerId": source_characteristics.as_ref().map(|value| &value.0),
+                });
+                // CR 603.10a: the characteristics the source had as it dealt
+                // the damage, for a later history condition (CR 702.76a).
+                if let Some((type_line, commander)) =
+                    self.damage_source_record(source, source_profile)
+                {
+                    dealt_detail["typeLine"] = Value::String(type_line);
+                    dealt_detail["sourceIsCommander"] = Value::Bool(commander);
+                }
+                self.record_event("damageDealt", Some(player_id.clone()), None, dealt_detail);
                 self.enqueue_source_damage_observers(
                     source,
                     source_characteristics

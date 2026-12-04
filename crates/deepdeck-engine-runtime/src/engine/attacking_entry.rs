@@ -64,7 +64,45 @@ pub(super) fn same_defender_reference_supported(value: &Value) -> bool {
             .is_some_and(|id| !id.is_empty())
 }
 
+/// The casting mode of a permanent spell that enters tapped and attacking
+/// what the creature returned for its cost was attacking (CR 702.190b).
+pub(super) const SNEAK_MODE: &str = "sneak";
+
+/// Whether the spell was cast paying its sneak cost.
+pub(super) fn cast_with_sneak(stack_object: &StackObject) -> bool {
+    stack_object
+        .decisions
+        .get("useAlternativeCost")
+        .and_then(Value::as_bool)
+        == Some(true)
+        && stack_object
+            .decisions
+            .get("alternativeCostMode")
+            .and_then(Value::as_str)
+            == Some(SNEAK_MODE)
+}
+
 impl GameEngine {
+    /// The defender the creature a sneak cost returned was recorded
+    /// attacking (CR 702.190b); its attack record survives its leaving the
+    /// battlefield. `None` for a spell not cast with sneak or whose returned
+    /// creature was not attacking.
+    pub(super) fn sneak_entry_defender(&self, stack_object: &StackObject) -> Option<TargetRef> {
+        if !cast_with_sneak(stack_object) {
+            return None;
+        }
+        let returned = stack_object
+            .decisions
+            .get("alternativeReturnPermanent")
+            .and_then(Value::as_str)?;
+        self.state
+            .combat
+            .attackers
+            .iter()
+            .find(|assignment| assignment.attacker_id == returned)
+            .map(|assignment| assignment.defender.clone())
+    }
+
     /// The defender the referenced creature was recorded attacking, read
     /// from the instance the activation captured (or a still-declared
     /// target of the same id). Its record survives its leaving combat.

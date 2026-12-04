@@ -389,6 +389,34 @@ pub(super) fn type_line_filter(
     }
 }
 
+/// The filter of a damage record that keeps its source's type line and
+/// commander status (CR 603.10a): type atoms read the recorded type line and
+/// `isCommander` the recorded status, composed by the same boolean atoms.
+/// `None` for any atom the record cannot answer.
+fn recorded_source_filter(type_line: &str, commander: bool, filter: &Value) -> Option<bool> {
+    match value_kind(filter) {
+        Some("isCommander") => Some(commander),
+        Some("not") => {
+            recorded_source_filter(type_line, commander, &filter["operand"]).map(|value| !value)
+        }
+        Some("and") => {
+            let mut all = true;
+            for operand in filter["operands"].as_array()? {
+                all &= recorded_source_filter(type_line, commander, operand)?;
+            }
+            Some(all)
+        }
+        Some("or") => {
+            let mut any = false;
+            for operand in filter["operands"].as_array()? {
+                any |= recorded_source_filter(type_line, commander, operand)?;
+            }
+            Some(any)
+        }
+        _ => type_line_filter(type_line, None, None, filter),
+    }
+}
+
 impl GameEngine {
     fn event_object_definition(&self, instance_id: &str) -> Option<&CardDefinition> {
         if let Some((player_index, card_index)) = self.permanent_position(instance_id) {
@@ -411,6 +439,13 @@ impl GameEngine {
     fn event_object_matches(&self, event: &GameEvent, filter: &Value) -> Option<bool> {
         if filter.is_null() {
             return Some(true);
+        }
+        if let Some(type_line) = event.detail["typeLine"].as_str()
+            && let Some(commander) = event.detail["sourceIsCommander"].as_bool()
+        {
+            // A damage record: its source's characteristics as it dealt the
+            // damage. The record has no object to fall back on.
+            return recorded_source_filter(type_line, commander, filter);
         }
         if let Some(type_line) = event.detail["typeLine"].as_str()
             && let Some(matched) = type_line_filter(

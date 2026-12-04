@@ -174,6 +174,14 @@ pub(super) fn alternative_cost_generic_reduction(decisions: &BTreeMap<String, Va
         .max(0)
 }
 
+/// Adds `amount` generic mana to the reduction a declaration states for the
+/// spell's total cost (CR 601.2f): a harmonize tap reduces it by the tapped
+/// creature's power (CR 702.180a), an emerge sacrifice by its mana value.
+pub(super) fn add_declared_generic_reduction(decisions: &mut BTreeMap<String, Value>, amount: i32) {
+    let total = alternative_cost_generic_reduction(decisions).saturating_add(amount.max(0));
+    decisions.insert(ALTERNATIVE_REDUCTION.to_string(), Value::from(total));
+}
+
 impl GameEngine {
     fn alternative_object_candidates(
         &self,

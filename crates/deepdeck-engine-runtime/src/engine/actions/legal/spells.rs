@@ -102,8 +102,15 @@ impl GameEngine {
             let timing_cost = (plotted_permission.is_none() && !unconditional_instant_timing)
                 .then(|| self.printed_self_flash_cost(&player.id, &card.definition, source_zone))
                 .flatten();
+            // CR 702.190a, 702.48a: a printed alternative cost that lets its
+            // spell be cast any time its caster could cast an instant, while
+            // the alternative cost's own condition holds.
+            let alternative_timing = plotted_permission.is_none()
+                && !unconditional_instant_timing
+                && self.alternative_cost_grants_instant_timing(&player.id, &card.definition);
             let instant_timing = unconditional_instant_timing
                 || commander_conditional_flash
+                || alternative_timing
                 || timing_cost.is_some();
             let sorcery_timing = active_main && self.state.stack.is_empty();
             if !instant_timing && !sorcery_timing && miracle_permission.is_none() {
@@ -131,6 +138,9 @@ impl GameEngine {
                     continue;
                 };
                 declarations = expanded;
+                if flashback_taps_creature_for_reduction(&card.definition) {
+                    declarations = self.expand_harmonize_declarations(&player.id, declarations);
+                }
             }
             if *source_zone == "graveyard" && escape_ability(&card.definition).is_some() {
                 let Some(expanded) =
@@ -183,6 +193,7 @@ impl GameEngine {
                 sorcery_timing
                     || unconditional_instant_timing
                     || commander_conditional_flash
+                    || alternative_timing
                     || timing_cost.is_some(),
             )?;
             let mut prepared_declarations = Vec::new();
@@ -234,6 +245,17 @@ impl GameEngine {
                             },
                         )
                     })
+                {
+                    continue;
+                }
+                // Only the declarations paying that alternative cost have the
+                // instant timing it grants.
+                if !sorcery_timing
+                    && !unconditional_instant_timing
+                    && alternative_timing
+                    && !commander_conditional_flash
+                    && timing_cost.is_none()
+                    && !Self::declaration_uses_instant_timing_alternative(&declaration)
                 {
                     continue;
                 }

@@ -822,6 +822,14 @@ pub(in crate::oracle::canonical) fn lower_event_history_count(
     } else if let Some(player) = player {
         count["player"] = player;
     }
+    if let Some(source_controller) = qualifiers
+        .source_controller
+        .and_then(|controller| history_player_relation(controller, pattern.event))
+    {
+        // The recorded controller of the damage source, not the damaged
+        // player the pattern's own `player` reads.
+        count["relatedPlayers"] = json!({ "sourceControllerId": source_controller });
+    }
     if qualifiers.zone_owner {
         // CR 404.2: the departing card's owner, not its controller.
         count["relation"] = json!("owner");
@@ -872,6 +880,10 @@ pub(in crate::oracle::canonical) fn lower_event_history_count(
     }
     if let Some(combat) = qualifiers.combat_damage {
         detail.insert("combat".to_string(), json!(combat));
+    }
+    if qualifiers.source_commander {
+        // The damage record keeps whether its source was a commander.
+        detail.insert("sourceIsCommander".to_string(), json!(true));
     }
     if let Some(HistoryCastMode::Warp) = qualifiers.cast_mode {
         // A JSON pointer into the cast record's decisions.

@@ -81,7 +81,11 @@ impl GameEngine {
                     .map(|player_index| self.state.players[player_index].life)?;
                 (amount >= 0 && life > amount).then_some(assignments)
             }
-            Some("sacrificePermanent") => {
+            // A sacrifice or a return to hand: one chosen permanent the payer
+            // controls (CR 601.2b); a permanent that cannot be beamed up
+            // (CR 702.196b) is no return candidate.
+            Some(kind @ ("sacrificePermanent" | "returnPermanentToOwnersHand")) => {
+                let returns = kind == "returnPermanentToOwnersHand";
                 let candidates = self
                     .state
                     .players
@@ -90,6 +94,8 @@ impl GameEngine {
                     .filter(|permanent| {
                         permanent.controller == controller_id
                             && self.permanent_matches_effective_filter(permanent, &cost["where"])
+                            && !(returns
+                                && self.static_modifier_applies_to("cantBeBeamedUp", permanent))
                     })
                     .map(|permanent| TargetRef::Permanent {
                         instance_id: permanent.instance_id.clone(),

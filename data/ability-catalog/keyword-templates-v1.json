@@ -831,6 +831,20 @@
         "$phyrexian can be paid with $phyrexianAlternatives 2 life. If life was paid, this planeswalker enters with two fewer loyalty counters.",
         "$phyrexian can be paid with $phyrexianAlternatives 2 life. For each $phyrexian paid with life, this planeswalker enters with two fewer loyalty counters."
       ]
+    },
+    {
+      "canonicalId": "undaunted",
+      "templateVersion": 1,
+      "lexeme": "undaunted",
+      "parameter": "none",
+      "rulesClause": "undaunted.cr-702-125a",
+      "rulesSection": "702.125a",
+      "abilities": [
+        "This spell costs {1} less to cast for each opponent you have."
+      ],
+      "reminders": [
+        "This spell costs {1} less to cast for each opponent."
+      ]
     }
   ]
 }

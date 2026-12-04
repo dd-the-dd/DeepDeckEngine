@@ -321,6 +321,12 @@ impl GameEngine {
             if let Some(time_counters) = impending_time_counters {
                 *card.counters.entry("time".to_string()).or_default() += time_counters;
             }
+            // CR 702.190b: a permanent spell whose sneak cost was paid
+            // enters tapped (and attacking, below).
+            let sneak_defender = self.sneak_entry_defender(&stack_object);
+            if attacking_entry::cast_with_sneak(&stack_object) {
+                card.tapped = true;
+            }
             self.apply_enter_replacements_with_decisions(
                 &mut card,
                 provider,
@@ -380,6 +386,14 @@ impl GameEngine {
             }
             let trigger_source = card.clone();
             self.state.players[controller_index].battlefield.push(card);
+            if let Some(defender) = &sneak_defender {
+                self.put_permanent_into_combat_attacking(
+                    &card_id,
+                    &entering_attacking::AdmittedDefenders::Exactly(defender),
+                    &stack_object,
+                    provider,
+                )?;
+            }
             self.apply_stored_copy_aura(&card_id);
             // CR 303.4f: the Aura entered attached to its host.
             if let Some(host) = trigger_source.attached_to.as_deref() {
