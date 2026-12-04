@@ -1274,10 +1274,25 @@ fn imperative_cast_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     peek_word(cursor, 0, "cast")
 }
 
-/// `copy CARD` over a card reference (`it`, `that card`, `the exiled card`,
-/// `those cards`). A stack object (`copy target spell`, `copy that spell`,
-/// `copy it` naming the cast spell of the event) stays with the stack-copy
-/// frame. Pure lookahead.
+/// Whether the shared card operand names cards the copy verb reads (CR
+/// 707.12): a card reference (`it`, `that card`, `the exiled card`, `those
+/// cards`), a selection among observed or linked cards (`a card exiled with
+/// this artifact`, `each card exiled with this enchantment`) or a pronoun
+/// with a typed card antecedent. Declared targets, zone queries and hidden
+/// choices have no card-copy reading here.
+fn copied_card_operand(operand: &CardOperandNode) -> bool {
+    matches!(
+        operand,
+        CardOperandNode::Reference(_)
+            | CardOperandNode::Selection(_)
+            | CardOperandNode::ObjectAntecedent { .. }
+    )
+}
+
+/// `copy CARD` over the shared card operand (`copied_card_operand`). A
+/// stack object (`copy target spell`, `copy that spell`, `copy it` naming
+/// the cast spell of the event) stays with the stack-copy frame. Pure
+/// lookahead.
 fn card_copy_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     if !peek_word(cursor, 0, "copy") || super::copy_stack_object_starts(cursor) {
         return false;
@@ -1286,10 +1301,7 @@ fn card_copy_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     if trial.consume("copy").is_err() {
         return false;
     }
-    matches!(
-        try_recognize_card_collection_reference(&mut trial),
-        CollectionOperandAttempt::Recognized(_)
-    )
+    operand(&mut trial).is_ok_and(|operand| copied_card_operand(&operand))
 }
 
 /// `copy CARD [twice|thrice|N times]` (CR 707.12). The copy exists only to
@@ -1300,14 +1312,11 @@ fn recognize_card_copy(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Card
     cursor.enter("card-action.copy.verb");
     cursor.consume("copy")?;
     cursor.enter("card-action.copy.card");
-    let cards = match try_recognize_card_collection_reference(cursor) {
-        CollectionOperandAttempt::Recognized(fragment) => CardOperandNode::Reference(fragment.node),
-        CollectionOperandAttempt::NotClaimed => {
-            return Err(cursor.fail("a bound card to copy (it, that card, the exiled card)"));
-        }
-        CollectionOperandAttempt::RejectedCandidate(failure)
-        | CollectionOperandAttempt::FailedCommitted(failure) => return Err(failure),
-    };
+    let cards = operand(cursor)?;
+    cursor.require(
+        copied_card_operand(&cards),
+        "a bound card or a selection of observed cards to copy (it, that card, the exiled card, a card exiled with this)",
+    )?;
     // `copy the exiled card` names one card (CR 707.12); the plural `the
     // exiled cards` is no single copied object, whichever exile it names.
     if cards == CardOperandNode::Reference(CardCollectionReferenceNode::Exiled) {
