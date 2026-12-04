@@ -12,6 +12,11 @@ pub(in crate::oracle::canonical) enum CardOperandNode {
     Selection(CardSelectionOperandNode),
     ZoneCollection(CardZoneCollectionNode),
     Targets(CardTargetOperandNode),
+    /// `up to one target creature card and up to one target land card from
+    /// your graveyard`: several declared card target slots sharing one
+    /// written origin (CR 115.1, 601.2c). Each slot is its own declaration
+    /// with its own count; the action affects every declared card together.
+    TargetList(Vec<CardTargetOperandNode>),
     LibraryTop(CardLibraryTopNode),
     /// `the top|bottom [N] [QUERY] card(s) of OWNER graveyard`: positioned
     /// cards of one ordered graveyard, fixed when the action begins.
@@ -371,9 +376,9 @@ fn operand(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<CardOperandNode>
         CollectionOperandAttempt::FailedCommitted(failure) => return Err(failure),
         CollectionOperandAttempt::NotClaimed | CollectionOperandAttempt::RejectedCandidate(_) => {}
     }
-    match try_recognize_card_target_operand(cursor) {
+    match try_recognize_card_targets_operand(cursor) {
         CollectionOperandAttempt::Recognized(fragment) => {
-            return Ok(CardOperandNode::Targets(fragment.node));
+            return Ok(fragment.node);
         }
         CollectionOperandAttempt::FailedCommitted(failure) => return Err(failure),
         CollectionOperandAttempt::NotClaimed | CollectionOperandAttempt::RejectedCandidate(_) => {}
@@ -3520,6 +3525,7 @@ fn operand_reads_observed_cards(operand: &CardOperandNode) -> bool {
         CardOperandNode::ObjectAntecedent { .. }
         | CardOperandNode::ZoneCollection(_)
         | CardOperandNode::Targets(_)
+        | CardOperandNode::TargetList(_)
         | CardOperandNode::LibraryTop(_)
         | CardOperandNode::GraveyardPosition(_)
         | CardOperandNode::PermanentTargets(_)

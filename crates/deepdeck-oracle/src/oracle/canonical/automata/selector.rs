@@ -1118,7 +1118,19 @@ fn recognize_object_query_frame_from(
             }
             ObjectQueryState::ReadPostnominalQualifier => {
                 cursor.enter("selector.predicate.postnominal-qualifier");
-                if let Some(length) = super::chosen_card_name_qualifier_length(cursor) {
+                if distributive_with_starts(cursor)
+                    && frame.branch_has_plural_surface.last() == Some(&true)
+                {
+                    // `creature cards each with mana value 2 or less`: the
+                    // distributive `each` of a plural head states the
+                    // following `with` qualifier of every member, the same
+                    // per-object predicate as without it (as `that each
+                    // have` does). A set constraint (`with total mana
+                    // value`, `with different names`) is never distributed.
+                    cursor.enter("selector.distributive-with");
+                    cursor.consume("each")?;
+                    ObjectQueryState::ReadPostnominalQualifier
+                } else if let Some(length) = super::chosen_card_name_qualifier_length(cursor) {
                     // `with the chosen name` / `with that name`: the card
                     // name chosen earlier in the program (CR 201.2, 608.2d).
                     // Read before the keyword and counter `with` readers.
@@ -1769,6 +1781,23 @@ fn recognize_object_query_frame_from(
             }
         };
     }
+}
+
+/// `each with` before a per-object `with` qualifier (`each with mana value
+/// 2 or less`, `each with power 2 or less`). A set constraint after `with`
+/// (`total`, `different`, `combined`) is not a distributive qualifier.
+/// Pure lookahead.
+fn distributive_with_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    word(0, "each")
+        && word(1, "with")
+        && !["total", "different", "combined"]
+            .iter()
+            .any(|constraint| word(2, constraint))
 }
 
 /// Composes the coordinated branches, their postnominal qualifiers and,
