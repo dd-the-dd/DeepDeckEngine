@@ -2327,11 +2327,17 @@ fn recognize_effect_sequence_attempt_scoped(
                             // resolving effect creates over the actions of its
                             // sentence (CR 603.7, 614.1a), read only after the
                             // ordinary readers decline at its first action.
+                            // The rule may open the `If` branch of a
+                            // conditional sentence (`If this spell was kicked,
+                            // whenever ...`) or a coordinated clause of its
+                            // sentence (`it can't be regenerated this turn,
+                            // and if it would die this turn, exile it
+                            // instead`): its range is the rest of that
+                            // sentence, nested in the branch (CR 608.2c).
                             if !attempt_frame.is_committed()
                                 && preposed_duration.is_none()
                                 && memory.sentence_delay.is_none()
-                                && memory.open_branch.is_none()
-                                && memory.effects.len() == memory.sentence_start
+                                && created_rule_position_admitted(&memory)
                                 && super::effect_created_rule_starts(cursor)
                             {
                                 let mut trial = cursor.clone();
@@ -2478,6 +2484,19 @@ fn recognize_effect_sequence_attempt_scoped(
                                     ));
                                     memory.else_candidate = None;
                                     attempt_frame.clear();
+                                    // `If you have the city's blessing,
+                                    // instead only you draw a card.` (CR
+                                    // 608.2c): in the body of a replacing
+                                    // sentence the focus adverb `only`
+                                    // restates that the replaced instruction
+                                    // is not performed; the body is the
+                                    // clause it introduces.
+                                    if context.replacing_conditionals
+                                        && restrictive_only_after_instead(cursor)
+                                    {
+                                        cursor.enter("sequence.replacing.restrictive-only");
+                                        cursor.consume("only")?;
+                                    }
                                     effect_start = cursor.position();
                                     continue;
                                 }
@@ -4059,6 +4078,49 @@ fn alternative_chooser_is_explicit(effect: &LocalEffectNode) -> bool {
         | LocalEffectNode::OptionalCardDeployment(_) => false,
         _ => true,
     }
+}
+
+/// Where a rule the resolving effect creates may open its range of actions
+/// (CR 603.7, 614.1a): at the first action of a sentence, or of the `If`
+/// branch the sentence opened (`If this spell was kicked, whenever ...`), or
+/// at a clause coordinated by `and` after an earlier action of the sentence
+/// (`it can't be regenerated this turn, and if it would die this turn,
+/// exile it instead`). Its range then ends with the sentence, inside that
+/// branch; an `Otherwise` sentence and any other connector keep the rule
+/// out (`then`/`or` order or choose actions, they open no rule).
+fn created_rule_position_admitted(memory: &SequenceMemory) -> bool {
+    let branch_admits = matches!(memory.open_branch, None | Some(ConditionalBranch::Then(_)));
+    let at_sentence_start = memory.effects.len() == memory.sentence_start;
+    let coordinated = memory.effects.len() > memory.sentence_start
+        && memory.connectors.len() == memory.effects.len()
+        && memory.connectors.last() == Some(&EffectConnector::And);
+    branch_admits && (at_sentence_start || coordinated)
+}
+
+/// `instead only SUBJECT ...` right after the medial `instead` of a
+/// replacing sentence: `only` focuses the subject of the replacing clause
+/// (`only you draw a card`, `only creatures your opponents control get
+/// -2/-2`). A quantity after it (`only one`) is not a focused subject.
+fn restrictive_only_after_instead(cursor: &OracleTokenCursor<'_>) -> bool {
+    let position = cursor.position();
+    position > 0
+        && cursor
+            .token_slice(position - 1, position)
+            .first()
+            .is_some_and(|token| token.raw.eq_ignore_ascii_case("instead"))
+        && cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("only"))
+        && cursor.peek_ahead(1).is_some_and(|raw| {
+            !raw.chars()
+                .next()
+                .is_some_and(|first| first.is_ascii_digit())
+                && ![
+                    "one", "two", "three", "four", "five", "x", "if", "as", "during",
+                ]
+                .iter()
+                .any(|word| raw.eq_ignore_ascii_case(word))
+        })
 }
 
 /// The singular object target the last guarded action declared: the
