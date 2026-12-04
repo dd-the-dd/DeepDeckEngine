@@ -1,0 +1,256 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "conditional-predicate-series/each-member-reads-its-own-condition",
+  "seed": 230231,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": []
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Series controller",
+        "hand": [
+          {
+            "id": "state-probe",
+            "name": "State Probe",
+            "typeLine": "Sorcery",
+            "manaCost": "{0}",
+            "rules": [
+              {
+                "kind": "spellAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "effects": []
+              }
+            ]
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "series-dragon",
+            "name": "Series Dragon",
+            "typeLine": "Artifact Creature — Dragon",
+            "manaCost": "{5}",
+            "power": "0",
+            "toughness": "2",
+            "rules": [
+              {
+                "kind": "staticAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "activeWhile": {
+                  "kind": "inZone",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "zone": {
+                    "kind": "battlefield"
+                  }
+                },
+                "modifiers": [
+                  {
+                    "kind": "modifyPowerToughness",
+                    "objects": {
+                      "kind": "self"
+                    },
+                    "power": {
+                      "kind": "integer",
+                      "value": 0
+                    },
+                    "toughness": {
+                      "kind": "integer",
+                      "value": 2
+                    },
+                    "condition": {
+                      "kind": "compare",
+                      "left": {
+                        "excludeSource": false,
+                        "kind": "countPermanents",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "where": {
+                          "kind": "subtypeContains",
+                          "value": "Plains"
+                        }
+                      },
+                      "operator": ">=",
+                      "right": {
+                        "kind": "integer",
+                        "value": 1
+                      }
+                    }
+                  },
+                  {
+                    "kind": "grantKeyword",
+                    "objects": {
+                      "kind": "self"
+                    },
+                    "keyword": "flying",
+                    "condition": {
+                      "kind": "compare",
+                      "left": {
+                        "excludeSource": false,
+                        "kind": "countPermanents",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "where": {
+                          "kind": "subtypeContains",
+                          "value": "Island"
+                        }
+                      },
+                      "operator": ">=",
+                      "right": {
+                        "kind": "integer",
+                        "value": 1
+                      }
+                    }
+                  },
+                  {
+                    "kind": "modifyPowerToughness",
+                    "objects": {
+                      "kind": "self"
+                    },
+                    "power": {
+                      "kind": "integer",
+                      "value": 2
+                    },
+                    "toughness": {
+                      "kind": "integer",
+                      "value": 0
+                    },
+                    "condition": {
+                      "kind": "compare",
+                      "left": {
+                        "excludeSource": false,
+                        "kind": "countPermanents",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "where": {
+                          "kind": "subtypeContains",
+                          "value": "Swamp"
+                        }
+                      },
+                      "operator": ">=",
+                      "right": {
+                        "kind": "integer",
+                        "value": 1
+                      }
+                    }
+                  },
+                  {
+                    "kind": "grantKeyword",
+                    "objects": {
+                      "kind": "self"
+                    },
+                    "keyword": "trample",
+                    "condition": {
+                      "kind": "compare",
+                      "left": {
+                        "excludeSource": false,
+                        "kind": "countPermanents",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "where": {
+                          "kind": "subtypeContains",
+                          "value": "Forest"
+                        }
+                      },
+                      "operator": ">=",
+                      "right": {
+                        "kind": "integer",
+                        "value": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "plains-one",
+            "name": "Plains",
+            "typeLine": "Basic Land — Plains",
+            "manaCost": ""
+          },
+          {
+            "id": "forest-one",
+            "name": "Forest",
+            "typeLine": "Basic Land — Forest",
+            "manaCost": ""
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "battlefield": [
+          {
+            "id": "opponent-island",
+            "name": "Island",
+            "typeLine": "Basic Land — Island",
+            "manaCost": ""
+          },
+          {
+            "id": "opponent-swamp",
+            "name": "Swamp",
+            "typeLine": "Basic Land — Swamp",
+            "manaCost": ""
+          }
+        ]
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "kind": "spellCastAvailable",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "state-probe",
+      "equals": true
+    },
+    {
+      "kind": "permanentPowerToughness",
+      "playerId": "player-0",
+      "definitionId": "series-dragon",
+      "power": 0,
+      "toughness": 4
+    },
+    {
+      "kind": "permanentHasKeyword",
+      "playerId": "player-0",
+      "definitionId": "series-dragon",
+      "keyword": "trample",
+      "equals": true
+    },
+    {
+      "kind": "permanentHasKeyword",
+      "playerId": "player-0",
+      "definitionId": "series-dragon",
+      "keyword": "flying",
+      "equals": false
+    }
+  ]
+}

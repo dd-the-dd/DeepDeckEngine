@@ -32,9 +32,16 @@ struct ChoiceReference {
 /// `of the chosen color` reads a color; `N mana of the chosen color`
 /// produces it; `of the chosen type` reads the subtype chosen as the
 /// permanent entered, a creature type or a basic land type (CR 205.3).
-const CHOICE_REFERENCES: [ChoiceReference; 4] = [
+const CHOICE_REFERENCES: [ChoiceReference; 5] = [
     ChoiceReference {
         reference_kind: "chosenColor",
+        resolution_id: RESOLUTION_COLOR_DECISION,
+        producer_kinds: &["chooseColor"],
+    },
+    // `is the chosen color`: the static color-setting modifier reads the
+    // color its source stored as it entered (CR 105.3).
+    ChoiceReference {
+        reference_kind: "setStoredColor",
         resolution_id: RESOLUTION_COLOR_DECISION,
         producer_kinds: &["chooseColor"],
     },
@@ -188,7 +195,14 @@ pub(crate) fn bind_entry_choices(abilities: &mut [ParsedOracleAbility]) {
         }
         // A produced stored color reads only a value stored on the source;
         // without its entry producer it would produce nothing.
-        if count_kind_with(rule, "storedColor", "decisionId", RESOLUTION_COLOR_DECISION) > 0 {
+        if count_kind_with(rule, "storedColor", "decisionId", RESOLUTION_COLOR_DECISION) > 0
+            || count_kind_with(
+                rule,
+                "setStoredColor",
+                "decisionId",
+                RESOLUTION_COLOR_DECISION,
+            ) > 0
+        {
             reject_unbound_stored_color(ability);
         }
     }
@@ -201,7 +215,7 @@ fn reject_unbound_stored_color(ability: &mut ParsedOracleAbility) {
     ability.iterations.clear();
     ability.diagnostics.push(ParserDiagnostic {
         code: "oracle_context_binding_failure".to_string(),
-        message: "Mana of the chosen color reads the color its source stored as it entered; this face has no unique `As ... enters, choose a color` producer.".to_string(),
+        message: "The chosen color (mana of it, or a color it sets) reads the color its source stored as it entered; this face has no unique `As ... enters, choose a color` producer.".to_string(),
         severity: "unsupported".to_string(),
         automaton: Some("card-context-binding".to_string()),
         state: Some("binding.chosen-color.entry-source".to_string()),
@@ -212,7 +226,7 @@ fn reject_unbound_stored_color(ability: &mut ParsedOracleAbility) {
             "exactly one entry replacement of the same face that stores a chosen color"
                 .to_string(),
         ),
-        found: Some("mana of the chosen color".to_string()),
+        found: Some("the chosen color".to_string()),
         trace: Vec::new(),
         owner: None,
     });
