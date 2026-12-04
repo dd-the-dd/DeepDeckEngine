@@ -2260,6 +2260,11 @@ fn lower_attack_declaration(
             if minimum > 1 {
                 lowered["minimum"] = json!(minimum);
             }
+            // `attack with one or more other creatures`: the observing
+            // source is never one of the counted attackers (CR 109.1).
+            if node.attackers.exclude_source {
+                lowered["excludeSource"] = json!(true);
+            }
         }
         Some(source) => {
             cursor.enter("trigger.attack-declaration.source-support");

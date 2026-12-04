@@ -256,21 +256,44 @@ pub(in crate::oracle::canonical) fn trigger_limit_starts(cursor: &OracleTokenCur
         .all(|(offset, word)| word_at(cursor, offset, word))
 }
 
-/// Reads `This ability triggers only once each turn.`; returns whether it was
-/// present. Any other `triggers only ...` clause is an explicit failure.
+/// How often the enclosing triggered ability may trigger: a count (`once`)
+/// and the period that resets it. Without a period the count is never
+/// reset for that object: a new object is created by a zone change (CR
+/// 400.7), so the limit is kept per game object.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum TriggerLimitNode {
+    /// `This ability triggers only once each turn.`
+    OnceEachTurn,
+    /// `This ability triggers only once.` (no reset period).
+    OncePerGameObject,
+}
+
+/// Reads `This ability triggers only once [each turn].`; `None` when no
+/// limit sentence starts here. Any other `triggers only ...` clause (a zone
+/// or condition `only if ...`, another count or period) is an explicit
+/// failure.
 pub(in crate::oracle::canonical) fn recognize_optional_trigger_limit(
     cursor: &mut OracleTokenCursor<'_>,
-) -> MachineResult<bool> {
+) -> MachineResult<Option<TriggerLimitNode>> {
     if !trigger_limit_starts(cursor) {
-        return Ok(false);
+        return Ok(None);
     }
     cursor.enter("trigger.limit.head");
     cursor.consume_phrase(&["this", "ability", "triggers", "only"])?;
     cursor.enter("trigger.limit.clause");
-    cursor.consume_phrase(&["once", "each", "turn"])?;
+    cursor.consume("once")?;
+    // The period is the one optional child; its absence is a distinct
+    // limit, never a defaulted turn.
+    cursor.enter("trigger.limit.period");
+    let limit = if word_at(cursor, 0, "each") {
+        cursor.consume_phrase(&["each", "turn"])?;
+        TriggerLimitNode::OnceEachTurn
+    } else {
+        TriggerLimitNode::OncePerGameObject
+    };
     cursor.enter("trigger.limit.terminator");
     cursor.consume(".")?;
-    Ok(true)
+    Ok(Some(limit))
 }
 
 /// What the restricted action is; it decides which clauses are meaningful.
