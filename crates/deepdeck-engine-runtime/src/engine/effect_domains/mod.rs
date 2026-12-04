@@ -38,6 +38,7 @@ mod rules_permissions;
 
 mod stack_casting;
 mod stack_copying;
+mod stack_object_rules;
 mod tokens_copies;
 mod triggers;
 mod type_modification;
@@ -105,6 +106,8 @@ enum Domain {
     Mana,
     StackCasting,
     StackCopying,
+    /// Rules on one stack object (`stack_object_rules`).
+    StackObjectRules,
     /// Planechase and Archenemy actions (`engine::command_zone`).
     CommandZone,
 }
@@ -376,6 +379,7 @@ fn domain(effect: &Value) -> Option<Domain> {
         Some("copyResolvingSpellIfCastFromZone" | "copyStackItem" | "copyResolvingStackObject") => {
             Some(Domain::StackCopying)
         }
+        Some("preventStackObjectCountering") => Some(Domain::StackObjectRules),
         _ => None,
     }
 }
@@ -420,6 +424,7 @@ pub(super) fn effect_domain_supported(effect: &Value) -> Option<bool> {
         Domain::Mana => mana::supports_effect(effect),
         Domain::StackCasting => stack_casting::supports_effect(effect),
         Domain::StackCopying => stack_copying::supports_effect(effect),
+        Domain::StackObjectRules => stack_object_rules::supports_effect(effect),
         Domain::CommandZone => command_zone::supports_effect(effect),
     }
 }
@@ -721,6 +726,14 @@ impl GameEngine {
                 provider,
             ),
             Domain::StackCopying => self.execute_stack_copying_domain(
+                effect,
+                next_effect,
+                stack_object,
+                bindings,
+                decisions,
+                provider,
+            ),
+            Domain::StackObjectRules => self.execute_stack_object_rules_domain(
                 effect,
                 next_effect,
                 stack_object,

@@ -101,6 +101,8 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
             subject,
             chain_agreement,
             chain_number,
+            name_links,
+            name_failure,
             &chained,
         );
         if matches!(attempt, PermanentActionAttempt::Parsed(_)) {
@@ -120,13 +122,19 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
             chain_agreement,
             chain_number,
         ) || super::become_types::possessed_base_power_toughness_starts(cursor)
-            || (!bare && super::combat_clause_starts(cursor)))
+            || (!bare && super::combat_clause_starts(cursor))
+            // `... deals 2 damage to any target and doesn't untap during
+            // your next untap step` (CR 502.3): the negated untap clause of
+            // the same subject.
+            || (!bare && super::untap_restriction_starts(cursor)))
     {
         return recognize_verb_chain_action(
             cursor,
             subject,
             chain_agreement,
             chain_number,
+            name_links,
+            name_failure,
             context,
         );
     }
@@ -706,13 +714,30 @@ fn recognize_verb_chain_action(
     subject: PermanentOperandNode,
     agreement: VerbAgreement,
     number: super::TypeChangeNumber,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
     context: &EffectRecognitionContext,
 ) -> PermanentActionAttempt {
     let mut trial = cursor.clone();
     let get_starts = cursor
         .peek()
         .is_some_and(|raw| is_verb_form(raw, VerbLemma::Get, agreement.form()));
-    let node = if get_starts {
+    let node = if super::untap_restriction_starts(cursor) {
+        // The shared subject's number selects the negation (`doesn't` after
+        // a singular subject, `don't` after a plural one).
+        let subject_number = match number {
+            super::TypeChangeNumber::Plural => super::SubjectNumber::Plural,
+            super::TypeChangeNumber::Singular => super::SubjectNumber::Singular,
+        };
+        super::recognize_untap_restriction(
+            &mut trial,
+            subject.clone(),
+            subject_number,
+            name_links,
+            name_failure,
+        )
+        .map(LocalEffectNode::UntapRestriction)
+    } else if get_starts {
         // `X becomes TYPES and gets +N/+N until end of turn`: the shared
         // power/toughness modification of the same subject; the sequence
         // scopes the chain with its one trailing duration.

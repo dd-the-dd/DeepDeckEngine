@@ -1906,11 +1906,19 @@ fn lower_local_effect_sequence_with_collections(
             }
             LocalEffectNode::BecomeTypes(change) => {
                 cursor.enter("lower.become-types.object");
-                let objects = lower_ordinary_permanent_subject(
+                // A declared spell or permanent (CR 105.3): only its colors
+                // change; the shared subject lowering declares the slot.
+                if stack_object_subject_slot(&change.objects, &sequence.effects).is_some() {
+                    cursor.enter("lower.become-types.stack-object");
+                    cursor.require(
+                        change.states_colors_only(),
+                        "a color change of a spell or permanent (no other characteristic of a spell changes here)",
+                    )?;
+                }
+                let objects = lower_spell_or_permanent_subject(
                     cursor,
                     &change.objects,
                     effect_index,
-                    false,
                     &permanent_target_base_ids,
                     &mut used_target_base_ids,
                     &mut decisions,
@@ -2083,12 +2091,20 @@ fn lower_local_effect_sequence_with_collections(
             }
             LocalEffectNode::RuleChange(rule) => {
                 cursor.enter("lower.rule-change.object");
+                // A counter prohibition is defined for a spell only (CR
+                // 701.6): its subject must be a declared spell.
+                if let RuleChangeNode::CounterProhibition { objects, .. } = rule {
+                    cursor.enter("lower.rule-change.counter-prohibition.subject");
+                    cursor.require(
+                        stack_object_subject_slot(objects, &sequence.effects).is_some(),
+                        "a declared spell whose countering is prohibited",
+                    )?;
+                }
                 let objects = match rule.objects() {
-                    Some(operand) => lower_ordinary_permanent_subject(
+                    Some(operand) => lower_spell_or_permanent_subject(
                         cursor,
                         operand,
                         effect_index,
-                        false,
                         &permanent_target_base_ids,
                         &mut used_target_base_ids,
                         &mut decisions,
@@ -2218,6 +2234,9 @@ fn lower_local_effect_sequence_with_collections(
                             }));
                         }
                         lowered
+                    }
+                    RuleChangeNode::CounterProhibition { duration, .. } => {
+                        lower_counter_prohibition(cursor, objects, duration.as_ref())?
                     }
                     RuleChangeNode::LifeTotalLock { duration } => {
                         cursor.enter("lower.rule-change.life-total-lock");

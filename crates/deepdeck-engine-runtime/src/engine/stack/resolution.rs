@@ -357,6 +357,8 @@ impl GameEngine {
                 return Ok(());
             }
             let card_id = card.instance_id.clone();
+            // CR 400.7: an effect on the spell doesn't follow the permanent.
+            GameEngine::drop_stack_object_markers(&mut card);
             if let Some(source) = &movement_source {
                 self.commit_card_zone_transition(
                     &mut card,

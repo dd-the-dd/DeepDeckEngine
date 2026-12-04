@@ -20763,3 +20763,6 @@ mod could_enchant_relation_runtime;
 
 #[path = "tests/observed_collections_b18_runtime.rs"]
 mod observed_collections_b18_runtime;
+
+#[path = "tests/stack_object_subjects_runtime.rs"]
+mod stack_object_subjects_runtime;

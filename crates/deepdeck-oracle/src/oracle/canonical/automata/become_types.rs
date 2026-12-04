@@ -176,6 +176,22 @@ impl<Subject> BecomeTypesNode<Subject> {
             .or(self.characteristics.base_power_toughness.as_ref())
     }
 
+    /// Whether the change sets colors (CR 105.3) and states no other
+    /// characteristic: the one characteristic change an effect makes to a
+    /// spell on the stack here.
+    pub(in crate::oracle::canonical) fn states_colors_only(&self) -> bool {
+        self.colors.is_some()
+            && self.power_toughness.is_none()
+            && self.supertypes.is_empty()
+            && self.subtypes.is_empty()
+            && self.card_types.is_empty()
+            && self.chosen_subtype.is_none()
+            && self.copy_of.is_none()
+            && self.copy_exceptions.is_none()
+            && self.copy_name.is_none()
+            && self.characteristics == BecomeCharacteristicsNode::default()
+    }
+
     /// Whether the change names at least one type noun.
     fn names_types(&self) -> bool {
         !self.subtypes.is_empty() || !self.card_types.is_empty()

@@ -349,6 +349,49 @@ pub(in crate::oracle::canonical) fn verb_chain_operand(
     }
 }
 
+/// The one declared object a coordinated predicate of a spell shares
+/// (`Target spell or permanent becomes black and can't be countered this
+/// turn`, CR 115.1, 608.2c): the scalar slot of a color change or counter
+/// prohibition whose domain reaches the stack. The sequence installs it only
+/// when the coordinated predicate is itself one defined for a spell
+/// (`sequence::stack_object_predicate_starts`), so no permanent-only
+/// predicate ever shares a spell subject.
+pub(in crate::oracle::canonical) fn declared_stack_object_chain_operand(
+    connector: Option<&EffectConnector>,
+    previous: Option<&super::LocalEffectNode>,
+    previous_index: usize,
+) -> Option<super::PermanentOperandNode> {
+    use super::{LocalEffectNode as Effect, PermanentOperandNode as Operand};
+    if connector != Some(&EffectConnector::And) {
+        return None;
+    }
+    let objects = match previous? {
+        Effect::BecomeTypes(node) => &node.objects,
+        Effect::RuleChange(rule @ super::RuleChangeNode::CounterProhibition { .. }) => {
+            rule.objects()?
+        }
+        _ => return None,
+    };
+    let Operand::Targets(targets) = objects else {
+        return None;
+    };
+    let [slot] = targets.slots.as_slice() else {
+        return None;
+    };
+    (slot.cardinality.maximum == 1
+        && slot.count.is_none()
+        && !super::selector_guarantees_permanent(&slot.selector)
+        && super::validate_spell_or_permanent_target(&slot.selector).is_ok())
+    .then(|| {
+        Operand::BoundReference(super::PermanentEffectReference::Target(
+            super::TargetBinding {
+                effect_index: previous_index,
+                slot_index: 0,
+            },
+        ))
+    })
+}
+
 /// The subject a coordinated predicate shares (`... and gains flying`, `...
 /// and can't be blocked this turn`): the sequence's proven singular
 /// antecedent, else the previous action's typed operand.
