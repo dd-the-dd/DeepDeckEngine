@@ -1569,10 +1569,21 @@ impl CardCollectionMemory {
         if let CardOperandNode::HiddenChoice(choice) = operand {
             return self.hidden_choice(cursor, choice, declarations, effects, target_decisions);
         }
-        if let CardOperandNode::PermanentTargets(_) = operand {
-            // A declared permanent is a card operand only of a look at its
-            // hidden face (CR 708.5); every other verb has its own frame.
-            return Err(cursor.fail("declared face-down permanents only as the object of a look"));
+        if let CardOperandNode::PermanentTargets(targets) = operand {
+            // Declared permanents moved as cards (`shuffle target nontoken
+            // permanent you control into its owner's library`, CR 701.24b):
+            // the controller declares each slot (CR 601.2c) through the
+            // shared permanent-target declaration, and the move reads the
+            // chosen objects. A look at a face-down permanent reads its own
+            // branch before this operand.
+            let value = super::declare_duplicated_permanents(
+                cursor,
+                targets,
+                &mut || self.allocate_selection_id("targetMovedPermanent"),
+                target_decisions,
+            )?;
+            self.mention(value.clone());
+            return Ok(value);
         }
         if let CardOperandNode::CommandZone { .. } = operand {
             // Only a cast reads the command zone (CR 903.8); no other verb

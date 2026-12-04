@@ -59,6 +59,9 @@ pub(in crate::oracle::canonical) enum PlayerAnaphor {
     /// program chose or declared (`Choose target opponent. ... Then the
     /// chosen player loses X life`); never the event's player.
     TheChosenPlayer,
+    /// `that attacking player`: the player of an attack event (CR 506.2,
+    /// 508.1), the event's own player only; never a program antecedent.
+    ThatAttackingPlayer,
 }
 
 impl PlayerAnaphor {
@@ -69,6 +72,7 @@ impl PlayerAnaphor {
             Self::ThePlayer => &["the", "player"],
             Self::ThatOpponent => &["that", "opponent"],
             Self::TheChosenPlayer => &["the", "chosen", "player"],
+            Self::ThatAttackingPlayer => &["that", "attacking", "player"],
         }
     }
 }
@@ -85,6 +89,8 @@ pub(in crate::oracle::canonical) fn player_anaphor_at(
     };
     if word(0, "that") && word(1, "player") {
         Some(PlayerAnaphor::ThatPlayer)
+    } else if word(0, "that") && word(1, "attacking") && word(2, "player") {
+        Some(PlayerAnaphor::ThatAttackingPlayer)
     } else if word(0, "that") && word(1, "opponent") {
         Some(PlayerAnaphor::ThatOpponent)
     } else if word(0, "the") && word(1, "chosen") && word(2, "player") {
@@ -321,6 +327,20 @@ pub(in crate::oracle::canonical::automata) fn recognize_player_effect_subject(
                 let reference = recognize_that_player(&mut view, &environment)?;
                 cursor.advance_to(view.position())?;
                 reference
+            }
+            // `that attacking player` names the player the attack event
+            // records (CR 506.2): it requires an attack trigger whose event
+            // records exactly one player, and no program antecedent can
+            // take its place.
+            PlayerAnaphor::ThatAttackingPlayer => {
+                cursor.enter("player-subject.attacking-player");
+                cursor.require(
+                    environment.frame.event_player && environment.frame.defending_player,
+                    "an attack event recording its attacking player for `that attacking player`",
+                )?;
+                cursor.consume_phrase(written.words())?;
+                cursor.enter("player-subject.complete");
+                return Ok(PlayerEffectSubject::EventPlayer);
             }
         };
         return reference
