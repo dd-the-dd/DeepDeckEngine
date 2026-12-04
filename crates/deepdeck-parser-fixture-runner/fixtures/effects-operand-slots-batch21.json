@@ -1,0 +1,772 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch21/effects-operand-slots",
+  "cases": [
+    {
+      "id": "exact-frost-titan-counter-targeting-spell-or-ability-unless-controller-pays",
+      "request": {
+        "cardName": "Frost Titan",
+        "typeLine": "Creature — Giant",
+        "manaCost": "{4}{U}{U}",
+        "oracleText": "Whenever this creature becomes the target of a spell or ability an opponent controls, counter that spell or ability unless its controller pays {2}.\nWhenever this creature enters or attacks, tap target permanent. It doesn't untap during its controller's next untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"counterStackObject\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringStackObject\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"tryPayCost\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"controllerOf\",\"object\":{\"kind\":\"triggeringStackObject\"}"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-diffusion-sliver-counter-targeting-object",
+      "request": {
+        "cardName": "Diffusion Sliver",
+        "typeLine": "Creature — Sliver",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever a Sliver creature you control becomes the target of a spell or ability an opponent controls, counter that spell or ability unless its controller pays {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"counterStackObject\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringStackObject\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-unsettled-mariner-counter-targeting-object",
+      "request": {
+        "cardName": "Unsettled Mariner",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{W}{U}",
+        "oracleText": "Changeling (This card is every creature type.)\nWhenever you or a permanent you control becomes the target of a spell or ability an opponent controls, counter that spell or ability unless its controller pays {1}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"counterStackObject\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringStackObject\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-amulet-of-safekeeping-player-targeted-counter",
+      "request": {
+        "cardName": "Amulet of Safekeeping",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you become the target of a spell or ability an opponent controls, counter that spell or ability unless its controller pays {1}.\nCreature tokens get -1/-0.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"counterStackObject\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringStackObject\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-jetting-glasskite-first-targeting-counter",
+      "request": {
+        "cardName": "Jetting Glasskite",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{4}{U}{U}",
+        "oracleText": "Flying\nWhenever this creature becomes the target of a spell or ability for the first time each turn, counter that spell or ability.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"counterStackObject\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringStackObject\""
+          },
+          {
+            "pointer": "",
+            "notContains": "\"kind\":\"tryPayCost\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-shimmering-glasskite-first-targeting-counter",
+      "request": {
+        "cardName": "Shimmering Glasskite",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{3}{U}",
+        "oracleText": "Flying\nWhenever this creature becomes the target of a spell or ability for the first time each turn, counter that spell or ability.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"counterStackObject\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-reality-smasher-counter-targeting-spell-unless-discard",
+      "request": {
+        "cardName": "Reality Smasher",
+        "typeLine": "Creature — Eldrazi",
+        "manaCost": "{4}{C}",
+        "oracleText": "({C} represents colorless mana.)\nTrample, haste\nWhenever this creature becomes the target of a spell an opponent controls, counter that spell unless its controller discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"counterSpell\",\"spell\":{\"kind\":\"triggeringStackObject\"}"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"tryPayCost\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-lofty-denial-instead-restates-declared-spell",
+      "request": {
+        "cardName": "Lofty Denial",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target spell unless its controller pays {1}. If you control a creature with flying, counter that spell unless its controller pays {4} instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"counterSpell\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"chosenTarget\""
+          },
+          {
+            "pointer": "",
+            "notContains": "\"kind\":\"triggeringStackObject\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-dazzling-denial-instead-restates-declared-spell",
+      "request": {
+        "cardName": "Dazzling Denial",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target spell unless its controller pays {2}. If you control a Bird, counter that spell unless its controller pays {4} instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"counterSpell\""
+          },
+          {
+            "pointer": "",
+            "notContains": "\"kind\":\"triggeringStackObject\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-prohibit-kicked-instead-restates-declared-spell",
+      "request": {
+        "cardName": "Prohibit",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Kicker {2} (You may pay an additional {2} as you cast this spell.)\nCounter target spell if its mana value is 2 or less. If this spell was kicked, counter that spell if its mana value is 4 or less instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"counterSpell\""
+          },
+          {
+            "pointer": "",
+            "notContains": "\"kind\":\"triggeringStackObject\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-silumgars-scorn-instead-restates-declared-spell",
+      "request": {
+        "cardName": "Silumgar's Scorn",
+        "typeLine": "Instant",
+        "manaCost": "{U}{U}",
+        "oracleText": "As an additional cost to cast this spell, you may reveal a Dragon card from your hand.\nCounter target spell unless its controller pays {1}. If you revealed a Dragon card or controlled a Dragon as you cast this spell, counter that spell instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"counterSpell\""
+          },
+          {
+            "pointer": "",
+            "notContains": "\"kind\":\"triggeringStackObject\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-chosen-spell-counter-unless-controller-pays",
+      "request": {
+        "cardName": "Chosen Spell Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Choose target spell. Counter that spell unless its controller pays {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"counterSpell\",\"spell\":{\"id\":"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"controllerOf\",\"object\":{\"id\":"
+          },
+          {
+            "pointer": "",
+            "notContains": "\"kind\":\"triggeringStackObject\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-cast-event-counter-unless-that-player-pays",
+      "request": {
+        "cardName": "Cast Tax Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever an opponent casts a spell, counter it unless that player pays {1}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringPlayer\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"tryPayCost\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-cast-event-counter-unless-its-controller-pays",
+      "request": {
+        "cardName": "Cast Tax Controller Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever an opponent casts a spell, counter that spell unless its controller pays {1}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"controllerOf\",\"object\":{\"kind\":\"triggeringStackObject\"}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tales-end-ability-or-legendary-spell-union",
+      "request": {
+        "cardName": "Tale's End",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target activated ability, triggered ability, or legendary spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"union\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"counterStackObject\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"stackItems\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"spells\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-spider-sense-instant-sorcery-or-triggered-union",
+      "request": {
+        "cardName": "Spider-Sense",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Web-slinging {U} (You may cast this spell for {U} if you also return a tapped creature you control to its owner's hand.)\nCounter target instant spell, sorcery spell, or triggered ability.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"union\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"counterStackObject\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-louisoixs-sacrifice-ability-or-noncreature-spell-union",
+      "request": {
+        "cardName": "Louisoix's Sacrifice",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice a legendary creature or pay {2}.\nCounter target activated ability, triggered ability, or noncreature spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"union\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"counterStackObject\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sister-of-silence-four-way-stack-union",
+      "request": {
+        "cardName": "Sister of Silence",
+        "typeLine": "Creature — Human Knight",
+        "manaCost": "{4}{U}",
+        "oracleText": "Flash\nPsychic Abomination — When this creature enters, counter target instant spell, sorcery spell, activated ability, or triggered ability.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"union\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"counterStackObject\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-return-the-favor-copy-stack-union",
+      "request": {
+        "cardName": "Return the Favor",
+        "typeLine": "Instant",
+        "manaCost": "{R}{R}",
+        "oracleText": "Spree (Choose one or more additional costs.)\n+ {1} — Copy target instant spell, sorcery spell, activated ability, or triggered ability. You may choose new targets for the copy.\n+ {1} — Change the target of target spell or ability with a single target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"union\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"copyStackItem\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-copy-targeting-spell-or-ability",
+      "request": {
+        "cardName": "Mirror Ward Probe",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature becomes the target of a spell or ability an opponent controls, copy that spell or ability. You may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"copyStackItem\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringStackObject\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"mayChooseNewTargets\":true"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-copy-chosen-spell",
+      "request": {
+        "cardName": "Chosen Copy Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Choose target instant or sorcery spell. Copy that spell. You may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"copyStackItem\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"chosenTarget\""
+          },
+          {
+            "pointer": "",
+            "notContains": "\"kind\":\"triggeringStackObject\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-end-the-festivities-opponents-and-their-permanents",
+      "request": {
+        "cardName": "End the Festivities",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "End the Festivities deals 1 damage to each opponent and each creature and planeswalker they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"opponentsOf\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"eachPermanent\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"value\":\"Planeswalker\""
+          },
+          {
+            "pointer": "",
+            "notContains": "actingPlayer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-goblin-chainwhirler-opponents-and-their-permanents",
+      "request": {
+        "cardName": "Goblin Chainwhirler",
+        "typeLine": "Creature — Goblin Warrior",
+        "manaCost": "{R}{R}{R}",
+        "oracleText": "First strike\nWhen this creature enters, it deals 1 damage to each opponent and each creature and planeswalker they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"eachPermanent\""
+          },
+          {
+            "pointer": "",
+            "notContains": "actingPlayer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tectonic-hazard-opponents-and-their-creatures",
+      "request": {
+        "cardName": "Tectonic Hazard",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Tectonic Hazard deals 1 damage to each opponent and each creature they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"eachPermanent\""
+          },
+          {
+            "pointer": "",
+            "notContains": "actingPlayer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-player-and-each-creature-they-control",
+      "request": {
+        "cardName": "Everyone Burn Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Probe Card deals 2 damage to each player and each creature they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"eachPermanent\""
+          },
+          {
+            "pointer": "",
+            "notContains": "actingPlayer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-spell-without-stack-antecedent",
+      "request": {
+        "cardName": "No Antecedent Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Counter that spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.stack-object.targeting-event"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-spell-after-a-permanent-declaration",
+      "request": {
+        "cardName": "Permanent Antecedent Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Choose target creature. Counter that spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-ability-after-a-targeting-event",
+      "request": {
+        "cardName": "Ability Nominal Probe",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature becomes the target of a spell or ability, counter that ability.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copy-that-spell-after-a-targeting-event",
+      "request": {
+        "cardName": "Spell Copy Nominal Probe",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature becomes the target of a spell, copy that spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-they-after-a-declared-player",
+      "request": {
+        "cardName": "Declared They Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Probe Card deals 1 damage to target player and each creature they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

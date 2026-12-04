@@ -72,6 +72,12 @@ pub(in crate::oracle::canonical) enum UnlessPayerNode {
     /// the event's object or of the permanent the source is attached to
     /// (`destroy that creature unless its controller pays {2}`).
     Bound(BoundPlayerReference),
+    /// `its controller` after a guarded counter of the stack object the
+    /// triggering event records (`Whenever this creature becomes the target
+    /// of a spell or ability an opponent controls, counter that spell or
+    /// ability unless its controller pays {2}`, CR 110.2, 603.2): the
+    /// controller of that event stack object.
+    EventStackObjectController,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -126,6 +132,9 @@ impl UnlessFrameNode {
                     UnlessPayerNode::ActingPlayer => UnlessPayerNode::ActingPlayer,
                     UnlessPayerNode::Bound(reference) => {
                         UnlessPayerNode::Bound(shift_bound_player(reference, offset))
+                    }
+                    UnlessPayerNode::EventStackObjectController => {
+                        UnlessPayerNode::EventStackObjectController
                     }
                 },
                 cost,
@@ -194,6 +203,10 @@ pub(in crate::oracle::canonical) struct UnlessGuardedActions {
     /// controller, the clause's only player (`counter target spell an
     /// opponent controls unless they pay {1}`).
     pub countered_spell: Option<TargetBinding>,
+    /// The last guarded action counters the stack object the triggering
+    /// event records, which `its` then names (`counter that spell or
+    /// ability unless its controller pays {2}`).
+    pub event_stack_object: bool,
 }
 
 /// True when the action's own player slot names one player other than the
@@ -319,6 +332,19 @@ pub(in crate::oracle::canonical) fn recognize_guarded_unless_clause(
     } else if word(cursor, 0, "you") {
         cursor.consume("you")?;
         (UnlessPayerNode::Controller, ActingSubject::CONTROLLER)
+    } else if word(cursor, 0, "its")
+        && word(cursor, 1, "controller")
+        && guarded.target.is_none()
+        && guarded.event_stack_object
+    {
+        // The guarded counter's object is the event's stack object; no
+        // declared object competes for `its` (CR 608.2c).
+        cursor.enter("sequence.unless.payer.event-stack-controller");
+        cursor.consume_phrase(&["its", "controller"])?;
+        (
+            UnlessPayerNode::EventStackObjectController,
+            ActingSubject::THIRD_SINGULAR,
+        )
     } else if word(cursor, 0, "that") && word(cursor, 1, "player") && player.is_some() {
         cursor.enter("sequence.unless.payer.bound-player");
         (

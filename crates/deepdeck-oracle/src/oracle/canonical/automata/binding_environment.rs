@@ -982,7 +982,8 @@ fn unless_payer_antecedent(frame: &super::UnlessFrameNode) -> Option<UnlessPayer
         super::UnlessPayerNode::Controller
         | super::UnlessPayerNode::QuantifiedPlayer
         | super::UnlessPayerNode::Performer
-        | super::UnlessPayerNode::ActingPlayer => {
+        | super::UnlessPayerNode::ActingPlayer
+        | super::UnlessPayerNode::EventStackObjectController => {
             return None;
         }
     };

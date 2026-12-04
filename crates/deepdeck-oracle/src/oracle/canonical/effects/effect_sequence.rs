@@ -1496,6 +1496,20 @@ fn lower_local_effect_sequence_with_collections(
                     "spell": {"kind": "triggeringStackObject"},
                 }));
             }
+            // `counter that spell [or ability]` naming a bound stack object:
+            // the targeting event's, or an earlier declaration (CR 608.2c).
+            LocalEffectNode::CounterSpell(CounterEffectNode {
+                bound: Some(bound), ..
+            }) => {
+                cursor.enter("lower.counter.bound-stack-object");
+                effects.push(lower_bound_counter_action(bound, &target_bindings).map_err(
+                    |expected| {
+                        EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                            cursor.fail(expected),
+                        )
+                    },
+                )?);
+            }
             LocalEffectNode::CounterSpell(counter) => {
                 cursor.enter("lower.counter.target");
                 let [slot] = counter.target.slots.as_slice() else {
@@ -2462,6 +2476,30 @@ fn lower_local_effect_sequence_with_collections(
                         effects.push(json!({"kind": "exchangeControl", "objects": pair}));
                     }
                 }
+            }
+            // `copy that spell` naming a bound stack object (CR 608.2c): the
+            // declaration of an earlier instruction or the targeting event's.
+            LocalEffectNode::CopyStackObject(copy) if copy.bound.is_some() => {
+                let except = lower_stack_copy_exceptions(cursor, &copy.exceptions)
+                    .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
+                cursor.enter("lower.copy-stack-object.bound-object");
+                let bound = copy
+                    .bound
+                    .as_ref()
+                    .expect("the guard matched a bound copied object");
+                let object =
+                    lower_bound_copy_object(bound, &target_bindings).map_err(|expected| {
+                        EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                            cursor.fail(expected),
+                        )
+                    })?;
+                let actions = lower_stack_copy_actions(copy, object, controller(), except.as_ref())
+                    .map_err(|expected| {
+                        EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                            cursor.fail(expected),
+                        )
+                    })?;
+                effects.extend(actions);
             }
             LocalEffectNode::CopyStackObject(copy) if copy.event_spell || copy.resolving_spell => {
                 // The spell the triggering cast record binds, or the
@@ -5179,6 +5217,12 @@ fn apply_unless_frames(
                             cursor, *reference, targets, players,
                         )?
                     }
+                    // The controller of the stack object the triggering
+                    // event records: live, else its caster (CR 110.2).
+                    UnlessPayerNode::EventStackObjectController => json!({
+                        "kind": "controllerOf",
+                        "object": {"kind": "triggeringStackObject"},
+                    }),
                     // `they`: the one performer every guarded step names
                     // (`apply_performer` ran before the frames).
                     UnlessPayerNode::Performer => {

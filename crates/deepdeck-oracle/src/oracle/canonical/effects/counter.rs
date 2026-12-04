@@ -212,9 +212,97 @@ fn lower_scalar_counter_action(
                 "object": chosen_target("targetStackObject"),
             }),
         ),
-        TargetSelector::Any | TargetSelector::Union(_) | TargetSelector::Player(_) => {
+        // `target instant spell, sorcery spell, activated ability, or
+        // triggered ability` (CR 115.1): one declaration whose candidates
+        // are the union of each alternative's stack objects, countered by
+        // the stack-object action (a spell or an ability, CR 701.6a).
+        // An `exile it instead` rider has no stack-object form: refused.
+        TargetSelector::Union(_) if exile_instead => return None,
+        TargetSelector::Union(branches) => (
+            "targetStackObject",
+            json!({
+                "kind": "union",
+                "sets": branches
+                    .iter()
+                    .map(stack_domain_candidates)
+                    .collect::<Option<Vec<_>>>()?,
+            }),
+            json!({
+                "kind": "counterStackObject",
+                "object": chosen_target("targetStackObject"),
+            }),
+        ),
+        TargetSelector::Any | TargetSelector::Player(_) => {
             unreachable!("counter automaton validates a stack-domain selector")
         }
+    })
+}
+
+/// The candidates of one stack-domain alternative: spells of a spell
+/// selector or stack items of a stack-item selector. `None` refuses an
+/// alternative the IR cannot represent (a nested union, an unbound stack
+/// filter, a permanent selector).
+fn stack_domain_candidates(selector: &TargetSelector) -> Option<Value> {
+    match selector {
+        TargetSelector::Object(predicate)
+            if predicate.is_declarable_target_in(ObjectKind::Spell) =>
+        {
+            Some(lower_spell_target_candidates(predicate, None))
+        }
+        TargetSelector::ControlledObject {
+            predicate,
+            controller,
+        } if predicate.is_declarable_target_in(ObjectKind::Spell) => {
+            Some(lower_spell_target_candidates(predicate, Some(*controller)))
+        }
+        TargetSelector::StackItem(predicate) => Some(json!({
+            "kind": "stackItems",
+            "where": lower_stack_item_filter(predicate)?,
+        })),
+        _ => None,
+    }
+}
+
+/// The IR reference of a bound stack object and whether its nominal admits
+/// only spells: the targeting event's stack object, or the decision an
+/// earlier instruction of the program declared, looked up in the program's
+/// `(binding, decision id)` table (`Err` when it is absent).
+pub(in crate::oracle::canonical) fn bound_stack_object_value(
+    bound: &BoundStackObjectNode,
+    target_bindings: &[(TargetBinding, String)],
+) -> Result<(Value, bool), &'static str> {
+    match bound {
+        BoundStackObjectNode::TargetingStackObject { spell_only } => {
+            Ok((json!({"kind": "triggeringStackObject"}), *spell_only))
+        }
+        BoundStackObjectNode::DeclaredTarget {
+            binding,
+            spell_only,
+        } => {
+            let id = target_bindings
+                .iter()
+                .find_map(|(declared, id)| (declared == binding).then_some(id))
+                .ok_or("the declared stack-object target the anaphor names")?;
+            Ok((chosen_target(id), *spell_only))
+        }
+    }
+}
+
+/// The counter action over a stack object a binding names
+/// (`BoundStackObjectNode`): the targeting event's stack object, or the
+/// declaration an earlier instruction of the program made, looked up in
+/// the program's `(binding, decision id)` table. A spell-only nominal is the
+/// spell counter (which leaves an ability alone); otherwise the stack-object
+/// counter (CR 701.6a). `Err` names the missing declaration.
+pub(in crate::oracle::canonical) fn lower_bound_counter_action(
+    bound: &BoundStackObjectNode,
+    target_bindings: &[(TargetBinding, String)],
+) -> Result<Value, &'static str> {
+    let (object, spell_only) = bound_stack_object_value(bound, target_bindings)?;
+    Ok(if spell_only {
+        json!({"kind": "counterSpell", "spell": object})
+    } else {
+        json!({"kind": "counterStackObject", "object": object})
     })
 }
 

@@ -11,6 +11,8 @@
 //! OBJECT   := TARGET-LIST                       (declared stack object)
 //!           | "that spell" | "it"               (the spell a cast record binds)
 //!           | "this spell" | "it"               (the source spell itself)
+//!           | "that spell" ["or ability"]       (a declared stack target or
+//!                                                the targeting event's object)
 //! COUNT    := "twice" | "thrice" | N "times"    (literal copies)
 //!           | "X" "times" | "for each" COUNTABLE (the shared quantity slot,
 //!                                                evaluated at resolution)
@@ -46,6 +48,11 @@ pub(in crate::oracle::canonical) struct CopyStackObjectEffectNode {
     /// `target triggered ability you control`: the controller relation of
     /// a stack-item target (CR 113.8, 115.1).
     pub controller: Option<super::ObjectControllerScope>,
+    /// `copy that spell [or ability]` naming a stack object another binding
+    /// of the frame or program proved (`Choose target instant or sorcery
+    /// spell. Copy that spell`, CR 608.2c): the target list is then empty
+    /// and neither `event_spell` nor `resolving_spell` is set.
+    pub bound: Option<super::BoundStackObjectNode>,
 }
 
 /// `you control` after a stack-ability target: the stack-item selector
@@ -280,7 +287,28 @@ pub(in crate::oracle::canonical) fn copy_stack_object_starts(
             .peek_ahead(1)
             .is_some_and(|raw| raw.eq_ignore_ascii_case("target"))
             || event_spell_object_at(cursor, 1).is_some()
-            || source_spell_object_at(cursor, 1).is_some())
+            || source_spell_object_at(cursor, 1).is_some()
+            || bound_stack_object_starts(cursor, 1))
+}
+
+/// `that spell [or ability]` at `offset` while the program declared a
+/// stack-object target or the frame is a targeting event: the anaphor the
+/// shared resolver (`resolve_bound_stack_object`) binds. Lookahead only.
+fn bound_stack_object_starts(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    let mut probe = cursor.clone();
+    if probe.advance_to(probe.position() + offset).is_err() {
+        return false;
+    }
+    super::stack_object_nominal_at(&probe).is_some()
+        && cursor.binding_environment().is_some_and(|environment| {
+            environment.frame.targeting_stack
+                || environment
+                    .declared_target
+                    .as_ref()
+                    .is_some_and(|declared| {
+                        super::stack_domain_selector_supported(&declared.selector)
+                    })
+        })
 }
 
 /// The instruction once its object is known: count, exceptions and a
@@ -304,6 +332,7 @@ fn recognize_copy_tail(
         variable_count,
         exceptions,
         controller,
+        bound: None,
     };
     recognize_coordinated_new_targets(cursor, &mut node)?;
     Ok(node)
@@ -314,6 +343,27 @@ pub(in crate::oracle::canonical) fn recognize_copy_stack_object_effect(
 ) -> MachineResult<CopyStackObjectEffectNode> {
     cursor.enter("effect.copy-stack-object.action");
     cursor.consume("copy")?;
+    // A declared stack-object target or a targeting event's object is the
+    // nearer antecedent of `that spell` (CR 608.2c); the shared resolver
+    // proves the nominal and falls back to the cast record itself.
+    if bound_stack_object_starts(cursor, 0)
+        && let Some((width, nominal)) = super::stack_object_nominal_at(cursor)
+    {
+        cursor.enter("effect.copy-stack-object.bound-object");
+        let operand = super::resolve_bound_stack_object(cursor, nominal)?;
+        cursor.advance_to(cursor.position() + width)?;
+        let empty = TargetListNode { slots: Vec::new() };
+        return match operand {
+            super::BoundStackOperand::EventSpell => {
+                recognize_copy_tail(cursor, empty, true, false, None)
+            }
+            super::BoundStackOperand::Bound(bound) => {
+                let mut node = recognize_copy_tail(cursor, empty, false, false, None)?;
+                node.bound = Some(bound);
+                Ok(node)
+            }
+        };
+    }
     if let Some(width) = event_spell_object_at(cursor, 0) {
         cursor.enter("effect.copy-stack-object.event-spell");
         cursor.advance_to(cursor.position() + width)?;

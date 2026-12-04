@@ -68,28 +68,27 @@ fn recognize_counter_effect_with_cardinality(
                     return Ok(LocalEffectNode::CounterSpell(CounterEffectNode {
                         target: super::TargetListNode { slots: Vec::new() },
                         event_spell: true,
+                        bound: None,
                     }));
                 }
-                // `that spell`: the spell the triggering cast binds.
-                if cursor
-                    .peek()
-                    .is_some_and(|raw| raw.eq_ignore_ascii_case("that"))
-                    && cursor
-                        .peek_ahead(1)
-                        .is_some_and(|raw| raw.eq_ignore_ascii_case("spell"))
-                {
-                    cursor.enter("effect.counter.event-spell");
-                    cursor.require(
-                        cursor
-                            .binding_environment()
-                            .is_some_and(|environment| environment.frame.event_spell),
-                        "a cast event that records the spell `that spell` names",
-                    )?;
-                    cursor.consume_phrase(&["that", "spell"])?;
+                // `that spell` / `that spell or ability`: a stack object a
+                // binding of the frame or program names (CR 608.2c), never
+                // a new declaration.
+                if let Some((width, nominal)) = stack_object_nominal_at(cursor) {
+                    let operand = resolve_bound_stack_object(cursor, nominal)?;
+                    cursor.advance_to(cursor.position() + width)?;
                     cursor.enter("effect.counter.complete");
-                    return Ok(LocalEffectNode::CounterSpell(CounterEffectNode {
-                        target: super::TargetListNode { slots: Vec::new() },
-                        event_spell: true,
+                    return Ok(LocalEffectNode::CounterSpell(match operand {
+                        BoundStackOperand::EventSpell => CounterEffectNode {
+                            target: super::TargetListNode { slots: Vec::new() },
+                            event_spell: true,
+                            bound: None,
+                        },
+                        BoundStackOperand::Bound(bound) => CounterEffectNode {
+                            target: super::TargetListNode { slots: Vec::new() },
+                            event_spell: false,
+                            bound: Some(bound),
+                        },
                     }));
                 }
                 let targets = recognize_target_list(cursor)?;
@@ -116,6 +115,7 @@ fn recognize_counter_effect_with_cardinality(
                 return Ok(LocalEffectNode::CounterSpell(CounterEffectNode {
                     target: cursor.require_value(target, "a populated counter target")?,
                     event_spell: false,
+                    bound: None,
                 }));
             }
         };
@@ -128,6 +128,146 @@ pub(in crate::oracle::canonical) fn exiled_spell_selector(selector: &TargetSelec
     match selector {
         TargetSelector::Object(predicate) | TargetSelector::ControlledObject { predicate, .. } => {
             !selector.is_permanent_target() && spell_selector_supported(predicate)
+        }
+        _ => false,
+    }
+}
+
+/// The stack object a counter or copy instruction names through a binding
+/// of its frame or program (CR 608.2c): never a new declaration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum BoundStackObjectNode {
+    /// `that spell` / `that spell or ability` after a targeting event
+    /// (`Whenever this creature becomes the target of a spell or ability an
+    /// opponent controls`, CR 115.1, 603.2): the stack object whose
+    /// targeting the event records. `spell_only` is the written `that
+    /// spell`: only a spell is acted on.
+    TargetingStackObject { spell_only: bool },
+    /// `that spell [or ability]` naming the singular stack-object target an
+    /// earlier instruction of the same program declared (`Choose target
+    /// spell. Counter that spell`, a replaced `Counter target spell`
+    /// restated by its `instead` sentence, CR 601.2c, 608.2c). `spell_only`
+    /// is set when the declaring selector admits only spells.
+    DeclaredTarget {
+        binding: super::TargetBinding,
+        spell_only: bool,
+    },
+}
+
+/// The nominal of a definite stack-object anaphor (`that spell`, `that
+/// spell or ability`, `that ability`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum StackObjectNominal {
+    Spell,
+    SpellOrAbility,
+    Ability,
+}
+
+/// What a definite stack-object anaphor resolved to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum BoundStackOperand {
+    /// The spell the triggering cast record binds (the historical
+    /// `event_spell` form).
+    EventSpell,
+    Bound(BoundStackObjectNode),
+}
+
+/// `that spell`, `that spell or ability`, `that ability` at the cursor and
+/// its width. Lexical lookahead only; a genitive (`that spell's`) is not
+/// this anaphor.
+pub(in crate::oracle::canonical) fn stack_object_nominal_at(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<(usize, StackObjectNominal)> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if !word(0, "that") {
+        return None;
+    }
+    if word(1, "spell") {
+        if word(2, "or") && word(3, "ability") {
+            return Some((4, StackObjectNominal::SpellOrAbility));
+        }
+        return Some((2, StackObjectNominal::Spell));
+    }
+    word(1, "ability").then_some((2, StackObjectNominal::Ability))
+}
+
+/// The binding a definite stack-object anaphor names, nearest first (CR
+/// 608.2c): the singular stack-object target an earlier instruction of the
+/// program declared, then the spell a cast event records, then the stack
+/// object a targeting event records. The nominal must follow from the
+/// antecedent's own selector; a mismatch, or no antecedent at all, is an
+/// explicit failure here instead of a reinterpretation.
+pub(in crate::oracle::canonical) fn resolve_bound_stack_object(
+    cursor: &mut OracleTokenCursor<'_>,
+    nominal: StackObjectNominal,
+) -> MachineResult<BoundStackOperand> {
+    let environment = super::installed_binding_environment(cursor);
+    if let Some(declared) = environment
+        .declared_target
+        .as_ref()
+        .filter(|declared| stack_domain_selector_supported(&declared.selector))
+    {
+        cursor.enter("effect.stack-object.declared-target");
+        let spell_only = exiled_spell_selector(&declared.selector);
+        cursor.require(
+            match nominal {
+                StackObjectNominal::Spell => spell_only,
+                StackObjectNominal::SpellOrAbility => true,
+                StackObjectNominal::Ability => stack_ability_selector(&declared.selector),
+            },
+            "a declared stack-object target whose selector guarantees the anaphor's nominal",
+        )?;
+        return Ok(BoundStackOperand::Bound(
+            BoundStackObjectNode::DeclaredTarget {
+                binding: declared.binding,
+                spell_only,
+            },
+        ));
+    }
+    if environment.frame.event_spell && nominal == StackObjectNominal::Spell {
+        cursor.enter("effect.counter.event-spell");
+        return Ok(BoundStackOperand::EventSpell);
+    }
+    cursor.enter("effect.stack-object.targeting-event");
+    cursor.require(
+        environment.frame.targeting_stack,
+        "a cast event, a targeting event or a declared stack-object target that the anaphor names",
+    )?;
+    // The targeting event's own selector is not published to the program:
+    // `that ability` has no proved nominal, while `that spell` acts only on
+    // a spell (`counterSpell` leaves an ability alone, CR 701.6a).
+    cursor.require(
+        nominal != StackObjectNominal::Ability,
+        "`that spell` or `that spell or ability` after a targeting event",
+    )?;
+    Ok(BoundStackOperand::Bound(
+        BoundStackObjectNode::TargetingStackObject {
+            spell_only: nominal == StackObjectNominal::Spell,
+        },
+    ))
+}
+
+/// A stack-item selector that admits only abilities (`target activated or
+/// triggered ability`, CR 113.1).
+fn stack_ability_selector(selector: &TargetSelector) -> bool {
+    fn ability_only(predicate: &super::StackItemPredicate) -> bool {
+        match predicate {
+            super::StackItemPredicate::Ability(_) => true,
+            super::StackItemPredicate::Union(operands) => {
+                !operands.is_empty() && operands.iter().all(ability_only)
+            }
+            super::StackItemPredicate::Intersection(operands) => operands.iter().any(ability_only),
+            _ => false,
+        }
+    }
+    match selector {
+        TargetSelector::StackItem(predicate) => ability_only(predicate),
+        TargetSelector::Union(branches) => {
+            !branches.is_empty() && branches.iter().all(stack_ability_selector)
         }
         _ => false,
     }
@@ -148,7 +288,12 @@ pub(in crate::oracle::canonical) fn stack_domain_selector_supported(
     selector: &TargetSelector,
 ) -> bool {
     match selector {
-        TargetSelector::Union(_) => false,
+        // `target instant spell, sorcery spell, activated ability, or
+        // triggered ability` (CR 115.1, 113.1): one slot whose alternatives
+        // are each a spell or a stack-item selector.
+        TargetSelector::Union(branches) => {
+            !branches.is_empty() && branches.iter().all(stack_domain_selector_supported)
+        }
         TargetSelector::Object(predicate) | TargetSelector::ControlledObject { predicate, .. } => {
             spell_selector_supported(predicate)
         }
@@ -414,11 +559,25 @@ fn recognize_damage_frame(
                 // boundary; otherwise `and` belongs to the enclosing sequence.
                 let mut trial = cursor.clone();
                 trial.enter("effect.damage.recipient-conjunction");
+                // `each opponent and each creature they control`: `they` is
+                // the distributive player of the preceding player-set group
+                // (CR 608.2c), read as the acting player of that group.
+                let population = match memory.recipients.last() {
+                    Some(DamageRecipientNode::PlayerSet(players)) => Some(*players),
+                    _ => None,
+                };
                 if trial
                     .peek()
                     .is_some_and(|raw| raw.eq_ignore_ascii_case("and"))
                     && trial.consume("and").is_ok()
-                    && let Ok(group) = recognize_damage_recipient_group(&mut trial)
+                    && let Ok(group) = match population {
+                        Some(_) => super::read_with_acting_player(
+                            &mut trial,
+                            recognize_damage_recipient_group,
+                        ),
+                        None => recognize_damage_recipient_group(&mut trial),
+                    }
+                    && let Some(group) = distribute_over_player_set(group, population)
                     && damage_recipient_boundary(&trial)
                 {
                     *cursor = trial;
@@ -485,6 +644,38 @@ fn recognize_damage_frame(
             }
         };
     }
+}
+
+/// A recipient collection read after a player-set group, with its `they
+/// control` relation (the acting player of that group) restated as the
+/// population's own relation: the permanents each opponent controls are
+/// those an opponent controls, the permanents each player controls are
+/// every permanent (CR 102.2, 108.4). A group without that relation is
+/// returned unchanged; an acting-player relation over another population,
+/// or anywhere but the collection's controller, has no restatement and
+/// refuses the group.
+fn distribute_over_player_set(
+    group: DamageRecipientNode,
+    population: Option<super::PlayerSetReferenceNode>,
+) -> Option<DamageRecipientNode> {
+    let acting = Some(super::ObjectControllerScope::Player(
+        super::RelatedPlayer::Bound(super::BoundPlayerReference::ActingPlayer),
+    ));
+    let DamageRecipientNode::EachPermanent(mut collection) = group else {
+        return Some(group);
+    };
+    if collection.objects.controller != acting {
+        return Some(DamageRecipientNode::EachPermanent(collection));
+    }
+    collection.objects.controller = match population? {
+        super::PlayerSetReferenceNode::OpponentsOfAbilityController => {
+            Some(super::ObjectControllerScope::OpponentOfAbilityController)
+        }
+        super::PlayerSetReferenceNode::EachPlayer => None,
+        super::PlayerSetReferenceNode::OpponentsOtherThanEventPlayer
+        | super::PlayerSetReferenceNode::OpponentsOfEventPlayer => return None,
+    };
+    Some(DamageRecipientNode::EachPermanent(collection))
 }
 
 /// Tokens that may follow a complete recipient group inside a damage frame.

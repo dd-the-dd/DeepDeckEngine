@@ -1846,6 +1846,11 @@ pub(super) struct CounterEffectNode {
     /// `counter that spell`: the spell the triggering cast record binds,
     /// not a declared target (the target list is then empty).
     pub event_spell: bool,
+    /// `counter that spell [or ability]` naming a stack object another
+    /// binding of the frame or program proved (`effects.rs`): the targeting
+    /// event's stack object or an earlier declared stack-object target. The
+    /// target list is then empty and `event_spell` is false.
+    pub bound: Option<BoundStackObjectNode>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
