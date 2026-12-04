@@ -1,0 +1,487 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "antecedent-definite-roles-batch18",
+  "cases": [
+    {
+      "id": "order-of-the-mirror-exact-blocking-creature-counterpart",
+      "request": {
+        "cardName": "Order of the Mirror // Order of the Alabaster Host",
+        "typeLine": "Creature — Human Knight // Creature — Phyrexian Knight",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "103295ed-5ddc-4528-8848-4fd2cfec4b88:face-0",
+            "name": "Order of the Mirror",
+            "typeLine": "Creature — Human Knight",
+            "manaCost": "{1}{U}",
+            "oracleText": "{3}{W/P}: Transform this creature. Activate only as a sorcery. ({W/P} can be paid with either {W} or 2 life.)",
+            "power": "2",
+            "toughness": "1",
+            "loyalty": null
+          },
+          {
+            "id": "103295ed-5ddc-4528-8848-4fd2cfec4b88:face-1",
+            "name": "Order of the Alabaster Host",
+            "typeLine": "Creature — Phyrexian Knight",
+            "manaCost": "",
+            "oracleText": "Whenever this creature becomes blocked by a creature, the blocking creature gets -1/-1 until end of turn.",
+            "power": "3",
+            "toughness": "3",
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-blocked-creature-names-attacking-counterpart",
+      "request": {
+        "cardName": "Probe Sentinel",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature blocks a creature, the blocked creature gets -2/-0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "combatCounterpart"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-counter-on-blocking-creature",
+      "request": {
+        "cardName": "Probe Thornwall",
+        "typeLine": "Creature — Plant Wall",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature becomes blocked by a creature, put a -1/-1 counter on the blocking creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "combatCounterpart"
+              },
+              {
+                "pointer": "",
+                "contains": "putCounters"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-blocking-role-on-blocks-event",
+      "request": {
+        "cardName": "Probe Sentinel",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature blocks a creature, the blocking creature gets -1/-1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-blocking-role-on-mixed-block-event",
+      "request": {
+        "cardName": "Probe Sentinel",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature blocks or becomes blocked by a creature, the blocking creature gets -1/-1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mammoth-harness-exact-other-creature-block-counterpart",
+      "request": {
+        "cardName": "Mammoth Harness",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{3}{G}",
+        "oracleText": "Enchant creature\nEnchanted creature loses flying.\nWhenever enchanted creature blocks or becomes blocked by a creature, the other creature gains first strike until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "venomous-fangs-exact-other-creature-damaged-recipient",
+      "request": {
+        "cardName": "Venomous Fangs",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{G}",
+        "oracleText": "Enchant creature\nWhenever enchanted creature deals damage to a creature, destroy the other creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "charisma-exact-gain-control-of-other-creature",
+      "request": {
+        "cardName": "Charisma",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{U}{U}{U}",
+        "oracleText": "Enchant creature\nWhenever enchanted creature deals damage to a creature, gain control of the other creature for as long as this Aura remains on the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-other-creature-damaged-by-creature-you-control",
+      "request": {
+        "cardName": "Probe Duelist",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{2}",
+        "oracleText": "Whenever a creature you control deals damage to a creature, the other creature gets -1/-1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-other-creature-after-subject-only-event",
+      "request": {
+        "cardName": "Probe Duelist",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{2}",
+        "oracleText": "Whenever a creature you control attacks, the other creature gets -1/-1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-other-creature-departed-event-object",
+      "request": {
+        "cardName": "Probe Duelist",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{2}",
+        "oracleText": "Whenever a creature dies, destroy the other creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "celestial-regulator-exact-chosen-creature-untap-restriction",
+      "request": {
+        "cardName": "Celestial Regulator",
+        "typeLine": "Creature — Angel Advisor",
+        "manaCost": "{1}{W}{U}",
+        "oracleText": "Flying\nWhen this creature enters, choose target creature you don't control and tap it. If you control a creature with a counter on it, the chosen creature doesn't untap during its controller's next untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "vengeful-villagers-exact-chosen-creature-counter-recipient",
+      "request": {
+        "cardName": "Vengeful Villagers",
+        "typeLine": "Creature — Human Citizen",
+        "manaCost": "{3}{W}",
+        "oracleText": "Whenever this creature attacks, choose target creature an opponent controls. Tap it, then you may sacrifice an artifact or creature. If you do, put a stun counter on the chosen creature. (If a permanent with a stun counter would become untapped, remove one from it instead.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-chosen-artifact-gains-indestructible",
+      "request": {
+        "cardName": "Probe Ward",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Choose target artifact. Scry 1. The chosen artifact gains indestructible until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-chosen-creature-you-control-among-two-choices",
+      "request": {
+        "cardName": "Probe Rally",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Choose target creature you control and target creature you don't control. Put a +1/+1 counter on the chosen creature you control. The creature you don't control gets -1/-1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-resolution-choice-chosen-creature",
+      "request": {
+        "cardName": "Probe Mentor",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Choose a creature you control. The chosen creature gets +2/+2 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-chosen-creature-without-choose-producer",
+      "request": {
+        "cardName": "Probe Rally",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Target creature gets +1/+1 until end of turn. The chosen creature gains flying until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-chosen-creature-two-matching-choices",
+      "request": {
+        "cardName": "Probe Rally",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Choose target creature and target creature. The chosen creature gains flying until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-chosen-creatures-fight-each-other",
+      "request": {
+        "cardName": "Probe Arena",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Choose target creature you control and target creature you don't control. The chosen creatures fight each other.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-chosen-creatures-after-created-tokens",
+      "request": {
+        "cardName": "Probe Arena",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Create two 1/1 white Soldier creature tokens. The chosen creatures gain haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "die-young-exact-bare-the-creature-subject",
+      "request": {
+        "cardName": "Die Young",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Choose target creature. You get {E}{E} (two energy counters), then you may pay any amount of {E}. The creature gets -1/-1 until end of turn for each {E} paid this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-bare-the-creature-counter-recipient",
+      "request": {
+        "cardName": "Probe Growth",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Choose target creature. Scry 1. Put a +1/+1 counter on the creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-bare-the-creature-untap-restriction-names-target-not-source",
+      "request": {
+        "cardName": "Probe Jailer",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, choose target creature you don't control and tap it. The creature doesn't untap during its controller's next untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "untap"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-bare-the-creature-two-declared-creatures",
+      "request": {
+        "cardName": "Probe Growth",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Choose target creature and target creature. The creature gets +1/+1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

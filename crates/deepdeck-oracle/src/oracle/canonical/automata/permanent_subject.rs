@@ -1058,6 +1058,7 @@ fn permanent_subject_environment(
     let installed = installed_binding_environment(cursor);
     environment.objects = installed.objects;
     environment.declared_objects = installed.declared_objects;
+    environment.chosen_objects = installed.chosen_objects;
     // The selector the program parent published for the same antecedent
     // (a moved permanent retyped from the object it was, CR 400.7) when
     // the context carries none; a different antecedent is never borrowed.
@@ -1693,6 +1694,14 @@ pub(in crate::oracle::canonical) fn recognize_contextual_permanent_operand(
             PermanentEffectReference::Attached(role),
         ));
     }
+    // `the chosen creature`, `the other creature`, `the blocking creature`:
+    // a role description of the object a producer recorded (CR 608.2c);
+    // without that producer it is a committed antecedent diagnostic.
+    if super::definite_role_reference_starts(cursor) {
+        let environment = permanent_subject_environment(cursor, context);
+        return super::recognize_definite_role_reference(cursor, &environment)
+            .map(PermanentOperandNode::BoundReference);
+    }
     if cursor
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("that"))
@@ -1716,6 +1725,26 @@ pub(in crate::oracle::canonical) fn recognize_contextual_permanent_operand(
         let environment = permanent_subject_environment(cursor, context);
         return super::recognize_definite_description(cursor, &environment)
             .map(PermanentOperandNode::BoundReference);
+    }
+    // `Choose target creature. The creature gets +1/+1`: a bare definite
+    // anaphor names the antecedent `that creature` would (CR 608.2c). Only
+    // a resolved program or event antecedent is taken here; without one the
+    // source-only definite reading of the permanent operand below keeps its
+    // own contract (`the permanent` of a keyword's reminder text).
+    if super::plain_definite_object_anaphor_starts(cursor)
+        && !cursor.peek_ahead(2).is_some_and(|raw| {
+            ["card", "cards", "spell", "spells", "type", "types"]
+                .iter()
+                .any(|noun| raw.eq_ignore_ascii_case(noun))
+        })
+    {
+        let environment = permanent_subject_environment(cursor, context);
+        let mut trial = cursor.clone();
+        if let Ok(reference) = super::recognize_definite_object_reference(&mut trial, &environment)
+        {
+            *cursor = trial;
+            return Ok(PermanentOperandNode::BoundReference(reference));
+        }
     }
     // `those creatures`, `they`, `each of them`, `that token`: the object set
     // the preceding action declared or produced, with its stated number.
