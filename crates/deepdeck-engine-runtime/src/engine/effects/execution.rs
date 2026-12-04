@@ -649,6 +649,12 @@ impl GameEngine {
         provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let materialized = self.materialize_resolution_choices(effect, decisions);
+        let materialized = self.materialize_bound_filter_operands(
+            materialized,
+            stack_object,
+            bindings,
+            decisions,
+        )?;
         let effect = materialized.as_ref();
         let bound_lki = self.bound_object_lki_snapshot(effect);
         // One instruction is one simultaneous event (CR 603.2c).
