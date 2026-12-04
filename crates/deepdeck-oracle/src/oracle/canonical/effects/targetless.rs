@@ -237,6 +237,7 @@ pub(in crate::oracle::canonical) fn lower_targetless_local_effects(
                         amount: damage.amount.clone(),
                         recipient: group.clone(),
                         unpreventable: damage.unpreventable,
+                        excess_to_recipient_controller: damage.excess_to_recipient_controller,
                     }),
                     declarations,
                 )

@@ -37,6 +37,9 @@ pub(in super::super) fn damage_effect_supported(effect: &Value) -> Option<bool> 
                             ))))
                 && effect.get("source").is_none_or(damage_source_supported)
                 && effect.get("bindExcessAs").is_none_or(Value::is_string)
+                // `Excess damage is dealt to that creature's controller
+                // instead` (CR 120.4a): the player dealt the damage beyond lethal.
+                && effect.get("excessRecipient").is_none_or(player_reference_supported)
                 && effect.get("bindDealtAs").is_none_or(Value::is_string)
                 && effect.get("bindRecipientAs").is_none_or(Value::is_string)
                 && effect.get("cantBePrevented").is_none_or(Value::is_boolean)

@@ -2266,8 +2266,22 @@ fn recognize_effect_sequence_attempt_scoped(
                                     {
                                         Err(failure)
                                     } else {
-                                        let tokens =
+                                        let mut tokens =
                                             super::elided_verb_tokens(&at_slot, slot, lemma);
+                                        // `return this creature and target creature
+                                        // to their owner's hand`: the destination the
+                                        // coordinated operands share is each one's own.
+                                        if lemma == VerbLemma::Return
+                                            && matches!(
+                                                memory.effects.last(),
+                                                Some(LocalEffectNode::MoveSource(_))
+                                            )
+                                        {
+                                            super::distribute_shared_owner_destination(
+                                                &mut tokens,
+                                                slot,
+                                            );
+                                        }
                                         let mut gapped = at_slot.with_tokens(&tokens);
                                         gapped.enter("sequence.gapped-conjunct");
                                         let mut gapped_frame = SequenceAttemptFrame::default();
@@ -3620,6 +3634,19 @@ fn recognize_effect_sequence_attempt_scoped(
                                 memory.effects.last_mut(),
                             )?;
                             cursor.enter("sequence.damage-prevention-rider.terminator");
+                            if cursor.peek() == Some(".") {
+                                cursor.consume(".")?;
+                            }
+                        }
+                        if super::excess_damage_redirect_starts(cursor) {
+                            // CR 120.4a: the sentence redirects the damage
+                            // beyond lethal of the sentence just closed.
+                            attempt_frame.commit();
+                            super::recognize_excess_damage_redirect(
+                                cursor,
+                                memory.effects.last_mut(),
+                            )?;
+                            cursor.enter("sequence.excess-damage-redirect.terminator");
                             if cursor.peek() == Some(".") {
                                 cursor.consume(".")?;
                             }

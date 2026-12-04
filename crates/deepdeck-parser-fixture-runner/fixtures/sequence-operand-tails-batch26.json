@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch26/sequence-operand-tails",
+  "cases": [
+    {
+      "id": "exact-tropical-storm-additional-damage-gapped",
+      "request": {
+        "cardName": "Tropical Storm",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{G}",
+        "oracleText": "Tropical Storm deals X damage to each creature with flying and 1 additional damage to each blue creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-eternal-flame-half-x-rounded-up-gapped",
+      "request": {
+        "cardName": "Eternal Flame",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{R}",
+        "oracleText": "Eternal Flame deals X damage to target opponent or planeswalker and half X damage, rounded up, to you, where X is the number of Mountains you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-assembled-alphas-combat-counterpart-controller",
+      "request": {
+        "cardName": "Assembled Alphas",
+        "typeLine": "Creature \u2014 Giant",
+        "manaCost": "{3}{R}",
+        "oracleText": "Whenever this creature blocks or becomes blocked by a creature, this creature deals 3 damage to that creature and 3 damage to that creature's controller.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-coordinated-source-return-shared-destination",
+      "request": {
+        "cardName": "Return Probe",
+        "typeLine": "Creature \u2014 Wizard",
+        "manaCost": "{U}",
+        "oracleText": "{T}: Return this creature and target creature you control to their owners' hands.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-coordinated-source-return-gapped-owner",
+      "request": {
+        "cardName": "Return Probe Two",
+        "typeLine": "Creature \u2014 Wizard",
+        "manaCost": "{U}",
+        "oracleText": "{T}: Return this creature to its owner's hand and up to one other target creature you control to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    }
+  ]
+}

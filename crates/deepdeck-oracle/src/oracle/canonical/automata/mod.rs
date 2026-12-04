@@ -1792,6 +1792,10 @@ pub(super) struct DamageEffectNode {
     /// `the damage can't be prevented` (CR 615.12): prevention and
     /// prevention-like effects do not apply to this damage event.
     pub unpreventable: bool,
+    /// `Excess damage is dealt to that creature's controller instead`
+    /// (CR 120.4a): the declared permanent recipient is dealt only the
+    /// damage up to lethal; the rest goes to that permanent's controller.
+    pub excess_to_recipient_controller: bool,
 }
 
 impl DamageEffectNode {
@@ -1950,6 +1954,9 @@ pub(in crate::oracle::canonical) enum SourceZone {
     Hand,
     /// Its owner's library, shuffled after the move (CR 701.24b).
     Library,
+    /// The controller's library at a stated position (`on top of your
+    /// library`, `second from the top`, CR 401.4): placed, not shuffled.
+    PositionedLibrary(LibraryPosition),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

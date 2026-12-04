@@ -691,6 +691,7 @@ pub(in crate::oracle::canonical) fn recognize_distributive_member_damage(
         amount: arguments.amount,
         recipient: arguments.recipient,
         unpreventable: false,
+        excess_to_recipient_controller: false,
     })
 }
 
@@ -845,6 +846,83 @@ pub(in crate::oracle::canonical) fn recognize_damage_prevention_rider(
     Ok(())
 }
 
+/// True at `Excess damage is dealt to ...`: the sentence that redirects the
+/// damage beyond lethal of the damage instruction before it (CR 120.4a).
+/// Lexical claim only; the reader validates the recipient and its antecedent.
+pub(in crate::oracle::canonical) fn excess_damage_redirect_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    ["excess", "damage", "is", "dealt", "to"]
+        .iter()
+        .enumerate()
+        .all(|(offset, expected)| {
+            cursor
+                .peek_ahead(offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+        })
+}
+
+/// `Excess damage is dealt to that NOUN's controller instead.` (CR 120.4a):
+/// the rider of the directly preceding damage instruction, whose one
+/// declared permanent recipient is dealt only lethal damage while its
+/// controller is dealt the rest. The enclosing sequence consumes the final
+/// period. Any other antecedent, recipient or possessor fails here.
+///
+/// ```text
+/// Rider := "excess" "damage" "is" "dealt" "to" "that" NOUN "'s" "controller" "instead"
+/// ```
+pub(in crate::oracle::canonical) fn recognize_excess_damage_redirect(
+    cursor: &mut OracleTokenCursor<'_>,
+    antecedent: Option<&mut super::LocalEffectNode>,
+) -> MachineResult<()> {
+    cursor.enter("sequence.excess-damage-redirect.antecedent");
+    let Some(super::LocalEffectNode::DealDamage(damage)) = antecedent else {
+        return Err(cursor.fail("a damage instruction directly before `excess damage`"));
+    };
+    cursor.require(
+        !damage.excess_to_recipient_controller,
+        "damage whose excess is not already redirected",
+    )?;
+    cursor.enter("sequence.excess-damage-redirect.recipient");
+    cursor.require(
+        match &damage.recipient {
+            super::DamageRecipientNode::Targets(targets) => matches!(
+                targets.slots.as_slice(),
+                [slot] if slot.cardinality.maximum == 1
+                    && slot.count.is_none()
+                    && matches!(
+                        slot.selector,
+                        super::TargetSelector::Object(_)
+                            | super::TargetSelector::ControlledObject { .. }
+                    )
+            ),
+            _ => false,
+        },
+        "a damage instruction with one declared permanent recipient",
+    )?;
+    cursor.consume_phrase(&["excess", "damage", "is", "dealt", "to", "that"])?;
+    cursor.enter("sequence.excess-damage-redirect.possessor");
+    let possessive = cursor.consume_type("possessiveTypeWord")?;
+    cursor.require(
+        matches!(
+            super::possessive_nominal(&possessive.raw),
+            Some(super::TargetNominal::CardType(_))
+                | Some(super::TargetNominal::Domain(super::ObjectKind::Permanent))
+        ),
+        "a card type or `permanent` naming the damaged permanent (`that creature's`)",
+    )?;
+    cursor.enter("sequence.excess-damage-redirect.relation");
+    cursor.consume("controller")?;
+    cursor.consume("instead")?;
+    cursor.enter("sequence.excess-damage-redirect.end");
+    cursor.require(
+        matches!(cursor.peek(), None | Some(".")),
+        "the end of the excess damage rider",
+    )?;
+    damage.excess_to_recipient_controller = true;
+    Ok(())
+}
+
 /// `deals X damage to target player and each creature that player
 /// controls.`: the conjunct after `and` is a recipient group whose verb,
 /// source and amount are the previous damage action's (coordination
@@ -897,5 +975,6 @@ pub(in crate::oracle::canonical) fn recognize_gapped_damage_recipient(
         amount: previous.amount.clone(),
         recipient,
         unpreventable: previous.unpreventable,
+        excess_to_recipient_controller: false,
     })
 }

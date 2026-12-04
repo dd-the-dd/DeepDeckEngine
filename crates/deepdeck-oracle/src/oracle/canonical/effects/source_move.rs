@@ -13,7 +13,13 @@ pub(in crate::oracle::canonical) fn lower_source_move_effect(
     let origin = match (effect.from, effect.to) {
         (SourceZone::Graveyard, _) => Some(json!({ "kind": "graveyard", "player": controller() })),
         (SourceZone::Hand, _) => Some(json!({ "kind": "hand", "player": controller() })),
-        (SourceZone::Battlefield | SourceZone::Exile | SourceZone::Library, _) => None,
+        (
+            SourceZone::Battlefield
+            | SourceZone::Exile
+            | SourceZone::Library
+            | SourceZone::PositionedLibrary(_),
+            _,
+        ) => None,
     };
     let mut primitive = match effect.to {
         // A permanent leaves the battlefield through the permanent-movement
@@ -43,6 +49,26 @@ pub(in crate::oracle::canonical) fn lower_source_move_effect(
                 "position": "bottom",
             },
         }),
+        // The controller's library at the stated position (CR 401.4): the
+        // origin `from your graveyard` proves the card is the controller's.
+        SourceZone::PositionedLibrary(position) => {
+            let (word, above) = position.engine_position();
+            let mut destination = json!({
+                "kind": "library",
+                "player": controller(),
+                "position": word,
+            });
+            // `ORDINAL from the top`: the cards that stay above the placed
+            // card (CR 401.2).
+            if let Some(above) = above {
+                destination["cardsAbove"] = lower_numeric_atom(above);
+            }
+            json!({
+                "kind": "moveCards",
+                "cards": cards,
+                "to": destination,
+            })
+        }
         SourceZone::Exile => {
             let mut destination = json!({
                 "kind": "exile",
