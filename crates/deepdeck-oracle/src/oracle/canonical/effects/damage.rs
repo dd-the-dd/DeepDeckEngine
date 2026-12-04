@@ -241,6 +241,7 @@ pub(in crate::oracle::canonical) fn lower_divided_damage_effect(
             lowered["division"] = json!("evenlyRoundedDown");
         }
     }
+    mark_unpreventable_damage(effect, &mut lowered);
     Some(LoweredDividedDamageEffect {
         decisions,
         effect: lowered,
@@ -293,15 +294,28 @@ pub(in crate::oracle::canonical) fn lower_targeted_damage_effect_with_amount(
     let source = match effect.fixed_source()? {
         LocalObjectReference::SourceSelf => self_ref(),
     };
+    let mut lowered = json!({
+        "kind": "dealDamage",
+        "source": source,
+        "amount": amount,
+        "recipient": damage_target_recipient(decision_id, maximum),
+    });
+    mark_unpreventable_damage(effect, &mut lowered);
     Some(LoweredTargetedDamageEffect {
         decision: target_decision(decision_id, candidates, minimum, maximum),
-        effect: json!({
-            "kind": "dealDamage",
-            "source": source,
-            "amount": amount,
-            "recipient": damage_target_recipient(decision_id, maximum),
-        }),
+        effect: lowered,
     })
+}
+
+/// `the damage can't be prevented` (CR 615.12): one lowered damage action
+/// carries the rider of the damage node it was lowered from.
+pub(in crate::oracle::canonical) fn mark_unpreventable_damage(
+    effect: &DamageEffectNode,
+    lowered: &mut Value,
+) {
+    if effect.unpreventable {
+        lowered["cantBePrevented"] = json!(true);
+    }
 }
 
 enum DamageFamilySequenceLoweringError {
@@ -835,14 +849,16 @@ fn lower_conditional_damage_effect(
                     let DamageRecipientNode::Targets(_) = effect.recipient else {
                         unreachable!("conditional damage replacement keeps a targeted recipient")
                     };
-                    json!({
+                    let mut lowered = json!({
                         "kind": "dealDamage",
                         "source": match effect.fixed_source()? {
                             LocalObjectReference::SourceSelf => self_ref(),
                         },
                         "amount": lower_numeric_expression(&effect.amount)?,
                         "recipient": chosen_target(target_id),
-                    })
+                    });
+                    mark_unpreventable_damage(effect, &mut lowered);
+                    lowered
                 }),
                 LocalEffectNode::GainLife(effect) => Some(json!({
                         "kind": "gainLife",

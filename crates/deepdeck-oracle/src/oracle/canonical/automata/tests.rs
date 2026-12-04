@@ -51,6 +51,7 @@ fn linked_source_damage_and_life_are_independent_typed_effects() {
                 ),
                 amount: NumericExpression::Atom(NumericAtom::Integer(3)),
                 recipient: DamageRecipientNode::Targets(one_target(TargetSelector::Any)),
+                unpreventable: false,
             }),
             LocalEffectNode::GainLife(GainLifeEffectNode {
                 player: LocalPlayerReference::Controller,
@@ -93,6 +94,7 @@ fn any_and_typed_damage_targets_share_target_list_and_selector_children() {
                     SelectorPredicate::CardType(ObjectCardType::Creature),
                 ]),
             ))),
+            unpreventable: false,
         })]
     );
     for state in ["target-list.start", "selector.predicate.start"] {
@@ -125,6 +127,7 @@ fn this_spell_variable_damage_and_word_life_use_the_same_submachines() {
             recipient: DamageRecipientNode::Targets(one_target(TargetSelector::Player(
                 PlayerPredicate::Any,
             ))),
+            unpreventable: false,
         })
     );
     assert_eq!(

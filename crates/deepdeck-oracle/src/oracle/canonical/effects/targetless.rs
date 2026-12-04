@@ -228,6 +228,7 @@ pub(in crate::oracle::canonical) fn lower_targetless_local_effects(
                         source: damage.source.clone(),
                         amount: damage.amount.clone(),
                         recipient: group.clone(),
+                        unpreventable: damage.unpreventable,
                     }),
                     declarations,
                 )
@@ -345,12 +346,14 @@ pub(in crate::oracle::canonical) fn lower_targetless_local_effect(
                 None => return Err(TargetlessLoweringError::RequiresTarget),
             };
             let recipient = lower_targetless_damage_recipient(&effect.recipient, declarations)?;
-            Ok(json!({
+            let mut lowered = json!({
                 "kind": "dealDamage",
                 "source": source,
                 "amount": lower_targetless_numeric_expression(&effect.amount, declarations)?,
                 "recipient": recipient,
-            }))
+            });
+            super::damage::mark_unpreventable_damage(effect, &mut lowered);
+            Ok(lowered)
         }
         LocalEffectNode::GainLife(effect) => {
             let player = targetless_player(effect.player)?;

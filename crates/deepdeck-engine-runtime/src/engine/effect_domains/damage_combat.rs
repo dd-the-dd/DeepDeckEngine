@@ -77,8 +77,20 @@ impl GameEngine {
         decisions: &mut BTreeMap<String, Value>,
         provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
-        self.execute_damage_combat_domain_known(effect, stack_object, bindings, decisions, provider)
-            .map(|()| true)
+        // `the damage can't be prevented` (CR 615.12): only this action's
+        // damage events ignore prevention.
+        let unpreventable = matches!(value_kind(effect), Some("dealDamage" | "dealDividedDamage"))
+            && effect["cantBePrevented"].as_bool() == Some(true);
+        self.with_unpreventable_damage(unpreventable, |engine| {
+            engine.execute_damage_combat_domain_known(
+                effect,
+                stack_object,
+                bindings,
+                decisions,
+                provider,
+            )
+        })
+        .map(|()| true)
     }
 
     fn execute_damage_combat_domain_known(

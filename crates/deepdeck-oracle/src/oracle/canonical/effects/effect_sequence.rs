@@ -3263,12 +3263,14 @@ fn lower_local_effect_sequence_with_collections(
                         recipient["exclude"] =
                             super::permanent_subject::exclusion_of_single_object(source);
                     }
-                    effects.push(json!({
+                    let mut lowered = json!({
                         "kind": "dealDamage",
                         "source": source.clone(),
                         "amount": amount.clone(),
                         "recipient": recipient,
-                    }));
+                    });
+                    super::damage::mark_unpreventable_damage(damage, &mut lowered);
+                    effects.push(lowered);
                 }
                 if let Some(member) = optional_member {
                     let bind = format!("iteratedObject{effect_index}");
@@ -3367,12 +3369,14 @@ fn lower_local_effect_sequence_with_collections(
                             cursor.fail(error.expectation()),
                         )
                     })?;
-                    effects.push(json!({
+                    let mut lowered = json!({
                         "kind": "dealDamage",
                         "source": source.clone(),
                         "amount": amount.clone(),
                         "recipient": recipient,
-                    }));
+                    });
+                    super::damage::mark_unpreventable_damage(damage, &mut lowered);
+                    effects.push(lowered);
                 }
             }
             LocalEffectNode::DealDamage(damage)
