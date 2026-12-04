@@ -246,7 +246,7 @@ fn a_permanent_noun_restated_after_a_battlefield_move_reads_the_moved_permanents
 
     // Only the bear moves: an artifact creature already on the battlefield
     // is not one the move put there.
-    let mut engine = engine();
+    let mut engine = self::engine();
     add_permanent(
         &mut engine,
         "bystander",

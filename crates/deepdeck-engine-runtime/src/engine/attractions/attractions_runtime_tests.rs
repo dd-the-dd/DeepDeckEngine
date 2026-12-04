@@ -142,14 +142,6 @@ fn stacked_sources(engine: &GameEngine) -> Vec<String> {
         .collect()
 }
 
-fn battlefield_ids(engine: &GameEngine, player: usize) -> Vec<String> {
-    engine.state.players[player]
-        .battlefield
-        .iter()
-        .map(|card| card.instance_id.clone())
-        .collect()
-}
-
 fn compile(name: &str, type_line: &str, oracle_text: &str) -> Vec<Value> {
     let request = OracleCardParseRequest {
         card_name: name.to_string(),
