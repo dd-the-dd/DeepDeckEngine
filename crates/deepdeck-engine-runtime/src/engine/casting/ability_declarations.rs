@@ -586,7 +586,12 @@ impl GameEngine {
             .iter()
             .filter(|rule| value_kind(rule) == Some("spellAbility"))
             .collect::<Vec<_>>();
-        !spell_rules.is_empty() && spell_rules.into_iter().all(spell_rule_supported)
+        // A deferred `where X` reader is certified in its bound form, as
+        // `rule_supported` does (`action_result_readers.rs`).
+        !spell_rules.is_empty()
+            && spell_rules.into_iter().all(|rule| {
+                spell_rule_supported(&crate::engine::action_result_readers::bind_rule(rule))
+            })
     }
 
     pub(in crate::engine) fn arcade_gannon_source_for_card(

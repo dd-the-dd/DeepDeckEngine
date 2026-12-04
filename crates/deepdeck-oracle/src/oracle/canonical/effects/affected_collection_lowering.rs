@@ -60,6 +60,24 @@ fn lowered_collections(effects: &[Value]) -> Vec<Value> {
     found
 }
 
+/// Whether a collection excludes another object it is anchored on (`each
+/// other creature that shares a color with it`, `isAnchor`).
+fn excludes_an_anchor(value: &Value) -> bool {
+    match value {
+        Value::Object(object) => {
+            (object.get("kind").and_then(Value::as_str) == Some("not")
+                && object
+                    .get("operand")
+                    .and_then(|operand| operand.get("kind"))
+                    .and_then(Value::as_str)
+                    == Some("isAnchor"))
+                || object.values().any(excludes_an_anchor)
+        }
+        Value::Array(values) => values.iter().any(excludes_an_anchor),
+        _ => false,
+    }
+}
+
 /// Records, before each producing action, the collection it acts on when a
 /// later primitive reads the producer's set. `action_starts` holds the
 /// top-level start of every action (and one past the last); positions after
@@ -91,6 +109,18 @@ pub(super) fn record_affected_collections_when_read(
                     cursor.fail("one battlefield collection the producing action acts on"),
                 )
             })?;
+        // `Untap target creature and each other creature that shares a color
+        // with it. Those creatures get +2/+0`: the excluded anchor may be a
+        // coordinated member of the set the reader names, which the recorded
+        // collection does not hold. Refused rather than narrowed.
+        if excludes_an_anchor(&collection) {
+            cursor.enter("lower.affected-collection.sibling-anchor");
+            return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                cursor.fail(
+                    "a recorded collection that excludes no sibling object the reader may name",
+                ),
+            ));
+        }
         effects.insert(
             from,
             json!({

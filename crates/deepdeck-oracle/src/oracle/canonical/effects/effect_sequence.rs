@@ -5912,7 +5912,10 @@ fn apply_performer(
             if let Some(collect) = collect {
                 lowered["collect"] = collect;
             }
-            effects.push(lowered);
+            super::member_scope::push_player_loop(effects, lowered).map_err(|expected| {
+                cursor.enter("lower.performer.member-result");
+                EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
+            })?;
             return Ok(());
         }
         // `For each OBJECT VERBed this way, its controller ACTION` (CR
@@ -6019,7 +6022,10 @@ fn apply_performer(
             if let Some(collect) = collect {
                 lowered["collect"] = collect;
             }
-            effects.push(lowered);
+            super::member_scope::push_player_loop(effects, lowered).map_err(|expected| {
+                cursor.enter("lower.performer.member-result");
+                EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
+            })?;
             return Ok(());
         }
     };

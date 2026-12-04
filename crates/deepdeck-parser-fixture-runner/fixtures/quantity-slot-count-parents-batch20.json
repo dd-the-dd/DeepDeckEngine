@@ -503,7 +503,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "messageContains": "quantity.partitive.rounding"
+            "messageContains": "numeric.arithmetic.half.rounding"
           }
         ]
       }

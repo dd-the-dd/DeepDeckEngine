@@ -409,8 +409,8 @@ impl GameEngine {
             .battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
-                source.controller == player_id
-                    && value_kind(modifier) == Some("grantFlashCasting")
+                value_kind(modifier) == Some("grantFlashCasting")
+                    && flash_grantee(source, modifier, player_id)
                     && !modifier["firstEachTurn"].as_bool().unwrap_or(false)
                     && modifier.get("condition").is_none_or(|condition| {
                         self.condition_value_with_source(
@@ -488,8 +488,8 @@ impl GameEngine {
                 .battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
-                    source.controller == player_id
-                        && value_kind(modifier) == Some("grantFlashCasting")
+                    value_kind(modifier) == Some("grantFlashCasting")
+                        && flash_grantee(source, modifier, player_id)
                         && matches_card_filter(card, &modifier["where"])
                         && modifier.get("condition").is_none_or(|condition| {
                             self.condition_value_with_source(
@@ -752,5 +752,19 @@ impl GameEngine {
                 Value::String(increase.to_string()),
             );
         }
+    }
+}
+
+/// Whether `player_id` holds a `grantFlashCasting` permission of `source`
+/// (CR 702.8a): its controller, or the player set `players` names relative
+/// to that controller (`Players may cast ... as though they had flash`).
+fn flash_grantee(source: &CardInstance, modifier: &Value, player_id: &str) -> bool {
+    match modifier.get("players") {
+        None => source.controller == player_id,
+        Some(players) => match value_kind(players) {
+            Some("eachPlayer") => true,
+            Some("opponentsOf") => source.controller != player_id,
+            _ => false,
+        },
     }
 }

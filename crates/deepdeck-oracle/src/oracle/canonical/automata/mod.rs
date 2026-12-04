@@ -315,9 +315,6 @@ pub(super) use arithmetic_expression::{
     recognize_equal_to_amount_expression, recognize_event_bound_numeric_expression,
     recognize_query_numeric_expression, recognize_variable_definition_expression,
 };
-// The quantity-slot owners' numeric amount entry (`read_numeric_amount`).
-#[allow(unused_imports)]
-pub(super) use arithmetic_expression::read_numeric_amount;
 pub(super) use attach::*;
 pub(super) use attack_tax::*;
 pub(super) use become_types::*;
@@ -1993,7 +1990,7 @@ pub(super) struct PayLifeCostNode {
     pub amount: i64,
     /// `pay half your life, rounded up|down` (CR 107.1a, 119.4): the payer's
     /// life total, halved with the stated rounding as the cost is paid
-    /// (`quantity_slot::recognize_life_share`). `amount` is then 0 and never
+    /// (the shared `half OPERAND` numeric expression). `amount` is then 0 and never
     /// read; a parent without a share route refuses it explicitly.
     pub share: Option<NumericRounding>,
 }

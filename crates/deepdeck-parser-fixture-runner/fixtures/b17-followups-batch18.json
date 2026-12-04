@@ -269,8 +269,17 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": "manaSpentToCast"
+                "pointer": "/effects/2/then/1/kind",
+                "equals": "dealDamage"
+              },
+              {
+                "pointer": "/effects/2/then/1/amount",
+                "equals": {
+                  "kind": "manaSpentToCast",
+                  "spell": {
+                    "kind": "triggeringSpell"
+                  }
+                }
               }
             ]
           }

@@ -59,9 +59,9 @@ use super::source_sacrifice::atomic_action::{
 use super::{ArgumentFrame, VerbLemma, recognize_operand_verb};
 use super::{
     CollectionSelectionMethod, CostConnector, CostQuantity, CostSequenceNode, NumericAtom,
-    ObjectControllerScope, ObjectKind, ObjectPredicate, ObjectQueryNode, ResourcePaymentNode,
-    positive_literal, positive_quantity, quantity_is_plural, recognize_cost_quantity,
-    recognize_counter_name, recognize_mana_cost, recognize_object_query,
+    NumericExpression, ObjectControllerScope, ObjectKind, ObjectPredicate, ObjectQueryNode,
+    ResourcePaymentNode, positive_literal, positive_quantity, quantity_is_plural,
+    recognize_cost_quantity, recognize_counter_name, recognize_mana_cost, recognize_object_query,
     recognize_pay_life_cost_with_verb, recognize_player_counter_payment,
     recognize_search_card_selector, recognize_source_reference, recognize_tap_self_cost,
 };
@@ -452,11 +452,33 @@ fn recognize_listed_payment_action(
                 recognize_player_counter_payment(cursor).map(|counters| {
                     PaymentActionNode::Pay(ResourcePaymentNode::PlayerCounters(counters))
                 })
-            } else if !form.third_person && super::life_share_starts(cursor) {
+            } else if !form.third_person
+                && cursor
+                    .peek()
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("half"))
+            {
                 // `pay half your life, rounded up` (CR 107.1a, 119.4): the
-                // shared partitive share of the payer's own life total.
+                // shared `half OPERAND, rounded up|down` numeric expression
+                // over the payer's own life total.
                 cursor.enter("cost.payment.pay.life-share");
-                let rounding = super::recognize_life_share(cursor)?;
+                let amount = super::recognize_numeric_expression(cursor, None)?;
+                let NumericExpression::Divide {
+                    left,
+                    right,
+                    rounding,
+                } = amount
+                else {
+                    return Err(cursor.fail("half the payer's life, with its stated rounding"));
+                };
+                cursor.require(
+                    *left
+                        == NumericExpression::PlayerFact {
+                            player: super::LocalPlayerReference::Controller,
+                            fact: super::PlayerNumericFact::LifeTotal,
+                        }
+                        && *right == NumericExpression::from(2),
+                    "half the payer's own life total",
+                )?;
                 Ok(PaymentActionNode::Pay(ResourcePaymentNode::Life(
                     super::PayLifeCostNode {
                         amount: 0,

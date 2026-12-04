@@ -3,11 +3,19 @@
 //! 602.5) and a bounded announced X (CR 107.3, 601.2b).
 use super::*;
 
-fn controller_has_max_speed() -> Value {
+/// The one max-speed representation (CR 702.179f): the player's speed
+/// record compared with 4, as `you have max speed` and the band gate lower.
+fn has_max_speed(player: Value) -> Value {
     json!({
-        "kind": "playerHasMaxSpeed",
-        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+        "kind": "compare",
+        "left": { "kind": "countPlayerCounters", "counter": "speed", "player": player },
+        "operator": ">=",
+        "right": { "kind": "integer", "value": 4 },
     })
+}
+
+fn controller_has_max_speed() -> Value {
+    has_max_speed(json!({ "kind": "controllerOf", "object": { "kind": "self" } }))
 }
 
 fn source_for(engine: &mut GameEngine, owner: &str) -> CardInstance {
@@ -102,10 +110,7 @@ fn only_an_opponent_of_the_controller_may_activate() {
     let combined = json!({
         "kind": "and",
         "operands": [
-            {
-                "kind": "playerHasMaxSpeed",
-                "player": { "kind": "controllerOfObject", "object": { "kind": "self" } },
-            },
+            has_max_speed(json!({ "kind": "controllerOfObject", "object": { "kind": "self" } })),
             condition.clone(),
         ],
     });

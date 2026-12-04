@@ -861,10 +861,17 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
         })),
         // CR 102.1-102.3: the members of a restricted population, counted
         // by the engine's player count over the same `filterPlayers` node.
-        NumericQuantity::Players(query) => Some(json!({
-            "kind": "countPlayers",
-            "players": lower_player_population_query(query, None).ok()?,
-        })),
+        NumericQuantity::Players(query) => {
+            let players = lower_player_population_query(query, None).ok()?;
+            // `players in the game` (CR 102.1): an unrestricted population of
+            // every player is the bare player count.
+            if players.as_object().is_some_and(|fields| fields.len() == 2)
+                && players["players"]["kind"] == "eachPlayer"
+            {
+                return Some(json!({"kind": "countPlayers"}));
+            }
+            Some(json!({"kind": "countPlayers", "players": players}))
+        }
         // Lowered in their expression context (`lower_numeric_expression_in_context`).
         NumericQuantity::Greatest(_)
         | NumericQuantity::Aggregate(_)

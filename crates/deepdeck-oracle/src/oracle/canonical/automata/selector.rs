@@ -3682,7 +3682,10 @@ pub(in crate::oracle::canonical) fn recognize_selector_numeric_property(
 
 /// Whether a numeric property word starts at `offset` (`mana value`,
 /// `power`, `toughness`). Lexical lookahead only.
-fn numeric_property_starts_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+pub(in crate::oracle::canonical) fn numeric_property_starts_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> bool {
     cursor.peek_ahead(offset).is_some_and(|raw| {
         raw.eq_ignore_ascii_case("power")
             || raw.eq_ignore_ascii_case("toughness")

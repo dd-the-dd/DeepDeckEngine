@@ -851,12 +851,21 @@
                 }
               },
               "eventCondition": {
-                "kind": "playerHasMaxSpeed",
-                "player": {
-                  "kind": "controllerOf",
-                  "object": {
-                    "kind": "self"
+                "kind": "compare",
+                "left": {
+                  "counter": "speed",
+                  "kind": "countPlayerCounters",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
                   }
+                },
+                "operator": ">=",
+                "right": {
+                  "kind": "integer",
+                  "value": 4
                 }
               },
               "kind": "triggeredAbility",

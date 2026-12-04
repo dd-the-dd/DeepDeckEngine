@@ -64,6 +64,7 @@ mod graveyard_destination;
 mod keyword_action_programs;
 mod life_gain_replacement;
 mod mana_result_riders;
+mod member_scope;
 mod named_token_creation;
 mod player_condition;
 mod program_resolution;
