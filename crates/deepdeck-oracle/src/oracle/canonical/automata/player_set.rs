@@ -505,6 +505,9 @@ pub(in crate::oracle::canonical) enum PlayerRelativePredicate {
     /// measure of the member compared with the same measure of the ability's
     /// controller, read when the restriction is evaluated.
     ComparedWithController(super::ControllerComparison),
+    /// `being attacked`, `who is|are being attacked` (CR 506.2, 508.1b): a
+    /// creature attacks the member in the current combat.
+    BeingAttacked,
 }
 
 impl PlayerRelativePredicate {
@@ -516,7 +519,10 @@ impl PlayerRelativePredicate {
     pub(in crate::oracle::canonical) fn is_member_predicate(&self) -> bool {
         matches!(
             self,
-            Self::State { .. } | Self::History(_) | Self::ComparedWithController(_)
+            Self::State { .. }
+                | Self::History(_)
+                | Self::ComparedWithController(_)
+                | Self::BeingAttacked
         )
     }
 }
@@ -559,7 +565,29 @@ pub(in crate::oracle::canonical) fn player_relative_clause_starts(
     word_at(cursor, 0, "who")
         || word_at(cursor, 0, "whose")
         || word_at(cursor, 0, "with")
+        || that_relative_starts(cursor)
+        || being_attacked_starts(cursor)
         || (word_at(cursor, 0, "other") && word_at(cursor, 1, "than"))
+}
+
+/// `that` as the subject relative pronoun of a player noun (`opponents that
+/// were dealt combat damage this turn`): the same clause as `who`. Only a
+/// verb the `who` clause reads follows it, so a demonstrative `that NOUN`
+/// after a player phrase never opens a restriction. Lexical lookahead.
+fn that_relative_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_at(cursor, 0, "that")
+        && ([
+            "was", "were", "is", "are", "lost", "controls", "control", "has", "have",
+        ]
+        .iter()
+        .any(|verb| word_at(cursor, 1, verb))
+            || super::past_cast_verb_at(cursor, 1).is_some())
+}
+
+/// The participial restriction `being attacked` after a player noun
+/// (`each opponent being attacked`). Lexical lookahead.
+fn being_attacked_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_at(cursor, 0, "being") && word_at(cursor, 1, "attacked")
 }
 
 fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
@@ -618,21 +646,25 @@ pub(in crate::oracle::canonical) fn recognize_player_population_restriction_in_n
         cursor.consume_phrase(&["other", "than"])?;
         except = Some(recognize_excluded_player(cursor, context)?);
     }
-    let predicate =
-        if word_at(cursor, 0, "who") || word_at(cursor, 0, "whose") || word_at(cursor, 0, "with") {
-            Some(recognize_player_relative_predicate(
-                cursor,
-                PopulationRestriction {
-                    players,
-                    excluding_controller,
-                    restricted: excluding_controller || except.is_some(),
-                    plural,
-                },
-                context,
-            )?)
-        } else {
-            None
-        };
+    let predicate = if word_at(cursor, 0, "who")
+        || word_at(cursor, 0, "whose")
+        || word_at(cursor, 0, "with")
+        || that_relative_starts(cursor)
+        || being_attacked_starts(cursor)
+    {
+        Some(recognize_player_relative_predicate(
+            cursor,
+            PopulationRestriction {
+                players,
+                excluding_controller,
+                restricted: excluding_controller || except.is_some(),
+                plural,
+            },
+            context,
+        )?)
+    } else {
+        None
+    };
     cursor.enter("player-set.relative.complete");
     cursor.require(
         except.is_some() || predicate.is_some(),
@@ -783,8 +815,33 @@ fn recognize_player_relative_predicate(
             }
         });
     }
+    if being_attacked_starts(cursor) {
+        cursor.enter("player-set.relative.being-attacked");
+        cursor.consume_phrase(&["being", "attacked"])?;
+        return Ok(PlayerRelativePredicate::BeingAttacked);
+    }
     cursor.enter("player-set.relative.who");
-    cursor.consume("who")?;
+    // `that` after a player noun is the same subject relative pronoun.
+    let pronoun = if that_relative_starts(cursor) {
+        "that"
+    } else {
+        "who"
+    };
+    cursor.consume(pronoun)?;
+    if (word_at(cursor, 0, "is") || word_at(cursor, 0, "are"))
+        && word_at(cursor, 1, "being")
+        && word_at(cursor, 2, "attacked")
+    {
+        cursor.enter("player-set.relative.who.being-attacked");
+        cursor.require(
+            word_at(cursor, 0, if plural { "are" } else { "is" }),
+            "`is` after a singular member, `are` after a plural one",
+        )?;
+        let copula = cursor.peek().expect("checked copula").to_string();
+        cursor.consume(&copula)?;
+        cursor.consume_phrase(&["being", "attacked"])?;
+        return Ok(PlayerRelativePredicate::BeingAttacked);
+    }
     if let Some((elided, width)) = elliptical_performance_at(cursor, plural) {
         return recognize_performance_relative(cursor, population, context, elided, width);
     }

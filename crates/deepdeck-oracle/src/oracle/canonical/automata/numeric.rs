@@ -632,6 +632,13 @@ pub(in crate::oracle::canonical) enum NumericQuantity {
     /// program binds it. It is no die roll (CR 706.1): it publishes no roll
     /// event. `0 <= minimum <= maximum`; any other range is refused.
     RandomInteger { minimum: i64, maximum: i64 },
+    /// The number of members of one bound object set (`for each of those
+    /// creatures`, `for each of them`, CR 608.2c): every object a plural
+    /// target slot declared, the tokens an action created, the objects a
+    /// batch event recorded or a collection an earlier action affected, as
+    /// the binding environment resolves the set reference. A declared slot
+    /// is resolved through the reading action's targets.
+    SetMembers(super::PermanentEffectReference),
     /// A definition of X evaluated as the spell is cast or the ability is
     /// activated (`where X is ... as you cast this spell`, CR 601.2b-601.2d,
     /// 602.2b): the value is locked at announcement. Only the declarations
@@ -802,6 +809,11 @@ pub(in crate::oracle::canonical) enum AggregateObjects {
         reader: usize,
         reference: super::ActionResultReferenceNode,
     },
+    /// `among those creatures`, `among them`, `of those cards`: every member
+    /// of one bound object set the binding environment resolves (a plural
+    /// target slot, created tokens, a batch event's objects), as opposed to
+    /// `Object`, which names one object (CR 608.2c).
+    Set(super::PermanentEffectReference),
 }
 
 impl AggregateObjects {
@@ -810,7 +822,7 @@ impl AggregateObjects {
             Self::Permanents(query) => super::object_predicate_uses_x(&query.predicate),
             Self::Cards(cards) => cards.uses_x(),
             Self::Union(parts) => parts.iter().any(Self::uses_x),
-            Self::Object(_) | Self::EventSpell | Self::ActionResult { .. } => false,
+            Self::Object(_) | Self::Set(_) | Self::EventSpell | Self::ActionResult { .. } => false,
         }
     }
 
@@ -826,8 +838,12 @@ impl AggregateObjects {
             Self::Object(
                 super::PermanentEffectReference::Target(_)
                 | super::PermanentEffectReference::TargetSet(_),
+            )
+            | Self::Set(
+                super::PermanentEffectReference::Target(_)
+                | super::PermanentEffectReference::TargetSet(_),
             ) => true,
-            Self::Object(_) | Self::EventSpell | Self::ActionResult { .. } => false,
+            Self::Object(_) | Self::Set(_) | Self::EventSpell | Self::ActionResult { .. } => false,
         }
     }
 
@@ -837,9 +853,11 @@ impl AggregateObjects {
         match self {
             Self::Permanents(query) => query.exclude_source,
             Self::Union(parts) => parts.iter().any(Self::excludes_source),
-            Self::Cards(_) | Self::Object(_) | Self::EventSpell | Self::ActionResult { .. } => {
-                false
-            }
+            Self::Cards(_)
+            | Self::Object(_)
+            | Self::Set(_)
+            | Self::EventSpell
+            | Self::ActionResult { .. } => false,
         }
     }
 }
@@ -952,7 +970,7 @@ impl NumericQuantity {
             Self::Difference(left, right) => left.uses_x() || right.uses_x(),
             Self::LinkedExileCards { predicate } => super::object_predicate_uses_x(predicate),
             Self::Announced(inner) => inner.uses_x(),
-            Self::RandomInteger { .. } => false,
+            Self::RandomInteger { .. } | Self::SetMembers(_) => false,
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone
             | Self::ActingPlayerCards { .. }
@@ -1001,6 +1019,12 @@ impl NumericQuantity {
                     | super::PermanentEffectReference::TargetSet(_)
             ),
             Self::Announced(inner) => inner.requires_target_binding(),
+            // `for each of those creatures` naming a declared slot reads it.
+            Self::SetMembers(reference) => matches!(
+                reference,
+                super::PermanentEffectReference::Target(_)
+                    | super::PermanentEffectReference::TargetSet(_)
+            ),
             Self::DieResultsOfParity { .. }
             | Self::SourceAttackCount { .. }
             | Self::EventSpellKickCount
@@ -1038,7 +1062,7 @@ impl NumericQuantity {
                 super::count_excludes_source(left) || super::count_excludes_source(right)
             }
             Self::Announced(inner) => super::count_excludes_source(inner),
-            Self::RandomInteger { .. } => false,
+            Self::RandomInteger { .. } | Self::SetMembers(_) => false,
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone
             | Self::Counters {
@@ -1404,11 +1428,51 @@ pub(in crate::oracle::canonical) fn recognize_counter_holder_pronoun(
     Ok(antecedent)
 }
 
+/// Lexical lookahead for a singular demonstrative holder (`that creature`,
+/// `that Sliver`): the shared bound-object lookahead without its pronoun
+/// forms, which the holder readers resolve themselves.
+fn nominal_counter_holder_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_is(cursor, 0, "that") && super::bound_object_reference_starts(cursor)
+}
+
+/// The holder a demonstrative nominal names (`the number of counters on
+/// that creature`, `for each fungus counter on that creature`): the same
+/// antecedent the binding environment resolves for `that creature`
+/// anywhere, read for its last known information like `it` is, so a
+/// destroyed target or a creature that died is counted as it last existed
+/// (CR 608.2h). The nominal must follow from the antecedent's declared
+/// selector or event predicate; a missing antecedent keeps the resolver's
+/// diagnostic and the demonstrative never mints a reference. The source
+/// itself keeps its established holder.
+fn recognize_nominal_counter_holder(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<CounterHolder> {
+    cursor.enter("numeric.counter-holder.nominal");
+    let environment = super::installed_binding_environment(cursor);
+    let reference = super::recognize_nominal_object_read(cursor, &environment)?;
+    Ok(
+        if reference
+            == super::PermanentEffectReference::Source(super::LocalObjectReference::SourceSelf)
+        {
+            CounterHolder::Source
+        } else {
+            CounterHolder::Object(reference)
+        },
+    )
+}
+
 /// A battlefield collection holding counters (`lands you control`): the
-/// shared object query, without a target or declared variable.
+/// shared object query, without a target or declared variable. A singular
+/// demonstrative (`on that creature`) names one bound holder instead
+/// (`recognize_nominal_counter_holder`); it is read here so that every
+/// counter count that reaches a holder past the source and pronoun forms
+/// shares it.
 pub(in crate::oracle::canonical) fn recognize_counter_query_holder_collection(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<CounterHolder> {
+    if nominal_counter_holder_starts(cursor) {
+        return recognize_nominal_counter_holder(cursor);
+    }
     cursor.enter("numeric.counter-holder.collection");
     let query = super::recognize_object_collection(cursor)?;
     cursor.require(

@@ -591,6 +591,12 @@ fn lower_numeric_expression_in_context(
             // The shared aggregate over an object set (`numeric_aggregate`
             // of the engine); a declared target it reads resolves here.
             NumericQuantity::Aggregate(node) => lower_object_aggregate(node, target_binding),
+            // `for each of those creatures`: the members of one bound set,
+            // counted by the shared runtime collection count.
+            NumericQuantity::SetMembers(reference) => Some(json!({
+                "kind": "countObjects",
+                "objects": lower_bound_object_set(*reference, target_binding)?,
+            })),
             NumericQuantity::Difference(left, right) => Some(json!({
                 "kind": "absoluteDifference",
                 "left": lower_numeric_expression_in_context(left, event_binding, target_binding, query_support)?,
@@ -868,6 +874,7 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
         // Lowered in their expression context (`lower_numeric_expression_in_context`).
         NumericQuantity::Greatest(_)
         | NumericQuantity::Aggregate(_)
+        | NumericQuantity::SetMembers(_)
         | NumericQuantity::Difference(..) => None,
         // CR 102.1-102.3: the members whose measure compares with the
         // controller's; each member is the measure's `quantifiedPlayer`.

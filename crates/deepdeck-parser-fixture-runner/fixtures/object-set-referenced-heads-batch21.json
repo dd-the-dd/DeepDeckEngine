@@ -1,0 +1,669 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "object-set-referenced-heads-batch21",
+  "cases": [
+    {
+      "id": "parting-thoughts-exact-counters-on-that-creature",
+      "request": {
+        "cardName": "Parting Thoughts",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy target creature. You draw X cards and you lose X life, where X is the number of counters on that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countObjectCounters"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "study-the-classics-exact-plus-one-counters-on-that-creature",
+      "request": {
+        "cardName": "Study the Classics",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Put a +1/+1 counter on target creature, then double the number of +1/+1 counters on it. You gain life equal to the number of +1/+1 counters on that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countObjectCounters"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sporogenesis-exact-for-each-fungus-counter-on-that-creature",
+      "request": {
+        "cardName": "Sporogenesis",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{G}",
+        "oracleText": "At the beginning of your upkeep, you may put a fungus counter on target nontoken creature.\nWhenever a creature with a fungus counter on it dies, create a 1/1 green Saproling creature token for each fungus counter on that creature.\nWhen this enchantment leaves the battlefield, remove all fungus counters from all creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countObjectCounters"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shriekwood-devourer-exact-greatest-power-among-those-creatures",
+      "request": {
+        "cardName": "Shriekwood Devourer",
+        "typeLine": "Creature — Treefolk",
+        "manaCost": "{5}{G}{G}",
+        "oracleText": "Trample\nWhenever you attack with one or more creatures, untap up to X lands, where X is the greatest power among those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "aggregateObjects"
+              },
+              {
+                "pointer": "",
+                "contains": "triggeringPermanentIds"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "aloy-exact-greatest-power-among-them",
+      "request": {
+        "cardName": "Aloy, Savior of Meridian",
+        "typeLine": "Legendary Creature — Human Warrior",
+        "manaCost": "{3}{G}{U}",
+        "oracleText": "Vigilance, reach\nIn You, All Things Are Possible — Whenever one or more artifact creatures you control attack, discover X, where X is the greatest power among them. (Exile cards from the top of your library until you exile a nonland card with that mana value or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "aggregateObjects"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "reign-of-the-pit-exact-total-power-of-the-creatures-sacrificed-this-way",
+      "request": {
+        "cardName": "Reign of the Pit",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{B}{B}",
+        "oracleText": "Each player sacrifices a creature of their choice. Create an X/X black Demon creature token with flying, where X is the total power of the creatures sacrificed this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "Demon"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bounding-felidar-exact-for-each-of-those-creatures",
+      "request": {
+        "cardName": "Bounding Felidar",
+        "typeLine": "Creature — Cat Beast Mount",
+        "manaCost": "{5}{W}",
+        "oracleText": "Whenever this creature attacks while saddled, put a +1/+1 counter on each other creature you control. You gain 1 life for each of those creatures.\nSaddle 2 (Tap any number of other creatures you control with total power 2 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countPermanents"
+              },
+              {
+                "pointer": "",
+                "contains": "gainLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "spoils-of-the-vault-exact-for-each-of-the-exiled-cards",
+      "request": {
+        "cardName": "Spoils of the Vault",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Choose a card name. Reveal cards from the top of your library until you reveal a card with that name, then put that card into your hand. Exile all other cards revealed this way, and you lose 1 life for each of the exiled cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "loseLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "belbe-exact-for-each-of-your-opponents-who-lost-life",
+      "request": {
+        "cardName": "Belbe, Corrupted Observer",
+        "typeLine": "Legendary Creature — Phyrexian Zombie Elf",
+        "manaCost": "{B}{G}",
+        "oracleText": "At the beginning of each postcombat main phase, the active player adds {C}{C} for each of your opponents who lost life this turn. (Damage causes loss of life.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countPlayers"
+              },
+              {
+                "pointer": "",
+                "contains": "lifeLostThisTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tymna-exact-opponents-that-were-dealt-combat-damage",
+      "request": {
+        "cardName": "Tymna the Weaver",
+        "typeLine": "Legendary Creature — Human Cleric",
+        "manaCost": "{1}{W}{B}",
+        "oracleText": "Lifelink\nAt the beginning of each of your postcombat main phases, you may pay X life, where X is the number of opponents that were dealt combat damage this turn. If you do, draw X cards.\nPartner (You can have two commanders if both have partner.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countPlayers"
+              },
+              {
+                "pointer": "",
+                "contains": "damageDealt"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "amber-gristle-exact-for-each-player-being-attacked",
+      "request": {
+        "cardName": "Amber Gristle O'Maul",
+        "typeLine": "Legendary Creature — Dwarf Cleric",
+        "manaCost": "{3}{R}",
+        "oracleText": "Haste\nWhenever Amber Gristle O'Maul attacks, you may discard your hand. If you do, draw a card for each player being attacked.\nChoose a Background (You can have a Background as a second commander.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countPlayers"
+              },
+              {
+                "pointer": "",
+                "contains": "controllerIsBeingAttacked"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "apothecary-white-exact-food-for-each-player-being-attacked",
+      "request": {
+        "cardName": "Apothecary White",
+        "typeLine": "Legendary Creature — Human Cleric",
+        "manaCost": "{3}{W}",
+        "oracleText": "Vigilance\nWhenever you attack, you create a Food token for each player being attacked. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n{W}, {T}, Tap X untapped Foods you control: Create X 1/1 white Human creature tokens.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerIsBeingAttacked"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "custodi-soulcaller-exact-players-you-attacked-this-combat",
+      "request": {
+        "cardName": "Custodi Soulcaller",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{1}{W}{W}",
+        "oracleText": "Melee (Whenever this creature attacks, it gets +1/+1 until end of turn for each opponent you attacked this combat.)\nWhenever this creature attacks, return target creature card with mana value X or less from your graveyard to the battlefield, where X is the number of players you attacked this combat.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countOpponentsAttackedThisCombat"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pack-attack-exact-number-of-players-being-attacked",
+      "request": {
+        "cardName": "Pack Attack",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "Attacking creatures get +X/+0 until end of turn, where X is the number of players being attacked.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerIsBeingAttacked"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-greatest-toughness-among-the-creatures-exiled-this-way",
+      "request": {
+        "cardName": "Synthetic Exiled Toughness",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{W}",
+        "oracleText": "Exile all creatures with power 2 or less. You gain life equal to the greatest toughness among the creatures exiled this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "aggregateObjects"
+              },
+              {
+                "pointer": "",
+                "contains": "toughness"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-least-power-among-those-creatures-of-a-declared-set",
+      "request": {
+        "cardName": "Synthetic Least Among Targets",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Choose up to two target creatures. You gain life equal to the least power among those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "aggregateObjects"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenTargets"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-for-each-of-them-after-created-tokens",
+      "request": {
+        "cardName": "Synthetic Counted Tokens",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{W}",
+        "oracleText": "Create two 1/1 white Soldier creature tokens. You gain 1 life for each of them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countObjects"
+              },
+              {
+                "pointer": "",
+                "contains": "boundObjects"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-opponent-that-lost-life-this-turn-count",
+      "request": {
+        "cardName": "Synthetic That Lost Life",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Draw a card for each opponent that lost life this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countPlayers"
+              },
+              {
+                "pointer": "",
+                "contains": "lifeLostThisTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-opponents-who-are-being-attacked",
+      "request": {
+        "cardName": "Synthetic Who Are Attacked",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Draw a card for each opponent who is being attacked.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerIsBeingAttacked"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-counters-on-that-creature-after-a-declared-target",
+      "request": {
+        "cardName": "Synthetic Counter Reader",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Put two +1/+1 counters on target creature. You gain life equal to the number of counters on that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countObjectCounters"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-for-each-of-those-creatures-without-antecedent",
+      "request": {
+        "cardName": "Synthetic Missing Set",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "You gain 1 life for each of those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "traceContainsState": "numeric.for-each.partitive.set"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-greatest-power-among-them-without-antecedent",
+      "request": {
+        "cardName": "Synthetic Missing Aggregate Set",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "You gain life equal to the greatest power among them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "traceContainsState": "numeric.aggregate.set-reference"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-each-of-before-a-non-set-is-no-partitive",
+      "request": {
+        "cardName": "Synthetic Partitive Non Set",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "You gain 1 life for each of the creatures you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-being-attacked-after-a-singular-copula-mismatch",
+      "request": {
+        "cardName": "Synthetic Copula Mismatch",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Draw a card for each opponent who are being attacked.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "player-set.relative.who.being-attacked"
+          }
+        ]
+      }
+    }
+  ]
+}
