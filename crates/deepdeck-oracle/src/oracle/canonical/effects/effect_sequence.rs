@@ -3219,7 +3219,7 @@ fn lower_local_effect_sequence_with_collections(
                         // A singular recipient is the antecedent a later
                         // reference names (`... to that creature`).
                         if let [slot] = targets.slots.as_slice()
-                            && slot.cardinality == TargetCardinality::EXACTLY_ONE
+                            && slot.cardinality.maximum == 1
                             && slot.count.is_none()
                         {
                             target_bindings.push((
@@ -3435,7 +3435,11 @@ fn lower_local_effect_sequence_with_collections(
                         effect_index,
                         slot_index: 0,
                     };
-                    if slot.cardinality == TargetCardinality::EXACTLY_ONE {
+                    if slot.cardinality == TargetCardinality::EXACTLY_ONE
+                        || (slot.cardinality.maximum == 1 && slot.count.is_none())
+                    {
+                        // `up to one target creature` is the same singular
+                        // antecedent; unchosen, it names no object.
                         target_bindings.push((binding, target_id.clone()));
                     } else if slot.cardinality.maximum > 1 {
                         // A plural recipient slot is the set a later `those
@@ -3480,8 +3484,15 @@ fn lower_local_effect_sequence_with_collections(
                     slot_decisions.as_slice(),
                     zone_change.target.slots.as_slice(),
                 ) {
+                    // One slot of at most one target (`destroy target
+                    // creature`, `exile up to one other target creature`):
+                    // its singular binding is the antecedent of `it`, `that
+                    // creature` and `its controller`, as for every ordinary
+                    // permanent action (`lower_ordinary_permanent_subject`).
+                    // An unchosen `up to one` slot names no object when read.
                     ([decision], [slot])
-                        if slot.cardinality.minimum == 1 && slot.cardinality.maximum == 1 =>
+                        if slot.cardinality.maximum == 1
+                            && (slot.cardinality.minimum == 1 || slot.count.is_none()) =>
                     {
                         decision["id"].as_str().map(str::to_string)
                     }

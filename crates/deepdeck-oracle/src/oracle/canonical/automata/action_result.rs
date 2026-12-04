@@ -828,6 +828,12 @@ impl ActionResultQuantity {
                 | "tapPermanent",
             ) => Some(ActionResultField::Objects),
             (Self::ObjectCount, "discardHand") => Some(ActionResultField::Count),
+            // `Remove all +1/+1 counters from target creature. Draw that many
+            // cards.` (CR 122.1, 608.2c): `bindCountAs` records the number of
+            // counters the removal actually took off, 0 when it did not
+            // happen. A population removal records none and stays refused by
+            // the runtime support check.
+            (Self::ObjectCount | Self::Amount, "removeCounters") => Some(ActionResultField::Count),
             (Self::ExcessDamage, "dealDamage") => Some(ActionResultField::Excess),
             (Self::DamageDealt, "dealDamage") => Some(ActionResultField::Dealt),
             _ => None,

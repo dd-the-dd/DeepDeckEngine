@@ -68,6 +68,9 @@ fn member_counter_removal_supported(effect: &Value) -> bool {
             &effect["permanent"],
         ))
         && effect.get("bind").is_none_or(Value::is_string)
+        // A population removal has no single removed number to record: a
+        // restated `that many` of it stays unexecutable (CR 608.2c).
+        && effect.get("bindCountAs").is_none()
 }
 
 fn supports_known_effect(effect: &Value) -> bool {
@@ -639,6 +642,16 @@ impl GameEngine {
                         json!({ "counter": counter, "count": count, "remaining": remaining }),
                     );
                     self.enqueue_counter_removed_triggers(&object, zone, counter, count, remaining);
+                }
+                // `Remove all +1/+1 counters from target creature. Draw that
+                // many cards.` (CR 608.2c): the number of counters this
+                // removal actually took off is the quantity a later `that
+                // many` restates; a removal that did not happen removed none.
+                if let Some(binding) = effect["bindCountAs"].as_str() {
+                    bindings.insert(
+                        binding.to_string(),
+                        RuntimeBinding::Integer(if removed { count } else { 0 }),
+                    );
                 }
                 if let Some(binding) = effect["bind"].as_str() {
                     bindings.insert(
