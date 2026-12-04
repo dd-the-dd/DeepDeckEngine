@@ -155,6 +155,32 @@ pub(in crate::engine) fn stack_filter_supported(filter: &Value) -> bool {
     }
 }
 
+/// A resolution cast limit (`spellWhere`) whose comparisons may read a
+/// number the resolution bound earlier (`discover X`, CR 701.57a): the
+/// executor reads each bound operand into an integer before the static
+/// stack filter evaluates it (`materialize_bound_filter_operands`), so the
+/// limit is supported when it is a supported stack filter once each bound
+/// operand stands for an integer.
+pub(in crate::engine) fn bound_stack_filter_supported(filter: &Value) -> bool {
+    fn bind(value: &mut Value) {
+        if value_kind(value) == Some("compare")
+            && value_kind(&value["right"]) == Some("boundValue")
+            && value["right"]["id"].is_string()
+        {
+            value["right"] = json!({ "kind": "integer", "value": 0 });
+            return;
+        }
+        match value {
+            Value::Object(map) => map.values_mut().for_each(bind),
+            Value::Array(items) => items.iter_mut().for_each(bind),
+            _ => {}
+        }
+    }
+    let mut bound = filter.clone();
+    bind(&mut bound);
+    stack_filter_supported(&bound)
+}
+
 pub(in crate::engine) fn stack_item_filter_supported(filter: &Value) -> bool {
     match value_kind(filter) {
         Some("cardTypeContains") => filter["value"].is_string(),

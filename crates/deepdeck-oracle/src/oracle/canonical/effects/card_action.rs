@@ -881,6 +881,134 @@ impl CardCollectionMemory {
             && self.removed_up_to_size == other.removed_up_to_size
     }
 
+    /// The observed card collection of this scope, as the value its readers
+    /// read.
+    pub(in crate::oracle::canonical) fn observed_view(&self) -> Option<&Value> {
+        self.view.as_ref()
+    }
+
+    /// The scope a replacing branch starts from when it replaces only the
+    /// final move of the observation its replaced sentence made (`Search
+    /// ..., reveal it, and put it into your hand. If ..., put that card onto
+    /// the battlefield instead.`): the same observation, before that move
+    /// relocated it.
+    pub(in crate::oracle::canonical) fn before_final_move(&self) -> Self {
+        let mut scope = self.clone();
+        scope.view_relocated = None;
+        scope
+    }
+
+    /// The antecedent values of this scope with each runtime name renamed.
+    fn renamed(&self, renames: &[(String, String)]) -> Self {
+        let rename = |value: &Value| {
+            let mut value = value.clone();
+            rename_runtime_names(&mut value, renames);
+            value
+        };
+        let pair = |entry: &Option<(Value, Option<i64>)>| {
+            entry
+                .as_ref()
+                .map(|(value, maximum)| (rename(value), *maximum))
+        };
+        let mut scope = self.clone();
+        scope.view = self.view.as_ref().map(rename);
+        scope.last_revealed = pair(&self.last_revealed);
+        scope.last_exiled = pair(&self.last_exiled);
+        scope.last_cast = self.last_cast.as_ref().map(rename);
+        scope.selected = self.selected.iter().map(rename).collect();
+        scope.complement_basis = pair(&self.complement_basis);
+        scope.complement_exclusions = self.complement_exclusions.iter().map(rename).collect();
+        scope.singular_focus = pair(&self.singular_focus);
+        scope.plural_focus = pair(&self.plural_focus);
+        for entry in &mut scope.restated {
+            rename_runtime_names(&mut entry.view, renames);
+        }
+        scope
+    }
+
+    /// Whether two scopes expose the same antecedents except for their
+    /// proven sizes.
+    fn same_scope_but_sizes(&self, other: &Self) -> bool {
+        let value =
+            |entry: &Option<(Value, Option<i64>)>| entry.as_ref().map(|(value, _)| value.clone());
+        self.view == other.view
+            && self.view_verb == other.view_verb
+            && self.view_zone == other.view_zone
+            && self.view_zone_noun == other.view_zone_noun
+            && self.view_from_library_top == other.view_from_library_top
+            && value(&self.last_revealed) == value(&other.last_revealed)
+            && value(&self.last_exiled) == value(&other.last_exiled)
+            && self.last_cast == other.last_cast
+            && self.last_copies.is_none()
+            && other.last_copies.is_none()
+            && self.selected == other.selected
+            && value(&self.complement_basis) == value(&other.complement_basis)
+            && self.complement_exclusions == other.complement_exclusions
+            && value(&self.singular_focus) == value(&other.singular_focus)
+            && value(&self.plural_focus) == value(&other.plural_focus)
+            && self.removed_up_to_size == other.removed_up_to_size
+    }
+
+    /// Two exclusive branches of one conditional (`Look at the top four
+    /// cards. If this spell was bargained, look at the top eight cards
+    /// instead.`, `Search ... for up to two basic Forest cards. If ...,
+    /// instead search ... for up to three land cards.`) that each made the
+    /// same kind of new observation: exactly one of them runs, so a later
+    /// reader names whichever collection was observed (CR 608.2c). This
+    /// scope ends the branch written second and `first` the branch written
+    /// first, both from `before`. Returns the renaming of the second
+    /// branch's runtime names onto the first's, which makes the two
+    /// observations one binding, and the merged scope; a size proven on
+    /// one path only is no longer proven. `None` when either path made no
+    /// new observation or the two observations differ in anything but
+    /// their runtime names and sizes.
+    pub(in crate::oracle::canonical) fn merge_exclusive_observations(
+        &self,
+        first: &Self,
+        before: &Self,
+    ) -> Option<(Vec<(String, String)>, Self)> {
+        let (Some(second_view), Some(first_view)) = (self.view.as_ref(), first.view.as_ref())
+        else {
+            return None;
+        };
+        if before.view.as_ref() == Some(second_view) || before.view.as_ref() == Some(first_view) {
+            return None;
+        }
+        let outer = before.allocated_binding_ids();
+        let mut renames = Vec::new();
+        if !pair_runtime_names(second_view, first_view, &outer, &mut renames) {
+            return None;
+        }
+        let renamed = self.renamed(&renames);
+        if !renamed.same_scope_but_sizes(first) {
+            return None;
+        }
+        let common = |left: &Option<(Value, Option<i64>)>, right: &Option<(Value, Option<i64>)>| {
+            left.as_ref().map(|(value, maximum)| {
+                let other = right.as_ref().and_then(|(_, maximum)| *maximum);
+                (
+                    value.clone(),
+                    maximum.filter(|maximum| Some(*maximum) == other),
+                )
+            })
+        };
+        let mut merged = first.clone();
+        merged.view_maximum = first
+            .view_maximum
+            .filter(|maximum| Some(*maximum) == self.view_maximum);
+        merged.last_revealed = common(&first.last_revealed, &renamed.last_revealed);
+        merged.last_exiled = common(&first.last_exiled, &renamed.last_exiled);
+        merged.complement_basis = common(&first.complement_basis, &renamed.complement_basis);
+        merged.singular_focus = common(&first.singular_focus, &renamed.singular_focus);
+        merged.plural_focus = common(&first.plural_focus, &renamed.plural_focus);
+        if renamed.restated != first.restated {
+            // A restated producer of one path only never escapes the block.
+            merged.restated = before.restated.clone();
+        }
+        merged.keep_common_location_facts(&[&renamed]);
+        Some((renames, merged))
+    }
+
     /// Where the observed cards are is a fact, not an antecedent: after a
     /// conditional branch that may have moved them out of the library, only
     /// what every branch keeps is still proved (`same_scope` ignores it, so a
@@ -3955,6 +4083,111 @@ fn moved_cards_owned_by_controller(operand: &CardOperandNode) -> bool {
         | CardOperandNode::CardCopies { .. }
         | CardOperandNode::HiddenChoice(_)
         | CardOperandNode::CommandZone { .. } => false,
+    }
+}
+
+/// The keys whose string values name a runtime binding or decision of the
+/// lowered program, rather than a vocabulary value.
+const RUNTIME_NAME_KEYS: [&str; 5] = ["id", "bind", "binding", "decisionId", "stopCardBind"];
+
+/// The runtime name `name` becomes under `renames`: an exact name, or a
+/// derived name (`searchedCards/slot1`) of a renamed one.
+fn renamed_runtime_name(name: &str, renames: &[(String, String)]) -> Option<String> {
+    renames.iter().find_map(|(from, to)| {
+        if name == from {
+            return Some(to.clone());
+        }
+        name.strip_prefix(from.as_str())
+            .and_then(|rest| rest.strip_prefix('/'))
+            .map(|rest| format!("{to}/{rest}"))
+    })
+}
+
+/// Renames every runtime name of `value` (CR 608.2c: two exclusive
+/// branches that observe one collection bind it under one name).
+pub(in crate::oracle::canonical) fn rename_runtime_names(
+    value: &mut Value,
+    renames: &[(String, String)],
+) {
+    match value {
+        Value::Array(items) => {
+            for item in items {
+                rename_runtime_names(item, renames);
+            }
+        }
+        Value::Object(fields) => {
+            for (key, field) in fields.iter_mut() {
+                if RUNTIME_NAME_KEYS.contains(&key.as_str())
+                    && let Value::String(name) = field
+                {
+                    if let Some(renamed) = renamed_runtime_name(name, renames) {
+                        *name = renamed;
+                    }
+                } else {
+                    rename_runtime_names(field, renames);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Pairs two observation values that differ only in runtime names: each
+/// name of `second` that is not one of the enclosing scope's `outer`
+/// bindings maps onto the name at the same place of `first`, one name to
+/// one name. Any other difference fails.
+fn pair_runtime_names(
+    second: &Value,
+    first: &Value,
+    outer: &std::collections::BTreeSet<String>,
+    renames: &mut Vec<(String, String)>,
+) -> bool {
+    match (second, first) {
+        (Value::Array(left), Value::Array(right)) => {
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .zip(right)
+                    .all(|(left, right)| pair_runtime_names(left, right, outer, renames))
+        }
+        (Value::Object(left), Value::Object(right)) => {
+            left.len() == right.len()
+                && left.iter().all(|(key, left_field)| {
+                    let Some(right_field) = right.get(key) else {
+                        return false;
+                    };
+                    match (left_field, right_field) {
+                        (Value::String(from), Value::String(to))
+                            if RUNTIME_NAME_KEYS.contains(&key.as_str()) && from != to =>
+                        {
+                            pair_name(from, to, outer, renames)
+                        }
+                        _ => pair_runtime_names(left_field, right_field, outer, renames),
+                    }
+                })
+        }
+        _ => second == first,
+    }
+}
+
+fn pair_name(
+    from: &str,
+    to: &str,
+    outer: &std::collections::BTreeSet<String>,
+    renames: &mut Vec<(String, String)>,
+) -> bool {
+    if outer.contains(from) || outer.contains(to) {
+        return false;
+    }
+    match renames.iter().find(|(known, _)| known == from) {
+        Some((_, known_to)) => known_to == to,
+        None => {
+            if renames.iter().any(|(_, known_to)| known_to == to) {
+                return false;
+            }
+            renames.push((from.to_owned(), to.to_owned()));
+            true
+        }
     }
 }
 
