@@ -131,6 +131,11 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
     if let Some(supported) = draw_replacement::draw_replacement_modifier_supported(modifier) {
         return supported;
     }
+    if let Some(supported) =
+        player_event_replacement::player_event_replacement_modifier_supported(modifier)
+    {
+        return supported;
+    }
     if let Some(supported) = player_static_modifiers::modifier_supported(modifier) {
         return supported;
     }

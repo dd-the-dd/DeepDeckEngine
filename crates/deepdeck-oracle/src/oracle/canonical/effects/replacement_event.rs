@@ -113,23 +113,55 @@ fn lower_event_replacement(
             }
             modifier
         }
+        // CR 614.1a, 104.3: the player doesn't lose the game; the program
+        // is performed instead, with that player as `that player`.
+        (ReplacedEventNode::LoseGame { player }, ReplacementProgramNode::PerformInstead) => {
+            lower_player_event_replacement(cursor, "loseGame", *player, node)?
+        }
         _ => {
             return Err(cursor.fail("a replacement program that applies to the replaced event"));
         }
     };
+    let mut rule = json!({
+        "kind": "staticAbility",
+        "source": self_ref(),
+        "activeWhile": active_while_battlefield(),
+        "modifiers": [modifier],
+    });
+    // `while CONDITION`: the replacement applies only while the shared
+    // condition holds, as the event would happen (CR 614.1a, 611.3a).
+    if let Some(condition) = &node.condition {
+        rule["condition"] = lower_condition(condition);
+    }
     Ok(draft(
-        json!({
-            "kind": "staticAbility",
-            "source": self_ref(),
-            "activeWhile": active_while_battlefield(),
-            "modifiers": [modifier],
-        }),
+        rule,
         &[
             "Recognize the replaced event with the shared subject and verb lexicon",
             "Read the replacement program performed instead",
             "Install one battlefield-active event replacement modifier",
         ],
     ))
+}
+
+/// `replacePlayerEvent`: the player event of `event` does not happen for a
+/// player the pattern admits; the instruction program is performed instead
+/// (CR 614.1a). The program declares no targets (CR 115.1).
+fn lower_player_event_replacement(
+    cursor: &mut OracleTokenCursor<'_>,
+    event: &str,
+    player: ReplacedEventPlayer,
+    node: &EventReplacementNode,
+) -> MachineResult<Value> {
+    let mut modifier = json!({
+        "kind": "replacePlayerEvent",
+        "event": { "kind": event },
+        "player": lower_replaced_event_player(cursor, player)?,
+        "effects": lower_replacement_body(cursor, node.body.as_ref())?,
+    });
+    if node.optional {
+        modifier["optional"] = json!(true);
+    }
+    Ok(modifier)
 }
 
 /// The player pattern of a static replaced event. A target player is
@@ -356,6 +388,28 @@ fn lower_created_draw_replacement(
         "a created draw replacement lasting this turn (`Until end of turn,`)",
     )?;
     cursor.enter("lower.created-draw-replacement.program");
+    if let (ReplacedEventNode::LoseGame { player }, ReplacementProgramNode::PerformInstead) =
+        (&replacement.event, &replacement.program)
+    {
+        // The created player-event replacement (CR 611.2a, 614.1a).
+        let mut install = json!({
+            "kind": "installPlayerEventReplacement",
+            "event": { "kind": "loseGame" },
+            "player": lower_replaced_event_player(cursor, *player)?,
+            "effects": lower_replacement_body(cursor, replacement.body.as_ref())?,
+            "duration": { "kind": "untilEndOfCurrentTurn" },
+        });
+        if replacement.optional {
+            install["optional"] = json!(true);
+        }
+        if replacement.next_time_only {
+            install["nextTimeOnly"] = json!(true);
+        }
+        return Ok(LoweredEffectSequence {
+            decisions: Vec::new(),
+            effects: vec![install],
+        });
+    }
     let (
         ReplacedEventNode::Draw {
             player,

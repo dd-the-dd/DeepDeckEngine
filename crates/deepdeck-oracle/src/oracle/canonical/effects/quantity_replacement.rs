@@ -97,21 +97,16 @@ pub(in crate::oracle::canonical) fn lower_quantity_replacement_program(
 ) -> MachineResult<Value> {
     let event = replacement.event;
     cursor.enter("quantity-replacement.affected-player");
-    // The player whose tokens are created or whose permanent receives the
-    // counters; no player named means every player's (CR 111.2, 122.6).
-    let player = match event.affected_controller {
-        None => json!({ "kind": "eachPlayer" }),
-        Some(ObjectControllerScope::AbilityController) => controller(),
-        Some(ObjectControllerScope::OpponentOfAbilityController) => json!({
-            "kind": "opponentsOf",
-            "player": controller(),
-        }),
-        Some(_) => {
-            return Err(cursor.fail(
-                "the ability controller, an opponent, or every player as the affected player",
-            ));
-        }
-    };
+    // The player whose tokens are created, whose permanent receives the
+    // counters or who gets them; no player named means every player's
+    // (CR 111.2, 122.1, 122.6).
+    let player = lower_quantity_event_player(cursor, event.affected_controller)?;
+    // `PLAYER would put counters on ...`: the player who puts them.
+    cursor.enter("quantity-replacement.performer");
+    let performer = event
+        .performer
+        .map(|performer| lower_quantity_event_player(cursor, Some(performer)))
+        .transpose()?;
     cursor.require(
         event.recipient_source != RecipientSourceRelation::Source
             || event.affected_controller.is_none(),
@@ -136,7 +131,14 @@ pub(in crate::oracle::canonical) fn lower_quantity_replacement_program(
         RecipientSourceRelation::Source => event_ir["object"] = self_ref(),
     }
     if event.domain == QuantityEventDomain::CounterPlacement {
-        event_ir["recipientKind"] = json!("permanent");
+        event_ir["recipientKind"] = json!(match event.recipient_kind {
+            CounterRecipientKind::Permanent => "permanent",
+            CounterRecipientKind::Player => "player",
+            CounterRecipientKind::PermanentOrPlayer => "permanentOrPlayer",
+        });
+    }
+    if let Some(performer) = performer {
+        event_ir["performer"] = performer;
     }
     if let Some(object) = &event.object {
         let predicate = match event.domain {
@@ -159,6 +161,24 @@ pub(in crate::oracle::canonical) fn lower_quantity_replacement_program(
         lower_numeric_expression_for_event(&replacement.quantity, event.quantity_binding)
             .ok_or_else(|| cursor.fail("a lowerable event-bound quantity expression"))?;
     Ok(json!({ "kind": "replaceEventQuantity", "event": event_ir, "quantity": quantity }))
+}
+
+/// A player pattern of a quantity event: the ability controller, each
+/// opponent, or every player when the event names none.
+fn lower_quantity_event_player(
+    cursor: &mut OracleTokenCursor<'_>,
+    player: Option<ObjectControllerScope>,
+) -> MachineResult<Value> {
+    match player {
+        None => Ok(json!({ "kind": "eachPlayer" })),
+        Some(ObjectControllerScope::AbilityController) => Ok(controller()),
+        Some(ObjectControllerScope::OpponentOfAbilityController) => Ok(json!({
+            "kind": "opponentsOf",
+            "player": controller(),
+        })),
+        Some(_) => Err(cursor
+            .fail("the ability controller, an opponent, or every player as the affected player")),
+    }
 }
 
 #[cfg(test)]

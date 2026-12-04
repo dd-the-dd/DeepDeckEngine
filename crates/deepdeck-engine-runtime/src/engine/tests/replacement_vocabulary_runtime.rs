@@ -356,6 +356,7 @@ fn created_and_static_token_replacements_apply_in_the_affected_players_order() {
                 QuantityEvent {
                     amount: 1,
                     origin: QuantityOrigin::Effect,
+                    performer: None,
                     recipient: QuantityRecipient::Token {
                         controller: "player-0",
                         definition: &token,
