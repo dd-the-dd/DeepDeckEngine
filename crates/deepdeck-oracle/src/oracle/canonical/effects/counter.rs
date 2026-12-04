@@ -109,6 +109,22 @@ pub(in crate::oracle::canonical) fn lower_stack_item_filter(
         StackItemPredicate::Spell => json!({ "kind": "isSpell" }),
         StackItemPredicate::Colorless => json!({ "kind": "isColorless" }),
         StackItemPredicate::Targets(targeted) => lower_targets_relation(targeted),
+        // CR 110.2, 113.8: the stack object's controller, a role relative to
+        // the ability controller. Other scopes are refused by the selector.
+        StackItemPredicate::Controller(scope) => json!({
+            "kind": "controlledBy",
+            "controller": match scope {
+                ObjectControllerScope::AbilityController => "abilityController",
+                ObjectControllerScope::NotAbilityController => "notAbilityController",
+                ObjectControllerScope::OpponentOfAbilityController => "opponentOfAbilityController",
+                ObjectControllerScope::EventPlayer | ObjectControllerScope::Player(_) => "unsupported",
+            },
+        }),
+        // CR 113.7, 113.7a: the characteristics of the stack object's source.
+        StackItemPredicate::Source(predicate) => json!({
+            "kind": "sourceMatches",
+            "where": lower_permanent_object_predicate(predicate),
+        }),
         StackItemPredicate::Intersection(operands) => {
             and(operands.iter().map(lower_stack_item_filter).collect())
         }

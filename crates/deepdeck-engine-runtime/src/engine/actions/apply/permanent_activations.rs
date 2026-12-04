@@ -723,19 +723,24 @@ impl GameEngine {
             self.enqueue_permanent_tapped_triggers(&source);
         }
         self.drain_linked_exile_returns(provider)?;
+        let mut activation_detail = json!({
+            "cardName": source.definition.name,
+            "objectKind": "activatedAbility",
+            "stackId": stack_id,
+            "abilityDigest": resolution_records::ability_digest(&rule),
+            "loyalty": rule["costs"].as_array().is_some_and(|costs| {
+                costs.iter().any(|cost| value_kind(cost) == Some("payLoyalty"))
+            }),
+        });
+        // CR 702.122b, 702.171c: the creatures that crewed or saddled it.
+        if let Some(record) = self.keyword_cost_tapped_record(action, &rule) {
+            activation_detail["keywordCostTapped"] = record;
+        }
         self.record_event(
             "activatedAbilityPutOnStack",
             Some(action.player_id.clone()),
             Some(source.instance_id.clone()),
-            json!({
-                "cardName": source.definition.name,
-                "objectKind": "activatedAbility",
-                "stackId": stack_id,
-                "abilityDigest": resolution_records::ability_digest(&rule),
-                "loyalty": rule["costs"].as_array().is_some_and(|costs| {
-                    costs.iter().any(|cost| value_kind(cost) == Some("payLoyalty"))
-                }),
-            }),
+            activation_detail,
         );
         self.enqueue_nonmana_ability_activated_triggers(&action.player_id, &stack_id);
         if rule["costs"].as_array().is_some_and(|costs| {

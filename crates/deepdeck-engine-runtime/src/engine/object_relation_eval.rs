@@ -72,6 +72,8 @@ pub(super) fn is_relation_kind(kind: &str) -> bool {
             | BLOCKED_BY_ANCHOR_THIS_TURN
             | DEALT_DAMAGE_TO_ANCHOR_THIS_TURN
             | DEALT_COMBAT_DAMAGE_TO_ANCHOR_THIS_TURN
+            | CREWED_ANCHOR_THIS_TURN
+            | SADDLED_ANCHOR_THIS_TURN
             | super::object_predicate_eval::OWNED_BY
             | super::object_predicate_eval::EXTREMUM_AMONG
     )
@@ -95,6 +97,16 @@ const DEALT_DAMAGE_TO_ANCHOR_THIS_TURN: &str = "dealtDamageToAnchorThisTurn";
 
 /// The same record restricted to combat damage (CR 510.2).
 const DEALT_COMBAT_DAMAGE_TO_ANCHOR_THIS_TURN: &str = "dealtCombatDamageToAnchorThisTurn";
+
+/// `that crewed it this turn` (CR 702.122b, 702.122c): this incarnation of
+/// the candidate was tapped to pay the cost of a crew ability of an anchor
+/// activated this turn, as the activation recorded it (`keywordCostTapped`).
+/// The crew ability need not have resolved.
+const CREWED_ANCHOR_THIS_TURN: &str = "crewedAnchorThisTurn";
+
+/// `that saddled it this turn` (CR 702.171c): the same record of a saddle
+/// ability.
+const SADDLED_ANCHOR_THIS_TURN: &str = "saddledAnchorThisTurn";
 
 /// `that blocked it this turn` (CR 509.1): one of this turn's block
 /// declarations pairs this incarnation of the candidate, as the blocker,
@@ -183,7 +195,9 @@ pub(super) fn relation_atom_supported(atom: &Value) -> bool {
             | BLOCKED_ANCHOR_THIS_TURN
             | BLOCKED_BY_ANCHOR_THIS_TURN
             | DEALT_DAMAGE_TO_ANCHOR_THIS_TURN
-            | DEALT_COMBAT_DAMAGE_TO_ANCHOR_THIS_TURN,
+            | DEALT_COMBAT_DAMAGE_TO_ANCHOR_THIS_TURN
+            | CREWED_ANCHOR_THIS_TURN
+            | SADDLED_ANCHOR_THIS_TURN,
         ) => true,
         Some("sharesCharacteristic") => matches!(
             atom["characteristic"].as_str(),
@@ -230,6 +244,19 @@ pub(super) fn filter_has_relation(filter: &Value) -> bool {
             .as_array()
             .is_some_and(|operands| operands.iter().any(filter_has_relation)),
         Some("not") => filter_has_relation(&filter["operand"]),
+        _ => false,
+    }
+}
+
+/// Whether a `targets` atom of `filter` (a stack object's targets, CR 115.1)
+/// holds a relation in its targeted-permanent filter.
+fn targets_have_relation(filter: &Value) -> bool {
+    match value_kind(filter) {
+        Some("targets") => filter_has_relation(&filter["permanents"]["where"]),
+        Some("and" | "or") => filter["operands"]
+            .as_array()
+            .is_some_and(|operands| operands.iter().any(targets_have_relation)),
+        Some("not") => targets_have_relation(&filter["operand"]),
         _ => false,
     }
 }
@@ -947,6 +974,37 @@ impl GameEngine {
         })
     }
 
+    /// CR 702.122b, 702.171c: an activation this turn of a `keyword` (crew or
+    /// saddle) ability of an anchor tapped this incarnation of `candidate`
+    /// to pay its cost. The recorded identity tells a later incarnation of
+    /// the same card apart (CR 400.7).
+    fn keyword_cost_tapped_this_turn(
+        &self,
+        candidate: &CardInstance,
+        anchor_ids: &[Value],
+        keyword: &str,
+    ) -> bool {
+        let candidate_identity = self.object_identity_value(&candidate.instance_id);
+        self.state.events.iter().any(|event| {
+            event.turn_number == self.state.turn_number
+                && event.kind == "activatedAbilityPutOnStack"
+                && event
+                    .card_instance_id
+                    .as_deref()
+                    .is_some_and(|anchor| anchor_ids.iter().any(|id| id.as_str() == Some(anchor)))
+                && event.detail["keywordCostTapped"]["keyword"].as_str() == Some(keyword)
+                && event.detail["keywordCostTapped"]["permanents"]
+                    .as_array()
+                    .is_some_and(|permanents| {
+                        permanents.iter().any(|tapped| {
+                            tapped["id"].as_str() == Some(candidate.instance_id.as_str())
+                                && (tapped["identity"].is_null()
+                                    || tapped["identity"] == candidate_identity)
+                        })
+                    })
+        })
+    }
+
     /// Binds the relation leaves of a candidate domain's filter (each set of
     /// a `union`) to `source`. `None` when an anchor cannot be bound; the
     /// leaf then stays unprepared and matches no candidate.
@@ -959,6 +1017,16 @@ impl GameEngine {
             match value_kind(filter) {
                 Some(kind) if is_relation_kind(kind) => {
                     *filter = engine.prepare_object_relation_for_source(filter, Some(source))?;
+                }
+                // `spell that targets this creature` (CR 115.1): the
+                // targeted-permanent filter of a stack object's targets.
+                Some("targets") => {
+                    if let Some(permanents) = filter.get_mut("permanents")
+                        && let Some(targeted) = permanents.get_mut("where")
+                        && filter_has_relation(targeted)
+                    {
+                        bind(engine, targeted, source)?;
+                    }
                 }
                 Some("and" | "or") => {
                     for operand in filter["operands"].as_array_mut()? {
@@ -977,7 +1045,9 @@ impl GameEngine {
             return Some(());
         }
         match candidates.get_mut("where") {
-            Some(filter) if filter_has_relation(filter) => bind(self, filter, source),
+            Some(filter) if filter_has_relation(filter) || targets_have_relation(filter) => {
+                bind(self, filter, source)
+            }
             _ => Some(()),
         }
     }
@@ -1167,6 +1237,17 @@ impl GameEngine {
                     && (kind == DEALT_DAMAGE_TO_ANCHOR_THIS_TURN
                         || event.detail["combat"].as_bool() == Some(true))
             }),
+            (
+                Some(kind @ (CREWED_ANCHOR_THIS_TURN | SADDLED_ANCHOR_THIS_TURN)),
+                ObjectFilterView::Permanent(permanent),
+            ) => {
+                let keyword = if kind == CREWED_ANCHOR_THIS_TURN {
+                    "crew"
+                } else {
+                    "saddle"
+                };
+                self.keyword_cost_tapped_this_turn(permanent, anchor_ids, keyword)
+            }
             // CR 702.51c: the creatures tapped to pay the convoke cost of
             // the anchor, recorded with the anchor's latest cast.
             (Some("convoked"), ObjectFilterView::Permanent(permanent)) => {

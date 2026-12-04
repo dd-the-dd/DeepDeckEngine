@@ -48,29 +48,33 @@ pub(in crate::oracle::canonical) struct CopyStackObjectEffectNode {
     pub controller: Option<super::ObjectControllerScope>,
 }
 
-/// `you control` after a stack-ability target: the one relation the copy
-/// parent admits for a stack item. Any other relation stays unread.
-fn recognize_stack_item_controller(
-    cursor: &mut OracleTokenCursor<'_>,
-    target: &TargetListNode,
-) -> MachineResult<Option<super::ObjectControllerScope>> {
-    let stack_item = matches!(
-        target.slots.as_slice(),
-        [slot] if matches!(slot.selector, super::TargetSelector::StackItem(_))
-    );
-    if !(stack_item
-        && cursor
-            .peek()
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("you"))
-        && cursor
-            .peek_ahead(1)
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("control")))
-    {
-        return Ok(None);
+/// `you control` after a stack-ability target: the stack-item selector
+/// reads the controller relation with its other qualifiers (`target
+/// activated or triggered ability you control from a colorless source`);
+/// the copy parent lifts the ability controller out of the selector into
+/// its own controller field, the candidate restriction its lowering writes
+/// (CR 113.8, 115.1). Another controller relation stays a selector operand.
+fn lift_stack_item_controller(target: &mut TargetListNode) -> Option<super::ObjectControllerScope> {
+    let [slot] = target.slots.as_mut_slice() else {
+        return None;
+    };
+    let super::TargetSelector::StackItem(predicate) = &mut slot.selector else {
+        return None;
+    };
+    let super::StackItemPredicate::Intersection(operands) = predicate else {
+        return None;
+    };
+    let index = operands.iter().position(|operand| {
+        *operand
+            == super::StackItemPredicate::Controller(
+                super::ObjectControllerScope::AbilityController,
+            )
+    })?;
+    operands.remove(index);
+    if operands.len() == 1 {
+        *predicate = operands.pop().expect("one remaining stack-item operand");
     }
-    cursor.enter("effect.copy-stack-object.controller");
-    cursor.consume_phrase(&["you", "control"])?;
-    Ok(Some(super::ObjectControllerScope::AbilityController))
+    Some(super::ObjectControllerScope::AbilityController)
 }
 
 /// `and you may choose new targets for the copy` coordinated with the copy
@@ -333,7 +337,7 @@ pub(in crate::oracle::canonical) fn recognize_copy_stack_object_effect(
         );
     }
     cursor.enter("effect.copy-stack-object.target");
-    let target = recognize_target_list(cursor)?;
+    let mut target = recognize_target_list(cursor)?;
     cursor.enter("effect.copy-stack-object.target-domain");
     let [slot] = target.slots.as_slice() else {
         return Err(cursor.fail("exactly one target slot for a copy effect"));
@@ -346,7 +350,7 @@ pub(in crate::oracle::canonical) fn recognize_copy_stack_object_effect(
         stack_domain_selector_supported(&slot.selector),
         "a spell or stack-item selector",
     )?;
-    let controller = recognize_stack_item_controller(cursor, &target)?;
+    let controller = lift_stack_item_controller(&mut target);
     recognize_copy_tail(cursor, target, false, false, controller)
 }
 

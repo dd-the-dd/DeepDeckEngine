@@ -46,6 +46,24 @@ fn excludes_source(rule: &Value, cost: &Value) -> bool {
         })
 }
 
+/// The permanents the activation declared for every total-power tap cost
+/// of `rule`, in declaration order.
+fn total_power_tap_selection(action: &LegalAction, rule: &Value) -> Vec<String> {
+    total_power_tap_costs(rule)
+        .filter_map(|cost| cost["decisionId"].as_str())
+        .flat_map(|decision_id| {
+            action
+                .decisions
+                .get(decision_id)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(ToOwned::to_owned)
+        })
+        .collect()
+}
+
 impl GameEngine {
     /// Untapped permanents `controller_id` controls that may be tapped for
     /// this cost, in battlefield order.
@@ -201,6 +219,31 @@ impl GameEngine {
         Ok(())
     }
 
+    /// The creatures that crewed or saddled the source by paying this
+    /// activation (CR 702.122b, 702.122c, 702.171c): each permanent of the
+    /// total-power tap set of a crew or saddle ability, with the object
+    /// identity it had when it was tapped, so that a later incarnation of the
+    /// same card is not the creature that crewed (CR 400.7). `None` for any
+    /// other activated ability. The activation event records it; the
+    /// `crewedAnchorThisTurn` / `saddledAnchorThisTurn` relations read it.
+    pub(super) fn keyword_cost_tapped_record(
+        &self,
+        action: &LegalAction,
+        rule: &Value,
+    ) -> Option<Value> {
+        let keyword = rule["keywordProvenance"]["keyword"]
+            .as_str()
+            .filter(|keyword| matches!(*keyword, "crew" | "saddle"))?;
+        let permanents = total_power_tap_selection(action, rule)
+            .into_iter()
+            .map(|instance_id| {
+                let identity = self.object_identity_value(&instance_id);
+                json!({ "id": instance_id, "identity": identity })
+            })
+            .collect::<Vec<_>>();
+        Some(json!({ "keyword": keyword, "permanents": permanents }))
+    }
+
     /// Taps every permanent of each validated total-power tap set. The
     /// tapped permanents are returned for the caller's tapped triggers.
     pub(super) fn pay_total_power_tap_costs(
@@ -208,19 +251,7 @@ impl GameEngine {
         action: &LegalAction,
         rule: &Value,
     ) -> Result<Vec<CardInstance>, EngineError> {
-        let selected = total_power_tap_costs(rule)
-            .filter_map(|cost| cost["decisionId"].as_str())
-            .flat_map(|decision_id| {
-                action
-                    .decisions
-                    .get(decision_id)
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                    .map(ToOwned::to_owned)
-            })
-            .collect::<Vec<_>>();
+        let selected = total_power_tap_selection(action, rule);
         let mut tapped = Vec::new();
         for instance_id in selected {
             let permanent = self.tap_permanent(&instance_id)?.ok_or_else(|| {

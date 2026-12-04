@@ -1,0 +1,568 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "object-query-relatives-batch19",
+  "cases": [
+    {
+      "id": "rust-exact-activated-ability-from-artifact-source",
+      "request": {
+        "cardName": "Rust",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "Counter target activated ability from an artifact source. (Mana abilities can't be targeted.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "sourceMatches"
+          },
+          {
+            "pointer": "",
+            "contains": "isActivatedAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "brown-ouphe-exact-activated-ability-from-artifact-source",
+      "request": {
+        "cardName": "Brown Ouphe",
+        "typeLine": "Creature — Ouphe",
+        "manaCost": "{G}",
+        "oracleText": "{1}{G}, {T}: Counter target activated ability from an artifact source. (Mana abilities can't be targeted.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "sourceMatches"
+          }
+        ]
+      }
+    },
+    {
+      "id": "abstruse-archaic-exact-copy-from-colorless-source-you-control",
+      "request": {
+        "cardName": "Abstruse Archaic",
+        "typeLine": "Creature — Avatar",
+        "manaCost": "{4}",
+        "oracleText": "Vigilance\n{1}, {T}: Copy target activated or triggered ability you control from a colorless source. You may choose new targets for the copy. (Mana abilities can't be targeted.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "sourceMatches"
+          }
+        ]
+      }
+    },
+    {
+      "id": "weaver-of-harmony-exact-copy-from-enchantment-source",
+      "request": {
+        "cardName": "Weaver of Harmony",
+        "typeLine": "Enchantment Creature — Snake Druid",
+        "manaCost": "{1}{G}",
+        "oracleText": "Other enchantment creatures you control get +1/+1.\n{G}, {T}: Copy target activated or triggered ability you control from an enchantment source. You may choose new targets for the copy. (Mana abilities can't be targeted.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "sourceMatches"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tawnos-urzas-apprentice-sibling-copy-from-artifact-source",
+      "request": {
+        "cardName": "Tawnos, Urza's Apprentice",
+        "typeLine": "Legendary Creature — Human Artificer",
+        "manaCost": "{U}{R}",
+        "oracleText": "Haste\n{U}{R}, {T}: Copy target activated or triggered ability you control from an artifact source. You may choose new targets for the copy. (Mana abilities can't be targeted.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "sourceMatches"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nimble-obstructionist-exact-ability-you-dont-control",
+      "request": {
+        "cardName": "Nimble Obstructionist",
+        "typeLine": "Creature — Bird Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "Flash\nFlying\nCycling {2}{U} ({2}{U}, Discard this card: Draw a card.)\nWhen you cycle this card, counter target activated or triggered ability you don't control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "controlledBy"
+          },
+          {
+            "pointer": "",
+            "contains": "notAbilityController"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mistfolk-exact-spell-that-targets-this-creature",
+      "request": {
+        "cardName": "Mistfolk",
+        "typeLine": "Creature — Illusion",
+        "manaCost": "{U}{U}",
+        "oracleText": "{U}: Counter target spell that targets this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"targets\""
+          },
+          {
+            "pointer": "",
+            "contains": "isAnchor"
+          }
+        ]
+      }
+    },
+    {
+      "id": "torchling-exact-spell-that-targets-only-this-creature",
+      "request": {
+        "cardName": "Torchling",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "{R}: Untap this creature.\n{R}: Target creature blocks this creature this turn if able.\n{R}: Change the target of target spell that targets only this creature.\n{1}: This creature gets +1/-1 until end of turn.\n{1}: This creature gets -1/+1 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"only\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "isAnchor"
+          }
+        ]
+      }
+    },
+    {
+      "id": "turtle-van-exact-creature-that-crewed-it-this-turn",
+      "request": {
+        "cardName": "Turtle Van",
+        "typeLine": "Artifact — Vehicle",
+        "manaCost": "{3}",
+        "oracleText": "Whenever this Vehicle attacks, put a +1/+1 counter on target creature that crewed it this turn. Then if that creature is a Mutant, Ninja, or Turtle, double the number of +1/+1 counters on it.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "crewedAnchorThisTurn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "subterranean-schooner-sibling-crewed-target-explores",
+      "request": {
+        "cardName": "Subterranean Schooner",
+        "typeLine": "Artifact — Vehicle",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever this Vehicle attacks, target creature that crewed it this turn explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on that creature, then put the card back or put it into your graveyard.)\nCrew 1",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "crewedAnchorThisTurn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "getaway-car-sibling-up-to-one-crewed-target",
+      "request": {
+        "cardName": "Getaway Car",
+        "typeLine": "Artifact — Vehicle",
+        "manaCost": "{3}",
+        "oracleText": "Haste\nWhenever this Vehicle attacks or blocks, return up to one target creature that crewed it this turn to its owner's hand.\nCrew 1",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "crewedAnchorThisTurn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "golden-argosy-sibling-each-creature-that-crewed-it",
+      "request": {
+        "cardName": "Golden Argosy",
+        "typeLine": "Legendary Artifact — Vehicle",
+        "manaCost": "{4}",
+        "oracleText": "Whenever Golden Argosy attacks, exile each creature that crewed it this turn. Return them to the battlefield tapped under their owner's control at the beginning of the next end step.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "crewedAnchorThisTurn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "giant-beaver-exact-creature-that-saddled-it-this-turn",
+      "request": {
+        "cardName": "Giant Beaver",
+        "typeLine": "Creature — Beaver Mount",
+        "manaCost": "{3}{G}",
+        "oracleText": "Vigilance\nWhenever this creature attacks while saddled, put a +1/+1 counter on target creature that saddled it this turn.\nSaddle 3 (Tap any number of other creatures you control with total power 3 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "saddledAnchorThisTurn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rambling-possum-sibling-any-number-that-saddled-it",
+      "request": {
+        "cardName": "Rambling Possum",
+        "typeLine": "Creature — Possum Mount",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever this creature attacks while saddled, it gets +1/+2 until end of turn. Then you may return any number of creatures that saddled it this turn to their owner's hand.\nSaddle 1 (Tap any number of other creatures you control with total power 1 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "saddledAnchorThisTurn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cathedral-membrane-exact-each-creature-it-blocked-this-combat",
+      "request": {
+        "cardName": "Cathedral Membrane",
+        "typeLine": "Artifact Creature — Phyrexian Wall",
+        "manaCost": "{1}{W/P}",
+        "oracleText": "({W/P} can be paid with either {W} or 2 life.)\nDefender\nWhen this creature dies during combat, it deals 6 damage to each creature it blocked this combat.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "blockedBy"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-source-and-controller-tail-any-order",
+      "request": {
+        "cardName": "Probe Sentinel",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Counter target activated or triggered ability you don't control from a creature or enchantment source.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "sourceMatches"
+          },
+          {
+            "pointer": "",
+            "contains": "controlledBy"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-crewed-participants-gain-flying",
+      "request": {
+        "cardName": "Probe Sentinel",
+        "typeLine": "Artifact — Vehicle",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this Vehicle attacks, each creature that crewed it this turn gains flying until end of turn.\nCrew 2",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "crewedAnchorThisTurn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-targets-only-a-single-creature-or-player",
+      "request": {
+        "cardName": "Probe Sentinel",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Change the target of target spell that targets only a single creature or player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"single\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"only\":true"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-blocked-this-combat-without-anchor",
+      "request": {
+        "cardName": "Probe Sentinel",
+        "typeLine": "Artifact Creature — Phyrexian Wall",
+        "manaCost": "{2}",
+        "oracleText": "When this creature dies, it deals 6 damage to each creature blocked this combat.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-crewed-without-this-turn",
+      "request": {
+        "cardName": "Probe Sentinel",
+        "typeLine": "Artifact — Vehicle",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this Vehicle attacks, put a +1/+1 counter on target creature that crewed it.\nCrew 1",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-crewed-without-anchor",
+      "request": {
+        "cardName": "Probe Sentinel",
+        "typeLine": "Artifact — Vehicle",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this Vehicle attacks, put a +1/+1 counter on target creature that crewed this turn.\nCrew 1",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-single-without-only",
+      "request": {
+        "cardName": "Probe Sentinel",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Change the target of target spell that targets a single creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-from-artifact-without-source-noun",
+      "request": {
+        "cardName": "Probe Sentinel",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "Counter target activated ability from an artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-opponent-controls-without-opponent-antecedent",
+      "request": {
+        "cardName": "Probe Sentinel",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Counter target activated ability that opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-this-way-without-producer",
+      "request": {
+        "cardName": "Probe Sentinel",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{W}",
+        "oracleText": "Return to the battlefield each creature card put into a graveyard this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-either-of-them-with-singular-antecedent",
+      "request": {
+        "cardName": "Probe Sentinel",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Choose target creature. Destroy either of them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
