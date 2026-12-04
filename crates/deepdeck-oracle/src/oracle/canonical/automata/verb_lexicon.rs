@@ -193,6 +193,12 @@ pub(in crate::oracle::canonical) enum VerbLemma {
     /// chooses one of three cards of the spellbook offered at random and
     /// conjures it into their hand (`digital_card_action.rs`).
     Draft,
+    /// `look at CARDS`: the acting player sees hidden cards without
+    /// revealing them to the other players. A performed row only: the imperative
+    /// `look at the top N cards of your library` keeps its card-action
+    /// reader, and `target player looks at ...` is that reader's
+    /// instruction performed by that player (`performer.rs`).
+    Look,
 }
 
 /// One inflected form of a lemma.
@@ -328,6 +334,9 @@ pub(in crate::oracle::canonical) enum ArgumentFrame {
     /// `[a|an] [locked|unlocked] door of ROOM` after `unlock` / `lock`
     /// (CR 709.5f-g, 709.5j).
     RoomDoor,
+    /// `at CARDS` after `look`: the hidden cards the acting player sees
+    /// (`at the top three cards of your library`, `at that card`).
+    LookedAtCards,
 }
 
 impl ArgumentFrame {
@@ -369,7 +378,8 @@ impl ArgumentFrame {
             | Self::GameOutcome
             | Self::PowerToughnessSwitch
             | Self::FaceStatus
-            | Self::RoomDoor => None,
+            | Self::RoomDoor
+            | Self::LookedAtCards => None,
         }
     }
 }
@@ -1351,6 +1361,21 @@ const NON_PERFORMED_LEXICON: &[VerbEntry] = &[
         frames: &[ArgumentFrame::DamageDealt],
         voices: &[Voice::Active, Voice::Passive],
     },
+    // `look at CARDS`: performed by a player subject (`target player looks
+    // at the top three cards of their library`); the imperative keeps its
+    // card-action reader, so the effect head dispatches no frame on it.
+    VerbEntry {
+        lemma: VerbLemma::Look,
+        forms: VerbForms {
+            base: "look",
+            third_person_singular: "looks",
+            past: "looked",
+            past_participle: "looked",
+            present_participle: "looking",
+        },
+        frames: &[ArgumentFrame::LookedAtCards],
+        voices: &[Voice::Active],
+    },
 ];
 
 /// Lemmas read only by event clauses (player actions and object state
@@ -1438,7 +1463,8 @@ pub(in crate::oracle::canonical) static ALL_LEMMAS: std::sync::LazyLock<Vec<Verb
     });
 
 /// Rows of `NON_PERFORMED_LEXICON` a performer takes (see `ALL_LEMMAS`).
-const PERFORMED_NON_LEXICON_LEMMAS: &[VerbLemma] = &[VerbLemma::Add, VerbLemma::Have];
+const PERFORMED_NON_LEXICON_LEMMAS: &[VerbLemma] =
+    &[VerbLemma::Add, VerbLemma::Have, VerbLemma::Look];
 
 /// Every lemma of the lexicon, performed or not: the vocabulary the effect
 /// clause dispatches on.

@@ -69,7 +69,9 @@ pub(in crate::oracle::canonical) fn recognize_source_object_property(
 /// (`Skanos's`, `Captain America's`) at the cursor: the lexical name resolver
 /// links the name and leaves the possessive suffix outside the link's span.
 /// A link to another card never names the source.
-fn possessive_source_name_end(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+pub(in crate::oracle::canonical) fn possessive_source_name_end(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<usize> {
     let position = cursor.position();
     let link = cursor.source_names().iter().find(|link| {
         link.token_start == position

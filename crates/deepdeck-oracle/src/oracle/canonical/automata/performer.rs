@@ -322,6 +322,14 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
     {
         return Some(recognize_declared_players(cursor, declaration));
     }
+    // `up to one target player|opponent VERBs` (CR 115.1, 601.2c): a
+    // declaration of zero or one player. The declared player, if any,
+    // performs the clause; with none declared nobody does.
+    if let Some(declaration) = declaration
+        && optional_declared_player_starts(cursor)
+    {
+        return Some(recognize_optional_declared_player(cursor, declaration));
+    }
     if let Some(declaration) = declaration {
         // `target player|opponent VERBs`: one declared target player. A
         // possessive head (`target player's`) is a zone owner, never here.
@@ -791,6 +799,56 @@ fn recognize_declared_players(
             binding: declaration,
         },
         VerbAgreement::Base,
+    ))
+}
+
+/// True when the cursor starts `up to one target player|opponent` followed
+/// by neither a genitive nor the distributive `each`. Lexical lookahead
+/// only; the shared target list proves the declaration.
+fn optional_declared_player_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let is = |offset: usize, word: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+    };
+    is(0, "up")
+        && is(1, "to")
+        && is(2, "one")
+        && is(3, "target")
+        && (is(4, "player") || is(4, "opponent"))
+        && !is(5, "each")
+}
+
+/// `up to one target player|opponent` (CR 115.1, 601.2c): one declaration
+/// whose bounds are zero and one player. It is the declared-players
+/// performer with a singular verb: the declared player performs the clause,
+/// and a declaration of no player is an empty performance. A plural or
+/// restricted slot is no such subject and fails here.
+fn recognize_optional_declared_player(
+    cursor: &mut OracleTokenCursor<'_>,
+    declaration: PlayerBinding,
+) -> MachineResult<(PerformerNode, VerbAgreement)> {
+    cursor.enter("clause.performer.optional-declared-player");
+    let target = super::recognize_target_list(cursor)?;
+    cursor.enter("clause.performer.optional-declared-player.kind");
+    cursor.require(
+        matches!(
+            target.slots.as_slice(),
+            [slot] if matches!(slot.selector, super::TargetSelector::Player(_))
+                && !slot.exclude_source
+                && slot.count.is_none()
+                && slot.player_restriction.is_none()
+                && slot.cardinality.minimum == 0
+                && slot.cardinality.maximum == 1
+        ),
+        "one optional declaration of a single target player (`up to one target player`)",
+    )?;
+    Ok((
+        PerformerNode::DeclaredPlayers {
+            target,
+            binding: declaration,
+        },
+        VerbAgreement::ThirdPersonSingular,
     ))
 }
 
