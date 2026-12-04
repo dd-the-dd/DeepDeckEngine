@@ -83,6 +83,10 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect
                     .get("exileWhenSourceLeaves")
                     .is_none_or(Value::is_boolean)
+                // CR 508.1d: an attack requirement of each created token.
+                && effect.get("combatRequirement").is_none_or(
+                    super::super::combat_requirements::created_token_requirement_supported,
+                )
                 && effect.get("bind").is_none_or(Value::is_string)
                 // CR 111.1: one creation of several written token bodies
                 // joins the tokens it creates to the binding of the first.
@@ -551,6 +555,14 @@ impl GameEngine {
                             "tokenId": token_id,
                         }));
                     }
+                }
+                if let Some(requirement) = effect.get("combatRequirement") {
+                    self.install_created_token_requirement(
+                        requirement,
+                        &created_ids,
+                        stack_object,
+                        bindings,
+                    )?;
                 }
                 if let Some(binding) = effect["bind"].as_str() {
                     let mut bound = match bindings.get(binding) {

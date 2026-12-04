@@ -166,6 +166,17 @@ pub(in crate::oracle::canonical) struct EntryFrameNode {
     pub condition: Option<SourceEntryConditionNode>,
     pub choice: Option<EntryChoiceNode>,
     pub optional_cost: Option<EntryOptionalCostNode>,
+    /// `As SOURCE enters, [you may] VERB any number of OBJECTS. SOURCE
+    /// enters with ... for each NOUN VERBed this way.` (CR 614.12).
+    pub counted_action: Option<EntryCountedFrameNode>,
+}
+
+/// A counted entry body: the shared counted action and the shared entering
+/// state whose count restates it (`for each NOUN VERBed this way`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct EntryCountedFrameNode {
+    pub action: super::entry_replacement::EntryCountedActionNode,
+    pub state: EnteringStateNode,
 }
 
 impl EntryFrameNode {
@@ -180,6 +191,7 @@ impl EntryFrameNode {
             condition: None,
             choice: None,
             optional_cost: None,
+            counted_action: None,
         }
     }
 }
@@ -772,6 +784,36 @@ fn recognize_optional_entry_cost(
     })
 }
 
+/// `[you may] VERB any number of OBJECTS. SOURCE enters STATE. [RESTRICTION]`
+/// after `As SOURCE enters,`: the shared counted action, then the shared
+/// entering-state reader as the second action of the body, so its
+/// `for each NOUN VERBed this way` reads the counted action's result.
+fn recognize_counted_entry_body(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+) -> MachineResult<EntryCountedFrameNode> {
+    let mut action = super::entry_replacement::recognize_entry_counted_action(cursor)?;
+    cursor.enter("replacement.entry-action.outcome-source");
+    let source = recognize_entering_source(cursor, name_links, name_failure)?;
+    cursor.require(
+        source == LocalObjectReference::SourceSelf,
+        "the same entering source",
+    )?;
+    recognize_entry_verb(cursor, false)?;
+    let state = super::entry_replacement::read_with_entry_action_result(cursor, |cursor| {
+        recognize_entering_state(cursor, name_links, name_failure)
+    })?;
+    cursor.require(
+        state.condition.is_none() && state.copy.is_none(),
+        "an entering state without a condition or copy after a counted action",
+    )?;
+    cursor.enter("replacement.entry-action.outcome-terminator");
+    cursor.consume(".")?;
+    super::entry_replacement::recognize_entering_cards_restriction(cursor, &mut action)?;
+    Ok(EntryCountedFrameNode { action, state })
+}
+
 /// `As SOURCE enters [the battlefield], BODY`.
 fn recognize_as_enters_frame(
     cursor: &mut OracleTokenCursor<'_>,
@@ -792,7 +834,13 @@ fn recognize_as_enters_frame(
     cursor.consume(",")?;
     commit.commit();
     cursor.enter("replacement.entry-frame.body");
-    if word_at(cursor, 0, "choose") {
+    if super::entry_replacement::entry_counted_action_starts(cursor) {
+        frame.counted_action = Some(recognize_counted_entry_body(
+            cursor,
+            name_links,
+            name_failure,
+        )?);
+    } else if word_at(cursor, 0, "choose") {
         frame.choice = Some(recognize_entry_choice(cursor)?);
         cursor.enter("replacement.entry-choice.terminator");
         cursor.consume(".")?;

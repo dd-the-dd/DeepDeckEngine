@@ -80,6 +80,9 @@ pub(in crate::engine) fn replacement_operation_supported(operation: &Value) -> b
                     || value_kind(&operation["count"]) == Some("decisionResult")
                         && operation["count"]["decisionId"].is_string())
         }
+        Some("sacrificeEntryChoices" | "revealEntryChoices") => {
+            entering_keywords::entry_counted_action_supported(operation)
+        }
         Some("putEnteringCountersForChosenType") => {
             operation["counter"].is_string() && operation["decisionId"].is_string()
         }
@@ -175,6 +178,9 @@ pub(in crate::engine) fn replacement_rule_supported(rule: &Value) -> bool {
                                     .is_some_and(|minimum| minimum == 0)
                                 && integer_value(&decision["maximum"])
                                     .is_some_and(|maximum| maximum == 1)
+                        }
+                        Some("chooseEntryObjects") => {
+                            entering_keywords::choose_entry_objects_supported(decision)
                         }
                         Some("chooseUntappedLands") => {
                             integer_value(&decision["minimum"]).is_some_and(|minimum| minimum >= 0)

@@ -9,8 +9,17 @@ impl GameEngine {
         operations: &Value,
         decisions: &BTreeMap<String, Value>,
     ) -> Result<(), EngineError> {
+        // A counted entry action records how many objects it affected for
+        // the operations after it (`for each creature sacrificed this way`).
+        let mut recorded = decisions.clone();
+        let decisions = &mut recorded;
         for operation in operations.as_array().into_iter().flatten() {
             match value_kind(operation) {
+                Some("sacrificeEntryChoices" | "revealEntryChoices") => {
+                    let count = self.apply_entry_counted_action(card, operation, decisions)?;
+                    let result = operation["result"].as_str().unwrap_or_default();
+                    decisions.insert(result.to_string(), json!(count));
+                }
                 Some("setEnteringState") => {
                     card.tapped = operation["tapped"].as_bool().unwrap_or(false);
                 }

@@ -247,7 +247,7 @@ fn lower_entry_graveyard_copy(
 /// one `putEnteringCounters` per counter kind and `grantEnteringKeywords`
 /// for the keyword abilities it enters with (CR 614.1c). A copy carries its
 /// own tapped state, so the caller passes `tapped` only without one.
-fn lower_entering_state_operations(
+pub(super) fn lower_entering_state_operations(
     cursor: &mut OracleTokenCursor<'_>,
     tapped: bool,
     counters: &[EntryCounterNode],
@@ -448,6 +448,11 @@ fn lower_entry_frame(
         let (decision, operation) = lower_entry_optional_cost(cursor, optional_cost)?;
         decisions.push(decision);
         replacement.push(operation);
+    }
+    if let Some(counted) = &node.counted_action {
+        let (decision, operations) = lower_entry_counted_action(cursor, counted)?;
+        decisions.push(decision);
+        replacement.extend(operations);
     }
     if let Some(choice) = &node.choice {
         cursor.enter("replacement.entry-choice.lowering");
