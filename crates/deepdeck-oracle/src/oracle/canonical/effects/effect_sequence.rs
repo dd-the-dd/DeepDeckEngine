@@ -4837,20 +4837,20 @@ fn apply_where_x_bindings(
             .iter()
             .any(references_x_value);
         cursor.enter("lower.where-x.definition");
+        // `... as you cast this spell` (CR 601.2b-d, 602.2b): the definition
+        // is read when the declarations are announced, never on resolution.
+        let announced = binding.expression.announced_value();
+        let definition = announced.unwrap_or(&binding.expression);
         // A property of a declared target reads the slot that declared it
         // (its last known information once it left, CR 608.2h).
-        let plain = lower_numeric_expression(&binding.expression);
-        let reads_target = plain.is_none() && binding.expression.requires_target_binding();
+        let plain = lower_numeric_expression(definition);
+        let reads_target = plain.is_none() && definition.requires_target_binding();
         // A countered spell leaves the stack (CR 701.6a): a definition that
         // reads nothing but declared targets is read before the counter,
         // while the spell is still there.
         let read_before_counter = reads_target
             .then(|| {
-                where_x_declaration::target_read_position(
-                    &binding.expression,
-                    &counter_slots,
-                    action_starts,
-                )
+                where_x_declaration::target_read_position(definition, &counter_slots, action_starts)
             })
             .flatten();
         let read_slots = if read_before_counter.is_some() {
@@ -4861,9 +4861,7 @@ fn apply_where_x_bindings(
         let value = plain
             .or_else(|| {
                 reads_target
-                    .then(|| {
-                        lower_numeric_expression_for_targets(&binding.expression, read_slots).ok()
-                    })
+                    .then(|| lower_numeric_expression_for_targets(definition, read_slots).ok())
                     .flatten()
             })
             .ok_or_else(|| {
@@ -4922,6 +4920,13 @@ fn apply_where_x_bindings(
             uses > 0 || declares_x,
             "an action or a target declaration in this sentence whose quantity is X",
         )?;
+        if announced.is_some() {
+            cursor.enter("lower.where-x.announced");
+            cursor.require(
+                declares_x && uses == 0,
+                "an X locked at announcement that only the declarations announced with it read (CR 601.2b-d, 602.2b)",
+            )?;
+        }
         if uses > 0 {
             let position =
                 read_before_counter.map_or(effect_from, |position| position.min(effect_from));

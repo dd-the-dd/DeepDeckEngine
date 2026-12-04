@@ -63,7 +63,9 @@ fn supports_known_effect(effect: &Value) -> bool {
                     // A battlefield collection with a relation, prepared by
                     // the shared runtime collection the binding reads.
                     || object_relation_eval::related_collection_supported(&effect["value"])
-                    || numeric_expression_supported(&effect["value"]))
+                    || numeric_expression_supported(&effect["value"])
+                    // `a number from A to B chosen at random`, drawn once here.
+                    || super::super::numeric_quantities::random_integer_supported(&effect["value"]))
         }
         Some("optionalAction") => {
             player_reference_supported(&effect["player"])
@@ -332,6 +334,10 @@ impl GameEngine {
                         None => RuntimeBinding::Objects(Vec::new()),
                     };
                     bindings.insert(id.to_string(), binding);
+                } else if value_kind(&effect["value"]) == Some("randomInteger") {
+                    // Drawn once; every later reader reads the bound value.
+                    let value = self.draw_random_integer(&effect["value"])?;
+                    bindings.insert(id.to_string(), RuntimeBinding::Integer(value));
                 } else if let Some(target) =
                     self.resolve_target(&effect["value"], stack_object, bindings)
                 {

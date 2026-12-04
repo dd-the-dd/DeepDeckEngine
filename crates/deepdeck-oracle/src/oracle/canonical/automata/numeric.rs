@@ -164,6 +164,15 @@ fn recognize_numeric_object_reference(
     ))
 }
 
+/// `its power|toughness|mana value` at an operand position: the possessive
+/// object property the object-reference state reads.
+fn possessive_property_operand_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_is(cursor, 0, "its")
+        && (word_is(cursor, 1, "power")
+            || word_is(cursor, 1, "toughness")
+            || (word_is(cursor, 1, "mana") && word_is(cursor, 2, "value")))
+}
+
 /// Recognizes one leaf of the shared arithmetic grammar without reconstructing
 /// text. Object anaphora must resolve through parent memory.
 pub(in crate::oracle::canonical) fn recognize_numeric_primary_expression(
@@ -192,6 +201,12 @@ pub(in crate::oracle::canonical) fn recognize_numeric_primary_expression(
                     .is_some_and(|token| token.eq_ignore_ascii_case("equal"))
                 {
                     NumericExpressionState::Equality
+                } else if possessive_property_operand_starts(cursor) {
+                    // `... power plus its toughness`: an object property is
+                    // a primary of every operand position, not only the one
+                    // after `equal to`; the same antecedent resolution reads
+                    // it.
+                    NumericExpressionState::ObjectReference
                 } else {
                     expression = Some(NumericExpression::Atom(recognize_numeric_atom(cursor)?));
                     NumericExpressionState::Complete
@@ -200,7 +215,16 @@ pub(in crate::oracle::canonical) fn recognize_numeric_primary_expression(
             NumericExpressionState::Equality => {
                 cursor.enter("numeric.expression.equality");
                 cursor.consume_phrase(&["equal", "to"])?;
-                if super::equal_to_quantity_family_starts(cursor) {
+                if super::definite_genitive_property_starts(cursor) {
+                    // `equal to the artifact's mana value`: the definite
+                    // genitive of the antecedent `that artifact's` names.
+                    let environment = super::installed_binding_environment(cursor);
+                    expression = Some(super::recognize_definite_genitive_property(
+                        cursor,
+                        &environment,
+                    )?);
+                    NumericExpressionState::Complete
+                } else if super::equal_to_quantity_family_starts(cursor) {
                     // A count, aggregate or cost-object quantity is the
                     // same `equal to` amount every action consumer reads.
                     expression = Some(super::recognize_equal_to_amount_expression(cursor, None)?);
@@ -525,6 +549,31 @@ pub(in crate::oracle::canonical) enum NumericQuantity {
     /// one kind the controller's opponents have, summed over the opponents
     /// still in the game.
     OpponentCounters(crate::oracle::counter_name::CounterName),
+    /// `a number from A to B chosen at random`: one integer drawn uniformly
+    /// from the inclusive range with the engine's seeded generator when the
+    /// program binds it. It is no die roll (CR 706.1): it publishes no roll
+    /// event. `0 <= minimum <= maximum`; any other range is refused.
+    RandomInteger { minimum: i64, maximum: i64 },
+    /// A definition of X evaluated as the spell is cast or the ability is
+    /// activated (`where X is ... as you cast this spell`, CR 601.2b-601.2d,
+    /// 602.2b): the value is locked at announcement. Only the declarations
+    /// announced with it may read it; no resolving action re-reads the
+    /// expression, so this wrapper has no resolution lowering.
+    Announced(NumericExpression),
+}
+
+impl NumericExpression {
+    /// The expression an announcement-time definition wraps
+    /// (`NumericQuantity::Announced`), or `None` for any other expression.
+    pub(in crate::oracle::canonical) fn announced_value(&self) -> Option<&NumericExpression> {
+        match self {
+            Self::Quantity(quantity) => match quantity.as_ref() {
+                NumericQuantity::Announced(inner) => Some(inner),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
 }
 
 /// The period an attack count reads.
@@ -824,6 +873,8 @@ impl NumericQuantity {
             Self::Aggregate(node) => node.objects.uses_x(),
             Self::Difference(left, right) => left.uses_x() || right.uses_x(),
             Self::LinkedExileCards { predicate } => super::object_predicate_uses_x(predicate),
+            Self::Announced(inner) => inner.uses_x(),
+            Self::RandomInteger { .. } => false,
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone
             | Self::ActingPlayerCards { .. }
@@ -870,9 +921,11 @@ impl NumericQuantity {
                 super::PermanentEffectReference::Target(_)
                     | super::PermanentEffectReference::TargetSet(_)
             ),
+            Self::Announced(inner) => inner.requires_target_binding(),
             Self::DieResultsOfParity { .. }
             | Self::SourceAttackCount { .. }
             | Self::EventSpellKickCount
+            | Self::RandomInteger { .. }
             | Self::OpponentCounters(_) => false,
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone
@@ -904,6 +957,8 @@ impl NumericQuantity {
             Self::Difference(left, right) => {
                 super::count_excludes_source(left) || super::count_excludes_source(right)
             }
+            Self::Announced(inner) => super::count_excludes_source(inner),
+            Self::RandomInteger { .. } => false,
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone
             | Self::Counters {
@@ -1711,6 +1766,120 @@ pub(in crate::oracle::canonical) fn recognize_event_life_point(
     Ok(NumericExpression::EventValue(binding))
 }
 
+/// The recipient of a turn's damage history at `offset` (`you`, `your
+/// opponents`) with its width.
+fn damage_history_recipient(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<(super::HistoryPlayer, usize)> {
+    if word_is(cursor, offset, "you") {
+        Some((super::HistoryPlayer::Controller, 1))
+    } else if word_is(cursor, offset, "your") && word_is(cursor, offset + 1, "opponents") {
+        Some((super::HistoryPlayer::Opponent, 2))
+    } else {
+        None
+    }
+}
+
+/// The offsets of `damage` and of the recipient in `the [total] [amount of]
+/// [combat|noncombat] damage [already] dealt to RECIPIENT [so far] this
+/// turn`, with the recipient relation.
+fn damage_history_offsets(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<(usize, usize, super::HistoryPlayer, usize)> {
+    if !word_is(cursor, 0, "the") {
+        return None;
+    }
+    let mut offset = 1;
+    if word_is(cursor, offset, "total") {
+        offset += 1;
+    }
+    if word_is(cursor, offset, "amount") && word_is(cursor, offset + 1, "of") {
+        offset += 2;
+    }
+    if word_is(cursor, offset, "combat") || word_is(cursor, offset, "noncombat") {
+        offset += 1;
+    }
+    let damage = offset;
+    if !word_is(cursor, damage, "damage") {
+        return None;
+    }
+    offset += 1;
+    if word_is(cursor, offset, "already") {
+        offset += 1;
+    }
+    if !(word_is(cursor, offset, "dealt") && word_is(cursor, offset + 1, "to")) {
+        return None;
+    }
+    let recipient_at = offset + 2;
+    let (player, width) = damage_history_recipient(cursor, recipient_at)?;
+    let mut scope = recipient_at + width;
+    if word_is(cursor, scope, "so") && word_is(cursor, scope + 1, "far") {
+        scope += 2;
+    }
+    (word_is(cursor, scope, "this") && word_is(cursor, scope + 1, "turn")).then_some((
+        damage,
+        recipient_at,
+        player,
+        width,
+    ))
+}
+
+/// Lexical lookahead for a turn's damage history amount (`the damage dealt
+/// to you this turn`, `the total amount of noncombat damage dealt to your
+/// opponents this turn`).
+pub(in crate::oracle::canonical) fn damage_history_amount_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    damage_history_offsets(cursor).is_some()
+}
+
+/// `the [total] [amount of] [combat|noncombat] damage [already] dealt to
+/// you|your opponents [so far] this turn` (CR 120.3, 510.2): the damage the
+/// turn's records total for that recipient relation, read from the same
+/// damage history the condition language compares (`DamageDealtToPlayer`,
+/// measured by amount). A recipient this reader does not name (`target
+/// opponent`, a permanent) is left to its own producer and fails here.
+pub(in crate::oracle::canonical) fn recognize_damage_history_amount(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.damage-history.amount");
+    let (damage, recipient_at, player, width) = cursor.require_value(
+        damage_history_offsets(cursor),
+        "`the damage dealt to you this turn`",
+    )?;
+    let start = cursor.position();
+    let combat_damage = if damage > 0 && word_is(cursor, damage - 1, "combat") {
+        Some(true)
+    } else if damage > 0 && word_is(cursor, damage - 1, "noncombat") {
+        Some(false)
+    } else {
+        None
+    };
+    cursor.advance_to(start + recipient_at + width)?;
+    cursor.enter("numeric.damage-history.scope");
+    if word_is(cursor, 0, "so") {
+        cursor.consume_phrase(&["so", "far"])?;
+    }
+    cursor.consume_phrase(&["this", "turn"])?;
+    Ok(NumericExpression::EventHistoryCount(Box::new(
+        super::EventHistoryCountNode {
+            pattern: super::EventHistoryPattern {
+                event: super::HistoryEvent::DamageDealtToPlayer,
+                player,
+                object: None,
+                measure: super::HistoryMeasure::Amount,
+                qualifiers: super::HistoryQualifiers {
+                    combat_damage,
+                    ..super::HistoryQualifiers::default()
+                },
+            },
+            scope: super::HistoryScope::ThisTurn,
+            aggregate: super::HistoryAggregate::Total,
+        },
+    )))
+}
+
 /// Lexical lookahead for `the amount of damage SUBJECT dealt to RECIPIENT`.
 pub(in crate::oracle::canonical) fn event_damage_amount_starts(
     cursor: &OracleTokenCursor<'_>,
@@ -2288,6 +2457,90 @@ pub(in crate::oracle::canonical) fn recognize_source_attack_count(
     };
     Ok(NumericExpression::Quantity(Box::new(
         NumericQuantity::SourceAttackCount { scope },
+    )))
+}
+
+/// Lexical lookahead for a postnominal offset after a counted noun (`draw
+/// that many cards plus one`): `plus` or `minus` followed by a literal or X.
+pub(in crate::oracle::canonical) fn postnominal_offset_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    (word_is(cursor, 0, "plus") || word_is(cursor, 0, "minus"))
+        && cursor
+            .peek_token()
+            .is_some_and(|token| token.token_type == "numericOperatorWord")
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("x") || parse_number_word(raw).is_some())
+}
+
+/// `COUNT NOUNs plus|minus N` (CR 107.1): Oracle may write the additive
+/// operand after the counted noun (`draw that many cards plus one`). The
+/// count the parent read is the left operand and the trailing literal or X
+/// the right one, through the same checked arithmetic every amount uses;
+/// the parent keeps its noun.
+pub(in crate::oracle::canonical) fn recognize_postnominal_offset(
+    cursor: &mut OracleTokenCursor<'_>,
+    count: NumericExpression,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.postnominal-offset.operator");
+    let operator = cursor.consume_type("numericOperatorWord")?;
+    let add = operator.raw.eq_ignore_ascii_case("plus");
+    cursor.require(
+        add || operator.raw.eq_ignore_ascii_case("minus"),
+        "`plus` or `minus` after the counted noun",
+    )?;
+    cursor.enter("numeric.postnominal-offset.operand");
+    let operand = NumericExpression::Atom(recognize_numeric_atom(cursor)?);
+    Ok(if add {
+        NumericExpression::add(count, operand)
+    } else {
+        NumericExpression::subtract(count, operand)
+    })
+}
+
+/// The largest bound of a random integer range the engine draws from.
+pub(in crate::oracle::canonical) const RANDOM_INTEGER_MAXIMUM: i64 = 1000;
+
+/// Lexical lookahead for `a number from A to B chosen at random`.
+pub(in crate::oracle::canonical) fn random_integer_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_is(cursor, 0, "a") && word_is(cursor, 1, "number") && word_is(cursor, 2, "from")
+}
+
+/// One integer bound of a random range: a literal quantity token.
+fn random_integer_bound(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<i64> {
+    match recognize_numeric_atom(cursor)? {
+        NumericAtom::Integer(value) => Ok(value),
+        NumericAtom::VariableX => Err(cursor.fail("an integer literal bound of the random range")),
+    }
+}
+
+/// `a number from A to B chosen at random`: one integer drawn uniformly
+/// from the inclusive range `A..=B` when the enclosing program binds it.
+/// It is the shared numeric primary every definition slot reads (`where X
+/// is a number from 0 to 6 chosen at random`). Both bounds are literals,
+/// `0 <= A <= B`; an inverted or unbounded range is a committed failure,
+/// never an empty draw.
+pub(in crate::oracle::canonical) fn recognize_random_integer(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.random-integer.head");
+    cursor.consume_phrase(&["a", "number", "from"])?;
+    cursor.enter("numeric.random-integer.minimum");
+    let minimum = random_integer_bound(cursor)?;
+    cursor.enter("numeric.random-integer.to");
+    cursor.consume("to")?;
+    cursor.enter("numeric.random-integer.maximum");
+    let maximum = random_integer_bound(cursor)?;
+    cursor.enter("numeric.random-integer.range");
+    cursor.require(
+        0 <= minimum && minimum <= maximum && maximum <= RANDOM_INTEGER_MAXIMUM,
+        "a random range from a non-negative lower bound up to a greater or equal upper bound",
+    )?;
+    cursor.enter("numeric.random-integer.chosen-at-random");
+    cursor.consume_phrase(&["chosen", "at", "random"])?;
+    Ok(NumericExpression::Quantity(Box::new(
+        NumericQuantity::RandomInteger { minimum, maximum },
     )))
 }
 
