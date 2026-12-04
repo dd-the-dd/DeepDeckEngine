@@ -77,6 +77,8 @@ pub(in crate::engine) fn card_filter_supported(filter: &Value) -> bool {
             | "blockedThisTurn"
             | "wasBlockedThisTurn",
         ) => true,
+        // A printed layout fact of the card (CR 712.1).
+        Some(object_predicate_eval::IS_DOUBLE_FACED) => true,
         Some(kind) if combat_history::is_combat_history_kind(kind) => true,
         Some("not") => card_filter_supported(&filter["operand"]),
         Some("or" | "and") => filter["operands"]
@@ -110,6 +112,13 @@ pub(in crate::engine) fn permanent_filter_supported(filter: &Value) -> bool {
                     | "saddled"
             )
         ),
+        // Battlefield states read from the permanent itself (CR 701.15b
+        // goaded, 712.3 transformed, 708.2 face-up).
+        Some(
+            object_predicate_eval::IS_GOADED
+            | object_predicate_eval::IS_TRANSFORMED
+            | object_predicate_eval::IS_FACE_UP,
+        ) => true,
         Some("not") => permanent_filter_supported(&filter["operand"]),
         Some("or" | "and") => filter["operands"].as_array().is_some_and(|values| {
             !values.is_empty() && values.iter().all(permanent_filter_supported)

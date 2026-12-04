@@ -58,6 +58,21 @@ pub(in crate::oracle::canonical) enum ObjectStatus {
     /// `[cards in a graveyard] that were milled this turn` (CR 701.13b):
     /// the card's latest arrival in its zone this turn was a mill.
     MilledThisTurn,
+    /// `goaded` (CR 701.15b): a goad effect of some player applies to the
+    /// creature now. A battlefield state of the permanent.
+    Goaded,
+    /// `transformed` (CR 712.3, 701.28): a transforming double-faced
+    /// permanent whose back face is up.
+    Transformed,
+    /// `suspended` (CR 702.62b): a card in exile that has suspend and a time
+    /// counter on it. A fact of a card in exile, never of a permanent.
+    Suspended,
+    /// `face-up` (CR 708.2, 406.3): the object is not face down. A
+    /// permanent or a card in a public zone (`a face-up exiled card`).
+    FaceUp,
+    /// `double-faced` (CR 712.1): a card with two faces, or the permanent
+    /// it represents. A printed fact of the card, read in every domain.
+    DoubleFaced,
 }
 
 impl ObjectStatus {
@@ -72,6 +87,11 @@ impl ObjectStatus {
             "equipped" => Some(Self::Equipped),
             "blocked" => Some(Self::Blocked),
             "unblocked" => Some(Self::Unblocked),
+            "goaded" => Some(Self::Goaded),
+            "transformed" => Some(Self::Transformed),
+            "suspended" => Some(Self::Suspended),
+            "face-up" => Some(Self::FaceUp),
+            "double-faced" => Some(Self::DoubleFaced),
             _ => None,
         }
     }
@@ -99,6 +119,11 @@ impl ObjectStatus {
             Self::PutThereFromBattlefieldThisTurn => ("putThereFromBattlefieldThisTurn", false),
             Self::PutThereThisTurn => ("putThereThisTurn", false),
             Self::MilledThisTurn => ("milledThisTurn", false),
+            Self::Goaded => ("isGoaded", false),
+            Self::Transformed => ("isTransformed", false),
+            Self::Suspended => ("isSuspended", false),
+            Self::FaceUp => ("isFaceUp", false),
+            Self::DoubleFaced => ("isDoubleFaced", false),
         }
     }
 
@@ -109,7 +134,12 @@ impl ObjectStatus {
         match self {
             Self::PutThereFromBattlefieldThisTurn
             | Self::PutThereThisTurn
-            | Self::MilledThisTurn => domain == ObjectKind::Card,
+            | Self::MilledThisTurn
+            | Self::Suspended => domain == ObjectKind::Card,
+            Self::FaceUp => matches!(domain, ObjectKind::Permanent | ObjectKind::Card),
+            // A printed layout fact (CR 712.1): a card, the spell or the
+            // permanent it represents.
+            Self::DoubleFaced => true,
             _ => domain == ObjectKind::Permanent,
         }
     }

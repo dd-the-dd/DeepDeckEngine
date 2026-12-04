@@ -788,6 +788,19 @@ fn recognize_player_relative_predicate(
     if let Some((elided, width)) = elliptical_performance_at(cursor, plural) {
         return recognize_performance_relative(cursor, population, context, elided, width);
     }
+    if super::past_cast_verb_at(cursor, 0).is_some() {
+        // `each opponent who cast a spell this turn`, `who didn't cast a
+        // creature spell this turn` (CR 601.2i): the simple past is the same
+        // for a singular and a plural member; the shared cast-history
+        // proposition reads the count and its negation.
+        cursor.enter("player-set.relative.who.cast");
+        return super::recognize_past_cast_proposition(cursor).map(|proposition| {
+            PlayerRelativePredicate::State {
+                proposition,
+                negated: false,
+            }
+        });
+    }
     let negated = if word_at(cursor, 0, "doesn't") || word_at(cursor, 0, "don't") {
         let raw = cursor.peek().expect("checked negation").to_string();
         cursor.consume(&raw)?;
