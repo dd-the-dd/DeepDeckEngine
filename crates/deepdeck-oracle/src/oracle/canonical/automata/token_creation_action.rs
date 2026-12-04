@@ -1218,7 +1218,7 @@ pub(in crate::oracle::canonical) fn token_entry_amendment_starts(
     cursor: &OracleTokenCursor<'_>,
     antecedent: Option<&LocalEffectNode>,
 ) -> bool {
-    if !creates_tokens(antecedent) {
+    if !effect_creates_tokens(antecedent) {
         return false;
     }
     let Some((singular, width)) = token_entry_subject_at(cursor) else {
@@ -1230,14 +1230,16 @@ pub(in crate::oracle::canonical) fn token_entry_amendment_starts(
 }
 
 /// Whether the last action of the sentence just closed creates tokens.
-pub(in crate::oracle::canonical) fn creates_tokens(effect: Option<&LocalEffectNode>) -> bool {
+pub(in crate::oracle::canonical) fn effect_creates_tokens(
+    effect: Option<&LocalEffectNode>,
+) -> bool {
     match effect {
         Some(LocalEffectNode::CreateExplicitTokens(node)) => node.additional.is_empty(),
         Some(LocalEffectNode::PlayerAction(action)) => {
             matches!(action.action, super::SingularPlayerAction::CreateTokens(_))
         }
         Some(LocalEffectNode::Performed(performed)) => {
-            creates_tokens(Some(performed.effect.as_ref()))
+            effect_creates_tokens(Some(performed.effect.as_ref()))
         }
         _ => false,
     }

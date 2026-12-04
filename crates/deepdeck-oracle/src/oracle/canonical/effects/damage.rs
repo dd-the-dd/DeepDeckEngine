@@ -861,7 +861,7 @@ fn lower_conditional_damage_effect(
                         "amount": lower_numeric_expression(&effect.amount)?,
                         "recipient": chosen_target(target_id),
                     });
-                    mark_unpreventable_damage(effect, &mut lowered);
+                    mark_unpreventable_damage(&effect, &mut lowered);
                     lowered
                 }),
                 LocalEffectNode::GainLife(effect) => Some(json!({

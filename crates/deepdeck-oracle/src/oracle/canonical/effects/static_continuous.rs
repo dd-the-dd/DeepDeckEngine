@@ -1042,7 +1042,7 @@ fn read_object_predicates(
         attached_subject,
         distributed_subject,
     };
-    let mut previous_head: Option<StaticPredicateHead> = None;
+    let mut previous_head: Option<StaticPredicateHead>;
     let mut gapped_head: Option<StaticPredicateHead> = None;
     let mut conditional_series: Vec<usize> = Vec::new();
     loop {
@@ -1861,7 +1861,6 @@ fn read_continuation_start(
     input: &AbilityInput<'_>,
     subject: ContinuationSubject,
 ) -> MachineResult<Option<bool>> {
-    let number = subject.number;
     let first_modifier = modifiers.len();
     if word_in(cursor.peek(), &["otherwise"]) && cursor.peek_ahead(1) == Some(",") {
         cursor.enter("static.continuous.otherwise");

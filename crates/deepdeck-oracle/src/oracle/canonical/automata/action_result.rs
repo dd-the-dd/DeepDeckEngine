@@ -2032,8 +2032,9 @@ pub(in crate::oracle::canonical) fn recognize_performed_action_condition_atom(
         .and_then(performed_action_lemma)
         .ok_or_else(|| cursor.fail("a restated action verb of the shared lexicon"))?;
     let object = (2..end)
-        .filter_map(|offset| cursor.peek_ahead(offset))
+        .filter_map(|offset| cursor.peek_ahead(offset).map(str::to_owned))
         .collect::<Vec<_>>();
+    let object = object.iter().map(String::as_str).collect::<Vec<_>>();
     cursor.enter("condition.action-outcome.performed.record");
     let record = PerformedActionRecord::of(lemma, performer, &object).ok_or_else(|| {
         cursor.fail(

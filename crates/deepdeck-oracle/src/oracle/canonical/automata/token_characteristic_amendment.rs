@@ -16,7 +16,7 @@
 //! explicitly.
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
-    LocalEffectNode, NumericAtom, NumericExpression, amended_creation_body, creates_tokens,
+    LocalEffectNode, NumericAtom, NumericExpression, amended_creation_body, effect_creates_tokens,
     recognize_effect_owned_granted_ability_list, with_quoted_ability_holder_name,
 };
 
@@ -47,7 +47,7 @@ pub(in crate::oracle::canonical) fn token_characteristic_amendment_starts(
     cursor: &OracleTokenCursor<'_>,
     antecedent: Option<&LocalEffectNode>,
 ) -> bool {
-    creates_tokens(antecedent) && amendment_subject_at(cursor).is_some()
+    effect_creates_tokens(antecedent) && amendment_subject_at(cursor).is_some()
 }
 
 /// Reads the amendment and adds its keywords and quoted abilities to the
