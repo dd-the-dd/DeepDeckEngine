@@ -420,7 +420,10 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
         // `the chosen player` names a chosen player only, never an object's.
         if context.player_antecedent.is_none()
             && !context.event_player
-            && anaphor != PlayerAnaphor::TheChosenPlayer
+            && !matches!(
+                anaphor,
+                PlayerAnaphor::TheChosenPlayer | PlayerAnaphor::ThatAttackingPlayer
+            )
             && let Some((relation, object)) = context.object_player_antecedent
         {
             cursor.enter("clause.performer.object-player-anaphor");
@@ -459,6 +462,37 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
     if described_object_relation_starts(cursor) {
         return Some(recognize_described_object_relation(cursor));
     }
+    // `Xantcha's controller loses 2 life`, `Gandalf's owner shuffles him
+    // into their library` (CR 201.5, 108.3, 109.4): the source named by its
+    // own printed name in the possessive, the same object `this creature's`
+    // names.
+    // Inside a quoted granted ability the name names the granting card, not
+    // the object the ability is on (CR 201.5); that frame keeps its own
+    // reading.
+    if let Some(end) = super::possessive_source_name_end(cursor)
+        && !inside_quoted_text(cursor)
+        && cursor
+            .token_slice(end, end + 1)
+            .first()
+            .is_some_and(|token| written_player_relation(&token.raw).is_some())
+    {
+        return Some(single(recognize_source_name_relation(
+            cursor,
+            end,
+            declaration,
+        )));
+    }
+    // `her controller loses 3 life`, `his owner VERBs` (CR 109.4, 108.3):
+    // the personal possessive of a named object (a planeswalker or legendary
+    // creature) is the possessive `its` of the same antecedent; a player has
+    // neither a controller nor an owner, so the pronoun never names one.
+    if personal_possessive_relation_at(cursor) {
+        return Some(single(recognize_personal_possessive_relation(
+            cursor,
+            context,
+            declaration,
+        )));
+    }
     if object_related_player_head_length(cursor).is_some() {
         let subject =
             recognize_object_related_player_subject(cursor, context.object_antecedent.clone());
@@ -474,6 +508,84 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
         return Some(single(subject));
     }
     None
+}
+
+/// Whether an unclosed quotation mark precedes the cursor in its tokens.
+fn inside_quoted_text(cursor: &OracleTokenCursor<'_>) -> bool {
+    let mut quoted = false;
+    for token in cursor.token_slice(0, cursor.position()) {
+        match token.raw.as_str() {
+            "\"" => quoted = !quoted,
+            "\u{201c}" => quoted = true,
+            "\u{201d}" => quoted = false,
+            _ => {}
+        }
+    }
+    quoted
+}
+
+/// `NAME's controller|owner`: the player related to the ability's source,
+/// named by its own printed name; `end` is the token after the genitive.
+fn recognize_source_name_relation(
+    cursor: &mut OracleTokenCursor<'_>,
+    end: usize,
+    declaration: Option<PlayerBinding>,
+) -> MachineResult<PlayerEffectSubject> {
+    cursor.enter("clause.performer.source-name-relation");
+    cursor.advance_to(end)?;
+    let relation = cursor
+        .peek()
+        .and_then(written_player_relation)
+        .ok_or_else(|| cursor.fail("`owner` or `controller` after the source's name"))?;
+    cursor.advance_to(end + 1)?;
+    let player = PlayerEffectSubject::ObjectRelation {
+        relation,
+        object: super::PermanentEffectReference::Source(super::LocalObjectReference::SourceSelf),
+    };
+    if declaration.is_some() {
+        super::publish_performer_possessor(cursor, &player);
+    }
+    Ok(player)
+}
+
+/// `her|his controller|owner` at the cursor (two tokens). Lexical
+/// lookahead only.
+fn personal_possessive_relation_at(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("her") || raw.eq_ignore_ascii_case("his"))
+        && cursor
+            .peek_ahead(1)
+            .and_then(written_player_relation)
+            .is_some()
+}
+
+/// `her|his controller|owner`: the object-related player the possessive
+/// `its` names at the same position, read by the shared object-relation
+/// reader over a view of the tokens where the pronoun is written `its`
+/// (equal length, indices and spans). Without an object antecedent the
+/// shared reader fails explicitly, as it does for `its`.
+fn recognize_personal_possessive_relation(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &PerformerContext,
+    declaration: Option<PlayerBinding>,
+) -> MachineResult<PlayerEffectSubject> {
+    cursor.enter("clause.performer.personal-possessive");
+    let at = cursor.position();
+    let mut tokens = cursor.token_slice(0, usize::MAX).to_vec();
+    replace_word(&mut tokens[at], "its");
+    let mut view = cursor.with_tokens(&tokens);
+    let player =
+        recognize_object_related_player_subject(&mut view, context.object_antecedent.clone())?;
+    cursor.require(
+        view.position() == at + 2,
+        "`her|his controller|owner` read as the two-token possessive relation",
+    )?;
+    cursor.advance_to(view.position())?;
+    if declaration.is_some() {
+        super::publish_performer_possessor(cursor, &player);
+    }
+    Ok(player)
 }
 
 /// `a player of your choice` / `an opponent of your choice` at the cursor
@@ -1171,6 +1283,11 @@ pub(in crate::oracle::canonical) fn person_shifted_tokens(
             "." if depth == 0 => break,
             raw if depth == 0 && raw.eq_ignore_ascii_case("they") => replace_word(token, "you"),
             raw if depth == 0 && raw.eq_ignore_ascii_case("their") => replace_word(token, "your"),
+            // `Gandalf's owner shuffles him into their library`: the
+            // gendered object pronoun of a named character object (Oracle
+            // names every player `they`) is the object pronoun `it`, read
+            // by the same object readers against the same antecedents.
+            raw if depth == 0 && raw.eq_ignore_ascii_case("him") => replace_word(token, "it"),
             raw if depth == 0
                 && (raw.eq_ignore_ascii_case("and")
                     || raw.eq_ignore_ascii_case("then")

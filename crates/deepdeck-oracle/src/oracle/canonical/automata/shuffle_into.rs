@@ -2,7 +2,10 @@
 //!
 //! ```text
 //! ShuffleInto := "shuffle" "your" ZoneList "into" "your" "library"
+//!              | "shuffle" PermanentTargets LibraryDestination
+//!              | "shuffle" ("all" | "each") PermanentQuery LibraryDestination
 //! ZoneList    := the shared card zone list (`hand`, `graveyard`, coordinated)
+//! PermanentTargets := the shared target list, every slot a permanent
 //! ```
 //!
 //! "Shuffle X into a library" puts X into that library, then shuffles it
@@ -40,10 +43,15 @@ pub(in crate::oracle::canonical) fn shuffle_zones_into_library_starts(
 
 /// `shuffle your ZONES into your library`: one card move per zone into its
 /// owner's library, then the shuffle of the acting player's library, in
-/// that order. `Ok(None)` when the frame does not start at the cursor.
+/// that order. `shuffle TARGET-PERMANENTS into its owner's library`: the
+/// declared permanents move to their owners' libraries, each then shuffled
+/// (CR 701.24b). `Ok(None)` when the frame does not start at the cursor.
 pub(in crate::oracle::canonical) fn try_recognize_shuffle_zones_into_library(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<Option<Vec<CardActionNode>>> {
+    if let Some(action) = try_recognize_shuffle_permanent_targets(cursor)? {
+        return Ok(Some(vec![action]));
+    }
     if !shuffle_zones_into_library_starts(cursor) {
         return Ok(None);
     }
@@ -97,6 +105,108 @@ pub(in crate::oracle::canonical) fn try_recognize_shuffle_zones_into_library(
     });
     cursor.enter("effect.shuffle-into.complete");
     Ok(Some(actions))
+}
+
+/// `shuffle TARGETS into its owner's library` (Rishadan Pawnshop's `shuffle
+/// target nontoken permanent you control into its owner's library`): the
+/// shared target list declares the permanents and the shared shuffle
+/// destination owns the library. The frame claims only a target list whose
+/// every slot names a permanent (CR 110.1) followed by `into`; target cards
+/// in another zone stay with the card-target operand. After the claim, a
+/// destination failure is this frame's own diagnostic.
+fn try_recognize_shuffle_permanent_targets(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<CardActionNode>> {
+    if !cursor
+        .peek()
+        .is_some_and(|raw| is_verb_form(raw, VerbLemma::Shuffle, VerbForm::Base))
+    {
+        return Ok(None);
+    }
+    let mut trial = cursor.clone();
+    trial.enter("effect.shuffle-into.verb");
+    trial.consume(verb_entry(VerbLemma::Shuffle).surface(VerbForm::Base))?;
+    let mut operand = trial.clone();
+    operand.enter("effect.shuffle-into.permanent-targets");
+    let Ok(targets) = recognize_target_list(&mut operand) else {
+        return Ok(None);
+    };
+    if targets.slots.is_empty()
+        || !targets
+            .slots
+            .iter()
+            .all(|slot| selector_guarantees_permanent(&slot.selector))
+        || !operand
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("into"))
+    {
+        return Ok(None);
+    }
+    trial = operand;
+    let destination = recognize_shuffle_library_destination(&mut trial)?;
+    trial.enter("effect.shuffle-into.complete");
+    *cursor = trial;
+    Ok(Some(CardActionNode::Move {
+        cards: CardOperandNode::PermanentTargets(targets),
+        destination,
+    }))
+}
+
+/// `shuffle all|each PERMANENT-QUERY into their owners' libraries`
+/// (`Each player shuffles all permanents they own into their library`,
+/// `they shuffle each nonland permanent they control into its owner's
+/// library`): the shared resolution selection of battlefield permanents
+/// (`permanent_selection.rs`) and the shared shuffle destination. The
+/// distributive `each` selects the same set as `all`; the selection child
+/// reads it over a view of the same tokens whose determiner is `all` (equal
+/// length, indices and spans). The frame claims only a battlefield query
+/// followed by `into`; cards in another zone stay with the card operand.
+/// After the claim, a destination failure is this frame's own diagnostic.
+///
+/// The sequence parent dispatches it as a `LocalEffectNode::SelectedPermanents`
+/// before the card-action reader (one dispatch line in `sequence.rs`).
+// Reached once the clause owner lands the dispatch line in `sequence.rs`.
+#[allow(dead_code)]
+pub(in crate::oracle::canonical) fn try_recognize_shuffle_selected_permanents(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<SelectedPermanentsEffectNode>> {
+    if !cursor
+        .peek()
+        .is_some_and(|raw| is_verb_form(raw, VerbLemma::Shuffle, VerbForm::Base))
+        || !cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("all") || raw.eq_ignore_ascii_case("each"))
+    {
+        return Ok(None);
+    }
+    let determiner = cursor.position() + 1;
+    let mut tokens = cursor.token_slice(0, usize::MAX).to_vec();
+    super::source_sacrifice::atomic_action::player_subject::reclassify_token(
+        &mut tokens[determiner],
+        "all",
+    );
+    let mut view = cursor.with_tokens(&tokens);
+    view.enter("effect.shuffle-into.verb");
+    view.consume(verb_entry(VerbLemma::Shuffle).surface(VerbForm::Base))?;
+    view.enter("effect.shuffle-into.permanent-selection");
+    let Ok(operand) = recognize_permanent_selection_operand(&mut view) else {
+        return Ok(None);
+    };
+    if operand.bounds.is_some()
+        || !view
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("into"))
+    {
+        return Ok(None);
+    }
+    cursor.advance_to(view.position())?;
+    recognize_shuffle_library_destination(cursor)?;
+    cursor.enter("effect.shuffle-into.complete");
+    Ok(Some(SelectedPermanentsEffectNode {
+        action: SelectedPermanentAction::ShuffleIntoOwnerLibrary,
+        operand,
+        until: None,
+    }))
 }
 
 /// `into its owner's library`, `into their owners' libraries`, `into your

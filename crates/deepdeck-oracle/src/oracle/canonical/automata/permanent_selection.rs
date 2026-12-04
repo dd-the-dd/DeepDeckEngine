@@ -39,6 +39,9 @@ pub(in crate::oracle::canonical) enum SelectedPermanentAction {
     ReturnToOwnerHand,
     /// Each selected permanent moves to exile (CR 406.2).
     Exile,
+    /// Each selected permanent moves to its owner's library, and every
+    /// library that received one is shuffled (CR 701.24b, 400.3).
+    ShuffleIntoOwnerLibrary,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

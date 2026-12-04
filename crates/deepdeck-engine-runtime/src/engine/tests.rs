@@ -57,6 +57,9 @@ mod staged_spell_targets_runtime;
 #[path = "tests/object_to_zone_frame_runtime.rs"]
 mod object_to_zone_frame_runtime;
 
+#[path = "tests/derived_player_performers_runtime.rs"]
+mod derived_player_performers_runtime;
+
 #[path = "tests/zone_move_collections_runtime.rs"]
 mod zone_move_collections_runtime;
 
