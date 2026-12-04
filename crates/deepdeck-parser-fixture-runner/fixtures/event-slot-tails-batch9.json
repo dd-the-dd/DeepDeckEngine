@@ -405,7 +405,7 @@
       }
     },
     {
-      "id": "exact-forge-boss-sacrifice-batch-is-an-engine-gap",
+      "id": "exact-forge-boss-sacrifice-batch",
       "request": {
         "cardName": "Forge Boss",
         "typeLine": "Creature — Human Warrior",
@@ -415,13 +415,26 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "engine.gap.event-matcher"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "permanentSacrificed"
+              },
+              {
+                "pointer": "/event/aggregation",
+                "equals": "oneOrMore"
+              },
+              {
+                "pointer": "/event/excludeSource",
+                "equals": true
+              }
+            ]
           }
         ]
       }

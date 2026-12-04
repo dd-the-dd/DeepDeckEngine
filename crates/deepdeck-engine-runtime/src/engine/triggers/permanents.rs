@@ -585,33 +585,40 @@ impl GameEngine {
     }
 
     pub(in crate::engine) fn enqueue_ring_tempted_triggers(&mut self, player_id: &str) {
-        let sources = self
+        let observes = |source: &CardInstance, rule: &Value| {
+            triggered_event_variants(&rule["event"])
+                .iter()
+                .any(|event| {
+                    value_kind(event) == Some("ringTempted")
+                        && self.event_player_reference_matches(&event["player"], source, player_id)
+                })
+        };
+        let mut sources = self
             .state
             .players
             .iter()
             .filter(|player| !player.has_lost)
-            .flat_map(|player| player.battlefield.iter().cloned())
+            .flat_map(|player| player.battlefield.iter())
+            .map(|source| {
+                let rules = self
+                    .effective_rules(source)
+                    .iter()
+                    .filter(|rule| {
+                        triggered_rule_supported(rule)
+                            && self.rule_active_for_source(source, rule)
+                            && observes(source, *rule)
+                    })
+                    .cloned()
+                    .collect::<Vec<_>>();
+                (source.clone(), rules)
+            })
             .collect::<Vec<_>>();
-        for source in sources {
-            let matching_rules = self
-                .effective_rules(&source)
-                .iter()
-                .filter(|rule| {
-                    triggered_rule_supported(rule)
-                        && self.rule_active_for_source(&source, rule)
-                        && triggered_event_variants(&rule["event"])
-                            .iter()
-                            .any(|event| {
-                                value_kind(event) == Some("ringTempted")
-                                    && self.event_player_reference_matches(
-                                        &event["player"],
-                                        &source,
-                                        player_id,
-                                    )
-                            })
-                })
-                .cloned()
-                .collect::<Vec<_>>();
+        // `When the Ring tempts you, return this card from your graveyard`
+        // (CR 113.6).
+        for (source, rule) in self.card_zone_triggered_rules(&observes) {
+            sources.push((source, vec![rule]));
+        }
+        for (source, matching_rules) in sources {
             for rule in matching_rules {
                 self.put_triggered_ability_on_stack_with_decisions(
                     &source,
@@ -712,13 +719,26 @@ impl GameEngine {
         mana_source: &CardInstance,
         produced_mana: &[String],
     ) {
-        let trigger_sources = self
+        // Permanents with their rules, then the cards in a graveyard or the
+        // command zone with the rules that function there (`Whenever a
+        // player taps a land for mana` on a plane, CR 113.6).
+        let mut trigger_sources = self
             .state
             .players
             .iter()
             .filter(|player| !player.has_lost)
-            .flat_map(|player| player.battlefield.iter().cloned())
+            .flat_map(|player| player.battlefield.iter())
+            .map(|source| {
+                let rules = self
+                    .effective_rules(source)
+                    .iter()
+                    .filter(|rule| self.rule_active_for_source(source, rule))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                (source.clone(), rules)
+            })
             .collect::<Vec<_>>();
+        trigger_sources.extend(self.card_zone_observer_rules());
         let decisions = BTreeMap::from([
             (
                 "triggeringPermanentId".to_string(),
@@ -734,13 +754,11 @@ impl GameEngine {
             ),
             ("manaProduced".to_string(), json!(produced_mana)),
         ]);
-        for trigger_source in trigger_sources {
-            let rules = self
-                .effective_rules(&trigger_source)
+        for (trigger_source, source_rules) in trigger_sources {
+            let rules = source_rules
                 .iter()
                 .filter(|rule| {
                     triggered_rule_supported(rule)
-                        && self.rule_active_for_source(&trigger_source, rule)
                         && triggered_event_variants(&rule["event"])
                             .iter()
                             .any(|event| match value_kind(event) {

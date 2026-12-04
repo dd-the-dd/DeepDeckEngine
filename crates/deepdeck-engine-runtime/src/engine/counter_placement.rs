@@ -179,7 +179,48 @@ impl GameEngine {
                 "placedByPlayerId": placed_by,
             }),
         );
-        let triggers = self
+        // One observer predicate for permanents and for the cards in a
+        // graveyard or the command zone whose rules function there (`Whenever
+        // one or more +1/+1 counters are put on a creature you control, if
+        // this card is in your graveyard`, CR 113.6).
+        let observes = |source: &CardInstance, rule: &Value| {
+            value_kind(&rule["event"]) == Some("countersPlaced")
+                    && (source.controller == controller
+                        || rule["event"]["anyController"].as_bool() == Some(true))
+                    && rule["event"].get("placedBy").is_none_or(|player| {
+                        value_kind(player) == Some("controllerOf")
+                            && placed_by == source.controller
+                    })
+                    && (!rule["event"]["excludeSource"].as_bool().unwrap_or(false)
+                        || source.instance_id != instance_id)
+                    && rule["event"]
+                        .get("counter")
+                        .and_then(Value::as_str)
+                        .is_none_or(|expected| expected == counter)
+                    && rule["event"].get("object").is_none_or(|object| {
+                        value_kind(object) == Some("self")
+                            && source.instance_id == instance_id
+                    })
+                    && rule["event"].get("resultingCount").is_none_or(|expected| {
+                        integer_value(expected).is_some_and(|expected| {
+                            permanent.counters.get(counter).copied().unwrap_or_default()
+                                == expected as i32
+                        })
+                    })
+                    // `the Nth COUNTER counter is put on`: this
+                    // placement put the counter of rank N.
+                    && rule["event"].get("reachesCount").is_none_or(|rank| {
+                        integer_value(rank)
+                            .is_some_and(|rank| old_count < rank && rank <= new_count)
+                    })
+                    && rule["event"].get("where").is_none_or(|filter| {
+                        matches_card_filter(
+                            object_predicate::DefinitionView::for_permanent(&permanent),
+                            filter,
+                        )
+                    })
+        };
+        let mut triggers = self
             .state
             .players
             .iter()
@@ -187,49 +228,13 @@ impl GameEngine {
             .flat_map(|source| {
                 self.effective_rules(&source)
                     .iter()
-                    .filter(|rule| {
-                        triggered_rule_supported(rule)
-                            && value_kind(&rule["event"]) == Some("countersPlaced")
-                            && (source.controller == controller
-                                || rule["event"]["anyController"].as_bool() == Some(true))
-                            && rule["event"].get("placedBy").is_none_or(|player| {
-                                value_kind(player) == Some("controllerOf")
-                                    && placed_by == source.controller
-                            })
-                            && (!rule["event"]["excludeSource"].as_bool().unwrap_or(false)
-                                || source.instance_id != instance_id)
-                            && rule["event"]
-                                .get("counter")
-                                .and_then(Value::as_str)
-                                .is_none_or(|expected| expected == counter)
-                            && rule["event"].get("object").is_none_or(|object| {
-                                value_kind(object) == Some("self")
-                                    && source.instance_id == instance_id
-                            })
-                            && rule["event"].get("resultingCount").is_none_or(|expected| {
-                                integer_value(expected).is_some_and(|expected| {
-                                    permanent.counters.get(counter).copied().unwrap_or_default()
-                                        == expected as i32
-                                })
-                            })
-                            // `the Nth COUNTER counter is put on`: this
-                            // placement put the counter of rank N.
-                            && rule["event"].get("reachesCount").is_none_or(|rank| {
-                                integer_value(rank)
-                                    .is_some_and(|rank| old_count < rank && rank <= new_count)
-                            })
-                            && rule["event"].get("where").is_none_or(|filter| {
-                                matches_card_filter(
-                                    object_predicate::DefinitionView::for_permanent(&permanent),
-                                    filter,
-                                )
-                            })
-                    })
+                    .filter(|rule| triggered_rule_supported(rule) && observes(source, *rule))
                     .cloned()
                     .map(|rule| (source.clone(), rule))
                     .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
+        triggers.extend(self.card_zone_triggered_rules(&observes));
         let decisions = BTreeMap::from([
             ("counterCount".to_string(), Value::from(actual)),
             (

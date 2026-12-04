@@ -213,6 +213,9 @@ pub(super) struct CombatEventPattern<'a> {
     /// `attacks you or a planeswalker you control`: the alternatives of the
     /// object the attacker attacks (`{"anyOf": [...]}`), CR 506.2.
     pub attacked: Option<&'a Value>,
+    /// `your commander attacks` (CR 903.3): the attacker's owner relative to
+    /// the observer's controller (`Some(true)` owned, `Some(false)` not).
+    pub ownership: Option<bool>,
     pub group: PublicationGroup,
     /// A pattern written in the generic `eventPattern` IR.
     pub generic: bool,
@@ -240,6 +243,7 @@ impl<'a> CombatEventPattern<'a> {
             turn_ordinal: None,
             turn_owner: None,
             attacked: None,
+            ownership: None,
             group,
             generic: false,
         }
@@ -505,6 +509,7 @@ fn generic_combat_pattern(event: &Value) -> Option<CombatEventPattern<'_>> {
             "duringOpponentTurn",
             "aggregation",
             "attacked",
+            "ownership",
         ],
     ) {
         return None;
@@ -645,11 +650,31 @@ fn generic_combat_pattern(event: &Value) -> Option<CombatEventPattern<'_>> {
         (CombatLemma::Block, Attacker, _) => PublicationGroup::AttackerBlocked,
         (CombatLemma::BecomeUnblocked, _, _) => PublicationGroup::Unblocked,
     };
+    // The owner of an attacker (declared or unblocked) of another relation
+    // than the source (CR 903.3 `your commander`); the source's own attack
+    // has none.
+    let ownership = match event.get("ownership").map(Value::as_str) {
+        None => None,
+        Some(Some("owned")) => Some(true),
+        Some(Some("notOwned")) => Some(false),
+        Some(_) => return None,
+    };
+    if ownership.is_some()
+        && (lemma == CombatLemma::Block
+            || subject_role != Attacker
+            || matches!(
+                relation,
+                SubjectRelation::Source | SubjectRelation::AttachedTo
+            ))
+    {
+        return None;
+    }
     Some(CombatEventPattern {
         subject: subject.map(|predicate| ObjectFilter {
             predicate,
             view: ObjectView::Effective,
         }),
+        ownership,
         once_per_combat: lemma == CombatLemma::Block && counterpart.is_none(),
         counterpart,
         counterpart_one_or_more,
@@ -883,6 +908,13 @@ impl GameEngine {
             }
         };
         if !related {
+            return false;
+        }
+        if let Some(owned) = pattern.ownership
+            && !self
+                .combat_permanent(subject_id)
+                .is_some_and(|subject| (subject.owner == source.controller) == owned)
+        {
             return false;
         }
         if pattern.attacking_alone && !record.attacking_alone {

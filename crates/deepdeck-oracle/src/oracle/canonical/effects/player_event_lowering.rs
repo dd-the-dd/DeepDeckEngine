@@ -481,7 +481,13 @@ pub(in crate::oracle::canonical) fn lower_player_received_damage(
 
 /// The runtime event kinds whose matcher evaluates `firstTimeEachTurn`
 /// against the turn history of the acting player (`previous_turn_events.rs`).
-const FIRST_OCCURRENCE_KINDS: [&str; 3] = ["lifeGained", "lifeLost", "abilityPerformed"];
+/// A discard action is one occurrence of the discarded cards it publishes.
+const FIRST_OCCURRENCE_KINDS: [&str; 4] = [
+    "lifeGained",
+    "lifeLost",
+    "abilityPerformed",
+    "cardsDiscarded",
+];
 
 /// `for the first time each turn` on a lowered player event: only the first
 /// occurrence of that event this turn triggers. The runtime history keys
@@ -499,6 +505,15 @@ pub(in crate::oracle::canonical) fn apply_first_time_each_turn(
         return Err(outcome_engine_gap(
             cursor,
             "an engine event matcher for `for the first time each turn` on this event",
+        ));
+    }
+    // The history records the acting player and the event's objects, not
+    // the characteristics a filter reads: an earlier unmatched occurrence
+    // could not be told apart.
+    if lowered.get("where").is_some() || lowered.get("excludeSource").is_some() {
+        return Err(outcome_engine_gap(
+            cursor,
+            "a first-occurrence history that evaluates the event's object filter",
         ));
     }
     lowered["firstTimeEachTurn"] = json!(true);

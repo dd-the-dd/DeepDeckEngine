@@ -94,14 +94,14 @@ pub(super) fn functions_only_off_battlefield(rule: &Value) -> bool {
         && !trigger_zone_of_function(rule).functions_in("battlefield")
 }
 
-/// Event kinds whose publication also reads the triggered rules of cards in
-/// a graveyard (CR 113.6), each through the matcher its battlefield
-/// observers use: a step beginning, a spell cast by a player, a card drawn,
-/// a life gain, an attack declaration batch and the player outcome events of
-/// one publication routine.
-const GRAVEYARD_OBSERVED_EVENT_KINDS: [&str; 11] = [
+/// Event kinds whose publication routine also reads the triggered rules of
+/// card-zone observers (CR 113.6): cards in a graveyard and face-up
+/// command-zone cards (`graveyard_trigger_sources`), each through the
+/// matcher its battlefield observers use. One list serves both zones: they
+/// share every publication site. The parser mirrors it
+/// (`trigger_program::CARD_ZONE_OBSERVED_EVENT_KINDS`).
+const CARD_ZONE_OBSERVED_EVENT_KINDS: [&str; 24] = [
     "stepBegan",
-    "spellCast",
     "cardDrawn",
     "lifeGained",
     "controlledCreaturesAttacked",
@@ -111,28 +111,69 @@ const GRAVEYARD_OBSERVED_EVENT_KINDS: [&str; 11] = [
     "coinFlipped",
     "clashed",
     "permanentExerted",
+    "cardMilled",
+    "cardsMilled",
+    "becameMonarch",
+    "librarySearched",
+    "playerCountersAdded",
+    "cardCycled",
+    "ringTempted",
+    "dungeonCompleted",
+    "controlledPermanentManaAbilityActivated",
+    "controlledCreaturesCombatDamageToPlayer",
+    "combatDamageReceived",
+    "countersPlaced",
+    "roomFullyUnlocked",
+    "nonManaAbilityActivated",
 ];
 
-/// Whether a card in a graveyard observes one event alternative: an event
-/// kind of [`GRAVEYARD_OBSERVED_EVENT_KINDS`] (a spell's own cast is
-/// observed on the stack, not from a graveyard), or a zone change read by
-/// the entry, death or graveyard-arrival publication. A departure observed
-/// only by captured battlefield sources is not.
-pub(super) fn graveyard_event_observed(event: &Value) -> bool {
+/// Whether a card-zone observer observes one event alternative:
+/// a kind of [`CARD_ZONE_OBSERVED_EVENT_KINDS`]; a spell cast by a player
+/// (a spell's own cast is observed on the stack); a completed keyword
+/// action of a player (`abilityPerformed` without an observed permanent);
+/// a damage record whose source and recipient are not the observer's own
+/// permanent identity; an attack by a permanent of a controller relation;
+/// or a zone change read by the entry, death and graveyard-arrival
+/// publications, or the look-back departure of another permanent. A kind
+/// naming the observer itself as its object (`self`) reads a permanent,
+/// never a card in a graveyard or the command zone.
+pub(super) fn card_zone_event_observed(event: &Value) -> bool {
     match value_kind(event) {
         Some("spellCast") => cast_events::cast_subject(event) == cast_events::CastSubject::AnySpell,
-        Some(kind) if GRAVEYARD_OBSERVED_EVENT_KINDS.contains(&kind) => true,
-        _ => zone_change_events::zone_change_pattern(event)
-            .and_then(Result::ok)
-            .is_some_and(|pattern| {
-                matches!(
-                    pattern.group,
+        Some("abilityPerformed") => !observed_state_events::names_observed_permanent(event),
+        Some(kind) if CARD_ZONE_OBSERVED_EVENT_KINDS.contains(&kind) => event
+            .get("object")
+            .is_none_or(|object| !matches!(value_kind(object), Some("self" | "abilitySource"))),
+        _ => {
+            if let Some(pattern) = damage_events::damage_event_pattern(event) {
+                return pattern.is_ok_and(|pattern| pattern.observable_off_battlefield());
+            }
+            if let Some(pattern) = event_model::combat_event_pattern(event) {
+                return pattern.is_ok_and(|pattern| {
+                    pattern.group == event_model::PublicationGroup::AttackControlled
+                });
+            }
+            zone_change_events::zone_change_pattern(event)
+                .and_then(Result::ok)
+                .is_some_and(|pattern| match pattern.group {
                     zone_change_events::ZoneChangeGroup::Entry
-                        | zone_change_events::ZoneChangeGroup::Death
-                        | zone_change_events::ZoneChangeGroup::GraveyardArrival
-                )
-            }),
+                    | zone_change_events::ZoneChangeGroup::Death
+                    | zone_change_events::ZoneChangeGroup::GraveyardArrival => true,
+                    // A look-back departure of another permanent (CR
+                    // 603.10a), read by the departure publication.
+                    zone_change_events::ZoneChangeGroup::Departure => {
+                        pattern.observes_other_objects()
+                    }
+                    zone_change_events::ZoneChangeGroup::Sacrifice => false,
+                })
+        }
     }
+}
+
+/// Whether a card in a graveyard observes one event alternative (see
+/// [`card_zone_event_observed`]).
+pub(super) fn graveyard_event_observed(event: &Value) -> bool {
+    card_zone_event_observed(event)
 }
 
 /// Whether the zone a triggered rule declares has a runtime observer of
@@ -155,7 +196,7 @@ pub(super) fn trigger_zone_observed(rule: &Value) -> bool {
 /// A printed rule of a card outside the battlefield that observes events
 /// from `zone`: a supported triggered rule whose zone of function is that
 /// zone, with its metadata read off the battlefield.
-fn card_zone_trigger_rule(rule: &Value, zone: &str) -> bool {
+pub(super) fn card_zone_trigger_rule(rule: &Value, zone: &str) -> bool {
     functions_only_off_battlefield(rule)
         && trigger_zone_of_function(rule).functions_in(zone)
         && triggered_rule_supported(rule)
@@ -300,18 +341,87 @@ impl GameEngine {
         &self,
         observes: impl Fn(&CardInstance, &Value) -> bool,
     ) -> Vec<(CardInstance, Value)> {
+        self.card_zone_triggered_rules_by_zone(|source, _, rule| observes(source, rule))
+    }
+
+    /// [`Self::card_zone_triggered_rules`] with the zone each source is in
+    /// (`graveyard` or `commandZone`): a publication whose observers are
+    /// framed by a simultaneous event reads the frame only for graveyard
+    /// cards, since a command-zone card never moves in that event.
+    pub(super) fn card_zone_triggered_rules_by_zone(
+        &self,
+        observes: impl Fn(&CardInstance, &str, &Value) -> bool,
+    ) -> Vec<(CardInstance, Value)> {
         let mut triggers = Vec::new();
         for (source, zone) in self.graveyard_trigger_sources() {
-            for rule in source
-                .definition
-                .printed_rules()
-                .iter()
-                .filter(|rule| card_zone_trigger_rule(rule, zone) && observes(&source, *rule))
+            for rule in
+                source.definition.printed_rules().iter().filter(|rule| {
+                    card_zone_trigger_rule(rule, zone) && observes(&source, zone, *rule)
+                })
             {
                 triggers.push((source.clone(), rule.clone()));
             }
         }
         triggers
+    }
+
+    /// The card-zone trigger sources, each with its triggered rules that
+    /// function from the zone it is in, for a publication routine that
+    /// walks its observers with their rules (CR 113.6).
+    pub(super) fn card_zone_observer_rules(&self) -> Vec<(CardInstance, Vec<Value>)> {
+        self.graveyard_trigger_sources()
+            .into_iter()
+            .map(|(source, zone)| {
+                let rules = source
+                    .definition
+                    .printed_rules()
+                    .iter()
+                    .filter(|rule| card_zone_trigger_rule(rule, zone))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                (source, rules)
+            })
+            .filter(|(_, rules)| !rules.is_empty())
+            .collect()
+    }
+
+    /// Whether a card-zone observer was present before a simultaneous
+    /// event: a command-zone card always (it never moves in the event), a
+    /// graveyard card only if the event's observer frame holds it.
+    fn card_zone_observer_present(&self, zone: &str, instance_id: &str) -> bool {
+        zone == "commandZone" || self.graveyard_observer_in_frame(instance_id)
+    }
+
+    /// Look-back departure observers outside the battlefield (`Whenever a
+    /// creature leaves the battlefield` on a plane, `Whenever another
+    /// creature is put into your graveyard from the battlefield, ... return
+    /// this card from your graveyard`), matched on the departure record. A
+    /// graveyard card observes only a departure it was present before (CR
+    /// 603.10a): neither the departed card nor another member of the same
+    /// simultaneous event. The intervening `if` reads the departure record.
+    pub(super) fn card_zone_departure_triggers(
+        &self,
+        record: &zone_change_events::ZoneChangeRecord<'_>,
+        decisions: &BTreeMap<String, Value>,
+    ) -> Vec<(CardInstance, Value)> {
+        self.card_zone_triggered_rules_by_zone(|source, zone, rule| {
+            source.instance_id != record.object.instance_id
+                && self.card_zone_observer_present(zone, &source.instance_id)
+                && self.rule_matches_zone_change(
+                    rule,
+                    zone_change_events::ZoneChangeGroup::Departure,
+                    record,
+                    source,
+                )
+                && rule.get("condition").is_none_or(|condition| {
+                    self.condition_value_with_source(
+                        condition,
+                        &source.controller,
+                        decisions,
+                        Some(source),
+                    )
+                })
+        })
     }
 
     /// Puts graveyard triggers on the stack with the occurrence's decisions.
@@ -422,18 +532,19 @@ impl GameEngine {
     }
 
     /// Death observers in graveyards (`Whenever a creature you control
-    /// dies, if this card is in your graveyard`), matched on the death
-    /// record. Only a card already in a graveyard before the death batch
-    /// observes it (CR 603.10a): neither the dead card nor another member
-    /// of the same batch sees it from the graveyard it arrives in.
+    /// dies, if this card is in your graveyard`) and in the command zone
+    /// (a vanguard's `Whenever a creature you control dies`), matched on the
+    /// death record. Only a card already in a graveyard before the death
+    /// batch observes it (CR 603.10a): neither the dead card nor another
+    /// member of the same batch sees it from the graveyard it arrives in.
     pub(super) fn graveyard_death_triggers(
         &self,
         record: &zone_change_events::ZoneChangeRecord<'_>,
         batch: &super::death_trigger_batch::DeathTriggerSourceSnapshot,
     ) -> Vec<(CardInstance, Value)> {
-        self.card_zone_triggered_rules(|source, rule| {
+        self.card_zone_triggered_rules_by_zone(|source, zone, rule| {
             source.instance_id != record.object.instance_id
-                && batch.graveyard_observer_present(&source.instance_id)
+                && (zone == "commandZone" || batch.graveyard_observer_present(&source.instance_id))
                 && self.rule_matches_zone_change(
                     rule,
                     zone_change_events::ZoneChangeGroup::Death,
@@ -454,8 +565,8 @@ impl GameEngine {
         from: Option<&'static str>,
     ) -> Vec<(CardInstance, Value, Vec<Value>)> {
         let mut observers = Vec::new();
-        for (source, rule) in self.card_zone_triggered_rules(|source, _| {
-            self.graveyard_observer_in_frame(&source.instance_id)
+        for (source, rule) in self.card_zone_triggered_rules_by_zone(|source, zone, _| {
+            self.card_zone_observer_present(zone, &source.instance_id)
                 && !cards
                     .iter()
                     .any(|card| card.instance_id == source.instance_id)

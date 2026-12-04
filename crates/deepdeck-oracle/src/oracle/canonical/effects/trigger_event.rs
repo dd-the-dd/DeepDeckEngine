@@ -1400,20 +1400,20 @@ fn lower_object_event(
         // pattern with the subject's controller relation and predicate.
         ObjectEventVerb::Attack if !per_event => {
             cursor.enter("trigger.object-event.attack-subject");
-            // `your commander attacks` (CR 903.3): the attack record has no
-            // ownership relation of the attacker to evaluate.
-            if predicate_reads_ownership(&subject.query.predicate) {
+            // `your commander attacks` (CR 903.3): the attacker's owner is
+            // a relation of the attack pattern (`ownership`), split off the
+            // shared predicate as for a permanent collection.
+            let Some((attacker_predicate, ownership)) =
+                split_collection_ownership(&subject.query.predicate)
+            else {
                 return Err(engine_gap(
                     cursor,
-                    "an engine attack matcher for the attacker's owner",
+                    "an engine attack matcher for an attacker's owner nested in its predicate",
                 ));
-            }
+            };
             cursor.require(
-                subject
-                    .query
-                    .predicate
-                    .supports_domain(ObjectKind::Permanent)
-                    && domain_filter_is_representable(&subject.query.predicate),
+                attacker_predicate.supports_domain(ObjectKind::Permanent)
+                    && domain_filter_is_representable(&attacker_predicate),
                 "a representable attacking-permanent predicate",
             )?;
             let mut object = json!({"kind": "permanents"});
@@ -1433,8 +1433,8 @@ fn lower_object_event(
                     return Err(cursor.fail("a positive controller relation for an attacker"));
                 }
             }
-            if subject.query.predicate != ObjectPredicate::ObjectKind(ObjectKind::Permanent) {
-                let filter = lower_permanent_object_predicate(&subject.query.predicate);
+            if attacker_predicate != ObjectPredicate::ObjectKind(ObjectKind::Permanent) {
+                let filter = lower_permanent_object_predicate(&attacker_predicate);
                 cursor.require(!filter.is_null(), "a lowered attacking-permanent predicate")?;
                 object["where"] = filter;
             }
@@ -1475,6 +1475,9 @@ fn lower_object_event(
             }
             if modifiers.first_time_each_turn {
                 pattern["turnOrdinal"] = json!(1);
+            }
+            if let Some(ownership) = ownership {
+                pattern["ownership"] = json!(ownership);
             }
             apply_turn_owner(&mut pattern, modifiers.turn_owner);
             if !event.attacked.is_empty() {
@@ -2337,12 +2340,12 @@ pub(in crate::oracle::canonical) fn lower_sacrifice_event(
             cursor.fail("an accepted shared sacrifice matcher for the opponent actor scope")
         );
     }
-    if event.one_or_more {
-        // The sacrifice publication is one occurrence per sacrificed
-        // permanent; no matcher groups a sacrifice event (CR 603.2c).
+    if event.one_or_more && (event.source || event.object.is_none()) {
+        // The batch groups the sacrificed objects of one event; the source
+        // alternative is one object, never a batch (CR 603.2c).
         return Err(engine_gap(
             cursor,
-            "a one-or-more sacrifice batch matcher (one occurrence per sacrifice event)",
+            "a one-or-more sacrifice batch of queried permanents without the source alternative",
         ));
     }
     let mut events = Vec::new();
@@ -2385,6 +2388,11 @@ fn lower_sacrificed_object(
     let mut lowered = json!({"kind":"permanentSacrificed", "where":lower_permanent_object_predicate(&object.predicate)});
     if event.actor == EventActorScope::Controller {
         lowered["player"] = controller();
+    }
+    // `one or more QUERY`: one occurrence per sacrifice event with at least
+    // one matching permanent (CR 603.2c), claimed once per event.
+    if event.one_or_more {
+        lowered["aggregation"] = json!("oneOrMore");
     }
     if event.exclude_source {
         lowered["excludeSource"] = json!(true);

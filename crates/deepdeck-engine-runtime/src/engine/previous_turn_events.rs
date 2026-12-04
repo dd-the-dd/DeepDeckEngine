@@ -22,34 +22,60 @@ use super::*;
 /// The marker a first-occurrence trigger leaves in the action log.
 const FIRST_OCCURRENCE_MARKER: &str = "firstOccurrenceTriggered";
 
-/// How the action log records one player event kind under the same kind
-/// with its acting player.
+/// How the action log records one player event kind with its acting
+/// player.
 #[derive(Clone, Copy)]
 struct LoggedPlayerEvent {
+    /// The trigger event kind.
     kind: &'static str,
+    /// The kind of the log records of its occurrences (one per object for
+    /// a discard: `cardDiscarded`).
+    log_kind: &'static str,
     /// One occurrence records a batch of simultaneous records before it is
     /// published.
     batched: bool,
     /// A detail field the record shares with the pattern (the named
     /// keyword action of `abilityPerformed`).
     key: Option<&'static str>,
+    /// The publication decision listing the object ids of the occurrence
+    /// being published (`discardedCardIds`): its records are exactly the
+    /// log records of those objects, however other records interleave.
+    occurrence_objects: Option<&'static str>,
 }
 
-const LOGGED_PLAYER_EVENTS: [LoggedPlayerEvent; 3] = [
+/// The decision naming the cards one published discard action discarded.
+pub(super) const DISCARDED_CARD_IDS: &str = "discardedCardIds";
+
+const LOGGED_PLAYER_EVENTS: [LoggedPlayerEvent; 4] = [
     LoggedPlayerEvent {
         kind: "lifeGained",
+        log_kind: "lifeGained",
         batched: false,
         key: None,
+        occurrence_objects: None,
     },
     LoggedPlayerEvent {
         kind: "lifeLost",
+        log_kind: "lifeLost",
         batched: true,
         key: None,
+        occurrence_objects: None,
     },
     LoggedPlayerEvent {
         kind: "abilityPerformed",
+        log_kind: "abilityPerformed",
         batched: false,
         key: Some("abilityId"),
+        occurrence_objects: None,
+    },
+    // `Whenever you discard one or more cards for the first time each
+    // turn` (CR 701.9, 603.2c): one discard action is one occurrence.
+    LoggedPlayerEvent {
+        kind: "cardsDiscarded",
+        log_kind: "cardDiscarded",
+        batched: false,
+        key: None,
+        occurrence_objects: Some(DISCARDED_CARD_IDS),
     },
 ];
 
@@ -76,6 +102,10 @@ pub(super) fn first_occurrence_event_supported(event: &Value) -> bool {
     {
         return false;
     }
+    // The log does not keep the characteristics an object filter reads.
+    if event.get("where").is_some() || event.get("excludeSource").is_some() {
+        return false;
+    }
     let mut rest = event.clone();
     if let Some(object) = rest.as_object_mut() {
         object.remove("firstTimeEachTurn");
@@ -99,6 +129,7 @@ impl GameEngine {
         &mut self,
         rule: &Value,
         source: &CardInstance,
+        decisions: &BTreeMap<String, Value>,
     ) -> bool {
         let event = &rule["event"];
         if event["firstTimeEachTurn"].as_bool() != Some(true) {
@@ -107,7 +138,7 @@ impl GameEngine {
         let Some(logged_event) = value_kind(event).and_then(logged_player_event) else {
             return true;
         };
-        let kind = logged_event.kind;
+        let kind = logged_event.log_kind;
         let key = logged_event.key.map(|field| (field, event[field].clone()));
         // The supported relation names the source controller.
         let player_id = source.controller.clone();
@@ -131,16 +162,33 @@ impl GameEngine {
         let Some(&latest) = records.last() else {
             return true;
         };
-        let mut run_start = latest;
-        while logged_event.batched && run_start > 0 {
-            let previous = &self.state.events[run_start - 1];
-            if previous.turn_number != turn || previous.kind != kind {
-                break;
+        if let Some(decision) = logged_event.occurrence_objects {
+            // The occurrence is the records of its objects; any other
+            // record this turn is an earlier occurrence.
+            let Some(objects) = decisions.get(decision).and_then(Value::as_array) else {
+                return true;
+            };
+            let in_occurrence = |index: &usize| {
+                self.state.events[*index]
+                    .card_instance_id
+                    .as_deref()
+                    .is_some_and(|id| objects.iter().any(|object| object.as_str() == Some(id)))
+            };
+            if objects.is_empty() || !records.iter().all(in_occurrence) {
+                return true;
             }
-            run_start -= 1;
-        }
-        if records.iter().any(|index| *index < run_start) {
-            return true;
+        } else {
+            let mut run_start = latest;
+            while logged_event.batched && run_start > 0 {
+                let previous = &self.state.events[run_start - 1];
+                if previous.turn_number != turn || previous.kind != kind {
+                    break;
+                }
+                run_start -= 1;
+            }
+            if records.iter().any(|index| *index < run_start) {
+                return true;
+            }
         }
         let identity = rule_identity(rule);
         let already_triggered = self.state.events.iter().any(|logged| {

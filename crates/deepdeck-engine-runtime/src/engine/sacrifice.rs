@@ -46,6 +46,10 @@ pub(super) fn permanent_sacrificed_event_supported(event: &Value) -> bool {
         && event.get("excludeSource").is_none_or(Value::is_boolean)
         && event.get("destination").is_none()
         && event.get("attackingAlone").is_none()
+        // `one or more`: the object batch of one sacrifice event (CR
+        // 603.2c), claimed once per event by the sacrifice publication.
+        && super::event_batch::event_aggregation_supported(event)
+        && !(super::event_batch::event_is_aggregated(event) && event.get("object").is_some())
 }
 
 struct PreparedEffectSacrifice {
