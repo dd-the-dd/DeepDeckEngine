@@ -1609,13 +1609,9 @@ fn recognize_attacked_superlative_player(
         query.except.is_none() && !query.excluding_controller,
         "a superlative over every player of the game",
     )?;
-    let tied = word_at(cursor, 0, "or") && word_at(cursor, 1, "tied");
+    let tied = super::recognize_superlative_tie(cursor, None)?;
     if tied {
         cursor.enter("event.attacked-recipient.player-superlative.tied");
-        cursor.consume_phrase(&["or", "tied", "for"])?;
-        if word_at(cursor, 0, "the") {
-            cursor.consume("the")?;
-        }
         let restated = cursor
             .peek()
             .map(str::to_ascii_lowercase)

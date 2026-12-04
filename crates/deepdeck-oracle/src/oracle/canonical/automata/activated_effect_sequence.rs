@@ -286,11 +286,17 @@ fn try_recognize_activation_program(
             return ActivatedEffectSequenceParseAttempt::FailedCommitted(failure);
         }
     };
-    let trailer =
-        match recognize_activation_trailer(cursor, keyword, allow_annotation, &effects, &costs) {
-            Ok(trailer) => trailer,
-            Err(failure) => return ActivatedEffectSequenceParseAttempt::FailedCommitted(failure),
-        };
+    let trailer = match recognize_activation_trailer(
+        cursor,
+        name_links,
+        keyword,
+        allow_annotation,
+        &effects,
+        &costs,
+    ) {
+        Ok(trailer) => trailer,
+        Err(failure) => return ActivatedEffectSequenceParseAttempt::FailedCommitted(failure),
+    };
     ActivatedEffectSequenceParseAttempt::Parsed(ActivatedEffectSequenceNode {
         costs,
         effects,
@@ -314,6 +320,7 @@ pub(in crate::oracle::canonical) struct ActivationTrailerNode {
 /// mechanics own their reminders.
 fn recognize_activation_trailer(
     cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
     keyword: Option<super::ActivationKeyword>,
     allow_annotation: bool,
     effects: &EffectSequenceNode,
@@ -328,7 +335,7 @@ fn recognize_activation_trailer(
     };
     let mut restrictions = keyword_restrictions(keyword);
     if super::activation_restriction_starts(cursor) {
-        let printed = super::recognize_activation_restrictions(cursor)?;
+        let printed = super::recognize_named_activation_restrictions(cursor, name_links)?;
         restrictions.merge(cursor, printed)?;
     }
     // Trailing parentheticals: the instant-timing annotation, the reminder of
@@ -419,8 +426,14 @@ pub(in crate::oracle::canonical) fn recognize_activated_effect_program_with_cost
     cursor.enter("activation.effect-program.effects");
     let program =
         super::recognize_effect_program_with_context(cursor, name_links, name_failure, &context)?;
-    let trailer =
-        recognize_activation_trailer(cursor, keyword, true, program.inner_sequence(), &costs)?;
+    let trailer = recognize_activation_trailer(
+        cursor,
+        name_links,
+        keyword,
+        true,
+        program.inner_sequence(),
+        &costs,
+    )?;
     Ok((costs, program, trailer))
 }
 
@@ -484,7 +497,9 @@ pub(in crate::oracle::canonical) fn try_recognize_activated_modal_with_cost_cont
                 return Ok(false);
             }
             cursor.enter("activation.modal.header-restriction");
-            printed = Some(super::recognize_activation_restrictions(cursor)?);
+            printed = Some(super::recognize_named_activation_restrictions(
+                cursor, name_links,
+            )?);
             Ok(true)
         },
     );

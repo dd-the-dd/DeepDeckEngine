@@ -102,13 +102,6 @@ fn word_is(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> boo
         .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
 }
 
-fn contraction_is(cursor: &OracleTokenCursor<'_>, offset: usize, base: &str, tail: &str) -> bool {
-    cursor.peek_ahead(offset).is_some_and(|raw| {
-        let raw = raw.replace('\u{2019}', "'").to_ascii_lowercase();
-        raw == format!("{base}'{tail}")
-    })
-}
-
 fn verb_at(
     cursor: &OracleTokenCursor<'_>,
     offset: usize,
@@ -120,15 +113,9 @@ fn verb_at(
         .is_some_and(|raw| is_verb_form(raw, lemma, form))
 }
 
+/// Consumes the `count` words a lookahead already proved.
 fn consume_words(cursor: &mut OracleTokenCursor<'_>, count: usize) -> MachineResult<()> {
-    for _ in 0..count {
-        let raw = cursor
-            .peek()
-            .ok_or_else(|| cursor.fail("a token"))?
-            .to_string();
-        cursor.consume(&raw)?;
-    }
-    Ok(())
+    cursor.advance_to(cursor.position() + count)
 }
 
 /// Reads a player or game-state atom when the cursor is at one, and leaves
@@ -203,13 +190,9 @@ fn recognize_superlative_atom(cursor: &mut OracleTokenCursor<'_>) -> MachineResu
     cursor.consume_phrase(&["the", "most"])?;
     cursor.enter("condition.game-state.superlative.measure");
     let measure = recognize_superlative_measure(cursor, possession)?;
-    let tied = word_is(cursor, 0, "or") && word_is(cursor, 1, "are") && word_is(cursor, 2, "tied");
+    let tied = super::recognize_superlative_tie(cursor, Some("are"))?;
     if tied {
         cursor.enter("condition.game-state.superlative.tie");
-        cursor.consume_phrase(&["or", "are", "tied", "for"])?;
-        if word_is(cursor, 0, "the") {
-            cursor.consume("the")?;
-        }
         cursor.consume("most")?;
         // `tied for most life` may restate the measure; it must be the same.
         if cursor
@@ -240,11 +223,11 @@ fn recognize_superlative_atom(cursor: &mut OracleTokenCursor<'_>) -> MachineResu
 /// The width of `it's [not]`, `it is [not]` or `it isn't` before a turn
 /// structure predicate and whether it negates.
 fn turn_structure_copula_at(cursor: &OracleTokenCursor<'_>) -> Option<(usize, bool)> {
-    let (mut width, mut negated) = if contraction_is(cursor, 0, "it", "s") {
+    let (mut width, mut negated) = if super::contraction_is(cursor, 0, "it", "s") {
         (1, false)
     } else if word_is(cursor, 0, "it") && word_is(cursor, 1, "is") {
         (2, false)
-    } else if word_is(cursor, 0, "it") && contraction_is(cursor, 1, "isn", "t") {
+    } else if word_is(cursor, 0, "it") && super::contraction_is(cursor, 1, "isn", "t") {
         (2, true)
     } else {
         return None;
@@ -338,8 +321,8 @@ fn initiative_holder_at(
             } else {
                 (1, false)
             }
-        } else if (contraction_is(cursor, subject_width, "doesn", "t")
-            || contraction_is(cursor, subject_width, "don", "t"))
+        } else if (super::contraction_is(cursor, subject_width, "doesn", "t")
+            || super::contraction_is(cursor, subject_width, "don", "t"))
             && word_is(cursor, subject_width + 1, "have")
         {
             (2, true)
@@ -388,7 +371,7 @@ fn recognize_initiative_atom(
 
 /// `there is no monarch`, `there's no monarch`.
 fn no_monarch_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
-    let width = if contraction_is(cursor, 0, "there", "s") {
+    let width = if super::contraction_is(cursor, 0, "there", "s") {
         1
     } else if word_is(cursor, 0, "there") && word_is(cursor, 1, "is") {
         2
@@ -431,9 +414,9 @@ fn performed_action_perfect_at(cursor: &OracleTokenCursor<'_>) -> Option<Perform
         form,
         negated,
     };
-    let perfect = if contraction_is(cursor, 0, "you", "ve") {
+    let perfect = if super::contraction_is(cursor, 0, "you", "ve") {
         perfect(1, VerbForm::PastParticiple, false)
-    } else if word_is(cursor, 0, "you") && contraction_is(cursor, 1, "haven", "t") {
+    } else if word_is(cursor, 0, "you") && super::contraction_is(cursor, 1, "haven", "t") {
         perfect(2, VerbForm::PastParticiple, true)
     } else if word_is(cursor, 0, "you") && word_is(cursor, 1, "have") {
         if word_is(cursor, 2, "not") {
@@ -441,7 +424,7 @@ fn performed_action_perfect_at(cursor: &OracleTokenCursor<'_>) -> Option<Perform
         } else {
             perfect(2, VerbForm::PastParticiple, false)
         }
-    } else if word_is(cursor, 0, "you") && contraction_is(cursor, 1, "didn", "t") {
+    } else if word_is(cursor, 0, "you") && super::contraction_is(cursor, 1, "didn", "t") {
         perfect(2, VerbForm::Base, true)
     } else if word_is(cursor, 0, "you") && word_is(cursor, 1, "did") && word_is(cursor, 2, "not") {
         perfect(3, VerbForm::Base, true)

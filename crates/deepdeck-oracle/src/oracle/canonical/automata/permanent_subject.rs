@@ -1768,18 +1768,21 @@ pub(in crate::oracle::canonical) fn recognize_contextual_permanent_operand(
     // source-only definite reading of the permanent operand below keeps its
     // own contract (`the permanent` of a keyword's reminder text).
     if super::plain_definite_object_anaphor_starts(cursor)
-        && !cursor.peek_ahead(2).is_some_and(|raw| {
-            ["card", "cards", "spell", "spells", "type", "types"]
-                .iter()
-                .any(|noun| raw.eq_ignore_ascii_case(noun))
-        })
+        && !super::definite_noun_phrase_continues_at(cursor, 2)
     {
         let environment = permanent_subject_environment(cursor, context);
         let mut trial = cursor.clone();
-        if let Ok(reference) = super::recognize_definite_object_reference(&mut trial, &environment)
-        {
-            *cursor = trial;
-            return Ok(PermanentOperandNode::BoundReference(reference));
+        match super::recognize_definite_object_reference(&mut trial, &environment) {
+            Ok(reference) => {
+                *cursor = trial;
+                return Ok(PermanentOperandNode::BoundReference(reference));
+            }
+            // The antecedent exists but this operand cannot act on it: the
+            // refusal is committed, never replaced by the source reading.
+            Err(failure) if super::definite_object_antecedent_exists(cursor, &environment) => {
+                return Err(failure);
+            }
+            Err(_) => {}
         }
     }
     // `those creatures`, `they`, `each of them`, `that token`: the object set

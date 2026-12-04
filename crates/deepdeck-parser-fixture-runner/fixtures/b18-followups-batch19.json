@@ -1,0 +1,349 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "b18-followups-batch19",
+  "cases": [
+    {
+      "id": "exact-gerrard-capashen-restriction-names-the-source",
+      "request": {
+        "cardName": "Gerrard Capashen",
+        "typeLine": "Legendary Creature \u2014 Human Soldier",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "At the beginning of your upkeep, you gain 1 life for each card in target opponent's hand.\n{3}{W}: Tap target creature. Activate only if Gerrard Capashen is attacking.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "abilityType": "activatedAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/activationCondition",
+                "equals": {
+                  "kind": "isAttacking",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "tapPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-kitsa-restriction-names-the-source-genitive",
+      "request": {
+        "cardName": "Kitsa, Otterball Elite",
+        "typeLine": "Legendary Creature \u2014 Otter Wizard",
+        "manaCost": "{1}{U}",
+        "oracleText": "Vigilance\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\n{T}: Draw a card, then discard a card.\n{2}, {T}: Copy target instant or sorcery spell you control. You may choose new targets for the copy. Activate only if Kitsa's power is 3 or greater.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 3,
+            "status": "canonical",
+            "abilityType": "activatedAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/activationCondition/kind",
+                "equals": "objectMatchesFilter"
+              },
+              {
+                "pointer": "/activationCondition/object",
+                "equals": {
+                  "kind": "self"
+                }
+              },
+              {
+                "pointer": "/activationCondition/where",
+                "contains": "\"powerOf\""
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "copyStackItem"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-restriction-names-another-card",
+      "request": {
+        "cardName": "Probe Knight",
+        "typeLine": "Creature \u2014 Human Knight",
+        "manaCost": "{1}",
+        "oracleText": "{3}{W}: Tap target creature. Activate only if Other Knight is attacking.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.static.atom-kind",
+            "found": "Other"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-departed-event-object-is-no-definite-operand",
+      "request": {
+        "cardName": "Probe Mourner",
+        "typeLine": "Creature \u2014 Bird",
+        "manaCost": "{1}",
+        "oracleText": "Whenever another creature you control dies, tap the creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expectedContains": "the event's object left the battlefield"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-departed-event-object-definite-read",
+      "request": {
+        "cardName": "Probe Mourner",
+        "typeLine": "Creature \u2014 Bird",
+        "manaCost": "{1}",
+        "oracleText": "Whenever another creature you control dies, you gain life equal to the creature's toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/amount",
+                "equals": {
+                  "kind": "toughnessOf",
+                  "object": {
+                    "kind": "triggeringPermanent"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-definite-anaphor-names-the-declared-target",
+      "request": {
+        "cardName": "Probe Warden",
+        "typeLine": "Creature \u2014 Bird",
+        "manaCost": "{1}",
+        "oracleText": "When this creature enters, tap target creature. The creature doesn't untap during its controller's next untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "installUntapRestriction"
+              },
+              {
+                "pointer": "/effects/1/permanent",
+                "equals": {
+                  "kind": "chosenTarget",
+                  "id": "targetPermanent"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-definite-token-noun-continues-the-phrase",
+      "request": {
+        "cardName": "Probe Warden",
+        "typeLine": "Creature \u2014 Bird",
+        "manaCost": "{1}",
+        "oracleText": "When this creature enters, tap target creature. The creature token doesn't untap during its controller's next untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "found": "The"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-superlative-tie-with-article",
+      "request": {
+        "cardName": "Probe Duelist",
+        "typeLine": "Creature \u2014 Vampire",
+        "manaCost": "{1}",
+        "oracleText": "Whenever this creature attacks while you have the most life or are tied for the most life, you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/eventCondition/operator",
+                "equals": ">="
+              },
+              {
+                "pointer": "/eventCondition/right/kind",
+                "equals": "opponentExtremum"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-superlative-tie-copula-disagrees",
+      "request": {
+        "cardName": "Probe Duelist",
+        "typeLine": "Creature \u2014 Vampire",
+        "manaCost": "{1}",
+        "oracleText": "Whenever this creature attacks while you have the most life or is tied for most life, you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "found": "is"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-attack-tax-protected-planeswalkers-object-query",
+      "request": {
+        "cardName": "Probe Prison",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Creatures can't attack you or planeswalkers you control unless their controller pays {2} for each of those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "attackTax"
+              },
+              {
+                "pointer": "/modifiers/0/protectPlaneswalkers",
+                "equals": true
+              },
+              {
+                "pointer": "/modifiers/0/amount",
+                "equals": {
+                  "kind": "integer",
+                  "value": 2
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-attack-tax-opponents-planeswalkers-are-not-protected",
+      "request": {
+        "cardName": "Probe Prison",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Creatures can't attack you or planeswalkers your opponents control unless their controller pays {2} for each of those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "modifier.attack-tax.protected-planeswalkers"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-attack-tax-protected-creatures-are-no-defender",
+      "request": {
+        "cardName": "Probe Prison",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Creatures can't attack you or creatures you control unless their controller pays {2} for each of those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "modifier.attack-tax.protected-planeswalkers"
+          }
+        ]
+      }
+    }
+  ]
+}

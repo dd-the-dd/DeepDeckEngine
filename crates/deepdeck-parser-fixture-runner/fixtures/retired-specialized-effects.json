@@ -58,7 +58,37 @@
           {
             "index": 0,
             "status": "canonical",
-            "recognizer": "native"
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "chooseCards"
+              },
+              {
+                "pointer": "/effects/0/minimum",
+                "equals": 0
+              },
+              {
+                "pointer": "",
+                "notContains": "searchedCards/public"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/1/to/kind",
+                "equals": "exile"
+              },
+              {
+                "pointer": "/effects/3/kind",
+                "equals": "shuffleZone"
+              },
+              {
+                "pointer": "/effects/3/performer/kind",
+                "equals": "ownerOf"
+              }
+            ]
           }
         ]
       }

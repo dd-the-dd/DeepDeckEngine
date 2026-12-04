@@ -223,6 +223,23 @@ impl GameEngine {
 }
 
 impl GameEngine {
+    /// Whether the player can lose `amount` life now (CR 119.7-8): the same
+    /// preparation an actual loss runs, so every rule that forbids or
+    /// prevents a loss answers here too. A loss of zero is always possible.
+    pub(super) fn life_loss_is_possible(
+        &self,
+        player_id: &str,
+        amount: i32,
+    ) -> Result<bool, EngineError> {
+        if amount == 0 {
+            return Ok(true);
+        }
+        Ok(self
+            .prepare_life_loss_batch(vec![player_id.to_string()], amount)?
+            .first()
+            .is_some_and(|plan| !plan.prevented))
+    }
+
     fn prepare_life_loss_batch(
         &self,
         recipients: Vec<String>,

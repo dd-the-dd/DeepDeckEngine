@@ -1,0 +1,186 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "b18-followups-batch19/eradicate-reads-the-exiled-creature-by-last-known-information",
+  "seed": 19102,
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/definite-description-operands-batch11.json",
+    "case": "exact-eradicate-search-quantity",
+    "ability": 0
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 1,
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "life": 20,
+        "manaPool": [
+          "B",
+          "B",
+          "B",
+          "B"
+        ],
+        "hand": [
+          {
+            "id": "eradicate",
+            "name": "Eradicate",
+            "typeLine": "Sorcery",
+            "manaCost": "{2}{B}{B}"
+          }
+        ],
+        "library": [
+          {
+            "id": "caster-library-bear",
+            "name": "Grizzly Bears",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Target controller",
+        "battlefield": [
+          {
+            "id": "battlefield-bear",
+            "name": "Grizzly Bears",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2"
+          }
+        ],
+        "graveyard": [
+          {
+            "id": "graveyard-bear",
+            "name": "Grizzly Bears",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2"
+          },
+          {
+            "id": "other-graveyard",
+            "name": "Llanowar Elves",
+            "typeLine": "Creature — Elf Druid",
+            "manaCost": "{G}",
+            "power": "1",
+            "toughness": "1"
+          }
+        ],
+        "hand": [
+          {
+            "id": "hand-bear",
+            "name": "Grizzly Bears",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2"
+          }
+        ],
+        "library": [
+          {
+            "id": "library-bear",
+            "name": "Grizzly Bears",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2"
+          },
+          {
+            "id": "other-library",
+            "name": "Forest",
+            "typeLine": "Basic Land — Forest"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "eradicate"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "selectCards",
+      "count": 1,
+      "take": "forward"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "exile",
+      "definitionId": "battlefield-bear",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "exile",
+      "definitionId": "graveyard-bear",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "exile",
+      "definitionId": "hand-bear",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "library",
+      "definitionId": "library-bear",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "graveyard",
+      "definitionId": "other-graveyard",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "library",
+      "definitionId": "caster-library-bear",
+      "equals": true
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "exile",
+      "equals": 3
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "zoneShuffled",
+      "playerId": "player-1",
+      "equals": 1
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "zoneShuffled",
+      "playerId": "player-0",
+      "equals": 0
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

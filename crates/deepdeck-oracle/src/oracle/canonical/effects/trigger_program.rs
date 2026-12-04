@@ -316,13 +316,12 @@ pub(in crate::oracle::canonical) enum TriggerZone {
 /// (`engine::zone_of_function::CARD_ZONE_OBSERVED_EVENT_KINDS`, mirrored
 /// here). Kinds whose shape relates the observer to a moved, damaged or
 /// attacking object are admitted by [`card_zone_observes`] instead.
-const CARD_ZONE_OBSERVED_EVENT_KINDS: [&str; 26] = [
+const CARD_ZONE_OBSERVED_EVENT_KINDS: [&str; 25] = [
     "permanentEntered",
     "stepBegan",
     "cardDrawn",
     "lifeGained",
     "controlledCreaturesAttacked",
-    "controlledCreatureDeclaredAttacker",
     "crimeCommitted",
     "proliferated",
     "dieRolled",
@@ -344,6 +343,12 @@ const CARD_ZONE_OBSERVED_EVENT_KINDS: [&str; 26] = [
     "roomFullyUnlocked",
     "nonManaAbilityActivated",
 ];
+
+/// The event kinds a card-zone observer admits by kind alone (see
+/// [`CARD_ZONE_OBSERVED_EVENT_KINDS`]), for the parser/runtime contract test.
+pub(in crate::oracle::canonical) fn trigger_card_zone_event_kinds() -> &'static [&'static str] {
+    &CARD_ZONE_OBSERVED_EVENT_KINDS
+}
 
 /// Whether a reference names the observer itself or the permanent it is
 /// attached to: an identity a card outside the battlefield does not have.

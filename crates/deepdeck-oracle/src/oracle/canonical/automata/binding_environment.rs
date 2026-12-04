@@ -3373,6 +3373,23 @@ pub(in crate::oracle::canonical) fn recognize_definite_object_reference(
     recognize_determined_object_reference(cursor, environment, "the", false)
 }
 
+/// Whether `the NOUN` names an antecedent of the environment for a read of
+/// its last known information (CR 608.2h). When it does and the operand
+/// reading above fails, the antecedent exists but cannot be acted on (an
+/// event object that left the battlefield, a moved card that is no longer a
+/// permanent): that refusal is committed, and no other reading of `the
+/// NOUN` (the source's own description) may replace it. Lexical trial only.
+pub(in crate::oracle::canonical) fn definite_object_antecedent_exists(
+    cursor: &OracleTokenCursor<'_>,
+    environment: &BindingEnvironment,
+) -> bool {
+    let mut trial = cursor.clone();
+    if super::definite_role_reference_starts(&trial) {
+        return super::recognize_definite_role_reference(&mut trial, environment).is_ok();
+    }
+    recognize_determined_object_reference(&mut trial, environment, "the", true).is_ok()
+}
+
 /// `that spell` names the spell a cast event records (CR 601.2i, 603.2)
 /// when the frame binds one and no declared target of the program is a
 /// spell the demonstrative could restate instead (`counter target spell

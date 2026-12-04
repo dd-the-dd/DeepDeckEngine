@@ -53,3 +53,10 @@ pub(crate) fn compile_named_token_catalog_rules(
 ) -> Option<Vec<Value>> {
     automata::compile_named_token_catalog_rules(token_name, type_line, oracle)
 }
+
+/// The event kinds a triggered ability functioning from a card zone (CR
+/// 113.6) is admitted for by kind alone; the parser/runtime contract test
+/// compares them with the runtime's observers.
+pub(crate) fn card_zone_observed_event_kinds() -> &'static [&'static str] {
+    effects::trigger_card_zone_event_kinds()
+}

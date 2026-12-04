@@ -279,6 +279,24 @@ pub(in crate::oracle::canonical) fn plain_definite_object_anaphor_starts(
         })
 }
 
+/// Whether the noun at `offset` continues a definite noun phrase into
+/// another reader's head (`the creature card`, `the chosen creature type`,
+/// `the creature token`, `the creature spell`): a card, spell, token or
+/// type noun is never the permanent nominal a definite reference ends with.
+/// The one excluded-noun predicate of the definite readers.
+pub(in crate::oracle::canonical) fn definite_noun_phrase_continues_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> bool {
+    cursor.peek_ahead(offset).is_some_and(|raw| {
+        [
+            "card", "cards", "spell", "spells", "token", "tokens", "type", "types",
+        ]
+        .iter()
+        .any(|noun| raw.eq_ignore_ascii_case(noun))
+    })
+}
+
 /// Bridge a typed lexical subject into the existing source-only reference grammar.
 /// Targets/observed objects need a different damage-source IR contract; never
 /// substitute the ability owner. Explicit source names do not use this antecedent.

@@ -363,7 +363,52 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "abilityType": "activatedAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/minimum",
+                "equals": 0
+              },
+              {
+                "pointer": "/declaration/decisions/0/maximum/kind",
+                "equals": "countPermanents"
+              },
+              {
+                "pointer": "/declaration/decisions/0/maximum/where/value",
+                "equals": "Bobblehead"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "grantKeyword"
+              },
+              {
+                "pointer": "/effects/0/keyword",
+                "equals": "haste"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/1/ability/modifiers/0/kind",
+                "equals": "blockRestriction"
+              },
+              {
+                "pointer": "/effects/1/ability/modifiers/0/blockers/where",
+                "contains": "\"hasKeyword\""
+              },
+              {
+                "pointer": "/effects/1/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              }
+            ]
+          }
+        ]
       }
     },
     {

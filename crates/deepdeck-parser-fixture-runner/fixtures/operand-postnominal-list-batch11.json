@@ -411,7 +411,32 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/duringCombat",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "dealDamage"
+              },
+              {
+                "pointer": "/effects/0/recipient/kind",
+                "equals": "eachPermanent"
+              },
+              {
+                "pointer": "/effects/0/recipient/where",
+                "contains": "{\"kind\":\"blockedBy\",\"object\":{\"kind\":\"self\"}}"
+              }
+            ]
+          }
+        ]
       }
     }
   ]

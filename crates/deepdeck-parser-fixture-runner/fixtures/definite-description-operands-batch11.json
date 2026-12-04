@@ -138,7 +138,313 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "not",
+                            "operand": {
+                              "kind": "colorContains",
+                              "value": "Black"
+                            }
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "cardsInZone",
+                    "where": {
+                      "characteristic": "name",
+                      "kind": "sharesCharacteristic",
+                      "object": {
+                        "id": "targetPermanent",
+                        "kind": "chosenTarget"
+                      }
+                    },
+                    "zone": {
+                      "kind": "graveyard",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "id": "targetPermanent",
+                          "kind": "chosenTarget"
+                        }
+                      }
+                    }
+                  },
+                  "id": "searchedCards/public",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "countObjects",
+                    "objects": {
+                      "kind": "cardsInZone",
+                      "where": {
+                        "characteristic": "name",
+                        "kind": "sharesCharacteristic",
+                        "object": {
+                          "id": "targetPermanent",
+                          "kind": "chosenTarget"
+                        }
+                      },
+                      "zone": {
+                        "kind": "graveyard",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "id": "targetPermanent",
+                            "kind": "chosenTarget"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "minimum": {
+                    "kind": "countObjects",
+                    "objects": {
+                      "kind": "cardsInZone",
+                      "where": {
+                        "characteristic": "name",
+                        "kind": "sharesCharacteristic",
+                        "object": {
+                          "id": "targetPermanent",
+                          "kind": "chosenTarget"
+                        }
+                      },
+                      "zone": {
+                        "kind": "graveyard",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "id": "targetPermanent",
+                            "kind": "chosenTarget"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "kind": "union",
+                    "sets": [
+                      {
+                        "kind": "cardsInZone",
+                        "where": {
+                          "characteristic": "name",
+                          "kind": "sharesCharacteristic",
+                          "object": {
+                            "id": "targetPermanent",
+                            "kind": "chosenTarget"
+                          }
+                        },
+                        "zone": {
+                          "kind": "hand",
+                          "player": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "id": "targetPermanent",
+                              "kind": "chosenTarget"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "kind": "cardsInZone",
+                        "where": {
+                          "characteristic": "name",
+                          "kind": "sharesCharacteristic",
+                          "object": {
+                            "id": "targetPermanent",
+                            "kind": "chosenTarget"
+                          }
+                        },
+                        "zone": {
+                          "kind": "library",
+                          "player": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "id": "targetPermanent",
+                              "kind": "chosenTarget"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "id": "searchedCards",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "countObjects",
+                    "objects": {
+                      "kind": "union",
+                      "sets": [
+                        {
+                          "kind": "cardsInZone",
+                          "where": {
+                            "characteristic": "name",
+                            "kind": "sharesCharacteristic",
+                            "object": {
+                              "id": "targetPermanent",
+                              "kind": "chosenTarget"
+                            }
+                          },
+                          "zone": {
+                            "kind": "hand",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "id": "targetPermanent",
+                                "kind": "chosenTarget"
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "kind": "cardsInZone",
+                          "where": {
+                            "characteristic": "name",
+                            "kind": "sharesCharacteristic",
+                            "object": {
+                              "id": "targetPermanent",
+                              "kind": "chosenTarget"
+                            }
+                          },
+                          "zone": {
+                            "kind": "library",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "id": "targetPermanent",
+                                "kind": "chosenTarget"
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "minimum": 0,
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "kind": "union",
+                    "sets": [
+                      {
+                        "decisionId": "searchedCards/public",
+                        "kind": "decisionResult"
+                      },
+                      {
+                        "decisionId": "searchedCards",
+                        "kind": "decisionResult"
+                      }
+                    ]
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "faceDown": false,
+                    "kind": "exile",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "id": "targetPermanent",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "kind": "union",
+                    "sets": [
+                      {
+                        "decisionId": "searchedCards/public",
+                        "kind": "decisionResult"
+                      },
+                      {
+                        "decisionId": "searchedCards",
+                        "kind": "decisionResult"
+                      }
+                    ]
+                  },
+                  "kind": "recordLibrarySearch",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "kind": "shuffleZone",
+                  "performer": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  },
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
       }
     },
     {

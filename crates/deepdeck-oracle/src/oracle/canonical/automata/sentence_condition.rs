@@ -259,13 +259,6 @@ fn word_is(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> boo
         .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
 }
 
-fn contraction_is(cursor: &OracleTokenCursor<'_>, offset: usize, base: &str, tail: &str) -> bool {
-    cursor.peek_ahead(offset).is_some_and(|raw| {
-        let raw = raw.replace('\u{2019}', "'").to_ascii_lowercase();
-        raw == format!("{base}'{tail}")
-    })
-}
-
 fn consume_current(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
     let raw = cursor
         .peek()
@@ -287,7 +280,8 @@ fn impossible_outcome_subject_width(cursor: &OracleTokenCursor<'_>) -> Option<us
     } else {
         return None;
     };
-    (contraction_is(cursor, width, "can", "t") || word_is(cursor, width, "cannot")).then_some(width)
+    (super::contraction_is(cursor, width, "can", "t") || word_is(cursor, width, "cannot"))
+        .then_some(width)
 }
 
 /// `you do` / `you don't` closing a condition atom (before its comma or a
@@ -299,7 +293,7 @@ fn optional_outcome_atom(cursor: &OracleTokenCursor<'_>) -> Option<bool> {
     }
     let performed = if word_is(cursor, 1, "do") {
         true
-    } else if contraction_is(cursor, 1, "don", "t") {
+    } else if super::contraction_is(cursor, 1, "don", "t") {
         false
     } else {
         return None;
@@ -511,7 +505,7 @@ fn read_condition_atom(
     // absence count of the shared controlled-permanent query, not a denied
     // payment.
     if word_is(cursor, 0, "you")
-        && contraction_is(cursor, 1, "don", "t")
+        && super::contraction_is(cursor, 1, "don", "t")
         && word_is(cursor, 2, "control")
     {
         return recognize_controlled_quantity_atom(cursor);
@@ -531,7 +525,7 @@ fn read_condition_atom(
             ActionOutcomeNode::OptionalInstruction { performed },
         ));
     }
-    if word_is(cursor, 0, "you") && contraction_is(cursor, 1, "don", "t") {
+    if word_is(cursor, 0, "you") && super::contraction_is(cursor, 1, "don", "t") {
         cursor.enter("condition.action-outcome.payment-omitted");
         let payment = cursor.require_value(
             context.payment,
@@ -617,9 +611,9 @@ fn read_condition_atom(
         return super::recognize_actor_event_history_atom(cursor);
     }
     // Compare / PlayerDesignation with the controller as subject.
-    if contraction_is(cursor, 0, "you", "ve")
+    if super::contraction_is(cursor, 0, "you", "ve")
         || (word_is(cursor, 0, "you")
-            && (word_is(cursor, 1, "have") || contraction_is(cursor, 1, "haven", "t")))
+            && (word_is(cursor, 1, "have") || super::contraction_is(cursor, 1, "haven", "t")))
     {
         return super::recognize_controller_history_atom(cursor);
     }
@@ -663,7 +657,7 @@ fn read_condition_atom(
         return super::recognize_existential_battlefield_count_atom(cursor);
     }
     // Compare: `there are N or more CARDS in your graveyard`.
-    if word_is(cursor, 0, "there") || contraction_is(cursor, 0, "there", "s") {
+    if word_is(cursor, 0, "there") || super::contraction_is(cursor, 0, "there", "s") {
         return super::recognize_graveyard_count_atom(cursor);
     }
     // Compare: `X is N or more`, `that creature's power is greater than ...`.
@@ -682,7 +676,7 @@ fn read_condition_atom(
         return recognize_player_turn_atom(cursor, context);
     }
     // TurnOwnership.
-    if contraction_is(cursor, 0, "it", "s")
+    if super::contraction_is(cursor, 0, "it", "s")
         && (word_is(cursor, 1, "your") || (word_is(cursor, 1, "not") && word_is(cursor, 2, "your")))
     {
         return recognize_controller_turn_proposition(cursor).map(ConditionAtom::TurnOwnership);
@@ -727,7 +721,7 @@ fn read_condition_atom(
         return recognize_pronoun_cast_record(cursor, context);
     }
     // ObjectSatisfies with a referenced object as subject.
-    if contraction_is(cursor, 0, "it", "s")
+    if super::contraction_is(cursor, 0, "it", "s")
         || word_is(cursor, 0, "it")
         || word_is(cursor, 0, "its")
         || word_is(cursor, 0, "that")
@@ -890,7 +884,7 @@ fn recognize_controlled_quantity_atom(
 ) -> MachineResult<ConditionAtom> {
     cursor.enter("condition.controlled-permanents.quantity.subject");
     cursor.consume("you")?;
-    let negated = contraction_is(cursor, 0, "don", "t");
+    let negated = super::contraction_is(cursor, 0, "don", "t");
     if negated {
         consume_current(cursor)?;
     }
@@ -1323,7 +1317,7 @@ fn escape_record_width(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<
     if word_is(cursor, offset, "escaped") {
         return Some((1, false));
     }
-    if contraction_is(cursor, offset, "didn", "t") && word_is(cursor, offset + 1, "escape") {
+    if super::contraction_is(cursor, offset, "didn", "t") && word_is(cursor, offset + 1, "escape") {
         return Some((2, true));
     }
     (word_is(cursor, offset, "did")
@@ -1388,7 +1382,7 @@ fn cast_record_status_width(
 /// `it was kicked`, `it escaped`, `it wasn't kicked`, `it's bargained`, `it
 /// isn't foretold`.
 fn pronoun_cast_record_starts(cursor: &OracleTokenCursor<'_>) -> bool {
-    if contraction_is(cursor, 0, "it", "s") {
+    if super::contraction_is(cursor, 0, "it", "s") {
         return cast_record_status_width(cursor, 1, true).is_some();
     }
     word_is(cursor, 0, "it")
@@ -1408,7 +1402,7 @@ fn recognize_pronoun_cast_record(
     context: &ConditionContext<'_>,
 ) -> MachineResult<ConditionAtom> {
     cursor.enter("condition.cast-record.subject");
-    let copula_read = contraction_is(cursor, 0, "it", "s");
+    let copula_read = super::contraction_is(cursor, 0, "it", "s");
     if copula_read {
         consume_current(cursor)?;
     } else {
@@ -1492,7 +1486,7 @@ fn previous_token_is_genitive(cursor: &OracleTokenCursor<'_>) -> bool {
 /// which no player has. Its antecedent is resolved exactly like `it`/`its`;
 /// any other gendered form (`her hand`) is not an object subject.
 fn gendered_pronoun_width(cursor: &OracleTokenCursor<'_>) -> Option<bool> {
-    if contraction_is(cursor, 0, "he", "s") || contraction_is(cursor, 0, "she", "s") {
+    if super::contraction_is(cursor, 0, "he", "s") || super::contraction_is(cursor, 0, "she", "s") {
         return Some(true);
     }
     let property = word_is(cursor, 1, "power")
@@ -1584,7 +1578,7 @@ fn mana_spent_atom_starts(cursor: &OracleTokenCursor<'_>) -> bool {
             word_is(cursor, offset, "spent")
                 && (word_is(cursor, offset - 1, "was")
                     || word_is(cursor, offset - 1, "were")
-                    || contraction_is(cursor, offset - 1, "wasn", "t"))
+                    || super::contraction_is(cursor, offset - 1, "wasn", "t"))
                 && word_is(cursor, offset + 1, "to")
                 && word_is(cursor, offset + 2, "cast")
         })
@@ -1733,7 +1727,7 @@ fn recognize_mana_spent_atom(
 ) -> MachineResult<ConditionAtom> {
     let amount = recognize_mana_spent_amount(cursor)?;
     cursor.enter("condition.cast.mana-spent.verb");
-    let negated = contraction_is(cursor, 0, "wasn", "t");
+    let negated = super::contraction_is(cursor, 0, "wasn", "t");
     cursor.require(
         negated || word_is(cursor, 0, "was") || word_is(cursor, 0, "were"),
         "`was`, `were` or `wasn't` before `spent`",
@@ -1793,7 +1787,7 @@ fn recognize_attached_object_atom(
     context: &ConditionContext<'_>,
 ) -> MachineResult<ReferencedObjectConditionNode> {
     cursor.enter("condition.attached-object.subject");
-    if contraction_is(cursor, 1, "creature", "s") {
+    if super::contraction_is(cursor, 1, "creature", "s") {
         // `equipped creature's power is greater than EXPR`: a property of the
         // attached permanent compared with the shared numeric grammar.
         cursor.enter("condition.attached-object.possessive");
@@ -1865,7 +1859,7 @@ fn recognize_referenced_object_atom(
         return finish_referenced_object(cursor, context, object, predicate)
             .map(ConditionAtom::ObjectSatisfies);
     }
-    if contraction_is(cursor, 0, "it", "s") || gendered == Some(true) {
+    if super::contraction_is(cursor, 0, "it", "s") || gendered == Some(true) {
         consume_current(cursor)?;
         let anaphor = resolve_typed_object_anaphor(cursor, context)?;
         let phrase = recognize_object_verb_phrase(cursor, true)?;
@@ -2029,7 +2023,7 @@ fn previous_sentence_condition_atom(
 /// not have`) after a referenced object.
 fn past_possession_at(cursor: &OracleTokenCursor<'_>) -> bool {
     word_is(cursor, 0, "had")
-        || contraction_is(cursor, 0, "didn", "t") && word_is(cursor, 1, "have")
+        || super::contraction_is(cursor, 0, "didn", "t") && word_is(cursor, 1, "have")
         || word_is(cursor, 0, "did") && word_is(cursor, 1, "not") && word_is(cursor, 2, "have")
 }
 
@@ -2133,7 +2127,7 @@ fn untracked_object_history_at(
     }
     // `as long as it hasn't dealt damage yet` (CR 120.1): every damage the
     // object ever dealt, beyond this turn's damage records.
-    let negated_perfect = contraction_is(cursor, 0, "hasn", "t")
+    let negated_perfect = super::contraction_is(cursor, 0, "hasn", "t")
         || (word_is(cursor, 0, "has") && word_is(cursor, 1, "not"));
     let verb = if word_is(cursor, 0, "has") && word_is(cursor, 1, "not") {
         2
@@ -2256,7 +2250,9 @@ fn object_copula_width(cursor: &OracleTokenCursor<'_>, copula_read: bool) -> Opt
         (0, false)
     } else if word_is(cursor, 0, "is") || word_is(cursor, 0, "was") {
         (1, false)
-    } else if contraction_is(cursor, 0, "isn", "t") || contraction_is(cursor, 0, "wasn", "t") {
+    } else if super::contraction_is(cursor, 0, "isn", "t")
+        || super::contraction_is(cursor, 0, "wasn", "t")
+    {
         (1, true)
     } else {
         return None;
@@ -2302,7 +2298,7 @@ fn recognize_object_verb_phrase(
         return super::recognize_relative_predicate(cursor).map(ObjectVerbPhrase::Satisfies);
     }
     if !copula_read
-        && (word_is(cursor, 0, "was") || contraction_is(cursor, 0, "wasn", "t"))
+        && (word_is(cursor, 0, "was") || super::contraction_is(cursor, 0, "wasn", "t"))
         && word_is(cursor, 1, "cast")
     {
         cursor.enter("condition.sentence.object.cast");
@@ -2340,7 +2336,9 @@ fn recognize_object_verb_phrase(
 pub(in crate::oracle::canonical) fn bound_pronoun_predicate_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
-    word_is(cursor, 0, "its") || word_is(cursor, 0, "it") || contraction_is(cursor, 0, "it", "s")
+    word_is(cursor, 0, "its")
+        || word_is(cursor, 0, "it")
+        || super::contraction_is(cursor, 0, "it", "s")
 }
 
 /// The predicate a pronoun's verb phrase states over an object the parent
@@ -2378,7 +2376,7 @@ pub(in crate::oracle::canonical) fn recognize_bound_pronoun_predicate(
             right: Box::new(right),
         }
     } else {
-        let copula_read = contraction_is(cursor, 0, "it", "s");
+        let copula_read = super::contraction_is(cursor, 0, "it", "s");
         cursor.require(
             copula_read || word_is(cursor, 0, "it"),
             "the bound-object anaphor `it`, `it's` or `its`",
@@ -2486,7 +2484,8 @@ fn object_control_verb(cursor: &OracleTokenCursor<'_>) -> Option<(usize, bool)> 
     }
     let (width, negated) = if word_is(cursor, 1, "control") || word_is(cursor, 1, "controlled") {
         (1, false)
-    } else if (contraction_is(cursor, 1, "don", "t") || contraction_is(cursor, 1, "didn", "t"))
+    } else if (super::contraction_is(cursor, 1, "don", "t")
+        || super::contraction_is(cursor, 1, "didn", "t"))
         && word_is(cursor, 2, "control")
     {
         (2, true)
@@ -2610,7 +2609,7 @@ impl PlayerCopulaParts {
 
 fn player_copula_parts(cursor: &OracleTokenCursor<'_>) -> Option<PlayerCopulaParts> {
     // `you're [not]`: the subject and the copula in one token.
-    if contraction_is(cursor, 0, "you", "re") {
+    if super::contraction_is(cursor, 0, "you", "re") {
         let negated = word_is(cursor, 1, "not");
         return Some(PlayerCopulaParts {
             subject: Some(ConditionPlayerSubject::Controller),
@@ -2663,7 +2662,7 @@ fn went_first_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<(usize
     let (verb, negated) = if word_is(cursor, offset, "went") && word_is(cursor, offset + 1, "first")
     {
         (2, false)
-    } else if contraction_is(cursor, offset, "didn", "t")
+    } else if super::contraction_is(cursor, offset, "didn", "t")
         && word_is(cursor, offset + 1, "go")
         && word_is(cursor, offset + 2, "first")
     {
@@ -2915,11 +2914,11 @@ fn try_recognize_player_copula_atom(
 /// POSSESSOR is `their`, `that player's` or `an opponent's`: the width of
 /// the subject and copula, whether it negates, and the possessor's width.
 fn player_turn_parts(cursor: &OracleTokenCursor<'_>) -> Option<(usize, bool, usize)> {
-    let (mut width, mut negated) = if contraction_is(cursor, 0, "it", "s") {
+    let (mut width, mut negated) = if super::contraction_is(cursor, 0, "it", "s") {
         (1, false)
     } else if word_is(cursor, 0, "it") && word_is(cursor, 1, "is") {
         (2, false)
-    } else if word_is(cursor, 0, "it") && contraction_is(cursor, 1, "isn", "t") {
+    } else if word_is(cursor, 0, "it") && super::contraction_is(cursor, 1, "isn", "t") {
         (2, true)
     } else {
         return None;
@@ -2930,8 +2929,10 @@ fn player_turn_parts(cursor: &OracleTokenCursor<'_>) -> Option<(usize, bool, usi
     }
     let possessor = if word_is(cursor, width, "their") {
         1
-    } else if (word_is(cursor, width, "that") && contraction_is(cursor, width + 1, "player", "s"))
-        || (word_is(cursor, width, "an") && contraction_is(cursor, width + 1, "opponent", "s"))
+    } else if (word_is(cursor, width, "that")
+        && super::contraction_is(cursor, width + 1, "player", "s"))
+        || (word_is(cursor, width, "an")
+            && super::contraction_is(cursor, width + 1, "opponent", "s"))
     {
         2
     } else {
@@ -3066,9 +3067,9 @@ fn possession_verb_width(cursor: &OracleTokenCursor<'_>) -> Option<(usize, bool)
     if word_is(cursor, 0, "has") || word_is(cursor, 0, "had") || word_is(cursor, 0, "have") {
         return Some((1, false));
     }
-    let auxiliary = contraction_is(cursor, 0, "doesn", "t")
-        || contraction_is(cursor, 0, "didn", "t")
-        || contraction_is(cursor, 0, "don", "t");
+    let auxiliary = super::contraction_is(cursor, 0, "doesn", "t")
+        || super::contraction_is(cursor, 0, "didn", "t")
+        || super::contraction_is(cursor, 0, "don", "t");
     if auxiliary && word_is(cursor, 1, "have") {
         return Some((2, true));
     }
@@ -3409,7 +3410,7 @@ fn recognize_status_list(
 
 /// The width of `there is|are` / `there's` at the cursor, if present.
 fn existential_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
-    if contraction_is(cursor, 0, "there", "s") {
+    if super::contraction_is(cursor, 0, "there", "s") {
         Some(1)
     } else if word_is(cursor, 0, "there") && (word_is(cursor, 1, "is") || word_is(cursor, 1, "are"))
     {

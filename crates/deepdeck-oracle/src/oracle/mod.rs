@@ -43,6 +43,13 @@ pub fn compile_named_token_catalog_rules(
     canonical::compile_named_token_catalog_rules(token_name, type_line, oracle)
 }
 
+/// The event kinds the parser admits by kind alone for a triggered ability
+/// that functions from a card zone (CR 113.6). The runtime's own observers
+/// must observe each of them (parser/runtime contract test).
+pub fn card_zone_observed_event_kinds() -> &'static [&'static str] {
+    canonical::card_zone_observed_event_kinds()
+}
+
 /// The playable rules of one parsed ability rule. A template keyword (CR 702)
 /// is parsed as one `keywordExpansion` holding the rules of its definition;
 /// they are returned with the keyword's provenance. Any other rule is

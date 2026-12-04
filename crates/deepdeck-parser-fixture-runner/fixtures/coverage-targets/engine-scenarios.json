@@ -2382,7 +2382,25 @@
             "index": 1,
             "status": "canonical",
             "recognizer": "native",
-            "abilityType": "activatedAbility"
+            "abilityType": "activatedAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/candidates/kind",
+                "equals": "stackItems"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/where",
+                "contains": "\"sourceMatches\""
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "copyStackItem"
+              },
+              {
+                "pointer": "/effects/0/mayChooseNewTargets",
+                "equals": true
+              }
+            ]
           }
         ]
       }

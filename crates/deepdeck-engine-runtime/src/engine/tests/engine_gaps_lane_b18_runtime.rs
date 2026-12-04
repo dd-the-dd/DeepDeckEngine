@@ -160,3 +160,45 @@ fn commander_attack_reads_the_attackers_owner() {
         .expect("a supported combat pattern");
     assert_eq!(pattern.ownership, Some(true));
 }
+
+/// Parser/runtime contract (CR 113.6): the event kinds the parser admits by
+/// kind alone for a card-zone observer are the kinds the runtime publishes
+/// to card-zone observers, except the kinds the runtime reads through a
+/// typed pattern, each proven here with the parser's shape; for a kind of
+/// the shared list neither side admits an event naming the observer's own
+/// permanent.
+#[test]
+fn parser_and_runtime_card_zone_event_kinds_agree() {
+    use super::super::zone_of_function::CARD_ZONE_OBSERVED_EVENT_KINDS;
+    let parser = deepdeck_oracle::oracle::card_zone_observed_event_kinds();
+    // Read by the runtime's entry publication (`zone_change_pattern`), not
+    // its kind list: the shape the parser lowers `a creature enters` to.
+    let typed = [(
+        "permanentEntered",
+        json!({
+            "kind": "permanentEntered",
+            "anyController": true,
+            "where": {"kind": "cardTypeContains", "value": "Creature"},
+        }),
+    )];
+    for kind in CARD_ZONE_OBSERVED_EVENT_KINDS {
+        assert!(parser.contains(&kind), "runtime-only card-zone kind {kind}");
+    }
+    for kind in parser {
+        if let Some((_, event)) = typed.iter().find(|(typed_kind, _)| typed_kind == kind) {
+            // The parser's entry shape names no object: the entering
+            // permanent is the filtered one, never the observer.
+            assert!(card_zone_event_observed(event), "{event}");
+            continue;
+        }
+        assert!(
+            CARD_ZONE_OBSERVED_EVENT_KINDS.contains(kind),
+            "parser-only card-zone kind {kind}"
+        );
+        let event = json!({ "kind": kind });
+        assert!(card_zone_event_observed(&event), "{event}");
+        let mut own = event.clone();
+        own["object"] = json!({"kind": "self"});
+        assert!(!card_zone_event_observed(&own), "{own}");
+    }
+}

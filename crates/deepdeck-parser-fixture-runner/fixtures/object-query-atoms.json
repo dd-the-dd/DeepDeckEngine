@@ -541,6 +541,14 @@
               {
                 "pointer": "",
                 "contains": "\"single\":true"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/where/kind",
+                "equals": "targets"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/where/only",
+                "equals": true
               }
             ]
           }
