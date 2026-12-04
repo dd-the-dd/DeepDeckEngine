@@ -267,8 +267,13 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": "\"performer\""
+                "pointer": "/effects/0/performer",
+                "equals": {
+                  "kind": "controllerOfObject",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
               }
             ]
           }
@@ -342,8 +347,10 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": "\"performer\""
+                "pointer": "/effects/0/performer",
+                "equals": {
+                  "kind": "activePlayer"
+                }
               }
             ]
           }
@@ -366,7 +373,8 @@
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "code": "oracle_machine_failure",
+            "state": "effect.start"
           }
         ]
       }

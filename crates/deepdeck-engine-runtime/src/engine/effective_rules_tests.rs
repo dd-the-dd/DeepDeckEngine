@@ -316,3 +316,53 @@ fn printed_changeling_survives_ability_loss() {
     }));
     assert!(e.permanent_has_changeling(&live));
 }
+
+/// A granted keyword rule is executable only when a runtime reader of that
+/// keyword consults the granted layer: equip, the counted toxic and the
+/// shared has-keyword vocabulary are; a printed-only keyword such as
+/// cascade would be granted in name only and is refused.
+#[test]
+fn a_granted_keyword_rule_needs_a_reader_of_the_granted_layer() {
+    let grant = |ability: Value| {
+        json!({"kind":"grantKeywordAbility","objects":creatures_you_control(),
+            "ability":{"kind":"keywordAbility","source":{"kind":"self"},"ability":ability}})
+    };
+    let equip = json!({"kind":"equip","costs":[{"kind":"payMana","manaCost":"{1}"}]});
+    let toxic = json!({"kind":"toxic","count":{"kind":"integer","value":1}});
+    let cascade = json!({"kind":"cascade"});
+    assert_eq!(granted_rule_modifier_supported(&grant(equip)), Some(true));
+    assert_eq!(granted_rule_modifier_supported(&grant(toxic)), Some(true));
+    assert!(keyword_rule_supported(
+        &json!({"kind":"keywordAbility","source":{"kind":"self"},"ability":cascade.clone()})
+    ));
+    assert_eq!(
+        granted_rule_modifier_supported(&grant(cascade)),
+        Some(false),
+        "cascade is read from a cast spell's printed rules only"
+    );
+}
+
+/// `Commander creatures you own ... have "Ward—Pay 3 life"` (CR 702.21a,
+/// 613.1f): a ward keyword granted as a rule is a ward cost of the grantee
+/// for a targeting opponent, like a printed one; the grantor has none.
+#[test]
+fn a_granted_ward_rule_is_a_ward_cost_of_the_grantee() {
+    let mut e = engine();
+    add(&mut e, "grantee", "Creature", vec![]);
+    add(
+        &mut e,
+        "grantor",
+        "Artifact",
+        vec![static_rule(json!({"kind":"grantKeywordAbility",
+            "objects":creatures_you_control(),
+            "ability":{"kind":"keywordAbility","source":{"kind":"self"},
+                "ability":{"kind":"ward","cost":{"kind":"payLife","amount":{"kind":"integer","value":3}}}}}))],
+    );
+    let grantee = e.state.players[0].battlefield[0].clone();
+    assert_eq!(
+        e.ward_costs_for_permanent(&grantee, "player-1"),
+        vec![json!({"kind":"payLife","amount":{"kind":"integer","value":3}})]
+    );
+    let grantor = e.state.players[0].battlefield[1].clone();
+    assert!(e.ward_costs_for_permanent(&grantor, "player-1").is_empty());
+}

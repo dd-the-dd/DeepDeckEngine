@@ -1,0 +1,418 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch24/review-followups",
+  "cases": [
+    {
+      "id": "exact-you-may-search-then-written-shuffle-of-the-searched-library",
+      "request": {
+        "cardName": "Seek Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "You may search your library for a card, reveal it, and put it into your hand. If you search your library this way, shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"shuffleZone\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"performer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-performed-search-shuffled-by-the-same-performer",
+      "request": {
+        "cardName": "Seek Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Target player searches their library for a card, reveals it, puts it into their hand, then shuffles.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"shuffleZone\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-shuffling-a-found-card-back-shuffles-the-searched-library",
+      "request": {
+        "cardName": "Seek Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Search your library for up to three cards and exile them. Shuffle one of those cards into your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"shuffleLibrariesHolding\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-player-shuffles-includes-the-searcher",
+      "request": {
+        "cardName": "Seek Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Search your library for two cards and put them into your hand. Each player shuffles.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"shuffleZone\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-shuffling-a-target-into-its-owners-library-names-another-library",
+      "request": {
+        "cardName": "Seek Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Search your library for a card and exile it. Shuffle target creature into its owner's library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.library-search.bound-result.shuffle"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-you-may-search-shuffled-by-another-players-shuffle",
+      "request": {
+        "cardName": "Seek Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "You may search your library for a card, reveal it, and put it into your hand. If you search your library this way, target opponent shuffles their library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.library-search.bound-result.shuffle"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-search-then-each-opponent-shuffles",
+      "request": {
+        "cardName": "Seek Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "You may search your library for a card, reveal it, and put it into your hand. If you search your library this way, each opponent shuffles.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.library-search.bound-result.shuffle"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-search-then-a-later-step-another-player-shuffles",
+      "request": {
+        "cardName": "Seek Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Search your library for a card and exile it. Then target opponent shuffles.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.library-search.bound-result.shuffle"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-its-controller-pays-unless-singular-target",
+      "request": {
+        "cardName": "Toll Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Tap target creature. Its controller loses 2 life unless they pay {1}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "tryPayCost"
+              },
+              {
+                "pointer": "/effects/1/player/kind",
+                "equals": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-chosen-player-pays-unless",
+      "request": {
+        "cardName": "Toll Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Choose target player. That player loses 2 life unless they pay {1}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "tryPayCost"
+              },
+              {
+                "pointer": "/effects/0/player/kind",
+                "equals": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-plural-chosen-players-name-no-single-payer",
+      "request": {
+        "cardName": "Toll Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Choose two target players. That player loses 2 life unless they pay {1}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "player-subject.bound.resolve"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-draw-a-card-instead-is-a-program-replacement",
+      "request": {
+        "cardName": "Mirror Study",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "If you would draw a card, draw a card instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "replaceDraw"
+              },
+              {
+                "pointer": "/modifiers/0/effects/0/kind",
+                "equals": "drawCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-gain-life-and-draw-instead",
+      "request": {
+        "cardName": "Mirror Study",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "If you would draw a card, you gain 1 life and draw a card instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "replaceDraw"
+              },
+              {
+                "pointer": "/modifiers/0/effects/0/kind",
+                "equals": "gainLife"
+              },
+              {
+                "pointer": "/modifiers/0/effects/1/kind",
+                "equals": "drawCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-draw-two-instead-stays-a-draw-count-replacement",
+      "request": {
+        "cardName": "Mirror Study",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "If you would draw a card, draw two cards instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "increaseEachDrawCount"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-created-axe-token-has-equip-2",
+      "request": {
+        "cardName": "Axe Smith",
+        "typeLine": "Creature — Dwarf",
+        "manaCost": "{2}{R}",
+        "oracleText": "When this creature enters, create a colorless Equipment artifact token named Axe with \"Equipped creature gets +1/+0\" and equip {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/token/abilities/1/ability",
+                "equals": {
+                  "costs": [
+                    {
+                      "kind": "payMana",
+                      "manaCost": "{2}"
+                    }
+                  ],
+                  "kind": "equip"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
