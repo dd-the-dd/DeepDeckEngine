@@ -3,8 +3,13 @@
 //!
 //! ```text
 //! { kind: opponentExtremum, extremum: greatest | least,
-//!   player: <the ability's controller>, value: <measure of quantifiedPlayer> }
+//!   player: <the ability's controller>, value: <measure of quantifiedPlayer>,
+//!   players?: eachPlayer }
 //! ```
+//!
+//! Without `players` the population is the anchor's opponents; `players:
+//! eachPlayer` widens it to every living player, the anchor included (`the
+//! highest life total among all players`). Any other population is refused.
 //!
 //! `an opponent has more cards in hand than you` holds iff the greatest
 //! opponent hand exceeds the controller's; `you have more life than each
@@ -81,8 +86,19 @@ fn anchored_on_controller(player: &Value) -> bool {
             ))
 }
 
+/// Whether the population includes the anchor: `None` for an unsupported
+/// population field.
+fn population_includes_anchor(expression: &Value) -> Option<bool> {
+    match expression.get("players") {
+        None => Some(false),
+        Some(players) if players.as_str() == Some("eachPlayer") => Some(true),
+        Some(_) => None,
+    }
+}
+
 pub(super) fn opponent_extremum_supported(expression: &Value) -> bool {
     matches!(expression["extremum"].as_str(), Some("greatest" | "least"))
+        && population_includes_anchor(expression).is_some()
         && anchored_on_controller(&expression["player"])
         && expression["value"].is_object()
         && names_only_the_quantified_player(&expression["value"], 0)
@@ -90,17 +106,19 @@ pub(super) fn opponent_extremum_supported(expression: &Value) -> bool {
 }
 
 impl GameEngine {
-    /// The extremum over the living opponents of `controller_id`.
+    /// The extremum over the living opponents of `controller_id`, or over
+    /// every living player when the population is `eachPlayer`.
     pub(super) fn opponent_extremum(&self, expression: &Value, controller_id: &str) -> Option<i32> {
         if !opponent_extremum_supported(expression) {
             return None;
         }
+        let includes_anchor = population_includes_anchor(expression)?;
         let measure = bind_quantified_player(&expression["value"]);
         let values = self
             .state
             .players
             .iter()
-            .filter(|player| !player.has_lost && player.id != controller_id)
+            .filter(|player| !player.has_lost && (includes_anchor || player.id != controller_id))
             .map(|player| self.numeric_expression_with_source(&measure, &player.id, None))
             .collect::<Option<Vec<_>>>()?;
         match expression["extremum"].as_str() {

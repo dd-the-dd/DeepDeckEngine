@@ -383,6 +383,11 @@ fn recognize_counted_collection(
     if life_point_history_starts(cursor) {
         return recognize_life_point_history(cursor);
     }
+    // `1 life lost this way`, `1 damage dealt to you this turn`: one per
+    // point of an action result or a turn's damage history.
+    if super::measure_unit_starts(cursor) {
+        return super::recognize_measure_unit(cursor);
+    }
     // `1 life you lost` in a life-loss trigger: one per point of the
     // triggering event's amount.
     if event_life_point_starts(cursor) {
@@ -1213,6 +1218,9 @@ pub(in crate::oracle::canonical) fn recognize_greatest_property_among(
     {
         return recognize_shared_value_count(cursor);
     }
+    if word_at(cursor, 0, "life") && word_at(cursor, 1, "total") {
+        return recognize_player_measure_extremum(cursor, function);
+    }
     cursor.enter("numeric.greatest-among.property");
     // The same numeric properties a selector compares (CR 208, 202.3).
     let property = recognize_selector_numeric_property(cursor)?;
@@ -1237,6 +1245,50 @@ pub(in crate::oracle::canonical) fn recognize_greatest_property_among(
         AggregateProperty::from_selector(property),
         objects,
     )
+}
+
+/// `life total among PLAYERS` after `the highest|lowest` (CR 119.1,
+/// 102.2-102.3): the extremum of one player measure across the shared
+/// player population (`all players`, `players`, `your opponents`). The
+/// population is the player-set reader's; only the ability controller's
+/// opponents or every player are populations this read owns.
+fn recognize_player_measure_extremum(
+    cursor: &mut OracleTokenCursor<'_>,
+    function: AggregateFunction,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.player-extremum.measure");
+    cursor.consume_phrase(&["life", "total"])?;
+    let extremum = match function {
+        AggregateFunction::Greatest => PlayerExtremum::Greatest,
+        AggregateFunction::Least => PlayerExtremum::Least,
+        _ => return Err(cursor.fail("`highest` or `lowest` before a player measure")),
+    };
+    cursor.enter("numeric.player-extremum.among");
+    cursor.consume("among")?;
+    cursor.enter("numeric.player-extremum.players");
+    // `among all players`: the universal quantifier restates the population.
+    let quantified = word_at(cursor, 0, "all");
+    if quantified {
+        cursor.consume("all")?;
+        if !word_at(cursor, 0, "players") {
+            return Err(cursor.fail("`players` after `among all`"));
+        }
+    }
+    let players = recognize_player_set_reference(cursor)?;
+    if !matches!(
+        players,
+        PlayerSetReferenceNode::EachPlayer | PlayerSetReferenceNode::OpponentsOfAbilityController
+    ) {
+        cursor.enter("numeric.player-extremum.players");
+        return Err(cursor.fail("every player or the ability controller's opponents"));
+    }
+    Ok(NumericExpression::Quantity(Box::new(
+        NumericQuantity::PlayerMeasureExtremum {
+            players,
+            measure: PlayerStateMeasure::Life,
+            extremum,
+        },
+    )))
 }
 
 /// The shared value a `greatest number of` count ranks its members by.
@@ -1787,6 +1839,60 @@ pub(in crate::oracle::canonical) fn property_total_starts(cursor: &OracleTokenCu
         && word(1, "total")
         && ((word(2, "power") || word(2, "toughness")) && word(3, "of")
             || word(2, "mana") && word(3, "value") && word(4, "of"))
+}
+
+/// Lexical lookahead for `their total PROPERTY`.
+pub(in crate::oracle::canonical) fn plural_possessive_total_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    word_at(cursor, 0, "their")
+        && word_at(cursor, 1, "total")
+        && numeric_property_starts_at(cursor, 2)
+}
+
+/// `their total PROPERTY` (CR 107.1, 608.2c): the total of one property over
+/// the plural object antecedent the binding environment publishes, the
+/// same set `the total PROPERTY of them` reads. A declared, produced or
+/// observed set (`Whenever you attack with one or more Wraiths`) is read
+/// as that set; an unchanged battlefield collection is read again by its
+/// query. A player antecedent or no antecedent fails; the pronoun never
+/// mints a set.
+pub(in crate::oracle::canonical) fn recognize_plural_possessive_total(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.plural-possessive-total.pronoun");
+    cursor.consume_phrase(&["their", "total"])?;
+    cursor.enter("numeric.plural-possessive-total.property");
+    let property = recognize_selector_numeric_property(cursor)?;
+    cursor.enter("numeric.plural-possessive-total.antecedent");
+    let environment = installed_binding_environment(cursor);
+    let objects = match environment.plural_antecedent() {
+        Some(PluralAntecedent::Objects(antecedent)) => match &antecedent.denotes {
+            ObjectSetDenotation::Bound(reference) => AggregateObjects::Set(*reference),
+            ObjectSetDenotation::Collection {
+                query,
+                exclude_source,
+            } => {
+                let mut objects = query.clone();
+                objects.exclude_source |= *exclude_source;
+                cursor.require(
+                    !predicate_needs_declaration(&objects.predicate),
+                    "an aggregated collection predicate independent of targets and declared variables",
+                )?;
+                AggregateObjects::Permanents(objects)
+            }
+        },
+        _ => {
+            return Err(cursor
+                .fail("a plural object set an earlier action or the triggering event published"));
+        }
+    };
+    aggregate_expression(
+        cursor,
+        AggregateFunction::Total,
+        AggregateProperty::from_selector(property),
+        objects,
+    )
 }
 
 /// `the VERBed NOUNS` restating the objects an earlier action VERBed (`the

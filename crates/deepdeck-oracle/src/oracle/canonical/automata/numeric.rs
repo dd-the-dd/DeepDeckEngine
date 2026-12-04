@@ -557,6 +557,15 @@ pub(in crate::oracle::canonical) enum NumericQuantity {
         measure: super::PlayerStateMeasure,
         extremum: super::PlayerExtremum,
     },
+    /// The extremum of one measure across a player population (`the
+    /// highest life total among all players`, `the lowest life total among
+    /// your opponents`, CR 119.1, 102.2-102.3): a value read from every
+    /// member, never a count of members.
+    PlayerMeasureExtremum {
+        players: super::PlayerSetReferenceNode,
+        measure: super::PlayerStateMeasure,
+        extremum: super::PlayerExtremum,
+    },
     /// One measure of the ability's controller (`the difference` reads the
     /// cards in your hand of the comparison it restates).
     ControllerMeasure(super::PlayerStateMeasure),
@@ -963,6 +972,7 @@ impl NumericQuantity {
             | Self::PropertyTotal(_)
             | Self::PlayersComparedWithController { .. }
             | Self::PlayersAtExtremum { .. }
+            | Self::PlayerMeasureExtremum { .. }
             | Self::ControllerMeasure(_)
             | Self::HighestCommanderTax
             | Self::CostChosenAmount
@@ -1024,6 +1034,7 @@ impl NumericQuantity {
             | Self::PropertyTotal(_)
             | Self::PlayersComparedWithController { .. }
             | Self::PlayersAtExtremum { .. }
+            | Self::PlayerMeasureExtremum { .. }
             | Self::ControllerMeasure(_)
             | Self::HighestCommanderTax
             | Self::CostChosenAmount
@@ -1067,6 +1078,7 @@ impl NumericQuantity {
             | Self::PropertyTotal(_)
             | Self::PlayersComparedWithController { .. }
             | Self::PlayersAtExtremum { .. }
+            | Self::PlayerMeasureExtremum { .. }
             | Self::ControllerMeasure(_)
             | Self::HighestCommanderTax
             | Self::KickCount { .. }
@@ -1576,7 +1588,8 @@ pub(in crate::oracle::canonical) fn mana_symbols_among_cards_starts(
         .and_then(crate::oracle::characteristic_vocabulary::lookup_card_color)
         .is_some()
         && word_is(cursor, 1, "mana")
-        && word_is(cursor, 2, "symbols")
+        // `for each white mana symbol`: the singular unit of the same count.
+        && (word_is(cursor, 2, "symbols") || word_is(cursor, 2, "symbol"))
         && word_is(cursor, 3, "in")
         && word_is(cursor, 4, "the")
         && word_is(cursor, 5, "mana")
@@ -1584,7 +1597,7 @@ pub(in crate::oracle::canonical) fn mana_symbols_among_cards_starts(
         && word_is(cursor, 7, "of")
 }
 
-/// `COLOR mana symbols in the mana costs of CARDS` (CR 202.1): the symbols
+/// `COLOR mana symbol(s) in the mana costs of CARDS` (CR 202.1): the symbols
 /// of that color among the mana costs of a card collection; a hybrid or
 /// Phyrexian symbol of the color counts once, like devotion (CR 700.5).
 pub(in crate::oracle::canonical) fn recognize_mana_symbols_among_cards(
@@ -1598,7 +1611,8 @@ pub(in crate::oracle::canonical) fn recognize_mana_symbols_among_cards(
     let raw = cursor.peek().unwrap_or_default().to_owned();
     cursor.consume(&raw)?;
     cursor.enter("numeric.mana-symbols.costs");
-    cursor.consume_phrase(&["mana", "symbols", "in", "the", "mana", "costs", "of"])?;
+    let symbol = cursor.peek_ahead(1).unwrap_or_default().to_owned();
+    cursor.consume_phrase(&["mana", symbol.as_str(), "in", "the", "mana", "costs", "of"])?;
     cursor.enter("numeric.mana-symbols.collection");
     let collection = recognize_aggregate_collection(cursor)?;
     Ok(NumericExpression::Quantity(Box::new(
@@ -1989,10 +2003,22 @@ fn damage_history_offsets(
         offset += 1;
     }
     let damage = offset;
+    let (recipient_at, player, width) = damage_history_relation(cursor, damage)?;
+    Some((damage, recipient_at, player, width))
+}
+
+/// The relation after the `damage` noun at `damage`: `[already] dealt to
+/// RECIPIENT [so far] this turn`, with the recipient's offset, relation and
+/// width. Shared by the definite amount (`the damage dealt to you this
+/// turn`) and the per-point unit (`1 damage dealt to you this turn`).
+fn damage_history_relation(
+    cursor: &OracleTokenCursor<'_>,
+    damage: usize,
+) -> Option<(usize, super::HistoryPlayer, usize)> {
     if !word_is(cursor, damage, "damage") {
         return None;
     }
-    offset += 1;
+    let mut offset = damage + 1;
     if word_is(cursor, offset, "already") {
         offset += 1;
     }
@@ -2006,11 +2032,32 @@ fn damage_history_offsets(
         scope += 2;
     }
     (word_is(cursor, scope, "this") && word_is(cursor, scope + 1, "turn")).then_some((
-        damage,
         recipient_at,
         player,
         width,
     ))
+}
+
+/// The turn's total damage dealt to one recipient relation (CR 120.3),
+/// read from the damage history the condition language compares.
+fn damage_history_total(
+    player: super::HistoryPlayer,
+    combat_damage: Option<bool>,
+) -> NumericExpression {
+    NumericExpression::EventHistoryCount(Box::new(super::EventHistoryCountNode {
+        pattern: super::EventHistoryPattern {
+            event: super::HistoryEvent::DamageDealtToPlayer,
+            player,
+            object: None,
+            measure: super::HistoryMeasure::Amount,
+            qualifiers: super::HistoryQualifiers {
+                combat_damage,
+                ..super::HistoryQualifiers::default()
+            },
+        },
+        scope: super::HistoryScope::ThisTurn,
+        aggregate: super::HistoryAggregate::Total,
+    }))
 }
 
 /// Lexical lookahead for a turn's damage history amount (`the damage dealt
@@ -2050,22 +2097,7 @@ pub(in crate::oracle::canonical) fn recognize_damage_history_amount(
         cursor.consume_phrase(&["so", "far"])?;
     }
     cursor.consume_phrase(&["this", "turn"])?;
-    Ok(NumericExpression::EventHistoryCount(Box::new(
-        super::EventHistoryCountNode {
-            pattern: super::EventHistoryPattern {
-                event: super::HistoryEvent::DamageDealtToPlayer,
-                player,
-                object: None,
-                measure: super::HistoryMeasure::Amount,
-                qualifiers: super::HistoryQualifiers {
-                    combat_damage,
-                    ..super::HistoryQualifiers::default()
-                },
-            },
-            scope: super::HistoryScope::ThisTurn,
-            aggregate: super::HistoryAggregate::Total,
-        },
-    )))
+    Ok(damage_history_total(player, combat_damage))
 }
 
 /// Lexical lookahead for `the amount of damage SUBJECT dealt to RECIPIENT`.
@@ -2242,6 +2274,78 @@ pub(in crate::oracle::canonical) fn recognize_damage_dealt_result(
     Ok(NumericExpression::ActionResultQuantity {
         reader_effect: reader,
         quantity: super::ActionResultQuantity::DamageDealt,
+    })
+}
+
+/// Lexical lookahead for a per-point measure unit after `for each`: `1 life
+/// lost this way`, `1 damage dealt this way`, `1 damage dealt to you this
+/// turn`, `1 damage prevented this way`. `1 life PLAYER lost` (an actor
+/// before the verb) belongs to the life readers above.
+pub(in crate::oracle::canonical) fn measure_unit_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_is(cursor, 0, "1")
+        && ((word_is(cursor, 1, "life") && word_is(cursor, 2, "lost"))
+            || (word_is(cursor, 1, "damage")
+                && (word_is(cursor, 2, "dealt") || word_is(cursor, 2, "prevented"))))
+}
+
+/// `1 MEASURE PARTICIPLE SCOPE` after `for each` (CR 119.3, 120.3): one per
+/// point of a measured quantity, the same amount the definite reading
+/// names (`the life lost this way`, `the damage dealt to you this turn`).
+/// The unit owns no measure of its own:
+///
+/// ```text
+/// MeasureUnit := "1" "life" "lost" "this" "way"      (actionResult lifeLost)
+///              | "1" "damage" "dealt" "this" "way"   (actionResult damageDealt)
+///              | "1" "damage" DamageRelation         (damage history, this turn)
+/// ```
+///
+/// A `this way` unit needs an earlier action of the program; the first
+/// action has none and fails. Damage `prevented this way` has no producer
+/// that records the prevented amount and fails explicitly.
+pub(in crate::oracle::canonical) fn recognize_measure_unit(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.measure-unit.unit");
+    cursor.require(measure_unit_starts(cursor), "`1 life` or `1 damage`")?;
+    cursor.consume("1")?;
+    let quantity = if word_is(cursor, 0, "life") {
+        cursor.consume_phrase(&["life", "lost"])?;
+        super::ActionResultQuantity::LifeLost
+    } else {
+        if let Some((recipient_at, player, width)) = damage_history_relation(cursor, 0) {
+            let start = cursor.position();
+            cursor.advance_to(start + recipient_at + width)?;
+            cursor.enter("numeric.measure-unit.history-scope");
+            if word_is(cursor, 0, "so") {
+                cursor.consume_phrase(&["so", "far"])?;
+            }
+            cursor.consume_phrase(&["this", "turn"])?;
+            return Ok(damage_history_total(player, None));
+        }
+        cursor.consume("damage")?;
+        cursor.enter("numeric.measure-unit.participle");
+        if word_is(cursor, 0, "prevented") {
+            return Err(cursor.fail(
+                "a measured amount an action records; the prevented amount has no producer",
+            ));
+        }
+        cursor.consume("dealt")?;
+        super::ActionResultQuantity::DamageDealt
+    };
+    cursor.enter("numeric.measure-unit.scope");
+    cursor.consume_phrase(&["this", "way"])?;
+    cursor.enter("numeric.measure-unit.reader");
+    let reader = cursor
+        .binding_environment()
+        .and_then(|environment| environment.effect_index)
+        .filter(|index| *index > 0);
+    let reader = cursor.require_value(
+        reader,
+        "an earlier action of this program whose measured amount the unit restates",
+    )?;
+    Ok(NumericExpression::ActionResultQuantity {
+        reader_effect: reader,
+        quantity,
     })
 }
 
