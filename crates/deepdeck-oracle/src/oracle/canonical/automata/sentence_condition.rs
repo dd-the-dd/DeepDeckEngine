@@ -1648,6 +1648,13 @@ fn recognize_controller_cast_source_atom(
                 !negated,
                 "one negation of a cast record (`didn't cast it from anywhere other than` is not one)",
             )?;
+            // An observed permanent's negated record with a zone would read
+            // as the complement origin of `recognize_observed_cast_record_tail`;
+            // `you didn't cast it from your hand` is refused instead.
+            cursor.require(
+                zone.is_none() || !matches!(spell, CastSpellReference::ObservedPermanent { .. }),
+                "`you didn't cast it` without an origin for a permanent the event observed",
+            )?;
             Ok(ConditionAtom::CastFact(CastFactNode {
                 spell,
                 fact: CastFact::Cast {
@@ -1673,9 +1680,15 @@ fn recognize_controller_cast_source_tail(
         consume_current(cursor)?;
         let reference = resolve_object_anaphor(cursor, context)?;
         cursor.enter("condition.sentence.cast.source-pronoun");
+        // `Whenever a creature enters, if you cast it from your hand`: the
+        // pronoun names the permanent the event observed, whose own cast
+        // record the condition reads (CR 601.2a, 603.4).
+        if let Some(object) = observed_cast_record_object(reference) {
+            return recognize_observed_cast_record_tail(cursor, object, true);
+        }
         cursor.require(
             reference == ConditionObjectReference::SOURCE,
-            "a pronoun that denotes the ability's own source",
+            "a pronoun that denotes the ability's own source or the permanent the triggering event observed",
         )?;
         LocalObjectReference::SourceSelf
     } else {
@@ -1714,6 +1727,70 @@ fn recognize_controller_cast_source_tail(
         fact: CastFact::Cast {
             zone: Some(zone),
             negated,
+        },
+    }))
+}
+
+/// The permanent a triggering event observed, whose cast record a condition
+/// may read (`it` after `Whenever a creature enters` or `Whenever a creature
+/// you control attacks`). Any other object (a target, an action result, a
+/// card) keeps no record the condition can read: `None`.
+fn observed_cast_record_object(
+    object: ConditionObjectReference,
+) -> Option<PermanentEffectReference> {
+    match object {
+        ConditionObjectReference::Permanent(
+            reference @ PermanentEffectReference::Observed(
+                TypedObservedEventObject::EnteringPermanent
+                | TypedObservedEventObject::EventPermanent,
+            ),
+        ) => Some(reference),
+        _ => None,
+    }
+}
+
+/// After `you cast it` (`by_controller`) when `it` names an observed
+/// permanent: an optional origin. The permanent remembers whether it was
+/// cast and whether from a hand (CR 601.2a), so `from your hand` and its
+/// complement `from anywhere other than your hand` are read; any other zone
+/// and a cast timing are not recorded for it and fail explicitly.
+fn recognize_observed_cast_record_tail(
+    cursor: &mut OracleTokenCursor<'_>,
+    object: PermanentEffectReference,
+    by_controller: bool,
+) -> MachineResult<ConditionAtom> {
+    let spell = CastSpellReference::ObservedPermanent {
+        object,
+        by_controller,
+    };
+    cursor.enter("condition.sentence.cast.observed-permanent");
+    cursor.require(
+        !word_is(cursor, 0, "during"),
+        "no cast timing for a permanent the event observed (only its own spell keeps one)",
+    )?;
+    if !word_is(cursor, 0, "from") {
+        return Ok(ConditionAtom::CastFact(CastFactNode {
+            spell,
+            fact: CastFact::Cast {
+                zone: None,
+                negated: false,
+            },
+        }));
+    }
+    cursor.consume("from")?;
+    let (zone, complement) = recognize_cast_zone(cursor)?;
+    cursor.enter("condition.sentence.cast.observed-permanent-zone");
+    cursor.require(
+        zone == SourceCastZone::Hand,
+        "`from your hand`; a permanent does not remember another cast zone",
+    )?;
+    // `negated` with a zone is the complement origin here: the permanent was
+    // cast, from anywhere other than a hand.
+    Ok(ConditionAtom::CastFact(CastFactNode {
+        spell,
+        fact: CastFact::Cast {
+            zone: Some(zone),
+            negated: complement,
         },
     }))
 }
@@ -2406,6 +2483,9 @@ enum ObjectVerbPhrase {
     Cast {
         zone: Option<SourceCastZone>,
         negated: bool,
+        /// `from anywhere other than ZONE`: the object was cast, from
+        /// another zone. `negated` already includes it for the source.
+        complement: bool,
     },
 }
 
@@ -2476,6 +2556,7 @@ fn recognize_object_verb_phrase(
             return Ok(ObjectVerbPhrase::Cast {
                 zone: None,
                 negated,
+                complement: false,
             });
         }
         cursor.consume("from")?;
@@ -2484,6 +2565,7 @@ fn recognize_object_verb_phrase(
         return Ok(ObjectVerbPhrase::Cast {
             zone: Some(zone),
             negated: negated || complement,
+            complement,
         });
     }
     if let Some((copula_width, negated)) = object_copula_width(cursor, copula_read)
@@ -2621,11 +2703,34 @@ fn finish_object_verb_phrase(
                 negated,
             }))
         }
-        ObjectVerbPhrase::Cast { zone, negated } => {
+        ObjectVerbPhrase::Cast {
+            zone,
+            negated,
+            complement,
+        } => {
             cursor.enter("condition.sentence.object.cast-record");
+            // `Whenever a creature enters, if it was cast` / `if it wasn't
+            // cast`: the record the observed permanent keeps (CR 601.2a).
+            if let Some(observed) = observed_cast_record_object(object) {
+                cursor.require(
+                    zone.is_none() || !negated || complement,
+                    "`wasn't cast` without an origin for a permanent the event observed",
+                )?;
+                cursor.require(
+                    zone.is_none_or(|zone| zone == SourceCastZone::Hand),
+                    "`from your hand`; a permanent does not remember another cast zone",
+                )?;
+                return Ok(ConditionAtom::CastFact(CastFactNode {
+                    spell: CastSpellReference::ObservedPermanent {
+                        object: observed,
+                        by_controller: false,
+                    },
+                    fact: CastFact::Cast { zone, negated },
+                }));
+            }
             cursor.require(
                 object == ConditionObjectReference::SOURCE,
-                "the cast record of the ability's own source (another object's cast is not recorded)",
+                "the cast record of the ability's own source or of the permanent the triggering event observed (another object's cast is not recorded)",
             )?;
             // A permanent remembers whether it was cast and whether from a
             // hand (CR 601.2a); any other origin is not kept for it.
@@ -3929,6 +4034,14 @@ fn resolve_typed_object_anaphor(
             match resolve_condition_pronoun(&environment) {
                 Ok(antecedent) => Ok(ObjectAnaphor::one(
                     ConditionObjectReference::from_antecedent(antecedent),
+                )),
+                // The object the parent's frame names as the subject `it`
+                // restates (an event condition's occurrence subject) when
+                // the program proves no antecedent of its own.
+                Err(_) if context.subject_object.is_some() => Ok(ObjectAnaphor::one(
+                    context
+                        .subject_object
+                        .expect("the parent's subject object is present"),
                 )),
                 Err(expected) => event_subject_source(
                     &environment,

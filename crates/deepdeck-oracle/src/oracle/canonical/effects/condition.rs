@@ -87,7 +87,7 @@ fn lower_condition_atom(
         ConditionAtom::Compare(comparison) => lower_comparison(comparison, bindings),
         ConditionAtom::ObjectSatisfies(node) => lower_object_condition(node, bindings),
         ConditionAtom::EventHistory(node) => Ok(lower_event_history(node)),
-        ConditionAtom::CastFact(node) => lower_cast_fact(node),
+        ConditionAtom::CastFact(node) => lower_cast_fact(node, bindings),
         ConditionAtom::ActionOutcome(ActionOutcomeNode::PreviousActionImpossible) => {
             let binding = bindings
                 .and_then(|bindings| bindings.previous_action_result.clone())
@@ -393,13 +393,24 @@ fn lower_object_zone(
     Ok(if node.negated { not(fact) } else { fact })
 }
 
-/// A cast fact of the ability's own source, or the mana spent to cast the
-/// spell a cast event observed.
-fn lower_cast_fact(node: &CastFactNode) -> Lowered {
+/// A cast fact of the ability's own source, the mana spent to cast the
+/// spell a cast event observed, or the cast record of a permanent a
+/// triggering event observed.
+fn lower_cast_fact(node: &CastFactNode, bindings: Option<&ConditionObjectBindings<'_>>) -> Lowered {
+    if let CastSpellReference::ObservedPermanent {
+        object,
+        by_controller,
+    } = node.spell
+    {
+        return lower_observed_permanent_cast_record(node.fact, object, by_controller, bindings);
+    }
     if let CastFact::ManaSpent { amount, negated } = node.fact {
         let spell = match node.spell {
             CastSpellReference::Source(_) => self_ref(),
             CastSpellReference::EventSpell => json!({ "kind": "triggeringSpell" }),
+            CastSpellReference::ObservedPermanent { .. } => {
+                unreachable!("an observed permanent's record was lowered above")
+            }
         };
         let spent = |symbol: Option<&str>| {
             let mut amount = json!({ "kind": "manaSpentToCast", "spell": spell.clone() });
@@ -460,6 +471,61 @@ fn lower_cast_fact(node: &CastFactNode) -> Lowered {
             };
             if negated { not(fact) } else { fact }
         }
+    })
+}
+
+/// The cast record a permanent the triggering event observed keeps (CR
+/// 601.2a): `objectWasCast { object, fromHand? }`, read on that permanent
+/// at trigger time and again on resolution (CR 603.4). `you cast it` adds
+/// the shared player equality of the permanent's controller and the
+/// ability's controller (the spell's caster put it onto the battlefield
+/// under their control, CR 608.3a). With a hand origin, `negated` is the
+/// complement origin `from anywhere other than your hand`: cast, but not
+/// from a hand; without one it negates the whole record.
+fn lower_observed_permanent_cast_record(
+    fact: CastFact,
+    object: PermanentEffectReference,
+    by_controller: bool,
+    bindings: Option<&ConditionObjectBindings<'_>>,
+) -> Lowered {
+    let CastFact::Cast { zone, negated } = fact else {
+        return Err("whether the permanent the event observed was cast, and from a hand");
+    };
+    let object = bound_permanent_reference_value(
+        object,
+        bindings.map_or(&[][..], |bindings| bindings.permanent_targets),
+    )
+    .ok_or("the permanent the triggering event observed")?;
+    let cast = |from_hand: bool| {
+        let mut atom = json!({ "kind": "objectWasCast", "object": object.clone() });
+        if from_hand {
+            atom["fromHand"] = json!(true);
+        }
+        atom
+    };
+    let mut atoms = match zone {
+        None => vec![cast(false)],
+        Some(SourceCastZone::Hand) if negated => vec![cast(false), not(cast(true))],
+        Some(SourceCastZone::Hand) => vec![cast(true)],
+        Some(SourceCastZone::Graveyard | SourceCastZone::Exile) => {
+            return Err("`from your hand`; a permanent does not remember another cast zone");
+        }
+    };
+    if by_controller {
+        atoms.push(json!({
+            "kind": "playersEqual",
+            "left": { "kind": "controllerOf", "object": object.clone() },
+            "right": controller(),
+        }));
+    }
+    let record = match <[Value; 1]>::try_from(atoms) {
+        Ok([atom]) => atom,
+        Err(atoms) => and(atoms),
+    };
+    Ok(if negated && zone.is_none() {
+        not(record)
+    } else {
+        record
     })
 }
 

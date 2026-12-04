@@ -64,6 +64,9 @@ pub(super) const MAX_SPEED: i32 = 4;
 const RING_BEARER_CHOSEN: &str = "ringBearerChosen";
 const PLAYER_IS_OPPONENT_OF: &str = "playerIsOpponentOf";
 const OBJECT_IN_ZONE: &str = "objectInZone";
+/// The cast record one permanent keeps (CR 601.2a): whether it was cast, and
+/// with `fromHand` whether from a hand.
+const OBJECT_WAS_CAST: &str = "objectWasCast";
 const TOP_CARD: &str = "topCardMatches";
 const MOST_COMMON_COLOR: &str = "colorIsMostCommon";
 const CAST_CHOICE: &str = "castChoiceMade";
@@ -264,6 +267,7 @@ pub(super) fn owns(kind: &str) -> bool {
     matches!(
         kind,
         OBJECT_IN_ZONE
+            | OBJECT_WAS_CAST
             | TOP_CARD
             | MOST_COMMON_COLOR
             | CAST_CHOICE
@@ -287,6 +291,10 @@ pub(super) fn supported(condition: &Value) -> bool {
                             .iter()
                             .all(|zone| zone.as_str().is_some_and(|zone| ZONES.contains(&zone)))
                 })
+        }
+        Some(OBJECT_WAS_CAST) => {
+            object_condition::object_condition_reference_supported(&condition["object"])
+                && condition.get("fromHand").is_none_or(Value::is_boolean)
         }
         Some(TOP_CARD) => {
             singular_player_reference_supported(&condition["player"])
@@ -558,6 +566,26 @@ impl GameEngine {
         self.card_outside_battlefield_zone(instance_id)
     }
 
+    /// `objectWasCast` for one object: the cast record the permanent keeps
+    /// from the spell it was (CR 601.2a), `fromHand` for its hand origin. A
+    /// card that left the battlefield is a new object that keeps no such
+    /// record (CR 400.7), so the condition is false for it.
+    fn object_was_cast(&self, instance_id: &str, condition: &Value) -> bool {
+        let Some((player_index, card_index)) = self.permanent_position(instance_id) else {
+            return false;
+        };
+        let flag = if condition["fromHand"].as_bool() == Some(true) {
+            "wasCastFromHand"
+        } else {
+            "wasCast"
+        };
+        self.state.players[player_index].battlefield[card_index]
+            .flags
+            .get(flag)
+            .copied()
+            .unwrap_or(false)
+    }
+
     fn instance_in_zones(&self, instance_id: &str, zones: &Value) -> bool {
         self.current_zone_of_instance(instance_id)
             .is_some_and(|zone| zones_contain(zones, zone))
@@ -768,6 +796,14 @@ impl GameEngine {
                     self.instance_in_zones(&source.instance_id, &condition["zones"])
                 })
             }
+            // Continuously, only the source names an object.
+            Some(OBJECT_WAS_CAST) => {
+                matches!(
+                    value_kind(&condition["object"]),
+                    Some("self" | "abilitySource")
+                ) && source
+                    .is_some_and(|source| self.object_was_cast(&source.instance_id, condition))
+            }
             Some(PLAYER_IS_OPPONENT_OF) => {
                 continuous_player(&condition["player"], controller_id, source)
                     .zip(continuous_player(&condition["of"], controller_id, source))
@@ -794,6 +830,9 @@ impl GameEngine {
                 .is_some_and(|instance_id| {
                     self.instance_in_zones(&instance_id, &condition["zones"])
                 }),
+            Some(OBJECT_WAS_CAST) => self
+                .condition_object_instance(&condition["object"], stack_object, bindings, decisions)
+                .is_some_and(|instance_id| self.object_was_cast(&instance_id, condition)),
             Some(TOP_CARD) => self
                 .resolve_player(&condition["player"], stack_object, bindings)
                 .is_some_and(|player_id| self.top_card_matches(condition, &player_id)),

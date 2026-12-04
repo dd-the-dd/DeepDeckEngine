@@ -817,7 +817,8 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
                 "spell": match spell {
                     CastSpellReference::Source(LocalObjectReference::SourceSelf) => self_ref(),
                     CastSpellReference::EventSpell => json!({ "kind": "triggeringSpell" }),
-                    CastSpellReference::Source(_) => return None,
+                    CastSpellReference::Source(_)
+                    | CastSpellReference::ObservedPermanent { .. } => return None,
                 },
             });
             if let Some(symbol) = symbol {

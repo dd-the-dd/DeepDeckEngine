@@ -27,9 +27,10 @@ use super::{
     BooleanConditionNode, ChoiceBinding, ConditionContext, ConditionObjectReference,
     ConditionPlayerSubject, ControlledCountDirection, ControlledPermanentCountConditionNode,
     CountThreshold, LocalObjectReference, LocalPlayerReference, NumericAtom,
-    NumericComparisonOperator, NumericExpression, ObjectKind, ObjectPredicate, PlayerStateMeasure,
-    ThresholdOperator, recognize_card_type_union_selector, recognize_condition_atom,
-    recognize_numeric_atom, recognize_object_query,
+    NumericComparisonOperator, NumericExpression, ObjectKind, ObjectPredicate,
+    PermanentEffectReference, PlayerStateMeasure, ThresholdOperator,
+    recognize_card_type_union_selector, recognize_condition_atom, recognize_numeric_atom,
+    recognize_object_query,
 };
 use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 
@@ -565,6 +566,19 @@ pub(in crate::oracle::canonical) enum CastSpellReference {
     /// The spell a cast event observed (`that spell`, `it` after `Whenever
     /// you cast a spell`).
     EventSpell,
+    /// The permanent a triggering event observed (`it` after `Whenever a
+    /// creature enters`): the cast record the permanent keeps of the spell
+    /// it was (CR 601.2a, 400.7 keeps it only for that permanent).
+    /// `by_controller` reads `you cast it`: the spell's controller cast it
+    /// (CR 601.2a) and the resolving spell put it onto the battlefield under
+    /// that player's control (CR 608.3a), so the caster is the player who
+    /// controls the permanent the record belongs to; `it was cast` reads the
+    /// record alone. Only a permanent remembers whether it was cast from a
+    /// hand; any other origin is not kept for it.
+    ObservedPermanent {
+        object: PermanentEffectReference,
+        by_controller: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -658,28 +658,6 @@
       }
     },
     {
-      "id": "known-gap-exact-firemane-angel-zone-of-function",
-      "request": {
-        "cardName": "Firemane Angel",
-        "typeLine": "Creature — Angel",
-        "manaCost": "{3}{R}{W}{W}",
-        "oracleText": "Flying, first strike\nAt the beginning of your upkeep, if Firemane Angel is in your graveyard or on the battlefield, you may gain 1 life.\n{6}{R}{R}{W}{W}: Return this card from your graveyard to the battlefield. Activate only during your upkeep.",
-        "layout": "normal",
-        "faces": []
-      },
-      "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "state": "condition.sentence.object.zone-of-function"
-          }
-        ]
-      }
-    },
-    {
       "id": "known-gap-exact-fearless-swashbuckler-this-combat-history",
       "request": {
         "cardName": "Fearless Swashbuckler",
