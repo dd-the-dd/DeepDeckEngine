@@ -344,7 +344,9 @@ pub(in crate::oracle::canonical) fn recognize_damage_source_operand(
         let antecedent = antecedent.or_else(|| {
             cursor
                 .binding_environment()
-                .filter(|environment| super::resolve_pronoun_antecedent(environment).is_err())
+                .filter(|environment| {
+                    super::resolve_lexical_pronoun_antecedent(environment).is_err()
+                })
                 .and_then(|environment| environment.damage_source)
         });
         if let Some(reference) = antecedent.filter(|reference| {
