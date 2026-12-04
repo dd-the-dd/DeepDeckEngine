@@ -41,7 +41,14 @@ pub(super) fn random_outcome_effect_supported(effect: &Value) -> Option<bool> {
     let acting =
         |effect: &Value| player_reference_supported(&effect["player"]) && bind_supported(effect);
     match value_kind(effect) {
-        Some("flipCoins") => Some(acting(effect) && numeric_expression_supported(&effect["count"])),
+        // `untilFlipLost` (CR 705.2): one coin at a time until a flip is lost.
+        Some("flipCoins") => Some(
+            acting(effect)
+                && numeric_expression_supported(&effect["count"])
+                && effect
+                    .get("untilFlipLost")
+                    .is_none_or(|until| until.as_bool() == Some(true)),
+        ),
         Some("rollDice") => Some(
             acting(effect)
                 && numeric_expression_supported(&effect["count"])
@@ -217,7 +224,26 @@ impl GameEngine {
             return Ok(());
         };
         let count = self.outcome_count(effect, stack_object, bindings, decisions)?;
-        for index in 0..count {
+        // `flip a coin until you lose a flip`: the streak ends with its first
+        // lost flip, which is flipped and counted (CR 705.2). A streak longer
+        // than the outcome bound is refused, never cut short.
+        let until_lost = effect["untilFlipLost"].as_bool() == Some(true);
+        if until_lost && count != 1 {
+            return Err(EngineError::new(
+                "one coin at a time for a flip repeated until it is lost",
+            ));
+        }
+        let mut index = 0;
+        while if until_lost {
+            index == 0 || totals.won == totals.count
+        } else {
+            index < count
+        } {
+            if index >= MAXIMUM_OUTCOMES {
+                return Err(EngineError::new(
+                    "a coin-flip streak within the engine's outcome bound",
+                ));
+            }
             let flip = self.flip_one_coin();
             totals.record(flip);
             self.record_event(
@@ -233,6 +259,7 @@ impl GameEngine {
                 }),
             );
             self.publish_coin_flipped(&player_id, flip.won);
+            index += 1;
         }
         totals.write(bindings, &bind);
         bindings.insert(format!("{bind}:player"), RuntimeBinding::Player(player_id));

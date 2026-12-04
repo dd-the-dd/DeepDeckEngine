@@ -1,0 +1,158 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "coin-flip-streak-batch20",
+  "cases": [
+    {
+      "id": "exact-crazed-firecat-flip-streak",
+      "request": {
+        "cardName": "Crazed Firecat",
+        "typeLine": "Creature — Elemental Cat",
+        "manaCost": "{5}{R}{R}",
+        "oracleText": "When this creature enters, flip a coin until you lose a flip. Put a +1/+1 counter on this creature for each flip you won.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"flipCoins\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"untilFlipLost\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"binding\":\"randomOutcome:coinFlip\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-toothy-and-zndrsplt-flip-streak",
+      "request": {
+        "cardName": "Toothy and Zndrsplt",
+        "typeLine": "Legendary Creature — Homunculus Illusion",
+        "manaCost": "{3}{U}",
+        "oracleText": "Whenever you win a coin flip, put a +1/+1 counter on Toothy and Zndrsplt.\nAt the beginning of combat on your turn, flip a coin until you lose a flip.\nWhen Toothy and Zndrsplt leaves the battlefield, draw a card for each +1/+1 counter on Toothy and Zndrsplt.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"flipCoins\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"untilFlipLost\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-flip-streak-gain-life",
+      "request": {
+        "cardName": "Test Lucky Streak",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Flip a coin until you lose a flip. You gain 1 life for each flip you won.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"untilFlipLost\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"gainLife\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-flip-streak-with-a-stop-choice",
+      "request": {
+        "cardName": "Fiery Gambit",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Flip a coin until you lose a flip or choose to stop flipping. If you lose a flip, Fiery Gambit has no effect. If you win one or more flips, Fiery Gambit deals 3 damage to target creature. If you win two or more flips, Fiery Gambit deals 6 damage to each opponent. If you win three or more flips, draw nine cards and untap all lands you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-flip-streak-of-two-coins",
+      "request": {
+        "cardName": "Test Double Streak",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Flip two coins until you lose a flip. You gain 1 life for each flip you won.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.random-outcome.coin.stop"
+          }
+        ]
+      }
+    }
+  ]
+}

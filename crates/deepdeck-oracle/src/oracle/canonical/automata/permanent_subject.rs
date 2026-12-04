@@ -512,7 +512,7 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
         LocalEffectNode::ControllerKeywordAction(node)
             if matches!(
                 node.action,
-                ControllerKeywordAction::FlipCoins
+                ControllerKeywordAction::FlipCoins(_)
                     | ControllerKeywordAction::RollDice(_)
                     | ControllerKeywordAction::Clash
             ) =>
