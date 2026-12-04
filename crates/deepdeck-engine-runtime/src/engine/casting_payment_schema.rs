@@ -21,8 +21,9 @@ use super::*;
 const CHOSEN_OBJECTS_COST: &str = "chosenObjectsCost";
 const RANDOM_DISCARD_COST: &str = "discardCards";
 
-/// The declaration-level reductions of a casting declaration: own generic
-/// reductions whose amount is a supported numeric expression.
+/// The declaration-level reductions of a casting declaration: own
+/// reductions whose amount (and colored multiplier, CR 118.7b-c) is a
+/// supported numeric expression.
 pub(super) fn declared_cost_reductions_supported(declaration: &Value) -> bool {
     declaration.get("costReductions").is_none_or(|reductions| {
         reductions.as_array().is_some_and(|reductions| {
@@ -30,7 +31,10 @@ pub(super) fn declared_cost_reductions_supported(declaration: &Value) -> bool {
                 && reductions.iter().all(|reduction| {
                     value_kind(reduction) == Some("reduceOwnGenericCastingCost")
                         && numeric_expression_supported(&reduction["amount"])
-                        && reduction.get("coloredMana").is_none()
+                        && reduction.get("coloredMana").is_none_or(|colored| {
+                            colored["symbols"].as_array().is_some()
+                                && numeric_expression_supported(&colored["times"])
+                        })
                         && reduction.get("targetWhere").is_none()
                         && reduction.get("condition").is_none()
                 })

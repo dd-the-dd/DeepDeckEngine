@@ -113,15 +113,16 @@ pub(in crate::oracle::canonical) fn recognize_quantified_player_action(
             .is_some_and(|raw| raw.eq_ignore_ascii_case("each")),
         "`each` before the quantified player action",
     )?;
-    let excluding_controller = cursor
+    let other = cursor
         .peek_ahead(1)
         .is_some_and(|raw| raw.eq_ignore_ascii_case("other"));
-    let players = if excluding_controller {
+    let (players, excluding_controller) = if other {
         cursor.enter("player-set.other");
+        let population = super::each_other_player_population(cursor);
         cursor.consume_phrase(&["each", "other", "player"])?;
-        PlayerSetReferenceNode::EachPlayer
+        population
     } else {
-        recognize_player_set_reference(cursor)?
+        (recognize_player_set_reference(cursor)?, false)
     };
     cursor.enter("effect.quantified-player.subject");
     // Each member performs the action: a distributive `they` in its operands

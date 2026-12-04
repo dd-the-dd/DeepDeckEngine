@@ -302,17 +302,19 @@ pub(in crate::engine) fn singular_player_reference_supported(reference: &Value) 
     ) && player_reference_supported(reference)
 }
 
+/// `playersExcept`: every player but the ability's controller, or (`each
+/// other player` after an event that records one player, CR 102.1) every
+/// player but the triggering player.
 pub(in crate::engine) fn player_complement_reference_supported(reference: &Value) -> bool {
     value_kind(reference) == Some("playersExcept")
-        && matches!(
-            value_kind(&reference["player"]),
-            Some("abilityController" | "controllerOf")
-        )
-        && (value_kind(&reference["player"]) == Some("abilityController")
-            || matches!(
+        && match value_kind(&reference["player"]) {
+            Some("abilityController" | "triggeringPlayer") => true,
+            Some("controllerOf") => matches!(
                 value_kind(&reference["player"]["object"]),
                 Some("self" | "abilitySource")
-            ))
+            ),
+            _ => false,
+        }
 }
 
 pub(in crate::engine) fn player_set_reference_supported(reference: &Value) -> bool {

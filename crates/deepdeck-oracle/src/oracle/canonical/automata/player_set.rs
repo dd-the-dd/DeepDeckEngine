@@ -15,6 +15,31 @@ pub(in crate::oracle::canonical) enum PlayerSetReferenceNode {
     /// Read only by the partitive population reader, which proves the event
     /// player is the nearest player antecedent.
     OpponentsOfEventPlayer,
+    /// `each other player` after an event that records one player
+    /// (`Whenever a player casts ..., each other player draws a card`): every
+    /// player but the event's player (CR 102.1, 603.2). Read only by the
+    /// performer reader, which proves the trigger binds that player.
+    PlayersOtherThanEventPlayer,
+}
+
+/// The population `each other player` names at the cursor (CR 102.1):
+/// every player but the player the triggering event records when the
+/// enclosing trigger binds one (`Whenever a player casts ..., each other
+/// player draws a card`), otherwise every player but the ability controller.
+/// Returns the population and whether it excludes the controller. When the
+/// event's player is the controller (`Whenever you ...`) both readings name
+/// the same players.
+pub(in crate::oracle::canonical) fn each_other_player_population(
+    cursor: &OracleTokenCursor<'_>,
+) -> (PlayerSetReferenceNode, bool) {
+    if super::installed_binding_environment(cursor)
+        .frame
+        .event_player
+    {
+        (PlayerSetReferenceNode::PlayersOtherThanEventPlayer, false)
+    } else {
+        (PlayerSetReferenceNode::EachPlayer, true)
+    }
 }
 
 /// The width of a partitive player population at the cursor: `each of your

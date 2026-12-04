@@ -25,7 +25,7 @@
             "ruleAssertions": [
               {
                 "pointer": "/declaration/decisions/0/id",
-                "equals": "additionalCostChosenAmount"
+                "equals": "costChosenAmount"
               },
               {
                 "pointer": "/declaration/decisions/0/kind",
@@ -52,7 +52,7 @@
                   "kind": "exactly",
                   "value": {
                     "kind": "decisionResult",
-                    "decisionId": "additionalCostChosenAmount"
+                    "decisionId": "costChosenAmount"
                   }
                 }
               },
@@ -97,7 +97,7 @@
                     },
                     "right": {
                       "kind": "decisionResult",
-                      "decisionId": "additionalCostChosenAmount"
+                      "decisionId": "costChosenAmount"
                     }
                   }
                 }
@@ -220,10 +220,10 @@
                 "equals": "tap"
               },
               {
-                "pointer": "/declaration/costReductions/0/amount/left",
+                "pointer": "/declaration/costReductions/0/amount",
                 "equals": {
-                  "kind": "integer",
-                  "value": 1
+                  "kind": "decisionResult",
+                  "decisionId": "costChosenAmount"
                 }
               }
             ]
@@ -517,7 +517,7 @@
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "state": "additional-cost.reduction.noun"
+            "state": "query.zone.relation"
           }
         ]
       }
@@ -538,7 +538,7 @@
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "state": "additional-cost.reduction.antecedent"
+            "state": "query.zone.relation"
           }
         ]
       }

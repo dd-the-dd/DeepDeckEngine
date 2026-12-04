@@ -1,3 +1,4 @@
+use super::super::{CastingReductionSubject, NumericExpression, NumericQuantity};
 use super::*;
 use crate::oracle::syntax::recognize_entities;
 
@@ -138,42 +139,41 @@ fn variable_and_random_payments_are_typed() {
     ));
 }
 
-/// The reduction restates the frame's own variable payment: its noun and
-/// participle must name the paid objects and the action.
+/// The reduction is the shared casting-reduction reader's; its `this way`
+/// count restates the frame's payer-chosen number (`costChosenAmount`).
 #[test]
 fn payment_scaled_reduction_restates_its_payment() {
+    let chosen = || NumericExpression::Quantity(Box::new(NumericQuantity::CostChosenAmount));
     let parsed = frame(
         "As an additional cost to cast this spell, you may exile any number of black cards from your hand. This spell costs {2} less to cast for each card exiled this way.",
     )
     .expect("a scaled reduction");
+    let reduction = parsed.reduction.expect("the reduction");
+    assert!(matches!(
+        reduction.subject,
+        CastingReductionSubject::CurrentSpell
+    ));
     assert_eq!(
-        parsed.reduction,
-        Some(PaymentScaledReductionNode {
-            generic_per_object: 2
-        })
+        reduction.amount,
+        NumericExpression::multiply(NumericExpression::from(2_i64), chosen())
     );
     let parsed = frame(
         "As an additional cost to cast this spell, you may sacrifice any number of creatures. This spell costs {1} less to cast for each creature sacrificed this way.",
     )
     .expect("a creature-type noun");
-    assert_eq!(
-        parsed.reduction,
-        Some(PaymentScaledReductionNode {
-            generic_per_object: 1
-        })
-    );
+    assert_eq!(parsed.reduction.expect("the reduction").amount, chosen());
     for (text, state) in [
         (
             "As an additional cost to cast this spell, you may exile any number of black cards from your hand. This spell costs {2} less to cast for each card discarded this way.",
-            "additional-cost.reduction.participle",
+            "query.zone.relation",
         ),
         (
             "As an additional cost to cast this spell, you may sacrifice any number of creatures. This spell costs {2} less to cast for each artifact sacrificed this way.",
-            "additional-cost.reduction.noun",
+            "query.zone.relation",
         ),
         (
             "As an additional cost to cast this spell, discard a card. This spell costs {2} less to cast for each card discarded this way.",
-            "additional-cost.reduction.antecedent",
+            "query.zone.relation",
         ),
     ] {
         let failure = frame(text).expect_err(text);

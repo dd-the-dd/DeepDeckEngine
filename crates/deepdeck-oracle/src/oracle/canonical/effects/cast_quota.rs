@@ -63,7 +63,8 @@ fn lower_cast_quota(
         PlayerSetReferenceNode::EachPlayer => json!({"kind":"eachPlayer"}),
         PlayerSetReferenceNode::OpponentsOfAbilityController
         | PlayerSetReferenceNode::OpponentsOtherThanEventPlayer
-        | PlayerSetReferenceNode::OpponentsOfEventPlayer => {
+        | PlayerSetReferenceNode::OpponentsOfEventPlayer
+        | PlayerSetReferenceNode::PlayersOtherThanEventPlayer => {
             return Err(cursor
                 .fail("each player; the runtime quota currently ignores narrower player scopes"));
         }

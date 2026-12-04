@@ -679,7 +679,8 @@ fn distribute_over_player_set(
         }
         super::PlayerSetReferenceNode::EachPlayer => None,
         super::PlayerSetReferenceNode::OpponentsOtherThanEventPlayer
-        | super::PlayerSetReferenceNode::OpponentsOfEventPlayer => return None,
+        | super::PlayerSetReferenceNode::OpponentsOfEventPlayer
+        | super::PlayerSetReferenceNode::PlayersOtherThanEventPlayer => return None,
     };
     Some(DamageRecipientNode::EachPermanent(collection))
 }

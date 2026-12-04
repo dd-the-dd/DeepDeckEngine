@@ -466,6 +466,355 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-march-of-otherworldly-light-reduction-reads-shared-casting-reduction",
+      "request": {
+        "cardName": "March of Otherworldly Light",
+        "typeLine": "Instant",
+        "manaCost": "{X}{W}",
+        "oracleText": "As an additional cost to cast this spell, you may exile any number of white cards from your hand. This spell costs {2} less to cast for each card exiled this way.\nExile target artifact, creature, or enchantment with mana value X or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/costReductions/0/amount",
+                "equals": {
+                  "kind": "multiply",
+                  "left": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "right": {
+                    "kind": "decisionResult",
+                    "decisionId": "costChosenAmount"
+                  }
+                }
+              },
+              {
+                "pointer": "/declaration/decisions/0/id",
+                "equals": "costChosenAmount"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-colored-reduction-restates-chosen-payment",
+      "request": {
+        "cardName": "Black Reduction Probe",
+        "typeLine": "Instant",
+        "manaCost": "{4}{B}{B}",
+        "oracleText": "As an additional cost to cast this spell, you may exile any number of black cards from your hand. This spell costs {B} less to cast for each card exiled this way.\nDraw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/costReductions/0/coloredMana/symbols",
+                "equals": [
+                  "B"
+                ]
+              },
+              {
+                "pointer": "/declaration/costReductions/0/coloredMana/times",
+                "equals": {
+                  "kind": "decisionResult",
+                  "decisionId": "costChosenAmount"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reduction-restates-announced-x-payment",
+      "request": {
+        "cardName": "Skeletal Reduction Probe",
+        "typeLine": "Instant",
+        "manaCost": "{X}{B}",
+        "oracleText": "As an additional cost to cast this spell, exile X cards from your graveyard. This spell costs {1} less to cast for each card exiled this way.\nYou draw X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "query.zone.relation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reduction-restates-another-verb",
+      "request": {
+        "cardName": "Verb Mismatch Probe",
+        "typeLine": "Instant",
+        "manaCost": "{4}{B}",
+        "oracleText": "As an additional cost to cast this spell, you may exile any number of black cards from your hand. This spell costs {2} less to cast for each card discarded this way.\nDraw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "query.zone.relation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sweep-away-declined-optional-instead-returns-to-hand",
+      "request": {
+        "cardName": "Sweep Away",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Return target creature to its owner's hand. If that creature is attacking, you may put it on top of its owner's library instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/then/0/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/0/then/0/onDeclined",
+                "equals": [
+                  {
+                    "kind": "returnToOwnersHand",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-ether-well-declined-optional-instead-puts-on-top",
+      "request": {
+        "cardName": "Ether Well",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}",
+        "oracleText": "Put target creature on top of its owner's library. If that creature is red, you may put it on the bottom of its owner's library instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/then/0/onDeclined/0/position",
+                "equals": "top"
+              },
+              {
+                "pointer": "/effects/0/else/0/position",
+                "equals": "top"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-mandatory-instead-has-no-declined-outcome",
+      "request": {
+        "cardName": "Mandatory Instead Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Return target creature to its owner's hand. If that creature is attacking, put it on top of its owner's library instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/then/0/onDeclined",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-zenith-chronicler-each-other-player-excludes-the-caster",
+      "request": {
+        "cardName": "Zenith Chronicler",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{4}{U}",
+        "oracleText": "Whenever a player casts their first multicolored spell each turn, each other player draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/players",
+                "equals": {
+                  "kind": "playersExcept",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-hive-mind-performer-population-excludes-the-caster",
+      "request": {
+        "cardName": "Hive Mind",
+        "typeLine": "Enchantment",
+        "manaCost": "{5}{U}",
+        "oracleText": "Whenever a player casts an instant or sorcery spell, each other player copies that spell. Each of those players may choose new targets for their copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/players",
+                "equals": {
+                  "kind": "playersExcept",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-own-cast-trigger-each-other-player-loses-life",
+      "request": {
+        "cardName": "Other Player Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever you cast a spell, each other player loses 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/player",
+                "equals": {
+                  "kind": "playersExcept",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-each-other-player-without-event-player-excludes-controller",
+      "request": {
+        "cardName": "Other Player Sorcery",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Each other player loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/player",
+                "equals": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

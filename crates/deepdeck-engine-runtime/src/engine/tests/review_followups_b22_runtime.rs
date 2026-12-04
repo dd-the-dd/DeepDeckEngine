@@ -254,3 +254,140 @@ fn separate_damage_instructions_are_separate_events_for_the_player() {
     assert_eq!(trigger_amounts(&engine, "dealt-observer"), vec![3, 3]);
     assert_eq!(trigger_amounts(&engine, "source-observer").len(), 6);
 }
+
+/// Accepts every resolution choice (the last option performs it).
+struct AcceptEverything;
+
+impl DecisionProvider for AcceptEverything {
+    fn choose(
+        &mut self,
+        _state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        request
+            .options
+            .len()
+            .checked_sub(1)
+            .ok_or_else(|| EngineError::new("review follow-up decision has no option"))
+    }
+}
+
+const ETHER_WELL: &str = "Put target creature on top of its owner's library. If that creature is red, you may put it on the bottom of its owner's library instead.";
+
+/// Resolves Ether Well on player 1's creature costing `mana_cost`; returns
+/// the creature's index in its owner's library.
+fn resolve_ether_well<P: DecisionProvider>(mana_cost: &str, provider: &mut P) -> usize {
+    let spell = parsed_rules("Instant", ETHER_WELL).remove(0);
+    let mut engine = test_engine(2);
+    let mut creature = test_definition("their-creature", "Creature \u{2014} Goblin");
+    creature.mana_cost = mana_cost.to_string();
+    engine.state.players[1]
+        .battlefield
+        .push(test_instance("their-creature", creature, "player-1"));
+    let stack_object = StackObject {
+        id: "stack:ether-well".to_string(),
+        controller: "player-0".to_string(),
+        card: test_instance(
+            "ether-well",
+            test_definition("ether-well", "Instant"),
+            "player-0",
+        ),
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: None,
+        ability_rule: None,
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::from([(
+            "targetPermanent".to_string(),
+            TargetRef::Permanent {
+                instance_id: "their-creature".to_string(),
+            },
+        )]),
+    };
+    execute_effects_at_resolution_start(
+        &mut engine,
+        &spell["effects"],
+        &stack_object,
+        &mut BTreeMap::new(),
+        &mut BTreeMap::new(),
+        provider,
+    )
+    .expect("Ether Well resolves");
+    assert!(engine.permanent_position("their-creature").is_none());
+    engine.state.players[1]
+        .library
+        .iter()
+        .position(|card| card.instance_id == "their-creature")
+        .expect("the creature is in its owner's library")
+}
+
+/// `If COND, you may X instead.`: declining X performs the replaced
+/// instruction (CR 608.2c); a creature that fails COND takes the same path.
+#[test]
+fn a_declined_optional_instead_performs_the_replaced_instruction() {
+    let top = resolve_ether_well("{G}", &mut AcceptEverything);
+    let declined = resolve_ether_well("{R}", &mut DeclineEverything);
+    let accepted = resolve_ether_well("{R}", &mut AcceptEverything);
+    assert_eq!(declined, top, "declining puts the red creature on top");
+    assert_ne!(accepted, top, "accepting puts it on the bottom instead");
+}
+
+/// Zenith Chronicler: `each other player` is every player but the one who
+/// cast the spell, not every player but the ability's controller.
+#[test]
+fn each_other_player_excludes_the_triggering_player() {
+    let rule = parsed_rules(
+        "Creature \u{2014} Human Wizard",
+        "Whenever a player casts their first multicolored spell each turn, each other player draws a card.",
+    )
+    .remove(0);
+    let mut engine = test_engine(3);
+    let mut definition = test_definition("chronicler", "Creature \u{2014} Human Wizard");
+    definition.rules = vec![rule.clone()];
+    let chronicler = test_instance("chronicler", definition, "player-0");
+    engine.state.players[0].battlefield.push(chronicler.clone());
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let hands = |engine: &GameEngine| {
+        engine
+            .state
+            .players
+            .iter()
+            .map(|player| player.hand.len())
+            .collect::<Vec<_>>()
+    };
+    let before = hands(&engine);
+    engine.put_triggered_ability_on_stack_with_decisions(
+        &chronicler,
+        rule,
+        BTreeMap::from([(
+            "triggeringPlayerId".to_string(),
+            Value::String("player-1".to_string()),
+        )]),
+    );
+    while !engine.state.stack.is_empty() {
+        engine
+            .resolve_top_stack(&mut EmeritusDecisionProvider)
+            .expect("the trigger resolves");
+    }
+    let after = hands(&engine);
+    assert_eq!(after[0], before[0] + 1, "the controller draws");
+    assert_eq!(after[1], before[1], "the caster does not draw");
+    assert_eq!(after[2], before[2] + 1, "the other opponent draws");
+}
+
+/// A colored reduction restating the payer-chosen number of an additional
+/// cost is an executable casting declaration (CR 118.7b-c, 601.2f).
+#[test]
+fn a_colored_reduction_scaled_by_the_chosen_payment_is_executable() {
+    let rule = parsed_rules(
+        "Instant",
+        "As an additional cost to cast this spell, you may exile any number of black cards from your hand. This spell costs {B} less to cast for each card exiled this way.\nDraw two cards.",
+    )
+    .remove(0);
+    assert_eq!(
+        rule["declaration"]["costReductions"][0]["coloredMana"]["times"],
+        json!({"kind": "decisionResult", "decisionId": "costChosenAmount"})
+    );
+}
