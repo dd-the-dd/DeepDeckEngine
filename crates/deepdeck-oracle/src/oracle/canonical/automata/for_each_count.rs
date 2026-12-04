@@ -1099,7 +1099,7 @@ pub(in crate::oracle::canonical) fn greatest_property_among_starts(
 }
 
 /// The aggregate function a superlative names.
-fn extremum_function(raw: &str) -> Option<AggregateFunction> {
+pub(in crate::oracle::canonical) fn extremum_function(raw: &str) -> Option<AggregateFunction> {
     match raw.to_ascii_lowercase().as_str() {
         "greatest" | "highest" => Some(AggregateFunction::Greatest),
         "least" | "lowest" => Some(AggregateFunction::Least),
@@ -1271,7 +1271,7 @@ pub(in crate::oracle::canonical) fn recognize_aggregate_objects(
 /// One operand of an aggregated set: the cards of one zone, else a
 /// battlefield collection (any player relation, `other`, `on the
 /// battlefield`). A predicate that needs a declaration is refused.
-fn recognize_aggregate_operand(
+pub(in crate::oracle::canonical) fn recognize_aggregate_operand(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<AggregateObjects> {
     cursor.enter("numeric.aggregate.operand");

@@ -574,8 +574,9 @@ pub(in crate::oracle::canonical) enum CastFact {
         amount: ManaSpentAmount,
         negated: bool,
     },
-    /// The source was cast; from `zone` when present. `negated` reads
-    /// `anywhere other than ZONE`.
+    /// The source was cast; from `zone` when present. `negated` is the
+    /// negated record: `anywhere other than ZONE`, `wasn't cast`, `you
+    /// didn't cast it [from ZONE]` (CR 601.2a).
     Cast {
         zone: Option<SourceCastZone>,
         negated: bool,

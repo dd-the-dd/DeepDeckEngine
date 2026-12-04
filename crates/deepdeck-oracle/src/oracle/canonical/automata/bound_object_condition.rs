@@ -4,8 +4,9 @@ use super::{
     TargetBinding, card_color_from_oracle_word, recognize_numeric_atom,
 };
 use super::{
-    ConditionAtom, ConditionObjectReference, ConditionZone, ObjectZoneConditionNode,
-    object_zones_at, recognize_source_reference, source_reference_starts_at,
+    ConditionAtom, ConditionObjectReference, ConditionZone, ObjectStatus, ObjectZoneConditionNode,
+    ReferencedObjectConditionNode, object_zones_at, recognize_source_reference,
+    source_reference_starts_at,
 };
 use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 
@@ -237,6 +238,24 @@ impl SourceZoneOfFunction {
                 zones,
                 negated: false,
             }) if *object == ConditionObjectReference::SOURCE => Self::from_zones(zones),
+            ConditionAtom::ObjectSatisfies(ReferencedObjectConditionNode { object, predicate })
+                if *object == ConditionObjectReference::SOURCE =>
+            {
+                Self::of_source_predicate(predicate)
+            }
+            _ => None,
+        }
+    }
+
+    /// The zone of function a status of the source that only a card in one
+    /// zone has declares: `suspended` (CR 702.62b) is a card in exile with
+    /// suspend and a time counter, so `if this card is suspended` declares
+    /// exile. A negated or composed predicate declares none.
+    pub(in crate::oracle::canonical) fn of_source_predicate(
+        predicate: &ObjectPredicate,
+    ) -> Option<Self> {
+        match predicate {
+            ObjectPredicate::Status(ObjectStatus::Suspended) => Some(Self::Exile),
             _ => None,
         }
     }
