@@ -413,6 +413,28 @@
           }
         ]
       }
+    },
+    {
+      "id": "near-miss-the-copies-over-a-twice-copy-and-a-single-copy",
+      "request": {
+        "cardName": "Banish Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "When you cast this spell, copy it twice if you control an artifact, then copy it if you control a creature. You may choose new targets for the copies.\nTarget creature gets +2/+0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.copy-stack-object.new-targets.copies"
+          }
+        ]
+      }
     }
   ]
 }

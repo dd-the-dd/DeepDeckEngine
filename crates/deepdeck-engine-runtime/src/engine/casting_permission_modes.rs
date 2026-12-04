@@ -351,10 +351,12 @@ impl GameEngine {
                             == Some(source.instance_id.as_str())
                         && link["cardInstanceId"].as_str() == Some(card.instance_id.as_str())
                 }))
+            // "During your turn": the window belongs to the source's
+            // controller, whichever population the permission is offered to.
             && (!modifier["duringControllerTurnOnly"]
                 .as_bool()
                 .unwrap_or(false)
-                || self.state.players[self.state.active_player].id == player_id)
+                || self.state.players[self.state.active_player].id == source.controller)
             && (!modifier["onceEachTurn"].as_bool().unwrap_or(false)
                 || !self.state.events.iter().any(|event| {
                     event.turn_number == self.state.turn_number
