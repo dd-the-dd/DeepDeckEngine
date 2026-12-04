@@ -29,6 +29,11 @@ pub struct GameEngine {
     /// that were in graveyards before it began (CR 603.10a look-back). A card
     /// put there by the same event is not yet an observer of that event.
     pub(in crate::engine) graveyard_observer_frame: Option<BTreeSet<String>>,
+    /// While one effect puts several cards onto the battlefield at once, the
+    /// cards of that batch that have not entered yet. An entry choice of one
+    /// of them (Amplify, CR 702.38a; Devour, CR 702.82a) never offers
+    /// another object entering at the same time (CR 614.12).
+    pub(in crate::engine) simultaneous_entry_frame: BTreeSet<String>,
     /// Card definitions the game state does not carry (named tokens,
     /// conjured cards, related tokens, outside-game dungeons).
     pub(in crate::engine) card_source: Arc<dyn CardDefinitionSource>,
@@ -263,6 +268,7 @@ impl GameEngine {
             event_batches: event_batch::EventBatchState::default(),
             departure_characteristics: BTreeMap::new(),
             graveyard_observer_frame: None,
+            simultaneous_entry_frame: BTreeSet::new(),
             card_source: definition_source::process_card_source().clone(),
         };
         engine.setup_command_zone_variants(&setup.players);
@@ -308,6 +314,7 @@ impl GameEngine {
             event_batches: event_batch::EventBatchState::default(),
             departure_characteristics: BTreeMap::new(),
             graveyard_observer_frame: None,
+            simultaneous_entry_frame: BTreeSet::new(),
             card_source: definition_source::process_card_source().clone(),
         };
 

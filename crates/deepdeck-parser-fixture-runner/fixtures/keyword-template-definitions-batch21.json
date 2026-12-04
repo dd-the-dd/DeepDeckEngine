@@ -175,6 +175,10 @@
           {
             "pointer": "",
             "contains": "\"kind\":\"sharesCharacteristic\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"excludesSimultaneouslyEntering\":true"
           }
         ]
       }

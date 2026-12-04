@@ -26,6 +26,24 @@ impl DecisionProvider for LastOption {
     }
 }
 
+/// Puts every selected card onto the battlefield (resolution selections
+/// are offered from the fewest objects up), then reveals as many cards as
+/// an entry choice offers (its selections run from the most objects down).
+struct DeployAllRevealMost;
+impl DecisionProvider for DeployAllRevealMost {
+    fn choose(
+        &mut self,
+        _: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        Ok(if request.kind == DecisionKind::ReplacementChoice {
+            0
+        } else {
+            request.options.len().saturating_sub(1)
+        })
+    }
+}
+
 fn compiled_rules(name: &str, type_line: &str, oracle: &str) -> Vec<Value> {
     let parsed = parse_oracle_card(OracleCardParseRequest {
         card_name: name.to_string(),
@@ -160,6 +178,100 @@ fn amplify_reveals_hand_cards_that_share_a_creature_type_and_keeps_them() {
     assert!(engine.state.events.iter().any(|event| {
         event.kind == "cardsRevealed" && event.detail["cardIds"] == json!(["revealed-beast"])
     }));
+}
+
+#[test]
+fn amplify_never_reveals_a_card_entering_at_the_same_time() {
+    // CR 702.38a: both Beasts are put onto the battlefield by one effect;
+    // the second is still held in hand while the first one's entry choice
+    // is made, but it is entering at the same time and is no candidate.
+    let mut engine = test_engine(2);
+    let amplifier = compiled_card(
+        "amplifier",
+        "Creature - Beast",
+        "Amplify 2 (As this creature enters, put two +1/+1 counters on it for each Beast card you reveal in your hand.)",
+    );
+    // Only the two Beasts are in hand: one selection puts both onto the
+    // battlefield.
+    engine.state.players[0].hand.clear();
+    engine.state.players[0].hand.push(amplifier);
+    engine.state.players[0].hand.push(test_instance(
+        "entering-beast",
+        test_definition("entering-beast", "Creature - Beast"),
+        "player-0",
+    ));
+    let executor = test_instance(
+        "executor",
+        test_definition("executor", "Sorcery"),
+        "player-0",
+    );
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let effect = json!({
+        "kind": "putCardsFromHandOntoBattlefield",
+        "player": { "kind": "abilityController" },
+        "where": { "kind": "cardTypeContains", "value": "Creature" },
+    });
+    let stack_object = StackObject {
+        id: "stack:executor".to_string(),
+        controller: "player-0".to_string(),
+        card: executor,
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: Some("spellAbility".to_string()),
+        ability_rule: None,
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::new(),
+    };
+    engine
+        .execute_effect(
+            &effect,
+            None,
+            &stack_object,
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+            &mut DeployAllRevealMost,
+        )
+        .expect("the hand deployment resolves");
+    let battlefield = &engine.state.players[0].battlefield;
+    let amplifier = battlefield
+        .iter()
+        .find(|permanent| permanent.instance_id == "amplifier")
+        .expect("the amplifier entered");
+    assert!(
+        battlefield
+            .iter()
+            .any(|permanent| permanent.instance_id == "entering-beast")
+    );
+    assert_eq!(amplifier.counters.get("+1/+1").copied().unwrap_or(0), 0);
+    assert!(
+        !engine
+            .state
+            .events
+            .iter()
+            .any(|event| event.kind == "cardsRevealed")
+    );
+    assert!(engine.simultaneous_entry_frame.is_empty());
+}
+
+#[test]
+fn devour_can_sacrifice_a_creature_its_controller_gained_from_an_opponent() {
+    let mut engine = test_engine(2);
+    let mut stolen_definition = test_definition("stolen", "Creature - Goblin");
+    stolen_definition.power = Some("1".to_string());
+    let mut stolen = test_instance("stolen", stolen_definition, "player-1");
+    stolen.controller = "player-0".to_string();
+    engine.state.players[1].battlefield.push(stolen);
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let mut devourer = compiled_card("devourer", "Creature - Wurm", DEVOUR_1);
+    engine
+        .apply_enter_replacements_allowing_replaced_entry(&mut devourer, &mut FirstOption)
+        .expect("the counted entry applies");
+    assert_eq!(devourer.counters.get("+1/+1"), Some(&1));
+    assert!(engine.permanent_position("stolen").is_none());
 }
 
 #[test]

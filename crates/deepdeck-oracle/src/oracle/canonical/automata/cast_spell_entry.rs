@@ -10,8 +10,9 @@
 //! the sentence parent owns a postposed `, where X is` definition.
 //!
 //! ```text
-//! CastSpellEntry := Subject "enters" "with" Quantity "additional"
-//!                   CounterName ("counter" | "counters") "on" "it" [ForEach]
+//! CastSpellEntry := Subject "enters" EntryCounters   (shared, one counter kind)
+//! EntryCounters  := "with" Quantity ["additional"] CounterName
+//!                   ("counter" | "counters") "on" "it" [ForEach]
 //! Subject        := "it" | "that" Nominal     (the cast spell's predicate implies Nominal)
 //! ```
 //!
@@ -81,30 +82,13 @@ pub(in crate::oracle::canonical) fn recognize_cast_spell_entry_counters(
         .ok_or_else(|| cursor.fail("the permanent the cast spell becomes"))?;
     cursor.advance_to(cursor.position() + width)?;
     cursor.enter("effect.cast-spell-entry.verb");
-    cursor.consume_phrase(&["enters", "with"])?;
-    cursor.enter("effect.cast-spell-entry.quantity");
-    let atom = recognize_numeric_atom(cursor)?;
-    cursor.require(
-        !matches!(atom, NumericAtom::Integer(value) if value <= 0),
-        "a positive counter quantity",
-    )?;
-    let singular = matches!(atom, NumericAtom::Integer(1));
-    cursor.consume("additional")?;
+    cursor.consume("enters")?;
+    // The shared entering-counter reader (`entry_frame.rs`): an optional
+    // `additional`, the counter kind, `on it` and a trailing `for each`.
+    let counters = recognize_scaled_entry_counters(cursor)?;
     cursor.enter("effect.cast-spell-entry.counter");
-    let counter = recognize_counter_name(cursor)?;
-    cursor.consume(if singular { "counter" } else { "counters" })?;
-    cursor.consume_phrase(&["on", "it"])?;
-    let base = NumericExpression::Atom(atom);
-    let count = if for_each_count_starts(cursor) {
-        cursor.enter("effect.cast-spell-entry.for-each");
-        let counted = recognize_for_each_count(cursor)?;
-        cursor.require_value(
-            scale_by_for_each_count(&base, counted),
-            "a literal counter quantity multiplied by `for each`",
-        )?
-    } else {
-        base
-    };
+    let [EntryCounterNode { counter, count }] = <[EntryCounterNode; 1]>::try_from(counters)
+        .map_err(|_| cursor.fail("one counter kind the cast spell's permanent enters with"))?;
     cursor.enter("effect.cast-spell-entry.complete");
     Ok(CastSpellEntryCountersNode { counter, count })
 }

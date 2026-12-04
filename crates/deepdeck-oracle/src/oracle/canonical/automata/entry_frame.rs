@@ -333,6 +333,19 @@ fn recognize_entry_grants(
 /// `... for each COUNTABLE` after the counters (`enters with a +1/+1 counter
 /// on it for each time it was kicked`): the shared `for each` multiplier of
 /// the one counter kind the permanent enters with.
+/// `with COUNT [additional] KIND counter(s) on it [for each ...]`: the one
+/// reader of the counters a permanent enters with, shared by the entry
+/// frames and by the permanent a cast spell becomes (`cast_spell_entry.rs`).
+pub(in crate::oracle::canonical) fn recognize_scaled_entry_counters(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Vec<EntryCounterNode>> {
+    let mut counters = recognize_entry_counters(cursor)?;
+    if for_each_count_starts(cursor) {
+        scale_entry_counters(cursor, &mut counters)?;
+    }
+    Ok(counters)
+}
+
 fn scale_entry_counters(
     cursor: &mut OracleTokenCursor<'_>,
     counters: &mut [EntryCounterNode],
@@ -616,10 +629,7 @@ fn recognize_entering_state(
         state.tapped = true;
     }
     if word_at(cursor, 0, "with") && !entry_keyword_at(cursor, 1) {
-        state.counters = recognize_entry_counters(cursor)?;
-        if for_each_count_starts(cursor) {
-            scale_entry_counters(cursor, &mut state.counters)?;
-        }
+        state.counters = recognize_scaled_entry_counters(cursor)?;
     }
     // `[and] with haste`: the keyword abilities it enters with (CR 614.1c).
     let keyword_offset = usize::from(!state.counters.is_empty() && word_at(cursor, 0, "and"));

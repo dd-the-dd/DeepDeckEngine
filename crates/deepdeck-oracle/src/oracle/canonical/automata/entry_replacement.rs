@@ -229,10 +229,9 @@ pub(in crate::oracle::canonical) struct EntryCountedActionNode {
     /// The predicate of the chosen objects, in their zone.
     pub objects: ObjectPredicate,
     /// `You can't reveal this card or any other cards that are entering the
-    /// battlefield at the same time as this card.` (CR 702.38a): the cards
-    /// being put onto the battlefield are no longer in the hand the
-    /// candidates are chosen from, so the restriction names the domain the
-    /// runtime already reads; it is kept so the rule states it.
+    /// battlefield at the same time as this card.` (CR 702.38a): lowered as
+    /// the decision's `excludesSimultaneouslyEntering`; the runtime removes
+    /// the whole simultaneously entering batch from the candidates.
     pub excludes_entering_cards: bool,
 }
 

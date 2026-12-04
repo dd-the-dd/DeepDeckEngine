@@ -181,58 +181,72 @@ impl GameEngine {
                     "Choose any number of cards to put onto the battlefield.",
                 )?;
                 let entry_policy = self.capture_zone_entry_policy();
-                let mut entering_cards = Vec::new();
-                for instance_id in selected {
-                    if entry_policy
-                        .admission_for_id(self, &instance_id, "hand")
-                        .is_prohibited()
-                    {
-                        continue;
-                    }
-                    let player_index = self.player_index(&player_id)?;
-                    let constraint = ("hand".to_string(), player_index);
-                    let Some(source) =
-                        self.prepare_card_movement_source(&instance_id, Some(&constraint))?
-                    else {
-                        continue;
-                    };
-                    let replacement = {
-                        let card =
-                            self.card_outside_battlefield(&instance_id).ok_or_else(|| {
-                                EngineError::new("selected hand entry source disappeared")
-                            })?;
-                        entry_policy.destination_replacement(&card.definition)
-                    };
-                    let mut card = self.take_prepared_movement_card(source)?;
-                    if replacement.as_deref() == Some("exile") {
+                // The selected cards enter at the same time: none of them is
+                // a candidate of another's entry choice (CR 614.12, 702.38a).
+                let enclosing_frame = std::mem::replace(
+                    &mut self.simultaneous_entry_frame,
+                    selected.iter().cloned().collect(),
+                );
+                let deploy = |engine: &mut Self| -> Result<Vec<_>, EngineError> {
+                    let mut entering_cards = Vec::new();
+                    for instance_id in selected {
+                        if entry_policy
+                            .admission_for_id(engine, &instance_id, "hand")
+                            .is_prohibited()
+                        {
+                            continue;
+                        }
+                        let player_index = engine.player_index(&player_id)?;
+                        let constraint = ("hand".to_string(), player_index);
+                        let Some(source) =
+                            engine.prepare_card_movement_source(&instance_id, Some(&constraint))?
+                        else {
+                            continue;
+                        };
+                        let replacement = {
+                            let card =
+                                engine
+                                    .card_outside_battlefield(&instance_id)
+                                    .ok_or_else(|| {
+                                        EngineError::new("selected hand entry source disappeared")
+                                    })?;
+                            entry_policy.destination_replacement(&card.definition)
+                        };
+                        let mut card = engine.take_prepared_movement_card(source)?;
+                        if replacement.as_deref() == Some("exile") {
+                            reset_owned_movement_card(&mut card)?;
+                            card.controller = card.owner.clone();
+                            let owner_index = engine.player_index(&card.owner)?;
+                            engine.commit_movement_identity(
+                                &mut card,
+                                &ObjectZone::Exile,
+                                ObjectTransitionReason::Move,
+                            )?;
+                            engine.state.players[owner_index].exile.push(card.card);
+                            continue;
+                        }
                         reset_owned_movement_card(&mut card)?;
-                        card.controller = card.owner.clone();
-                        let owner_index = self.player_index(&card.owner)?;
-                        self.commit_movement_identity(
+                        card.flags.insert("enteredFrom:hand".to_string(), true);
+                        card.controller = player_id.clone();
+                        card.summoning_sick = true;
+                        let Some(mut card) =
+                            engine.apply_enter_replacements_to_moving_card(card, provider)?
+                        else {
+                            // Its owner's graveyard replaced the entry.
+                            continue;
+                        };
+                        engine.commit_movement_identity(
                             &mut card,
-                            &ObjectZone::Exile,
+                            &ObjectZone::Battlefield,
                             ObjectTransitionReason::Move,
                         )?;
-                        self.state.players[owner_index].exile.push(card.card);
-                        continue;
+                        entering_cards.push(card.card);
                     }
-                    reset_owned_movement_card(&mut card)?;
-                    card.flags.insert("enteredFrom:hand".to_string(), true);
-                    card.controller = player_id.clone();
-                    card.summoning_sick = true;
-                    let Some(mut card) =
-                        self.apply_enter_replacements_to_moving_card(card, provider)?
-                    else {
-                        // Its owner's graveyard replaced the entry.
-                        continue;
-                    };
-                    self.commit_movement_identity(
-                        &mut card,
-                        &ObjectZone::Battlefield,
-                        ObjectTransitionReason::Move,
-                    )?;
-                    entering_cards.push(card.card);
-                }
+                    Ok(entering_cards)
+                };
+                let deployed = deploy(self);
+                self.simultaneous_entry_frame = enclosing_frame;
+                let entering_cards = deployed?;
                 let trigger_sources = entering_cards.clone();
                 let player_index = self.player_index(&player_id)?;
                 self.state.players[player_index]

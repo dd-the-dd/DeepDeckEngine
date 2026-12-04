@@ -39,8 +39,8 @@ use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     CombatRequirementNode, EffectDurationNode, EffectRecognitionContext, GrantedKeyword,
-    LocalEffectNode, PermanentActionAttempt, PermanentEffectReference, PermanentKeywordAction,
-    PermanentKeywordActionNode, PermanentOperandNode, SubjectVerbAgreement,
+    LocalEffectNode, LocalObjectReference, PermanentActionAttempt, PermanentEffectReference,
+    PermanentKeywordAction, PermanentKeywordActionNode, PermanentOperandNode, SubjectVerbAgreement,
     TemporaryKeywordGrantNode, VerbAgreement, VerbForm, VerbLemma, lookup_verb,
     permanent_operand_is_plural, recognize_contextual_permanent_operand,
     recognize_trailing_or_supplied_duration,
@@ -563,12 +563,42 @@ pub(in crate::oracle::canonical) fn try_recognize_coordinated_object_subjects(
     else {
         return Ok(None);
     };
+    let second_end_position = second_end.position();
     let mut predicate_start = second_end;
     if word_at(&predicate_start, 0, "each") || word_at(&predicate_start, 0, "both") {
         let _ = predicate_start.advance_to(predicate_start.position() + 1);
     }
     if !coordinated_predicate_starts(&predicate_start) {
         return Ok(None);
+    }
+    // `other` and `it` in the second subject name the first one (CR
+    // 608.2c), which the shared operand reader resolves only when the first
+    // subject is the source: there `other` excludes it and `it` reads it.
+    // Another first subject (`enchanted creature and other creatures that
+    // share a creature type with it`) has no such binding yet.
+    let first_is_source = matches!(
+        &first,
+        PermanentOperandNode::Reference(LocalObjectReference::SourceSelf)
+            | PermanentOperandNode::BoundReference(PermanentEffectReference::Source(
+                LocalObjectReference::SourceSelf
+            ))
+    );
+    if !first_is_source {
+        let mut second_start = first_end.clone();
+        second_start.advance_to(second_start.position() + 1)?;
+        let width = second_end_position - second_start.position();
+        if (0..width).any(|offset| {
+            second_start.peek_ahead(offset).is_some_and(|raw| {
+                ["other", "another", "it", "its", "it's"]
+                    .iter()
+                    .any(|word| raw.eq_ignore_ascii_case(word))
+            })
+        }) {
+            second_start.enter("object-rule.coordinated-subjects.relative-second");
+            return Err(second_start.fail(
+                "a second coordinated subject relative to a first subject other than the source (`other` / `it` naming that subject, CR 608.2c; unsupported)",
+            ));
+        }
     }
     // The subjects and a plural predicate this frame reads own the clause.
     for member in [&first, &second] {

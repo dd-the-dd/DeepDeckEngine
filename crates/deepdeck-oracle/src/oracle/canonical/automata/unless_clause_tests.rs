@@ -282,9 +282,10 @@ fn the_guarded_clause_names_the_payer_it_acts_on() {
 #[test]
 fn alternative_payments_are_whole_payments_of_the_same_payer() {
     for (text, alternatives) in [
-        // Torment of Venom: two written verbs.
+        // Torment of Venom without its `another` (refused below): two
+        // written verbs.
         (
-            "Put three -1/-1 counters on target creature. Its controller loses 3 life unless they sacrifice another nonland permanent of their choice or discard a card.",
+            "Put three -1/-1 counters on target creature. Its controller loses 3 life unless they sacrifice a nonland permanent of their choice or discard a card.",
             1,
         ),
         // Erosion's payment on a declared target (unprinted combination):
@@ -336,6 +337,12 @@ fn unproved_payers_and_alternatives_stay_explicit_failures() {
         (
             "sacrifice this creature unless you discard a card or draw a card.",
             "sequence.unless.payment-action",
+        ),
+        // Torment of Venom: `another` names the target creature, not the
+        // source the cost lowering would exclude (CR 608.2c).
+        (
+            "Put three -1/-1 counters on target creature. Its controller loses 3 life unless they sacrifice another nonland permanent of their choice or discard a card.",
+            "sequence.unless.payment-other-antecedent",
         ),
     ] {
         let failure = sequence(text).unwrap_err();
