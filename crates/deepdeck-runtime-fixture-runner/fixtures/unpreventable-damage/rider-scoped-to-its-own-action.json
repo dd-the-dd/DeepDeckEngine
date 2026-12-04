@@ -2,34 +2,10 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "unpreventable-damage/rider-scoped-to-its-own-action",
   "seed": 23102,
-  "rule": {
-    "kind": "spellAbility",
-    "source": {
-      "kind": "self"
-    },
-    "declaration": {
-      "kind": "castingDeclaration",
-      "decisions": []
-    },
-    "effects": [
-      {
-        "kind": "preventDamage",
-        "amount": {
-          "kind": "all"
-        },
-        "combatOnly": false,
-        "duration": {
-          "kind": "untilEndOfCurrentTurn"
-        },
-        "source": {
-          "kind": "permanents",
-          "where": {
-            "kind": "cardTypeContains",
-            "value": "Creature"
-          }
-        }
-      }
-    ]
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/review-followups-batch23.json",
+    "case": "exact-ethereal-haze-prevents-creature-sourced-damage",
+    "ability": 0
   },
   "initialState": {
     "activePlayerId": "player-0",
@@ -46,38 +22,7 @@
             "id": "ethereal-haze",
             "name": "Ethereal Haze",
             "typeLine": "Instant",
-            "manaCost": "{W}",
-            "rules": [
-              {
-                "kind": "spellAbility",
-                "source": {
-                  "kind": "self"
-                },
-                "declaration": {
-                  "kind": "castingDeclaration",
-                  "decisions": []
-                },
-                "effects": [
-                  {
-                    "kind": "preventDamage",
-                    "amount": {
-                      "kind": "all"
-                    },
-                    "combatOnly": false,
-                    "duration": {
-                      "kind": "untilEndOfCurrentTurn"
-                    },
-                    "source": {
-                      "kind": "permanents",
-                      "where": {
-                        "kind": "cardTypeContains",
-                        "value": "Creature"
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
+            "manaCost": "{W}"
           }
         ],
         "battlefield": [

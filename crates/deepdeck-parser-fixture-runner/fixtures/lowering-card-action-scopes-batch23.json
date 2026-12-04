@@ -117,7 +117,94 @@
                 "pointer": "",
                 "contains": "\"controller\":{\"kind\":\"controllerOf\",\"object\":{\"id\":"
               }
-            ]
+            ],
+            "rule": {
+              "activationCondition": {
+                "kind": "sorceryTiming"
+              },
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{1}"
+                },
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "counter": "charge",
+                  "kind": "removeCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  },
+                  "kind": "createTokens",
+                  "quantity": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "token": {
+                    "abilities": [],
+                    "colors": [
+                      "White"
+                    ],
+                    "power": 2,
+                    "subtypes": [
+                      "Ox"
+                    ],
+                    "toughness": 4,
+                    "types": [
+                      "Creature"
+                    ]
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
           }
         ]
       }

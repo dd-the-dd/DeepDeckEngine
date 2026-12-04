@@ -257,8 +257,11 @@ fn damage_subject_starts(cursor: &OracleTokenCursor<'_>) -> bool {
 /// DamageRule  := [Kind] "damage" Predicate "." [reminder]
 /// Predicate   := ["that" "would" "be" "dealt" "by" Subject]
 ///                "can't" "be" "prevented"                    CR 615.12
-///              | "that" "would" "reduce" "your" "life" "total" "to"
-///                "less" "than" N "reduces" "it" "to" N "instead"  CR 614.1a
+///              | "that" "would" "reduce" PlayerPossessive "life" "total"
+///                "to" "less" "than" N "reduces" "it" "to" N "instead"
+///                                                            CR 614.1a
+/// PlayerPossessive := the shared static player possessive (`your`,
+///                     `each opponent's`, `each player's`)
 ///              | "isn't" "removed" "from" Subject "during" "cleanup" "steps"
 ///                                                            CR 514.2
 /// ```
@@ -299,9 +302,16 @@ fn read_damage_subject_static(
             kind == PreventedDamageKind::Any,
             "a life-total floor over every damage kind",
         )?;
-        cursor.consume_phrase(&[
-            "that", "would", "reduce", "your", "life", "total", "to", "less", "than",
-        ])?;
+        cursor.consume_phrase(&["that", "would", "reduce"])?;
+        // The player whose life total is bounded is the shared static
+        // player possessive (`your`, `each opponent's`, `each player's`).
+        cursor.enter("static.damage-subject.life-floor.player");
+        let (subject, width) = static_player_possessive_before(cursor, |offset| {
+            word_is(cursor, offset, "life") && word_is(cursor, offset + 1, "total")
+        })
+        .ok_or_else(|| cursor.fail("a possessive player before `life total`"))?;
+        cursor.advance_to(cursor.position() + width)?;
+        cursor.consume_phrase(&["life", "total", "to", "less", "than"])?;
         let floor = recognize_literal_quantity(
             cursor,
             "static.damage-subject.life-floor.bound",
@@ -319,7 +329,11 @@ fn read_damage_subject_static(
             "the same positive life total as the floor it restates",
         )?;
         cursor.consume("instead")?;
-        json!({ "kind": "damageLifeTotalFloor", "player": controller(), "floor": floor })
+        json!({
+            "kind": "damageLifeTotalFloor",
+            "player": lower_static_player_subject(cursor, subject, input.face_type_line)?,
+            "floor": floor,
+        })
     } else {
         cursor.enter("static.damage-subject.unpreventable");
         let sources = if word_is(cursor, 0, "that") {

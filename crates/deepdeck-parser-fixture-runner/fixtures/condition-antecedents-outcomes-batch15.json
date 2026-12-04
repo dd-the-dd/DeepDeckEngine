@@ -538,7 +538,7 @@
       }
     },
     {
-      "id": "known-gap-unlucky-cabbage-merchant-restated-search",
+      "id": "exact-unlucky-cabbage-merchant-restated-search",
       "request": {
         "cardName": "Unlucky Cabbage Merchant",
         "typeLine": "Creature — Human Citizen",
@@ -549,7 +549,17 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"recordLibrarySearch\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"putPermanentOnOwnerLibrary\""
+          }
+        ]
       }
     },
     {

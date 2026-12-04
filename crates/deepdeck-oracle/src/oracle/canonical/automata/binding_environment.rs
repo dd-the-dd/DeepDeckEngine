@@ -1237,25 +1237,63 @@ pub(in crate::oracle::canonical) fn inherit_reflexive_source_subject(
     sequence: &super::EffectSequenceNode,
 ) -> EffectRecognitionContext {
     let mut inherited = context.clone();
-    let subject = reflexive_sacrificed_source(&sequence.effects).or_else(|| {
-        let last = sequence.effects.last()?;
-        match super::permanent_subject::permanent_subject_after_effect(
+    let after = sequence.effects.last().map(|last| {
+        super::permanent_subject::permanent_subject_after_effect(
             last,
             sequence.effects.len() - 1,
             context.permanent_subject_scope,
-        ) {
-            PermanentSubjectScope::Local(Some(
-                reference @ (PermanentEffectReference::Source(_)
-                | PermanentEffectReference::Attached(_)),
-            )) => Some(reference),
-            _ => None,
-        }
+        )
+    });
+    let subject = reflexive_sacrificed_source(&sequence.effects).or_else(|| match after {
+        Some(PermanentSubjectScope::Local(Some(
+            reference @ (PermanentEffectReference::Source(_)
+            | PermanentEffectReference::Attached(_)),
+        ))) => Some(reference),
+        _ => None,
     });
     if let Some(reference) = subject {
         inherited.permanent_subject_scope = PermanentSubjectScope::Local(Some(reference));
         inherited.permanent_subject_selector = None;
+    } else if matches!(after, Some(PermanentSubjectScope::Local(Some(_))))
+        || sequence
+            .effects
+            .last()
+            .is_some_and(introduces_another_object)
+    {
+        // The producer's last action made another object the nearest
+        // antecedent (`create an Equipment token named Axe ... When you do,
+        // attach it to target creature you control`): that object is the
+        // producer's resolution binding, which the reflexive ability does
+        // not share (CR 603.12). `it` then names no object the reflexive
+        // frame proves; it is never the enclosing source.
+        inherited.permanent_subject_scope = PermanentSubjectScope::Local(None);
+        inherited.permanent_subject_selector = None;
     }
     inherited
+}
+
+/// An action that creates, chooses or sacrifices an object other than the
+/// ability's source (looking through an optional block): after it, the
+/// nearest singular antecedent of `it` is that object, not the source.
+fn introduces_another_object(effect: &super::LocalEffectNode) -> bool {
+    use super::LocalEffectNode as Node;
+    match effect {
+        Node::CreateTokens(_)
+        | Node::CreateNamedTokens(_)
+        | Node::CreateExplicitTokens(_)
+        | Node::Investigate(_)
+        | Node::Amass(_)
+        | Node::SelectedPermanents(_) => true,
+        Node::Sacrifice(super::SacrificeEffectNode::Source(_)) => false,
+        Node::Sacrifice(_) => true,
+        Node::PlayerAction(action) => matches!(
+            action.action,
+            super::SingularPlayerAction::CreateTokens(_)
+                | super::SingularPlayerAction::Sacrifice(_)
+        ),
+        Node::OptionalSequence(body) => body.effects.last().is_some_and(introduces_another_object),
+        _ => false,
+    }
 }
 
 /// An exile of an object other than the ability's source (a declared

@@ -101,6 +101,9 @@ fn population_reference(population: IterationPopulation) -> Value {
         IterationPopulation::OtherPlayers => {
             json!({"kind": "playersExcept", "player": controller()})
         }
+        IterationPopulation::PlayersOtherThanEventPlayer => {
+            json!({"kind": "playersExcept", "player": {"kind": "triggeringPlayer"}})
+        }
     }
 }
 
@@ -109,11 +112,13 @@ fn population_count(population: IterationPopulation) -> Value {
     match population {
         IterationPopulation::Players => json!({"kind": "countPlayers"}),
         IterationPopulation::Opponents => json!({"kind": "countOpponents", "player": controller()}),
-        IterationPopulation::OtherPlayers => json!({
-            "kind": "subtract",
-            "left": {"kind": "countPlayers"},
-            "right": integer(1),
-        }),
+        IterationPopulation::OtherPlayers | IterationPopulation::PlayersOtherThanEventPlayer => {
+            json!({
+                "kind": "subtract",
+                "left": {"kind": "countPlayers"},
+                "right": integer(1),
+            })
+        }
     }
 }
 

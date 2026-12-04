@@ -283,13 +283,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
+        "outcome": "failure",
+        "cardStatus": "unsupported",
         "abilityCount": 2,
         "abilities": [
           {
             "index": 0,
-            "status": "canonical",
+            "status": "unsupported",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
           },
@@ -298,6 +298,14 @@
             "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.head",
+            "found": "it"
           }
         ]
       }

@@ -34,7 +34,7 @@ use super::{
     ObjectPlayerRelation, ObjectSubjectAntecedent, PaymentActionNode, PaymentObjectFilter,
     PaymentObjectsNode, PerformerContext, PerformerNode, PermanentEffectReference, PlayerBinding,
     PlayerEffectSubject, PlayerQuantifier, PlayerTargetBinding, ResolutionCostNode, TargetBinding,
-    TargetSelector, TypedObservedEventObject, conjugated_payment_action_starts,
+    TargetListNode, TargetSelector, TypedObservedEventObject, conjugated_payment_action_starts,
     extend_scaled_mana_payment, object_related_player_head_length,
     project_resolution_cost_sequence, quantified_player_head,
     recognize_boolean_condition_list_before_separator, recognize_condition_atom,
@@ -222,9 +222,21 @@ pub(in crate::oracle::canonical) fn names_one_acting_player(effect: &LocalEffect
         ),
         _ => true,
     };
+    // A declared target names one payer only when its one slot can hold a
+    // single player (`target player`, not `any number of target players`
+    // or `any target`): CR 118.12 has one player choose to pay.
+    let one_player_slot = |targets: &TargetListNode| {
+        matches!(
+            targets.slots.as_slice(),
+            [slot] if slot.cardinality.maximum == 1
+                && slot.count.is_none()
+                && matches!(slot.selector, TargetSelector::Player(_))
+        )
+    };
     match effect {
         LocalEffectNode::PlayerAction(action) => match &action.player {
             PlayerEffectSubject::Controller => false,
+            PlayerEffectSubject::DeclaredTarget { target, .. } => one_player_slot(target),
             PlayerEffectSubject::ObjectRelation { object, .. } => {
                 !matches!(object, PermanentEffectReference::TargetSet(_))
             }
@@ -238,11 +250,7 @@ pub(in crate::oracle::canonical) fn names_one_acting_player(effect: &LocalEffect
                 reference,
                 BoundPlayerReference::DefendingPlayer | BoundPlayerReference::ActingPlayer
             ),
-            DamageRecipientNode::Targets(targets) => matches!(
-                targets.slots.as_slice(),
-                [slot] if slot.cardinality.maximum == 1
-                    && matches!(slot.selector, TargetSelector::Player(_))
-            ),
+            DamageRecipientNode::Targets(targets) => one_player_slot(targets),
             _ => false,
         },
         _ => false,

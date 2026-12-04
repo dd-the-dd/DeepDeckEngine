@@ -3,6 +3,57 @@
 use super::super::super::*;
 
 impl GameEngine {
+    /// The one `permanentsEnterAsCopy` source an entering object copies
+    /// (CR 616.1c, 707.9). Several applicable sources are a choice of the
+    /// affected object's controller (CR 616.1): each source is one option.
+    pub(super) fn choose_entry_copy_source(
+        &mut self,
+        card: &CardInstance,
+        provider: &mut dyn DecisionProvider,
+        mut sources: Vec<CardInstance>,
+    ) -> Result<Option<CardInstance>, EngineError> {
+        if sources.len() <= 1 {
+            return Ok(sources.pop());
+        }
+        let options = sources
+            .iter()
+            .enumerate()
+            .map(|(index, source)| LegalAction {
+                id: format!("choose:enterAsCopy:{index}"),
+                kind: ActionKind::ChooseResolution,
+                player_id: card.controller.clone(),
+                label: format!("Enter as a copy using {}", source.definition.name),
+                card_instance_id: Some(source.instance_id.clone()),
+                payment_sources: Vec::new(),
+                decisions: BTreeMap::new(),
+                targets: BTreeMap::new(),
+                target_order: Vec::new(),
+                attacker_id: None,
+                blocker_id: None,
+            })
+            .collect::<Vec<_>>();
+        let choice = self.choose_action(
+            provider,
+            EngineDecisionRequest {
+                id: format!("replacement:{}:enterAsCopy", card.instance_id),
+                kind: DecisionKind::ReplacementChoice,
+                player_id: card.controller.clone(),
+                source_card: Some(card.clone()),
+                source_card_instance_id: Some(card.instance_id.clone()),
+                choice: None,
+                options,
+            },
+        )?;
+        let chosen = choice
+            .card_instance_id
+            .ok_or_else(|| EngineError::new("an entry copy choice names its source"))?;
+        sources
+            .into_iter()
+            .find(|source| source.instance_id == chosen)
+            .map(Some)
+            .ok_or_else(|| EngineError::new("the chosen entry copy source applies"))
+    }
+
     /// Asks whether to behold, and which card.
     pub(super) fn choose_behold_entry_decision(
         &mut self,

@@ -3,7 +3,7 @@
   "id": "condition/referenced-object-predicates-batch20",
   "cases": [
     {
-      "id": "known-gap-nihilith-suspended-guard",
+      "id": "exact-nihilith-suspended-guard",
       "request": {
         "cardName": "Nihilith",
         "typeLine": "Creature — Horror",
@@ -14,11 +14,21 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"sourceIsSuspended\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"triggerZone\":\"exile\""
+          }
+        ]
       }
     },
     {
-      "id": "known-gap-deep-sea-kraken-suspended-guard",
+      "id": "exact-deep-sea-kraken-suspended-guard",
       "request": {
         "cardName": "Deep-Sea Kraken",
         "typeLine": "Creature — Kraken",
@@ -29,11 +39,21 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"sourceIsSuspended\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"opponentOfSourceController\":true"
+          }
+        ]
       }
     },
     {
-      "id": "known-gap-pardic-dragon-suspended-guard",
+      "id": "exact-pardic-dragon-suspended-guard",
       "request": {
         "cardName": "Pardic Dragon",
         "typeLine": "Creature — Dragon",
@@ -44,7 +64,17 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"sourceIsSuspended\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"performer\":{\"kind\":\"triggeringPlayer\"}"
+          }
+        ]
       }
     },
     {

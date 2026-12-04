@@ -567,6 +567,13 @@ fn recognize_offered_program(
     cursor.enter("program.offer.population");
     let (width, players, excluding_controller) = offered_permission_width(cursor)
         .ok_or_else(|| cursor.fail("`any player`, `any other player` or `any opponent`"))?;
+    // `any other player` after an event that records one player is every
+    // player but that player (CR 102.1), as `each other player` reads it.
+    let (players, excluding_controller) = if excluding_controller && context.frame.event_player {
+        (PlayerSetReferenceNode::PlayersOtherThanEventPlayer, false)
+    } else {
+        (players, excluding_controller)
+    };
     cursor.advance_to(cursor.position() + width)?;
     cursor.enter("program.offer.permission");
     cursor.consume("may")?;

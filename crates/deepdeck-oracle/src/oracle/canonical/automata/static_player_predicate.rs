@@ -239,11 +239,22 @@ pub(in crate::oracle::canonical) fn static_player_subject_width(
 pub(in crate::oracle::canonical) fn static_player_possessive_width(
     cursor: &OracleTokenCursor<'_>,
 ) -> Option<(StaticPlayerSubjectNode, usize)> {
-    let possessed_at = |offset: usize| {
+    static_player_possessive_before(cursor, |offset| {
         word_is(cursor, offset, "maximum")
             && word_is(cursor, offset + 1, "hand")
             && word_is(cursor, offset + 2, "size")
-    };
+    })
+}
+
+/// A possessive player subject (`your`, `each opponent's`, `each
+/// player's`) before the possessed player characteristic `possessed_at`
+/// recognizes at a token offset (`maximum hand size`, `life total`): the
+/// one possessive reader of static player characteristics. Returns the
+/// subject and the width of the possessive.
+pub(in crate::oracle::canonical) fn static_player_possessive_before(
+    cursor: &OracleTokenCursor<'_>,
+    possessed_at: impl Fn(usize) -> bool,
+) -> Option<(StaticPlayerSubjectNode, usize)> {
     if word_is(cursor, 0, "your") && possessed_at(1) {
         return Some((StaticPlayerSubjectNode::You, 1));
     }

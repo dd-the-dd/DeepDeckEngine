@@ -23,9 +23,11 @@ impl GameEngine {
     ) -> bool {
         match value_kind(reference) {
             Some("eachPlayer") => true,
-            Some("opponentsOf") => source.controller != active_player_id,
-            // CR 102.2: every player but the observer's `you`.
-            Some("playersExcept") => source_player != active_player_id,
+            // CR 102.2, 102.3: the observer's opponents and every player
+            // but the observer's `you` are both read from the same `you`
+            // (its owner outside the battlefield, CR 109.5), as the filtered
+            // population below reads them.
+            Some("opponentsOf" | "playersExcept") => source_player != active_player_id,
             Some("controllerOfAttachedPermanent") => source
                 .attached_to
                 .as_deref()

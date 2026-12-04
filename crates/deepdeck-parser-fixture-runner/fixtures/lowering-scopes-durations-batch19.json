@@ -449,7 +449,7 @@
       }
     },
     {
-      "id": "known-gap-wasitora-player-cant-sacrifice-outcome",
+      "id": "exact-wasitora-player-cant-sacrifice-outcome",
       "request": {
         "cardName": "Wasitora, Nekoru Queen",
         "typeLine": "Legendary Creature — Cat Dragon",
@@ -460,7 +460,17 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"sacrificePermanents\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"bindingNotEmpty\""
+          }
+        ]
       }
     },
     {
