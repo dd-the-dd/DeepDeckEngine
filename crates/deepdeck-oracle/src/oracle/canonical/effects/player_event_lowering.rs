@@ -267,7 +267,9 @@ pub(in crate::oracle::canonical) fn lower_ability_activation_event(
         "a per-player activation event (no one-or-more player batch)",
     )?;
     let mut lowered = match source {
-        None => json!({"kind": "nonManaAbilityActivated"}),
+        None if kind != ActivatedAbilityKind::Any => json!({"kind": "nonManaAbilityActivated"}),
+        // `an ability` (CR 602.2): every activation, its source unfiltered.
+        None => json!({"kind": "abilityActivated"}),
         Some(source) => {
             cursor.enter("trigger.player-event.activation-source-support");
             let predicate = &source.query.predicate;
@@ -296,6 +298,9 @@ pub(in crate::oracle::canonical) fn lower_ability_activation_event(
             lowered["abilityClass"] = json!(keyword.ability_class());
         }
         ActivatedAbilityKind::NonMana => {}
+        // CR 605.3a: the activation of a mana ability is observed too
+        // (the mana-ability observer of `triggers/permanents.rs`).
+        ActivatedAbilityKind::Any => lowered["includesManaAbilities"] = json!(true),
     }
     Ok(lowered)
 }

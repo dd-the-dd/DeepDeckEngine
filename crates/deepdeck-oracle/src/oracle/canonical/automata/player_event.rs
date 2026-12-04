@@ -65,7 +65,13 @@ use super::{
 /// property the runtime records for the activation (CR 602.2, 605.1a, 606.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum ActivatedAbilityKind {
-    /// `an ability that isn't a mana ability` (CR 605.1a).
+    /// `an ability`, `an ability of SOURCE` (CR 602.2): any activated
+    /// ability, mana abilities included (CR 605.3a: activating a mana
+    /// ability is still activating an ability).
+    Any,
+    /// `an ability that isn't a mana ability` (CR 605.1a), or `an ability,
+    /// if it isn't a mana ability,` whose intervening condition reads the
+    /// same static property of the activated ability (CR 603.4).
     NonMana,
     /// `a loyalty ability` (CR 606.3): never a mana ability.
     Loyalty,
@@ -868,23 +874,42 @@ fn recognize_player_action_frame(
     if lemma_form_at(cursor, VerbLemma::Tap, agreement) {
         cursor.enter("event.player.tap-for-mana");
         consume_verb_word(cursor)?;
-        let (query, exclude_source) = super::recognize_permanent_event_object(
-            cursor,
-            "event.player.tap-for-mana.object-head",
-            "event.player.tap-for-mana.object-domain",
-            "event.player.tap-for-mana.object-controller",
-        )?;
+        // `you tap this land for mana`: the ability source is the tapped
+        // permanent (CR 106.12), named by the shared source reference.
+        let tapped = if word_at(cursor, 0, "this") || super::current_source_name_at(cursor) {
+            cursor.enter("event.player.tap-for-mana.source");
+            let names = cursor.source_names().to_vec();
+            super::recognize_source_reference(cursor, &names, None)?;
+            PlayerEventCardObject {
+                query: ObjectQueryNode {
+                    predicate: super::ObjectPredicate::ObjectKind(ObjectKind::Permanent),
+                    controller: None,
+                    exclude_source: false,
+                },
+                exclude_source: false,
+                selection: PlayerEventCardSelection::Source,
+                cause: None,
+            }
+        } else {
+            let (query, exclude_source) = super::recognize_permanent_event_object(
+                cursor,
+                "event.player.tap-for-mana.object-head",
+                "event.player.tap-for-mana.object-domain",
+                "event.player.tap-for-mana.object-controller",
+            )?;
+            PlayerEventCardObject {
+                query,
+                exclude_source,
+                selection: PlayerEventCardSelection::One,
+                cause: None,
+            }
+        };
         cursor.enter("event.player.tap-for-mana.purpose");
         cursor.consume_phrase(&["for", "mana"])?;
         cursor.enter("event.player.complete");
         return Ok(Some(event(
             vec![PlayerEventAction::TapForMana],
-            Some(PlayerEventCardObject {
-                query,
-                exclude_source,
-                selection: PlayerEventCardSelection::One,
-                cause: None,
-            }),
+            Some(tapped),
         )));
     }
     if lemma_form_at(cursor, VerbLemma::Commit, agreement) {
@@ -1344,20 +1369,37 @@ fn non_mana_relative_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
         && word_at(cursor, offset + 4, "ability")
 }
 
+/// `, if it isn't a mana ability,` at the cursor (CR 603.4, 605.1a): the
+/// intervening condition on the activated ability the event observes,
+/// closed by the comma the enclosing envelope owns. A lexical probe.
+fn intervening_non_mana_at(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor.peek() == Some(",")
+        && word_at(cursor, 1, "if")
+        && word_at(cursor, 2, "it")
+        && cursor.peek_ahead(3).is_some_and(|raw| {
+            raw.eq_ignore_ascii_case("isn't") || raw.eq_ignore_ascii_case("isn’t")
+        })
+        && word_at(cursor, 4, "a")
+        && word_at(cursor, 5, "mana")
+        && word_at(cursor, 6, "ability")
+        && cursor.peek_ahead(7) == Some(",")
+}
+
 /// The activated ability an activation event names (CR 602.2):
 ///
 /// ```text
 /// AbilityQuery := ("a" | "an") ["loyalty"] "ability" ["of" SOURCE]
-///                 ["that isn't a mana ability"]
+///                 ["that isn't a mana ability" | ", if it isn't a mana ability"]
 /// SOURCE       := ("a" | "an") ObjectQuery   -- the object whose ability it is
 /// ```
 ///
-/// The kind is a property of the activation record: a loyalty ability, or
-/// any ability that isn't a mana ability (CR 605.1a). The source object is
-/// the shared object query, read up to the non-mana relative clause that
-/// qualifies the ability, not the object. An activation that may be a mana
-/// ability (no relative clause, no loyalty) fails explicitly: the runtime
-/// observes only non-mana activations.
+/// The kind is a property of the activation record: a loyalty ability, an
+/// ability that isn't a mana ability (CR 605.1a), or any activated ability,
+/// mana abilities included. The source object is the shared object query,
+/// read up to the non-mana restriction that qualifies the ability, not the
+/// object. The intervening `if it isn't a mana ability` reads a static
+/// property of the activated ability, true at both of its checks exactly
+/// when the relative clause is (CR 603.4); it is the same restriction.
 fn recognize_activated_ability_query(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<(ActivatedAbilityKind, Option<PlayerEventCardObject>)> {
@@ -1456,12 +1498,17 @@ fn recognize_activated_ability_query(
         }
         return Ok((ActivatedAbilityKind::Labelled(keyword), source));
     }
-    cursor.require(
-        non_mana_relative_at(cursor, 0),
-        "`that isn't a mana ability` (the runtime observes only non-mana activations)",
-    )?;
-    cursor.advance_to(cursor.position() + 5)?;
-    Ok((ActivatedAbilityKind::NonMana, source))
+    if non_mana_relative_at(cursor, 0) {
+        cursor.advance_to(cursor.position() + 5)?;
+        return Ok((ActivatedAbilityKind::NonMana, source));
+    }
+    if intervening_non_mana_at(cursor) {
+        // The comma closing the condition stays for the envelope.
+        cursor.enter("event.player.ability-query.intervening-non-mana");
+        cursor.advance_to(cursor.position() + 7)?;
+        return Ok((ActivatedAbilityKind::NonMana, source));
+    }
+    Ok((ActivatedAbilityKind::Any, source))
 }
 
 /// Reads `ACTOR attack(s) with N or more ATTACKERS` (CR 508.1): one attack

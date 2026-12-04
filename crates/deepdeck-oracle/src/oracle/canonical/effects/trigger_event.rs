@@ -81,6 +81,10 @@ pub(in crate::oracle::canonical) fn lower_generic_trigger_event(
                     "an ordinal over spells whose type line or name the spell history records",
                 )?;
                 lowered["spellCastOrdinal"] = json!(ordinal.value);
+                // `the fourth spell of a turn`: every player's spells.
+                if ordinal.scope == SpellCastOrdinalScope::Turn {
+                    lowered["spellCastOrdinalScope"] = json!("turn");
+                }
             }
             if event.source_spell {
                 // CR 601.2i: the cast spell's own ability, from the stack.
@@ -117,6 +121,9 @@ pub(in crate::oracle::canonical) fn lower_generic_trigger_event(
                     SpellCastRecordFact::FromStartingDeck(from) => {
                         lowered["fromStartingDeck"] = json!(from);
                     }
+                    SpellCastRecordFact::OtherThanSource => {
+                        lowered["excludeSource"] = json!(true);
+                    }
                     SpellCastRecordFact::Choice(choice) => {
                         let mut lowered_choice = match choice {
                             CastChoice::Teamwork => json!({"choice": "teamwork"}),
@@ -143,6 +150,12 @@ pub(in crate::oracle::canonical) fn lower_generic_trigger_event(
                 )?;
                 let copied = json!({"kind": "spellCopied", "player": controller(), "where": lowered["where"].clone()});
                 return Ok(json!({"kind": "oneOf", "events": [lowered, copied]}));
+            }
+            if event.also_cycle {
+                // `When you cast or cycle this card` (CR 702.29): the source's
+                // own cycling event, in written order after its cast.
+                let cycled = json!({"kind": "sourceCycled", "object": self_ref()});
+                return Ok(json!({"kind": "oneOf", "events": [lowered, cycled]}));
             }
             Ok(lowered)
         }
@@ -2286,7 +2299,17 @@ fn spell_history_predicate(predicate: &ObjectPredicate) -> bool {
         ObjectPredicate::ObjectKind(ObjectKind::Spell)
         | ObjectPredicate::CardType(_)
         | ObjectPredicate::Subtype(_)
-        | ObjectPredicate::Supertype(_) => true,
+        | ObjectPredicate::Supertype(_)
+        // The cast record also keeps the spell's colors and printed mana
+        // cost (`a multicolored spell`, `a spell with {X} in its mana cost`).
+        | ObjectPredicate::ColorQuantity(_)
+        | ObjectPredicate::Qualifier(ObjectQualifier::ManaCostSymbol(
+            ManaCostSymbolClass::VariableX,
+        )) => true,
+        // `outlaw`: a union of subtypes read on the recorded type line.
+        ObjectPredicate::CharacteristicBatch(batch) => characteristic_batch_members(*batch)
+            .iter()
+            .all(|member| spell_history_predicate(&member.characteristic.predicate())),
         ObjectPredicate::Not(child) => spell_history_predicate(child),
         ObjectPredicate::Intersection(children) | ObjectPredicate::Union(children) => {
             !children.is_empty() && children.iter().all(spell_history_predicate)
@@ -2887,6 +2910,16 @@ fn lower_tap_for_mana_event(
 ) -> MachineResult<Value> {
     cursor.enter("trigger.player-event.tap-for-mana-support");
     let permanent = permanent.ok_or_else(|| cursor.fail("the permanent tapped for mana"))?;
+    // `you tap this land for mana`: a mana ability of the source activated
+    // by its controller, the source's own mana-ability observer.
+    if permanent.is_source_card() {
+        cursor.enter("trigger.player-event.tap-source-for-mana");
+        cursor.require(
+            actor == EventActorScope::Controller && !one_or_more,
+            "the source's controller tapping it (`you tap this land for mana`)",
+        )?;
+        return Ok(json!({"kind": "manaAbilityActivated", "object": self_ref()}));
+    }
     cursor.require(
         !one_or_more && !permanent.exclude_source,
         "one tapped permanent without a source exclusion",
