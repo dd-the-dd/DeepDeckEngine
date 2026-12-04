@@ -152,6 +152,9 @@ mod effect_created_rules_runtime;
 #[path = "tests/created_delayed_triggers_b16_runtime.rs"]
 mod created_delayed_triggers_b16_runtime;
 
+#[path = "tests/emblems_b17_runtime.rs"]
+mod emblems_b17_runtime;
+
 #[path = "tests/replacement_vocabulary_runtime.rs"]
 mod replacement_vocabulary_runtime;
 
@@ -358,6 +361,8 @@ mod parameterized_keyword_runtime;
 
 #[path = "tests/cast_play_permissions_mana_spending_runtime.rs"]
 mod cast_play_permissions_mana_spending_runtime;
+#[path = "tests/condition_cast_record_pronoun_runtime.rs"]
+mod condition_cast_record_pronoun_runtime;
 #[path = "tests/condition_duration_runtime.rs"]
 mod condition_duration_runtime;
 #[path = "tests/created_entry_replacement_runtime.rs"]
@@ -20684,6 +20689,8 @@ mod random_outcome_runtime;
 
 #[path = "tests/antecedent_registry_b16_runtime.rs"]
 mod antecedent_registry_b16_runtime;
+#[path = "tests/antecedent_registry_b17_runtime.rs"]
+mod antecedent_registry_b17_runtime;
 #[path = "tests/choice_quantity_runtime.rs"]
 mod choice_quantity_runtime;
 #[path = "tests/choose_instruction_runtime.rs"]
@@ -20692,6 +20699,8 @@ mod choose_instruction_runtime;
 mod clause_subject_cells_runtime;
 #[path = "tests/combat_restriction_family_runtime.rs"]
 mod combat_restriction_family_runtime;
+#[path = "tests/command_zone_face_statics_runtime.rs"]
+mod command_zone_face_statics_runtime;
 #[path = "tests/command_zone_variants_runtime.rs"]
 mod command_zone_variants_runtime;
 #[path = "tests/damage_prevention_runtime.rs"]
@@ -20702,6 +20711,8 @@ mod described_object_anchor_runtime;
 mod engine_gaps_lane_b13_runtime;
 #[path = "tests/engine_gaps_lane_b14_runtime.rs"]
 mod engine_gaps_lane_b14_runtime;
+#[path = "tests/engine_gaps_lane_b17_runtime.rs"]
+mod engine_gaps_lane_b17_runtime;
 #[path = "tests/engine_gaps_lane_runtime.rs"]
 mod engine_gaps_lane_runtime;
 #[path = "tests/equal_amount_reflexive_runtime.rs"]

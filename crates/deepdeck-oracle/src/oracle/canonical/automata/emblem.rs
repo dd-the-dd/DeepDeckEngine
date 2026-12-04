@@ -3,10 +3,15 @@ use super::{LocalPlayerReference, NumericExpression};
 
 mod additional_land_play;
 mod no_maximum_hand_size;
+mod rule_object;
 
 pub(in crate::oracle::canonical) use additional_land_play::recognize_static_additional_land_play;
 use no_maximum_hand_size::recognize_no_maximum_hand_size_modifier;
 pub(in crate::oracle::canonical) use no_maximum_hand_size::recognize_static_no_maximum_hand_size;
+pub(in crate::oracle::canonical) use rule_object::{
+    RuleObjectGrantNode, RuleObjectKind, recognize_rule_object_grant_fragment,
+    rule_object_grant_follows,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum PlayerModifierNode {

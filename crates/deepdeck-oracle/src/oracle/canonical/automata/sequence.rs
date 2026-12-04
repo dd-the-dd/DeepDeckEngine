@@ -3389,11 +3389,20 @@ fn recognize_effect_sequence_attempt_scoped(
                                 memory.effects.get(first_effect),
                                 Some(LocalEffectNode::QuantifiedPlayerAction(_))
                             );
+                        // One action performed by a single player (`that
+                        // source's controller`, a member's controller).
+                        let performed_subject = end_effect == first_effect + 1
+                            && matches!(
+                                memory.effects.get(first_effect),
+                                Some(LocalEffectNode::Performed(node))
+                                    if node.performer.single_player()
+                            );
                         let clause = super::recognize_unless_clause(
                             cursor,
                             target,
                             player,
                             quantified_subject,
+                            performed_subject,
                         )?;
                         memory.unless.push(super::UnlessFrameNode {
                             first_effect,
@@ -3402,11 +3411,11 @@ fn recognize_effect_sequence_attempt_scoped(
                         });
                         SequenceState::ConnectorOrEnd
                     }
-                    Some("for") if for_each_count_starts(cursor) => {
+                    Some("for") if super::count_multiplier_starts(cursor) => {
                         // The introducer is structural: the count child owns
                         // the countable, this frame owns which action it scales.
                         attempt_frame.commit();
-                        let restates_result = {
+                        let restates_result = for_each_count_starts(cursor) && {
                             let mut countable = cursor.clone();
                             countable.advance_to(countable.position() + 2).is_ok()
                                 // `card type among cards discarded this way`
@@ -3440,7 +3449,10 @@ fn recognize_effect_sequence_attempt_scoped(
                         {
                             // `... for each creature they control`: the player
                             // of the scaled action (`player_set.rs`).
-                            super::read_with_acting_player(cursor, recognize_for_each_count)?
+                            super::read_with_acting_player(
+                                cursor,
+                                super::recognize_action_count_multiplier,
+                            )?
                         } else if let Some(target) = memory
                             .last_target
                             .filter(|binding| binding.effect_index + 1 == memory.effects.len())
@@ -3450,10 +3462,10 @@ fn recognize_effect_sequence_attempt_scoped(
                             super::with_clause_subject(
                                 cursor,
                                 Some(super::PermanentEffectReference::Target(target)),
-                                recognize_for_each_count,
+                                super::recognize_action_count_multiplier,
                             )?
                         } else {
-                            recognize_for_each_count(cursor)?
+                            super::recognize_action_count_multiplier(cursor)?
                         };
                         cursor.enter("sequence.for-each.action");
                         let scaled = memory
@@ -4131,8 +4143,20 @@ fn recognize_imperative_frame(
                 .peek_ahead(1)
                 .is_some_and(|raw| raw.eq_ignore_ascii_case("strike")) =>
         {
-            super::recognize_double_counters_effect(cursor, name_links, name_failure, context)
-                .map(LocalEffectNode::PutCounters)
+            // `double the number of ... counters` (CR 701.10e) keeps its
+            // reader; every other operand is a numeric characteristic
+            // (`numeric_characteristic_verb.rs`, CR 701.10b-d).
+            if super::double_counters_starts(cursor) {
+                super::recognize_double_counters_effect(cursor, name_links, name_failure, context)
+                    .map(LocalEffectNode::PutCounters)
+            } else {
+                super::recognize_double_characteristic_effect(
+                    cursor,
+                    name_links,
+                    name_failure,
+                    context,
+                )
+            }
         }
         VerbLemma::Move if super::claims_move_counters_effect(cursor) => {
             super::recognize_move_counters_effect(cursor, name_links, name_failure, context)
@@ -5330,6 +5354,11 @@ fn accepts_exile_until(effect: &LocalEffectNode) -> bool {
         LocalEffectNode::SelectedPermanents(selected) => {
             selected.action == super::SelectedPermanentAction::Exile && selected.until.is_none()
         }
+        // `exile that card until this creature leaves the battlefield`: a
+        // card move to exile (a card from a hand or a graveyard).
+        LocalEffectNode::CardAction(super::CardActionNode::Move { destination, .. }) => {
+            destination.zone == super::CardZoneName::Exile && destination.until.is_none()
+        }
         _ => false,
     }
 }
@@ -5339,6 +5368,9 @@ fn set_exile_until(effect: &mut LocalEffectNode, until: super::ZoneChangeUntilNo
         LocalEffectNode::ZoneChange(zone_change) => zone_change.until = Some(until),
         LocalEffectNode::ReferencedPermanentAction(action) => action.until = Some(until),
         LocalEffectNode::SelectedPermanents(selected) => selected.until = Some(until),
+        LocalEffectNode::CardAction(super::CardActionNode::Move { destination, .. }) => {
+            destination.until = Some(until)
+        }
         _ => {}
     }
 }

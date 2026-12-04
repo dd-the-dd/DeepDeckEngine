@@ -13,6 +13,7 @@
 //! annihilator) or a definition the shared grammar does not compile yet;
 //! `docs/oracle-keyword-templates.md` lists the reason for each.
 use super::super::*;
+use crate::oracle::model::RecognizedEntity;
 use crate::oracle::syntax::AbilityInput;
 
 pub(in crate::oracle::canonical) fn claims_parameterized_keyword_family(
@@ -200,13 +201,33 @@ fn riot_rule() -> Value {
 }
 
 /// CR 702.74a: an alternative cost; the engine's evoke mode records that it
-/// was paid and sacrifices the permanent when it enters.
-fn evoke_ability(cost: &ResourcePaymentNode) -> Value {
-    json!({
+/// was paid and sacrifices the permanent when it enters. A printed mana cost
+/// is one payment; `Evoke—COSTS` is read by the shared activation cost
+/// sequence and each payment lowered to the alternative-cost schema the
+/// casting runtime pays, in printed order (CR 601.2h).
+fn evoke_ability(
+    cursor: &OracleTokenCursor<'_>,
+    node: &ParameterizedKeywordNode,
+) -> MachineResult<Value> {
+    let costs = match &node.parameter {
+        KeywordParameterNode::Cost(cost) => {
+            vec![lower_resource_payment(
+                cost,
+                ResourcePaymentPayer::ActivationController,
+            )]
+        }
+        KeywordParameterNode::CostSequence(sequence) => sequence
+            .costs
+            .iter()
+            .map(|payment| lower_alternative_cast_payment(cursor, payment))
+            .collect::<MachineResult<Vec<_>>>()?,
+        _ => return Err(cursor.fail("an evoke cost")),
+    };
+    Ok(json!({
         "kind": "alternativeCost",
         "mode": "evoke",
-        "costs": [lower_resource_payment(cost, ResourcePaymentPayer::ActivationController)],
-    })
+        "costs": costs,
+    }))
 }
 
 /// CR 702.175a: an optional additional cost and an entry trigger creating a
@@ -259,9 +280,7 @@ pub(in crate::oracle::canonical) fn parse_parameterized_keyword(
         }
         ParameterizedKeyword::Buyback => buyback_rule(cost_parameter(&cursor, &node)?),
         ParameterizedKeyword::Echo => echo_rule(cost_parameter(&cursor, &node)?),
-        ParameterizedKeyword::Evoke => {
-            keyword_ability(evoke_ability(cost_parameter(&cursor, &node)?))
-        }
+        ParameterizedKeyword::Evoke => keyword_ability(evoke_ability(&cursor, &node)?),
         ParameterizedKeyword::Offspring => {
             keyword_ability(offspring_ability(cost_parameter(&cursor, &node)?))
         }
@@ -301,6 +320,105 @@ pub(in crate::oracle::canonical) fn parse_parameterized_keyword(
             "Validate an optional reminder against the printed parameter",
             &expansion,
             &trace,
+        ],
+    ))
+}
+
+/// The root items of a keyword line (CR 702.1): separated by `,` or `;`
+/// outside a reminder, each keeping the reminder that follows it.
+fn keyword_line_item_ranges(tokens: &[RecognizedEntity]) -> Vec<(usize, usize)> {
+    let mut items = Vec::new();
+    let mut start = 0;
+    let mut depth = 0_usize;
+    for (index, token) in tokens.iter().enumerate() {
+        match token.raw.as_str() {
+            "(" => depth += 1,
+            ")" => depth = depth.saturating_sub(1),
+            "," | ";" if depth == 0 => {
+                items.push((start, index));
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    items.push((start, tokens.len()));
+    items
+}
+
+/// A keyword line whose items are several keywords, at least one of them a
+/// parameterized keyword (`Flying, toxic 1`, `Trample, haste, annihilator
+/// 1`): each item is read by the reader of its own keyword, the
+/// parameterized reader or the shared parameterless/ward/protection list,
+/// never by a reader of the whole line (CR 702.1).
+pub(in crate::oracle::canonical) fn claims_keyword_line_with_parameterized_items(
+    input: &AbilityInput<'_>,
+) -> bool {
+    let items = keyword_line_item_ranges(input.tokens);
+    items.len() >= 2
+        && items.iter().all(|(start, end)| start < end)
+        && items
+            .iter()
+            .any(|(start, end)| parameterized_keyword_starts(&input.tokens[*start..*end]).is_some())
+        && items.iter().all(|(start, _)| {
+            let token = &input.tokens[*start];
+            token.token_type == "keywordWord"
+                || parameterized_keyword_starts(&input.tokens[*start..]).is_some()
+        })
+}
+
+/// Each item of the line is compiled alone, in the same face context, and
+/// must lower to keyword abilities; the line is their keyword group. An item
+/// whose keyword expands to another rule kind (a trigger, a cost) has no
+/// place in one keyword group and fails explicitly.
+pub(in crate::oracle::canonical) fn parse_keyword_line_with_parameterized_items(
+    input: &AbilityInput<'_>,
+) -> MachineResult<CanonicalRuleDraft> {
+    let mut abilities = Vec::new();
+    for (start, end) in keyword_line_item_ranges(input.tokens) {
+        let item = AbilityInput {
+            face_name: input.face_name,
+            face_type_line: input.face_type_line,
+            source: input.source,
+            tokens: &input.tokens[start..end],
+            name_links: &[],
+            name_resolution_failure: None,
+        };
+        let parameterized = parameterized_keyword_starts(item.tokens).is_some();
+        let draft = if parameterized {
+            parse_parameterized_keyword(&item)
+        } else {
+            parse_promoted_simple_keyword(&item)
+        }
+        .map_err(|failure| rebase_machine_failure(failure, start))?;
+        match draft.rule["kind"].as_str() {
+            Some("keywordAbility") => abilities.push(draft.rule["ability"].clone()),
+            Some("keywordAbilityGroup") => abilities.extend(
+                draft.rule["abilities"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .cloned(),
+            ),
+            _ => {
+                let mut cursor = OracleTokenCursor::new("keyword-line", input.tokens);
+                cursor.enter("keyword-line.item.keyword-ability");
+                cursor.advance_to(start)?;
+                return Err(cursor.fail(
+                    "a keyword item that lowers to a keyword ability of the line's keyword group (CR 702.1)",
+                ));
+            }
+        }
+    }
+    Ok(draft(
+        json!({
+            "kind": "keywordAbilityGroup",
+            "source": self_ref(),
+            "abilities": abilities,
+        }),
+        &[
+            "Split the keyword line at its root separators (CR 702.1)",
+            "Read each item with the reader of its own keyword",
+            "Group the lowered keyword abilities in printed order",
         ],
     ))
 }

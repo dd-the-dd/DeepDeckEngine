@@ -140,7 +140,12 @@ impl GameEngine {
                     card.flags.insert("enteredFrom:graveyard".to_string(), true);
                     card.controller = controller_id;
                     card.summoning_sick = true;
-                    self.apply_enter_replacements(&mut card, provider)?;
+                    let Some(mut card) =
+                        self.apply_enter_replacements_to_moving_card(card, provider)?
+                    else {
+                        // Replaced by its owner's graveyard: it never left.
+                        return Ok(());
+                    };
                     if effect["tapped"].as_bool() == Some(true) {
                         card.tapped = true;
                     }
@@ -281,7 +286,12 @@ impl GameEngine {
                             "ability": { "kind": keyword },
                         }));
                     }
-                    self.apply_enter_replacements(&mut card, provider)?;
+                    let Some(mut card) =
+                        self.apply_enter_replacements_to_moving_card(card, provider)?
+                    else {
+                        // Replaced by its owner's graveyard: it never left.
+                        return Ok(());
+                    };
                     if effect["tapped"].as_bool().unwrap_or(false) {
                         card.tapped = true;
                     }

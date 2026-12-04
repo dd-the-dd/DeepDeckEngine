@@ -452,6 +452,19 @@ fn lower_local_effect_sequence_with_collections(
                 .object_operand()
                 .map(operand_target_base_ids)
                 .unwrap_or_default(),
+            // `exchange control of this creature and target creature`: the
+            // second member of the pair is one more slot of the same action.
+            LocalEffectNode::ControlChange(ControlChangeEffectNode {
+                objects,
+                change:
+                    ControlChange::Exchange {
+                        second: Some(second),
+                    },
+            }) => {
+                let mut ids = operand_target_base_ids(objects);
+                ids.extend(operand_target_base_ids(second));
+                ids
+            }
             LocalEffectNode::ModifyStats(_)
             | LocalEffectNode::PutCounters(_)
             | LocalEffectNode::MoveCounters(_)
@@ -947,6 +960,12 @@ fn lower_local_effect_sequence_with_collections(
                     SingularPlayerAction::ExtraTurn => {
                         cursor.enter("lower.player-action.extra-turn");
                         effects.push(json!({"kind": "grantExtraTurn", "player": lowered.player}));
+                        continue;
+                    }
+                    // CR 114.1: the acting player gets the rule object.
+                    SingularPlayerAction::RuleObject(grant) => {
+                        cursor.enter("lower.player-action.rule-object");
+                        effects.push(lower_rule_object_grant(grant, lowered.player));
                         continue;
                     }
                     SingularPlayerAction::Designation(action) => {
@@ -2246,18 +2265,53 @@ fn lower_local_effect_sequence_with_collections(
                             effects.push(effect);
                         }
                     }
-                    ControlChange::Exchange => {
+                    ControlChange::Exchange { second } => {
                         cursor.enter("lower.control-change.exchange-pair");
-                        let [objects] = objects.as_slice() else {
-                            return Err(EffectSequenceLoweringFailure::FailedInvariant(
-                                cursor.fail("one declared pair of permanents"),
-                            ));
+                        let mut members = objects;
+                        if let Some(second) = second {
+                            members.extend(lower_ordinary_permanent_subject(
+                                cursor,
+                                second,
+                                effect_index,
+                                false,
+                                &permanent_target_base_ids,
+                                &mut used_target_base_ids,
+                                &mut decisions,
+                                &mut target_bindings,
+                            )?);
+                        }
+                        // CR 701.12a-b: one declared set of two, or two
+                        // members read as one pair; a member that is gone or
+                        // illegal on resolution leaves no pair to exchange.
+                        let pair = match members.as_slice() {
+                            [set] if set["kind"] == "chosenTargets" => set.clone(),
+                            [first, second] => {
+                                let member = |value: &Value| match value["kind"].as_str() {
+                                    Some("chosenTarget") => Some(
+                                        json!({"kind": "chosenTargets", "id": value["id"].clone()}),
+                                    ),
+                                    Some("self") => Some(value.clone()),
+                                    _ => None,
+                                };
+                                let (Some(first), Some(second)) = (member(first), member(second))
+                                else {
+                                    return Err(
+                                        EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                                            cursor.fail(
+                                                "a pair of declared targets or this object and a declared target",
+                                            ),
+                                        ),
+                                    );
+                                };
+                                json!({"kind": "union", "sets": [first, second]})
+                            }
+                            _ => {
+                                return Err(EffectSequenceLoweringFailure::FailedInvariant(
+                                    cursor.fail("one declared pair of permanents"),
+                                ));
+                            }
                         };
-                        cursor.require(
-                            objects["kind"] == "chosenTargets",
-                            "one declared pair of permanents",
-                        )?;
-                        effects.push(json!({"kind": "exchangeControl", "objects": objects}));
+                        effects.push(json!({"kind": "exchangeControl", "objects": pair}));
                     }
                 }
             }
@@ -4827,6 +4881,27 @@ fn apply_unless_frames(
                     UnlessPayerNode::QuantifiedPlayer => {
                         unreachable!("the distributed payer is lowered above")
                     }
+                    // `they`: the one performer every guarded step names
+                    // (`apply_performer` ran before the frames).
+                    UnlessPayerNode::Performer => {
+                        cursor.enter("lower.unless.payer.performer");
+                        let performer = guarded
+                            .first()
+                            .map(|effect| effect["performer"].clone())
+                            .filter(Value::is_object)
+                            .filter(|performer| {
+                                guarded
+                                    .iter()
+                                    .all(|effect| &effect["performer"] == performer)
+                            });
+                        performer.ok_or_else(|| {
+                            EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                                cursor.fail(
+                                    "guarded steps that share the one performer `they` names",
+                                ),
+                            )
+                        })?
+                    }
                 };
                 cursor.enter("lower.unless.cost");
                 let cost = lower_unless_cost(cursor, cost)?;
@@ -5478,6 +5553,9 @@ fn apply_performer(
         // `the player to your left|right` (CR 101.4).
         PerformerNode::SeatNeighbor(direction) => lower_seat_neighbor(*direction),
         PerformerNode::LinkedExileOwner => super::linked_exile_owner_performer(),
+        // `that source's controller` (CR 120.1): the player the damage
+        // event's record keeps for its source (`performer_lowering.rs`).
+        PerformerNode::DamageSourceController => super::damage_source_controller_performer(),
         // CR 608.2d: the controller chooses one player of the population on
         // resolution; every primitive of the action (and of the verbs that
         // continue it) names the same choice. The choice is the shared

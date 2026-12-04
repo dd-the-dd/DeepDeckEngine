@@ -191,10 +191,22 @@ fn recognize_draw_action_attempt(
                     .peek()
                     .is_some_and(|raw| raw.eq_ignore_ascii_case("additional"))
                 {
-                    cursor.enter("effect.draw-cards.unsupported-qualifier");
-                    return Err(DrawCardsEffectParseFailure::UnsupportedGrammar(
-                        cursor.fail("a supported draw-card qualifier"),
-                    ));
+                    // `additional` is a count-noun adjective: an additional
+                    // draw is an ordinary draw of N cards on top of whatever
+                    // else happens this turn, not a replacement (CR 121.1).
+                    // Only a literal integer count may carry it; `X` and any
+                    // other numeric family keep an explicit refusal.
+                    cursor.enter("effect.draw-cards.additional");
+                    if !matches!(
+                        memory.count.as_ref(),
+                        Some(NumericExpression::Atom(NumericAtom::Integer(_)))
+                    ) {
+                        return Err(DrawCardsEffectParseFailure::UnsupportedGrammar(
+                            cursor.fail("a literal count before `additional`"),
+                        ));
+                    }
+                    cursor.consume("additional")?;
+                    cursor.enter("effect.draw-cards.cards");
                 }
                 match memory
                     .count

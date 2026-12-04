@@ -276,6 +276,14 @@ impl GameEngine {
 /// known information.
 pub(in crate::engine) const EVENT_OBJECT_LAST_KNOWN_NAME: &str = "triggeringPermanentName";
 
+/// The trigger decision that records every object a batch event matched,
+/// in event order (`Whenever one or more creatures attack, ... those
+/// creatures`, CR 603.2c): the attack batches and the tapped-permanent
+/// batch write it, and a lowered `decisionResult` of the same id reads it
+/// back as the object set. The parser's registry names it
+/// `EVENT_OBJECT_SET_DECISION` too (`binding_environment.rs`).
+pub(in crate::engine) const EVENT_OBJECT_SET_DECISION: &str = "triggeringPermanentIds";
+
 impl GameEngine {
     /// The last known value set of one characteristic of the triggering
     /// event's object once it is no longer the incarnation the event saw

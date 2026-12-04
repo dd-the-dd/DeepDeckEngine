@@ -590,7 +590,7 @@ fn recognize_preposed_unless(
     context: &EffectRecognitionContext,
 ) -> MachineResult<EffectProgramNode> {
     cursor.enter("program.preposed-unless.clause");
-    let clause = recognize_unless_clause(cursor, None, None, false)?;
+    let clause = recognize_unless_clause(cursor, None, None, false, false)?;
     cursor.enter("program.preposed-unless.separator");
     cursor.consume(",")?;
     cursor.enter("program.preposed-unless.guarded");

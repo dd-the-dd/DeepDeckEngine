@@ -604,7 +604,7 @@
       }
     },
     {
-      "id": "known-gap-discarded-card-cast-from-graveyard",
+      "id": "sibling-discarded-card-cast-from-graveyard",
       "request": {
         "cardName": "Discard Probe",
         "typeLine": "Creature \u2014 Elemental",
@@ -614,13 +614,26 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "lower.card-action.resolution-cast"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "castAnyNumber"
+              },
+              {
+                "pointer": "/effects/0/cards/kind",
+                "equals": "triggeringCard"
+              },
+              {
+                "pointer": "/effects/0/sourceZone",
+                "equals": "graveyard"
+              }
+            ]
           }
         ]
       }
@@ -778,7 +791,7 @@
       }
     },
     {
-      "id": "near-miss-look-permission-without-window",
+      "id": "sibling-optional-one-shot-look-at-face-down-exile",
       "request": {
         "cardName": "Look Probe",
         "typeLine": "Sorcery",
@@ -788,12 +801,49 @@
         "faces": []
       },
       "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/2/effects/0/kind",
+                "equals": "lookAtCards"
+              },
+              {
+                "pointer": "/effects/2/effects/0/cards/binding",
+                "equals": "topCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-look-permission-without-a-supported-window",
+      "request": {
+        "cardName": "Look Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Exile the top card of your library face down. You may look at it any time.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
         "outcome": "failure",
         "cardStatus": "unsupported",
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "code": "oracle_machine_failure",
+            "state": "sequence.connector-or-end",
+            "found": "any"
           }
         ]
       }

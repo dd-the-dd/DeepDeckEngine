@@ -1,0 +1,256 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "keyword-lists-and-dash-costs-batch17",
+  "cases": [
+    {
+      "id": "fury-exact-evoke-dash-exile-a-red-card",
+      "request": {
+        "cardName": "Fury",
+        "typeLine": "Creature — Elemental Incarnation",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Double strike\nWhen this creature enters, it deals 4 damage divided as you choose among any number of target creatures and/or planeswalkers.\nEvoke—Exile a red card from your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/ability/mode",
+                "equals": "evoke"
+              },
+              {
+                "pointer": "/ability/costs",
+                "contains": "exile"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "grief-exact-evoke-dash-exile-a-black-card",
+      "request": {
+        "cardName": "Grief",
+        "typeLine": "Creature — Elemental Incarnation",
+        "manaCost": "{2}{B}{B}",
+        "oracleText": "Menace\nWhen this creature enters, target opponent reveals their hand. You choose a nonland card from it. That player discards that card.\nEvoke—Exile a black card from your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/ability/mode",
+                "equals": "evoke"
+              },
+              {
+                "pointer": "/ability/costs",
+                "contains": "exile"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-evoke-dash-mana-and-life-composite",
+      "request": {
+        "cardName": "Probe Evoker",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{4}{B}{B}",
+        "oracleText": "Evoke—{1}{B}{B}, Pay 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/ability/mode",
+                "equals": "evoke"
+              },
+              {
+                "pointer": "/ability/costs",
+                "contains": "payLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-printed-mana-evoke-unchanged",
+      "request": {
+        "cardName": "Probe Mana Evoker",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{3}{U}",
+        "oracleText": "Evoke {U}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/ability/mode",
+                "equals": "evoke"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "keyword-line-flying-toxic",
+      "request": {
+        "cardName": "Probe Ornithopter",
+        "typeLine": "Artifact Creature — Phyrexian Thopter",
+        "manaCost": "{0}",
+        "oracleText": "Flying, toxic 1",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbilityGroup"
+              },
+              {
+                "pointer": "/abilities",
+                "contains": "flying"
+              },
+              {
+                "pointer": "/abilities",
+                "contains": "toxic"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-haste-annihilator",
+      "request": {
+        "cardName": "Probe Eldrazi",
+        "typeLine": "Creature — Eldrazi",
+        "manaCost": "{6}",
+        "oracleText": "Haste, annihilator 2",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbilityGroup"
+              },
+              {
+                "pointer": "/abilities",
+                "contains": "haste"
+              },
+              {
+                "pointer": "/abilities",
+                "contains": "annihilator"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-keyword-line-with-a-non-keyword-item",
+      "request": {
+        "cardName": "Probe Bad Line",
+        "typeLine": "Creature — Phyrexian",
+        "manaCost": "{2}",
+        "oracleText": "Flying, toxic 1, frobnicate wildly",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-evoke-dash-unknown-cost",
+      "request": {
+        "cardName": "Probe Bad Evoker",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{3}{R}",
+        "oracleText": "Evoke—Celebrate an opponent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "cost.payment.verb",
+            "found": "Celebrate"
+          }
+        ]
+      }
+    }
+  ]
+}

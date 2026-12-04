@@ -1983,6 +1983,10 @@ pub(in crate::oracle::canonical) fn recognize_relation_anchor(
     }
     if super::bound_object_reference_starts(cursor) {
         let environment = super::installed_binding_environment(cursor);
+        cursor.require(
+            !environment.sibling_target_slot,
+            super::SIBLING_TARGET_ANCHOR,
+        )?;
         // `X gets +1/+1 for each Aura attached to it`: without a lexical
         // antecedent, the pronoun names the subject of the clause being read,
         // which its parent installed (`with_clause_subject`).

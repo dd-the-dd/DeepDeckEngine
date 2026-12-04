@@ -78,6 +78,13 @@ pub enum CommandZoneFace {
     Scheme,
     /// CR 904.11: an ongoing scheme, face up until it is abandoned.
     OngoingScheme,
+    /// CR 902: a vanguard, put into its owner's command zone face up at the
+    /// start of the game (CR 902.5) and controlled by its owner (CR 902.6).
+    Vanguard,
+    /// CR 905.4 (Conspiracy Draft): a conspiracy, put into its owner's
+    /// command zone at the start of the game; its static and triggered
+    /// abilities function there (CR 314.5, 905.5) under its owner.
+    Conspiracy,
 }
 
 impl CommandZoneFace {
@@ -90,12 +97,30 @@ impl CommandZoneFace {
     pub fn is_scheme(self) -> bool {
         matches!(self, Self::Scheme | Self::OngoingScheme)
     }
+
+    /// A card its owner keeps in the command zone for the whole game (CR
+    /// 902.5, 905.4): a vanguard or a conspiracy, never part of a deck the
+    /// planar or scheme procedures turn face up.
+    pub fn is_owned_for_the_game(self) -> bool {
+        matches!(self, Self::Vanguard | Self::Conspiracy)
+    }
+}
+
+/// Whether a face reads static abilities (CR 604.1): a permanent face reads
+/// them on the battlefield, a command-zone face reads the same static
+/// grammar and functions from the command zone (CR 113.6, 311.4, 314.4,
+/// 902.6). Card composition gives each command-zone static its zone of
+/// function from this face class.
+pub(crate) fn static_ability_source_face(type_line: &str) -> bool {
+    super::characteristic_vocabulary::type_line_has_permanent_card_type(type_line)
+        || command_zone_face(type_line).is_some()
 }
 
 /// The command-zone face class a type line names: exactly one of the card
-/// types Plane, Phenomenon or Scheme before the type line's dash (CR 205.2a),
-/// with the Ongoing supertype for a scheme (CR 205.4c). Any other card type
-/// beside it, or several of them, is no command-zone face.
+/// types Plane, Phenomenon, Scheme, Vanguard or Conspiracy before the type
+/// line's dash (CR 205.2a), with the Ongoing supertype for a scheme (CR
+/// 205.4c). Any other card type beside it, or several of them, is no
+/// command-zone face.
 pub fn command_zone_face(type_line: &str) -> Option<CommandZoneFace> {
     let card_types = type_line
         .split_once('—')
@@ -114,6 +139,10 @@ pub fn command_zone_face(type_line: &str) -> Option<CommandZoneFace> {
             Some(CommandZoneFace::Phenomenon)
         } else if word.eq_ignore_ascii_case("scheme") {
             Some(CommandZoneFace::Scheme)
+        } else if word.eq_ignore_ascii_case("vanguard") {
+            Some(CommandZoneFace::Vanguard)
+        } else if word.eq_ignore_ascii_case("conspiracy") {
+            Some(CommandZoneFace::Conspiracy)
         } else if word.eq_ignore_ascii_case("ongoing") {
             ongoing = true;
             None
@@ -379,31 +408,33 @@ pub fn plan_card_structure(
         }
         _ => CardPartRole::Primary,
     };
-    // CR 311.2, 312.2, 314.2: a planar or scheme layout is one card that
+    // CR 311.2, 312.2, 314.2, 902.2: a planar, scheme or vanguard layout is one card that
     // stays in the command zone; its type line must name that face class,
     // never a permanent or spell face that would read battlefield grammar.
     let command_face = match request.layout.as_deref() {
-        Some(layout @ ("planar" | "scheme")) => {
+        Some(layout @ ("planar" | "scheme" | "vanguard")) => {
             let type_line = request
                 .faces
                 .first()
                 .map_or(request.type_line.as_str(), |face| face.type_line.as_str());
-            let face = command_zone_face(type_line).filter(|face| {
-                if layout == "planar" {
-                    face.is_planar()
-                } else {
-                    face.is_scheme()
-                }
+            let face = command_zone_face(type_line).filter(|face| match layout {
+                "planar" => face.is_planar(),
+                "scheme" => face.is_scheme(),
+                _ => *face == CommandZoneFace::Vanguard,
             });
             if face.is_none() {
                 return Err(failure(
                     request,
                     false,
                     "structure.command-zone-face",
-                    if layout == "planar" {
-                        "a Plane or Phenomenon type line for a planar card (CR 311, 312)"
-                    } else {
-                        "a Scheme or Ongoing Scheme type line for a scheme card (CR 314)"
+                    match layout {
+                        "planar" => {
+                            "a Plane or Phenomenon type line for a planar card (CR 311, 312)"
+                        }
+                        "scheme" => {
+                            "a Scheme or Ongoing Scheme type line for a scheme card (CR 314)"
+                        }
+                        _ => "a Vanguard type line for a vanguard card (CR 902)",
                     },
                 ));
             }

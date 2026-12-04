@@ -14,6 +14,21 @@ const PENDING_KIND: &str = "pendingLinkedExileReturn";
 struct LinkedReturnCard {
     card_id: String,
     exile_identity: String,
+    /// The zone the card returns to (CR 610.3c): the battlefield for an
+    /// exiled permanent, the hand or graveyard a card was exiled from.
+    #[serde(default = "battlefield_return_zone")]
+    return_zone: String,
+}
+
+fn battlefield_return_zone() -> String {
+    "battlefield".to_string()
+}
+
+/// The zones a linked return can put a card back into. A library has no
+/// stated position, so a card exiled from one has no return writer and its
+/// link fails explicitly when the duration ends.
+fn linked_return_zone_supported(zone: &str) -> bool {
+    matches!(zone, "battlefield" | "hand" | "graveyard")
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -110,14 +125,20 @@ impl GameEngine {
         })
     }
 
-    fn linked_return_movement() -> Value {
+    /// The shared movement of one return wave into `zone`: the battlefield
+    /// under each owner's control, or each owner's hand or graveyard (CR
+    /// 610.3c, 400.3).
+    fn linked_return_movement(zone: &str) -> Value {
+        let owner = json!({ "kind": "ownerOf", "object": { "kind": "candidate" } });
+        let to = if zone == "battlefield" {
+            json!({ "kind": "battlefield", "tapped": false, "player": owner })
+        } else {
+            json!({ "kind": zone, "player": owner })
+        };
         json!({
             "kind": "moveCards",
             "cards": { "kind": "boundObjects", "binding": "linkedReturnCards" },
-            "to": {
-                "kind": "battlefield", "tapped": false,
-                "player": { "kind": "ownerOf", "object": { "kind": "candidate" } },
-            },
+            "to": to,
         })
     }
     /// Cards still in exile that were exiled with `source` (CR 607.2a).
@@ -177,11 +198,33 @@ impl GameEngine {
         return_when_source_leaves: bool,
         last_known_definition: &CardDefinition,
     ) -> Result<(), EngineError> {
+        self.register_linked_exile_returning_to(
+            source,
+            exiled_id,
+            return_when_source_leaves,
+            last_known_definition,
+            "battlefield",
+        )
+    }
+
+    /// The same link, whose return (when `return_when_source_leaves`) puts
+    /// the card into `return_zone`: the zone it was exiled from (CR 610.3c).
+    pub(super) fn register_linked_exile_returning_to(
+        &mut self,
+        source: &CardInstance,
+        exiled_id: &str,
+        return_when_source_leaves: bool,
+        last_known_definition: &CardDefinition,
+        return_zone: &str,
+    ) -> Result<(), EngineError> {
         let mut record = json!({
             "kind": "exiledWithSource", "sourceCardInstanceId": source.instance_id,
             "cardInstanceId": exiled_id, "returnWhenSourceLeaves": return_when_source_leaves,
             "lastKnownDefinition": last_known_definition,
         });
+        if return_zone != "battlefield" {
+            record["returnZone"] = json!(return_zone);
+        }
         if return_when_source_leaves {
             let card = self
                 .state
@@ -257,7 +300,7 @@ impl GameEngine {
                 return true;
             }
             let destination = modifier["returnZone"].as_str().unwrap_or("battlefield");
-            if destination != "battlefield" {
+            if !linked_return_zone_supported(destination) {
                 failures.push(PendingLinkedReturn::UnsupportedDestination {
                     destination: destination.to_string(),
                 });
@@ -266,6 +309,7 @@ impl GameEngine {
             entries.push(LinkedReturnCard {
                 card_id,
                 exile_identity: exile_identity.to_string(),
+                return_zone: destination.to_string(),
             });
             false
         });
@@ -322,7 +366,9 @@ impl GameEngine {
                 }
             }
             let mut moved = BTreeSet::new();
-            let mut cards = Vec::new();
+            // One movement per return zone, in a fixed zone order; each
+            // keeps the shared owner-per-card destination.
+            let mut cards_by_zone = BTreeMap::<String, Vec<CardInstance>>::new();
             for entry in entries {
                 let located = self
                     .state
@@ -338,48 +384,55 @@ impl GameEngine {
                     && self.nonbattlefield_card_can_change_zone(&entry.card_id)
                     && moved.insert(entry.card_id)
                 {
-                    cards.push(card.clone());
+                    cards_by_zone
+                        .entry(entry.return_zone)
+                        .or_default()
+                        .push(card.clone());
                 }
             }
-            let Some(first) = cards.first().cloned() else {
-                continue;
-            };
-            let context = StackObject {
-                id: format!(
-                    "linked-return:{}:{}",
-                    self.state.turn_number,
-                    self.state.events.len()
-                ),
-                controller: first.owner.clone(),
-                card: first,
-                cant_be_countered: false,
-                exile_on_leave_stack: false,
-                ability_kind: Some("immediateZoneTransition".to_string()),
-                ability_rule: None,
-                decisions: BTreeMap::new(),
-                targets: BTreeMap::new(),
-            };
-            let movement = Self::linked_return_movement();
-            if !effect_supported(&movement) {
-                return Err(EngineError::new(
-                    "the shared linked-return moveCards program is unsupported",
-                ));
+            for (zone, cards) in cards_by_zone {
+                let Some(first) = cards.first().cloned() else {
+                    continue;
+                };
+                let context = StackObject {
+                    id: format!(
+                        "linked-return:{}:{}",
+                        self.state.turn_number,
+                        self.state.events.len()
+                    ),
+                    controller: first.owner.clone(),
+                    card: first,
+                    cant_be_countered: false,
+                    exile_on_leave_stack: false,
+                    ability_kind: Some("immediateZoneTransition".to_string()),
+                    ability_rule: None,
+                    decisions: BTreeMap::new(),
+                    targets: BTreeMap::new(),
+                };
+                let movement = Self::linked_return_movement(&zone);
+                if !effect_supported(&movement) {
+                    return Err(EngineError::new(
+                        "the shared linked-return moveCards program is unsupported",
+                    ));
+                }
+                let mut bindings = BTreeMap::from([(
+                    "linkedReturnCards".to_string(),
+                    RuntimeBinding::Objects(
+                        cards.into_iter().map(|card| card.instance_id).collect(),
+                    ),
+                )]);
+                // Execution frame only, never inserted in GameState.stack.
+                // Shared moveCards owns the owner-per-card destination and the
+                // simultaneous publication; this domain owns links.
+                self.execute_effect(
+                    &movement,
+                    None,
+                    &context,
+                    &mut bindings,
+                    &mut BTreeMap::new(),
+                    provider,
+                )?;
             }
-            let mut bindings = BTreeMap::from([(
-                "linkedReturnCards".to_string(),
-                RuntimeBinding::Objects(cards.into_iter().map(|card| card.instance_id).collect()),
-            )]);
-            // Execution frame only, never inserted in GameState.stack.
-            // Shared moveCards owns the owner-per-card destination and the
-            // simultaneous battlefield publication; this domain owns links.
-            self.execute_effect(
-                &movement,
-                None,
-                &context,
-                &mut bindings,
-                &mut BTreeMap::new(),
-                provider,
-            )?;
         }
         Ok(())
     }

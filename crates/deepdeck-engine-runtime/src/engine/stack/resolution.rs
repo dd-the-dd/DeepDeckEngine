@@ -448,7 +448,9 @@ impl GameEngine {
                     RuntimeBinding::Player(recipient_id.clone()),
                 );
                 if value_kind(&gift) == Some("giftCard") {
-                    self.draw_cards_without_state_check(&recipient_id, 1)?;
+                    // The gift is an ordinary draw: draw replacements and
+                    // dredge apply, chosen by the recipient (CR 121.6, 616.1).
+                    self.draw_cards_with_replacements(&recipient_id, 1, provider)?;
                 } else {
                     self.execute_effects(
                         &gift["effects"],

@@ -206,7 +206,7 @@ fn alternative_life_payment(amount: i64) -> Value {
 /// One printed payment of an alternative cost, in the schema the casting
 /// runtime declares and pays (CR 601.2h). A payment that schema cannot
 /// carry fails explicitly.
-fn lower_alternative_cast_payment(
+pub(in crate::oracle::canonical) fn lower_alternative_cast_payment(
     cursor: &OracleTokenCursor<'_>,
     cost: &LocalActivationCostNode,
 ) -> MachineResult<Value> {

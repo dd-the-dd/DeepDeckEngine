@@ -315,9 +315,20 @@ fn perpetual_base_set_and_deltas_apply_in_layer_order() {
 #[test]
 fn unsupported_perpetual_changes_are_refused() {
     for effect in [
+        // A card type outside the card types a perpetual change writes.
         json!({
             "kind": "setCardTypes", "object": chosen_card(),
-            "cardTypes": ["Artifact"], "duration": perpetual(),
+            "cardTypes": ["Instant"], "duration": perpetual(),
+        }),
+        // An added type that does not keep the card's other types.
+        json!({
+            "kind": "addCardType", "object": chosen_card(),
+            "cardType": "Artifact", "duration": perpetual(),
+        }),
+        // A subtype replacement, not an addition.
+        json!({
+            "kind": "modifySubtypeSet", "object": chosen_card(), "subtypeClass": "creature",
+            "mode": "replace", "subtypes": ["Goat"], "duration": perpetual(),
         }),
         json!({
             "kind": "grantKeyword", "object": { "kind": "targetPlayer", "id": "p" },
@@ -337,4 +348,244 @@ fn unsupported_perpetual_changes_are_refused() {
     );
     let delta = json!({ "kind": "modifyPowerToughness", "power": 1, "toughness": 1 });
     assert!(apply_to_card(&mut star, &delta).is_err());
+}
+
+/// Real card (Kami of Transmutation shape): `each permanent card in your
+/// hand perpetually becomes an artifact in addition to its other types`
+/// rewrites the card's type line in hand; the card keeps it when it is
+/// cast, leaves the battlefield and returns to hand (CR 205.1b).
+#[test]
+fn perpetual_type_addition_follows_the_card_across_zones() {
+    let mut engine = engine();
+    let source = instance(
+        "kami",
+        definition("kami", "Creature - Spirit", "{2}{U}", Some(("2", "2"))),
+    );
+    engine.state.players[0].battlefield.push(source.clone());
+    engine.state.players[0].hand.push(instance(
+        "bear",
+        definition(
+            "bear",
+            "Legendary Creature - Bear",
+            "{1}{G}",
+            Some(("2", "2")),
+        ),
+    ));
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+
+    resolve(
+        &mut engine,
+        json!([{
+            "kind": "addCardType",
+            "object": chosen_card(),
+            "cardType": "Artifact",
+            "retainExistingTypes": true,
+            "duration": perpetual(),
+        }]),
+        &stack_targeting(source, "bear", false),
+    );
+    let in_hand = engine.state.players[0].hand[0].clone();
+    assert!(has_card_type(&in_hand.definition, "Artifact"));
+    assert!(has_card_type(&in_hand.definition, "Creature"));
+    assert!(type_line_contains(
+        &in_hand.definition.type_line,
+        "Legendary"
+    ));
+    assert!(has_card_subtype(&in_hand.definition, "Bear"));
+
+    let mut cast = engine.state.players[0].hand.remove(0);
+    leave_zone(&mut cast);
+    assert!(
+        has_card_type(&cast.definition, "Artifact"),
+        "kept on the stack"
+    );
+    engine.state.players[0].battlefield.push(cast);
+    let mut departing = engine.state.players[0].battlefield.pop().unwrap();
+    leave_zone(&mut departing);
+    assert!(has_card_type(&departing.definition, "Artifact"));
+    assert!(has_card_type(&departing.definition, "Creature"));
+}
+
+/// Real card (Pep, Raucous Raider / Turbocharged Escape shapes): a set of
+/// card types replaces the card's card types and keeps its supertypes; a
+/// later addition still adds (CR 205.1a, 613.7).
+#[test]
+fn perpetual_type_set_replaces_card_types_in_timestamp_order() {
+    let mut card = instance(
+        "ogre",
+        definition(
+            "ogre",
+            "Legendary Creature - Ogre",
+            "{2}{R}",
+            Some(("3", "3")),
+        ),
+    );
+    apply_to_card(
+        &mut card,
+        &json!({ "kind": "setCardTypes", "cardTypes": ["Artifact"] }),
+    )
+    .expect("the type set applies");
+    assert!(has_card_type(&card.definition, "Artifact"));
+    assert!(!has_card_type(&card.definition, "Creature"));
+    assert!(type_line_contains(&card.definition.type_line, "Legendary"));
+    apply_to_card(
+        &mut card,
+        &json!({ "kind": "addCardType", "cardType": "Creature" }),
+    )
+    .expect("the later addition applies");
+    assert!(has_card_type(&card.definition, "Artifact"));
+    assert!(has_card_type(&card.definition, "Creature"));
+    let mut moved = card.clone();
+    leave_zone(&mut moved);
+    assert_eq!(moved.definition.type_line, card.definition.type_line);
+}
+
+/// Real card (The Grand Goatnapper shape): `perpetually becomes a Goat in
+/// addition to its other types` adds the creature subtype.
+#[test]
+fn perpetual_subtype_addition_keeps_the_other_subtypes() {
+    let mut engine = engine();
+    let source = instance(
+        "goatnapper",
+        definition(
+            "goatnapper",
+            "Creature - Goblin Rogue",
+            "{2}{R}",
+            Some(("2", "2")),
+        ),
+    );
+    engine.state.players[0].battlefield.push(source.clone());
+    engine.state.players[0].battlefield.push(instance(
+        "knight",
+        definition(
+            "knight",
+            "Creature - Human Knight",
+            "{1}{W}",
+            Some(("2", "2")),
+        ),
+    ));
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    resolve(
+        &mut engine,
+        json!([{
+            "kind": "modifySubtypeSet",
+            "object": chosen_card(),
+            "subtypeClass": "creature",
+            "mode": "add",
+            "subtypes": ["Goat"],
+            "duration": perpetual(),
+        }]),
+        &stack_targeting(source, "knight", true),
+    );
+    let mut knight = engine.state.players[0].battlefield.remove(1);
+    assert!(has_card_subtype(&knight.definition, "Goat"));
+    assert!(has_card_subtype(&knight.definition, "Knight"));
+    leave_zone(&mut knight);
+    assert!(
+        has_card_subtype(&knight.definition, "Goat"),
+        "it follows the card"
+    );
+}
+
+/// Real card (Patriar's Humiliation / Resolute Rejection shape): `target
+/// creature perpetually loses all abilities` removes its abilities in every
+/// zone; a perpetual grant after the loss is kept (CR 613.7).
+#[test]
+fn perpetual_ability_loss_removes_abilities_and_keeps_later_grants() {
+    let mut card = instance(
+        "drake",
+        definition("drake", "Creature - Drake", "{1}{U}", Some(("2", "2"))),
+    );
+    let flying = json!({
+        "kind": "keywordAbility",
+        "source": { "kind": "self" },
+        "ability": { "kind": "flying" },
+    });
+    card.definition.printed_rules_mut().push(flying.clone());
+    if let Some(printed) = card.printed_definition.as_mut() {
+        printed.printed_rules_mut().push(flying.clone());
+    }
+    apply_to_card(
+        &mut card,
+        &json!({ "kind": "grantKeyword", "rule": {
+            "kind": "keywordAbility", "source": { "kind": "self" },
+            "ability": { "kind": "lifelink" },
+        } }),
+    )
+    .expect("the earlier grant applies");
+    apply_to_card(&mut card, &json!({ "kind": "loseAllAbilities" })).expect("the loss applies");
+    let has = |card: &CardInstance, keyword: &str| {
+        card.definition
+            .printed_rules()
+            .iter()
+            .any(|rule| value_kind(&rule["ability"]) == Some(keyword))
+    };
+    assert!(!has(&card, "flying"));
+    assert!(
+        !has(&card, "lifelink"),
+        "an earlier perpetual grant is lost too"
+    );
+    apply_to_card(
+        &mut card,
+        &json!({ "kind": "grantKeyword", "rule": {
+            "kind": "keywordAbility", "source": { "kind": "self" },
+            "ability": { "kind": "haste" },
+        } }),
+    )
+    .expect("the later grant applies");
+    leave_zone(&mut card);
+    assert!(!has(&card, "flying"), "the loss follows the card");
+    assert!(has(&card, "haste"), "the later grant is kept");
+    assert_eq!(
+        card.definition.power.as_deref(),
+        Some("2"),
+        "stats are not abilities"
+    );
+}
+
+/// Real card (Mardu Thunderkite shape): `your choice of menace, lifelink,
+/// or haste` grants the keyword chosen while the effect resolved; a missing
+/// choice is an error, never a skipped grant.
+#[test]
+fn perpetual_chosen_keyword_grants_the_resolved_choice() {
+    let effect = json!({
+        "kind": "grantKeyword",
+        "object": chosen_card(),
+        "keyword": {
+            "kind": "chosenOption",
+            "decisionId": "keywordChoice",
+            "options": ["menace", "lifelink", "haste"],
+        },
+        "duration": perpetual(),
+    });
+    assert!(supports_effect(&effect));
+    let engine = engine();
+    let source = instance(
+        "thunderkite",
+        definition(
+            "thunderkite",
+            "Creature - Dragon",
+            "{3}{R}",
+            Some(("3", "3")),
+        ),
+    );
+    let stack = stack_targeting(source, "knight", true);
+    let chosen = engine
+        .resolved_perpetual_change(
+            &effect,
+            &stack,
+            &BTreeMap::new(),
+            &BTreeMap::from([("keywordChoice".to_string(), json!("lifelink"))]),
+        )
+        .expect("the chosen keyword resolves");
+    assert_eq!(chosen["rule"]["ability"]["kind"], "lifelink");
+    assert!(
+        engine
+            .resolved_perpetual_change(&effect, &stack, &BTreeMap::new(), &BTreeMap::new())
+            .is_err()
+    );
 }

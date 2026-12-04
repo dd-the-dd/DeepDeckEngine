@@ -59,8 +59,25 @@ fn declared_cast_choice(condition: &Value, decisions: &BTreeMap<String, Value>) 
         Some("teamwork") => decisions.get("teamworkPaid").and_then(Value::as_bool) == Some(true),
         Some("escape") => decisions.get("useEscape").and_then(Value::as_bool) == Some(true),
         Some("foretell") => decisions.get("useForetell").and_then(Value::as_bool) == Some(true),
+        // CR 702.166b, 601.2b: the bargain cost is the optional additional
+        // cost announced as `pay` before the total cost is determined
+        // (601.2f), so `This spell costs {1} less to cast if it's bargained`
+        // reads the announcement. The parser lowers this choice only for a
+        // face whose own bargain keyword produces it.
+        Some("bargain") => additional_cost_announced(decisions),
         _ => false,
     }
+}
+
+/// Whether the casting declaration announced the optional additional cost
+/// (`additionalCostMode` = `pay`, one mode or one of several).
+fn additional_cost_announced(decisions: &BTreeMap<String, Value>) -> bool {
+    decisions.get("additionalCostMode").is_some_and(|mode| {
+        mode.as_str() == Some("pay")
+            || mode
+                .as_array()
+                .is_some_and(|modes| modes.iter().any(|mode| mode.as_str() == Some("pay")))
+    })
 }
 
 /// The colors a color rank compares (CR 105.1).

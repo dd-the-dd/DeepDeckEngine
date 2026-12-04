@@ -280,6 +280,8 @@ pub(in crate::engine) fn player_reference_supported(reference: &Value) -> bool {
             effect_domains::player_designations::seat_neighbor_supported(reference)
         }
         Some("triggeringPlayer") => true,
+        // The controller a one-source damage record keeps (CR 120.1).
+        Some("damageSourceController") => true,
         _ => false,
     }
 }

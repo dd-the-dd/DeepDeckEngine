@@ -15,8 +15,8 @@ use reminder::recognize_optional_keyword_reminder;
 
 pub(in crate::oracle::canonical) use quoted_ability::{
     GRANTED_OBJECT_TYPE_LINE, QuotedAbilityNode, quoted_ability_starts,
-    quoted_sentence_just_closed, recognize_quoted_ability, recognize_quoted_single_item,
-    with_quoted_ability_holder_name,
+    quoted_sentence_just_closed, recognize_quoted_ability, recognize_quoted_ability_list,
+    recognize_quoted_single_item, with_quoted_ability_holder_name,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]

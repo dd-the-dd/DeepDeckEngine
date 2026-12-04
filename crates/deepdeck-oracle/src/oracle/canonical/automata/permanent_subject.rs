@@ -438,7 +438,8 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
             | super::SingularPlayerAction::Prohibition(_)
             | super::SingularPlayerAction::Status(_)
             | super::SingularPlayerAction::SetLifeTotal(_)
-            | super::SingularPlayerAction::Pay(_) => previous,
+            | super::SingularPlayerAction::Pay(_)
+            | super::SingularPlayerAction::RuleObject(_) => previous,
         },
         // A list that only changes life totals leaves the permanent subject
         // alone; any other action replaces the antecedent.
@@ -1720,7 +1721,11 @@ pub(in crate::oracle::canonical) fn recognize_contextual_permanent_operand(
     // the preceding action declared or produced, with its stated number.
     if super::object_set_reference_starts(cursor) {
         let environment = permanent_subject_environment(cursor, context);
+        // `they` names an object set only when the program or the batch
+        // event recorded one (CR 603.2c); otherwise it stays the created
+        // tokens' pronoun below.
         if environment.objects.is_some()
+            || environment.frame.event_objects.is_some()
             || !cursor
                 .peek()
                 .is_some_and(|raw| raw.eq_ignore_ascii_case("they"))

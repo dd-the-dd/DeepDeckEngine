@@ -65,6 +65,113 @@ pub(in crate::oracle::canonical) fn recognize_for_each_count(
     recognize_beyond_the_first(cursor, count)
 }
 
+/// True at a count multiplier: `for each COUNTABLE` or `for every N
+/// COUNTABLE`.
+pub(in crate::oracle::canonical) fn count_multiplier_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    for_each_count_starts(cursor) || for_every_count_starts(cursor)
+}
+
+/// One count multiplier of any parent (a static P/T delta, an action
+/// quantity): `for every N COUNTABLE` (CR 107.1a), or `for each COUNTABLE`
+/// with its `and each COUNTABLE` union (CR 107.3). The parent owns which
+/// quantity the count scales.
+pub(in crate::oracle::canonical) fn recognize_count_multiplier(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    recognize_count_multiplier_within(cursor, false)
+}
+
+/// `recognize_count_multiplier` after an action, inside an effect sequence:
+/// an `and each COUNTABLE` union is the count's only when the clause ends
+/// after it. Otherwise `and each ...` opens the sequence's next action
+/// (`... for each creature you control and each opponent loses 1 life`).
+pub(in crate::oracle::canonical) fn recognize_action_count_multiplier(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    recognize_count_multiplier_within(cursor, true)
+}
+
+fn recognize_count_multiplier_within(
+    cursor: &mut OracleTokenCursor<'_>,
+    union_ends_clause: bool,
+) -> MachineResult<NumericExpression> {
+    if for_every_count_starts(cursor) {
+        return recognize_for_every_count(cursor);
+    }
+    let count = recognize_for_each_count(cursor)?;
+    recognize_count_union(cursor, count, union_ends_clause)
+}
+
+fn next_word_is(cursor: &OracleTokenCursor<'_>, offset: usize, word: &str) -> bool {
+    cursor
+        .peek_ahead(offset)
+        .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+}
+
+/// `for each X and each Y` (CR 107.3): the counted collections of one
+/// `for each` multiplier, read by the shared countable child after each
+/// `and each`, summed. The collections name different populations (`each
+/// creature you control and each creature card in your graveyard`); each is
+/// counted as written.
+fn recognize_count_union(
+    cursor: &mut OracleTokenCursor<'_>,
+    mut count: NumericExpression,
+    union_ends_clause: bool,
+) -> MachineResult<NumericExpression> {
+    while next_word_is(cursor, 0, "and") && next_word_is(cursor, 1, "each") {
+        let mut trial = cursor.clone();
+        trial.enter("numeric.for-each.union");
+        trial.consume("and")?;
+        let Ok(next) = recognize_each_counted_collection(&mut trial) else {
+            // `and each ...` that no countable reads belongs to the parent.
+            break;
+        };
+        if union_ends_clause && !matches!(trial.peek(), None | Some("." | ",")) {
+            break;
+        }
+        *cursor = trial;
+        count = NumericExpression::Add {
+            left: Box::new(count),
+            right: Box::new(next),
+        };
+    }
+    Ok(count)
+}
+
+/// `each COUNTABLE` after `and`: the shared countable operand.
+fn recognize_each_counted_collection(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.consume("each")?;
+    recognize_countable_operand(cursor, false)
+}
+
+/// `for every N COUNTABLE` (CR 107.1a): one per complete group of N counted
+/// objects, the shared count divided by N and rounded down.
+fn for_every_count_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    next_word_is(cursor, 0, "for") && next_word_is(cursor, 1, "every")
+}
+
+fn recognize_for_every_count(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.for-every");
+    cursor.consume_phrase(&["for", "every"])?;
+    let group = match recognize_numeric_atom(cursor)? {
+        NumericAtom::Integer(value) if value > 1 => value,
+        _ => return Err(cursor.fail("a literal group size greater than one")),
+    };
+    cursor.enter("numeric.for-every.countable");
+    let count = recognize_countable_operand(cursor, true)?;
+    Ok(NumericExpression::Divide {
+        left: Box::new(count),
+        right: Box::new(NumericExpression::from(group)),
+        rounding: NumericRounding::Down,
+    })
+}
+
 /// The countable operand of the shared counting child without its `for`
 /// introducer, for a parent that owns another introducer (`and each X` after
 /// `for each W`, `for every N X`). `plural` selects the plural noun of the
@@ -1657,6 +1764,7 @@ pub(in crate::oracle::canonical) fn apply_for_each_multiplier(
             | SingularPlayerAction::Status(_)
             | SingularPlayerAction::SetLifeTotal(_)
             | SingularPlayerAction::Pay(_)
+            | SingularPlayerAction::RuleObject(_)
             | SingularPlayerAction::ReferencedCards { .. } => return false,
         },
         _ => return false,

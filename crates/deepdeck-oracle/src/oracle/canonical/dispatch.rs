@@ -1102,6 +1102,19 @@ fn parse_existing_native_rule(
         };
     }
 
+    if claims_keyword_line_with_parameterized_items(input) {
+        return match parse_keyword_line_with_parameterized_items(input) {
+            Ok(draft) => CanonicalParseOutcome::Parsed {
+                draft,
+                recognizer: RecognizerProvenance::Native,
+            },
+            Err(failure) => CanonicalParseOutcome::Failed {
+                failure,
+                recognizer: RecognizerProvenance::Native,
+            },
+        };
+    }
+
     if claims_parameterized_keyword_family(input) {
         return match parse_parameterized_keyword(input) {
             Ok(draft) => CanonicalParseOutcome::Parsed {

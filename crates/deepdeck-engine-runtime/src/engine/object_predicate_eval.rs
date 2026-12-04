@@ -241,7 +241,9 @@ pub(super) fn resolution_set_constraint_supported(constraint: &Value) -> bool {
 pub(super) fn resolution_card_share_filter_supported(filter: &Value) -> bool {
     fn leaves_supported(filter: &Value) -> bool {
         match value_kind(filter) {
-            Some("sharesCharacteristic") => {
+            // An Aura card that could enchant the anchor reads its printed
+            // enchant ability (CR 303.4a), whatever zone the card is in.
+            Some("sharesCharacteristic" | super::object_relation_eval::COULD_ENCHANT) => {
                 super::object_relation_eval::relation_atom_supported(filter)
             }
             Some(kind) if super::object_relation_eval::is_relation_kind(kind) => false,

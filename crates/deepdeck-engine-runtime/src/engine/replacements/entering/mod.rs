@@ -44,6 +44,65 @@ impl GameEngine {
         self.apply_enter_replacements_with_decisions(card, provider, &BTreeMap::new())
     }
 
+    /// Entry replacements of a path that moves a card out of a zone onto
+    /// the battlefield (reanimation, a put from a hand or library, a return
+    /// from exile, a blink). When a replacement sends the card to its
+    /// owner's graveyard instead (CR 614.1c, 614.12: `If you don't, put it
+    /// into its owner's graveyard`), the card goes there as the same move's
+    /// destination and `None` is returned; the caller does not put it onto
+    /// the battlefield.
+    pub(in crate::engine) fn apply_enter_replacements_to_moving_card(
+        &mut self,
+        mut moved: crate::engine::card_zone_transition::OwnedMovementCard,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<Option<crate::engine::card_zone_transition::OwnedMovementCard>, EngineError> {
+        self.apply_enter_replacements_allowing_replaced_entry(&mut moved.card, provider)?;
+        if !moved
+            .card
+            .flags
+            .remove("enterGraveyardInstead")
+            .unwrap_or(false)
+        {
+            return Ok(Some(moved));
+        }
+        let card_id = moved.card.instance_id.clone();
+        let controller = moved.card.controller.clone();
+        crate::engine::card_zone_transition::reset_owned_movement_card(&mut moved)?;
+        let owner_index = self.player_index(&moved.card.owner)?;
+        let plan = self.prepare_graveyard_destination(owner_index, &moved.card)?;
+        let entered_graveyard =
+            self.put_owned_card_into_prepared_graveyard(owner_index, moved, plan)?;
+        self.record_event(
+            "permanentEntryReplaced",
+            Some(controller),
+            Some(card_id),
+            json!({ "destination": if entered_graveyard { "graveyard" } else { "exile" } }),
+        );
+        Ok(None)
+    }
+
+    /// Entry replacements of a token being created. A token whose entry is
+    /// replaced by its owner's graveyard goes there and ceases to exist as
+    /// it does (CR 111.7, 704.5d): `false`, and it is not created on the
+    /// battlefield.
+    pub(in crate::engine) fn apply_enter_replacements_to_token(
+        &mut self,
+        token: &mut CardInstance,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<bool, EngineError> {
+        self.apply_enter_replacements_allowing_replaced_entry(token, provider)?;
+        if !token.flags.remove("enterGraveyardInstead").unwrap_or(false) {
+            return Ok(true);
+        }
+        self.record_event(
+            "permanentEntryReplaced",
+            Some(token.controller.clone()),
+            Some(token.instance_id.clone()),
+            json!({ "destination": "graveyard", "token": true }),
+        );
+        Ok(false)
+    }
+
     pub(in crate::engine) fn apply_outer_enter_replacements_with_decisions(
         &mut self,
         card: &mut CardInstance,

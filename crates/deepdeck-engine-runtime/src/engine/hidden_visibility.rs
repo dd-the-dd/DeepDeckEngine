@@ -38,7 +38,77 @@ pub(super) fn grant_card_visibility_supported(effect: &Value) -> bool {
         }
 }
 
+/// `lookAtCards`: a viewer looks at the hidden cards of an object
+/// expression (CR 401.2, 402.3, 406.3) once, while the effect resolves.
+pub(super) fn look_at_cards_supported(effect: &Value) -> bool {
+    singular_player_reference_supported(&effect["viewer"])
+        && object_expression_supported(&effect["cards"])
+}
+
 impl GameEngine {
+    /// `look at CARDS` (CR 401.2, 402.3, 406.3): the viewer learns each
+    /// named card in the zone it is in now. A hand card becomes a known hand
+    /// card of that viewer; a face-down exiled card a known hidden card. The
+    /// knowledge is of that object only: a card that changes zones is a new
+    /// object (CR 400.7). Public cards need no grant. Nothing is revealed to
+    /// any other player.
+    pub(super) fn look_at_cards(
+        &mut self,
+        effect: &Value,
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+        decisions: &BTreeMap<String, Value>,
+    ) -> Result<(), EngineError> {
+        let Some(viewer) = self.resolve_player(&effect["viewer"], stack_object, bindings) else {
+            return Ok(());
+        };
+        let cards = self
+            .resolve_runtime_object_ids(&effect["cards"], stack_object, bindings, decisions)
+            .unwrap_or_default();
+        let mut looked = Vec::new();
+        for instance_id in cards {
+            match self.card_outside_battlefield_zone(&instance_id) {
+                Some("hand") => {
+                    let Some(owner) = self
+                        .card_zone_owner_id(&instance_id, "hand")
+                        .map(ToOwned::to_owned)
+                    else {
+                        continue;
+                    };
+                    if owner != viewer {
+                        self.remember_known_hand_card(&owner, &viewer, &instance_id);
+                    }
+                }
+                Some("exile")
+                    if !self.state.rule_modifiers.iter().any(|modifier| {
+                        value_kind(modifier) == Some("knownHiddenCard")
+                            && modifier["viewerId"].as_str() == Some(viewer.as_str())
+                            && modifier["cardInstanceId"].as_str() == Some(instance_id.as_str())
+                            && modifier["expiresAfterTurn"].is_null()
+                    }) =>
+                {
+                    self.state.rule_modifiers.push(json!({
+                        "kind": "knownHiddenCard",
+                        "viewerId": viewer,
+                        "cardInstanceId": instance_id,
+                        "zone": "exile",
+                        "sourceCardInstanceId": stack_object.card.instance_id,
+                    }));
+                }
+                Some(_) => {}
+                None => continue,
+            }
+            looked.push(instance_id);
+        }
+        self.record_event(
+            "cardsLookedAt",
+            Some(viewer),
+            Some(stack_object.card.instance_id.clone()),
+            json!({ "cardIds": looked, "count": looked.len() }),
+        );
+        Ok(())
+    }
+
     /// The cards a permission reference names: a bound collection, a
     /// decision result, or one declared or bound card.
     fn visibility_card_ids(

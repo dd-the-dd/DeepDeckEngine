@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "b16-followups/draw-a-card-for-every-two-creatures-rounds-down",
+  "seed": 1617,
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/b16-followups-batch17.json", "case": "sibling-effect-draw-for-every-two-reuses-the-shared-multiplier", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "hand": [{"id": "probe", "name": "For Every Probe", "typeLine": "Sorcery", "manaCost": "{2}"}],
+        "battlefield": [
+          {"id": "c1", "name": "c1", "typeLine": "Creature", "manaCost": "{0}", "rules": [], "power": "1", "toughness": "1"},
+          {"id": "c2", "name": "c2", "typeLine": "Creature", "manaCost": "{0}", "rules": [], "power": "1", "toughness": "1"},
+          {"id": "c3", "name": "c3", "typeLine": "Creature", "manaCost": "{0}", "rules": [], "power": "1", "toughness": "1"},
+          {"id": "c4", "name": "c4", "typeLine": "Creature", "manaCost": "{0}", "rules": [], "power": "1", "toughness": "1"},
+          {"id": "c5", "name": "c5", "typeLine": "Creature", "manaCost": "{0}", "rules": [], "power": "1", "toughness": "1"},
+          {"id": "land", "name": "land", "typeLine": "Land", "manaCost": "", "rules": []}
+        ],
+        "library": [
+          {"id": "draw-1", "name": "Draw 1", "typeLine": "Instant"},
+          {"id": "draw-2", "name": "Draw 2", "typeLine": "Instant"},
+          {"id": "draw-3", "name": "Draw 3", "typeLine": "Instant"}
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "battlefield": [
+          {"id": "o1", "name": "o1", "typeLine": "Creature", "manaCost": "{0}", "rules": [], "power": "1", "toughness": "1"},
+          {"id": "o2", "name": "o2", "typeLine": "Creature", "manaCost": "{0}", "rules": [], "power": "1", "toughness": "1"}
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "probe"
+  },
+  "assertions": [
+    {"kind": "zoneCount", "playerId": "player-0", "zone": "hand", "equals": 2},
+    {"kind": "zoneCount", "playerId": "player-0", "zone": "library", "equals": 1},
+    {"kind": "eventCount", "eventKind": "cardDrawn", "playerId": "player-0", "equals": 2},
+    {"kind": "stackDepth", "equals": 0}
+  ]
+}

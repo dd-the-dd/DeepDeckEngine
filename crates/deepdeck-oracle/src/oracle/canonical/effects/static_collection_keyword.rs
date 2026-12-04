@@ -1,5 +1,5 @@
 use super::super::*;
-use crate::oracle::characteristic_vocabulary::type_line_has_permanent_card_type;
+use crate::oracle::card_structure::static_ability_source_face;
 use crate::oracle::syntax::AbilityInput;
 
 pub(in crate::oracle::canonical) enum StaticCollectionKeywordParseAttempt {
@@ -14,7 +14,7 @@ pub(in crate::oracle::canonical) enum StaticCollectionKeywordParseAttempt {
 pub(in crate::oracle::canonical) fn try_parse_promoted_static_collection_keyword_grant(
     input: &AbilityInput<'_>,
 ) -> StaticCollectionKeywordParseAttempt {
-    if !type_line_has_permanent_card_type(input.face_type_line) {
+    if !static_ability_source_face(input.face_type_line) {
         return StaticCollectionKeywordParseAttempt::NotClaimed;
     }
     let mut population_cursor = OracleTokenCursor::new("static-card-population", input.tokens);

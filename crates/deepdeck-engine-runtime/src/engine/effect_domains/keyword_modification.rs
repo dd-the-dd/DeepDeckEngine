@@ -104,7 +104,7 @@ impl GameEngine {
 /// `{"kind": "chosenOption", "decisionId", "options"}`: the keyword one
 /// resolution `chooseOption` decision selects among the same options
 /// (CR 608.2d). Every option must be a keyword the grant supports.
-fn chosen_keyword_operand_supported(keyword: &Value) -> bool {
+pub(in crate::engine) fn chosen_keyword_operand_supported(keyword: &Value) -> bool {
     keyword["decisionId"].is_string()
         && keyword["options"].as_array().is_some_and(|options| {
             options.len() >= 2
@@ -119,7 +119,7 @@ fn chosen_keyword_operand_supported(keyword: &Value) -> bool {
 /// The chosen keyword of a `chosenOption` operand, or `None` for a stated
 /// keyword. A missing decision or a value outside the options is an error,
 /// never a silently skipped grant.
-fn chosen_keyword(
+pub(in crate::engine) fn chosen_keyword(
     keyword: &Value,
     decisions: &BTreeMap<String, Value>,
 ) -> Result<Option<String>, EngineError> {

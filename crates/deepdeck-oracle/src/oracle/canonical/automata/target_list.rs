@@ -1137,7 +1137,12 @@ fn try_recognize_additional_slot(
     }
 
     cursor.enter("target-list.continuation.committed");
-    recognize_target_slot(cursor, true, true, counts, choosers, restrictions).map(Some)
+    // An object anaphor of a later slot names an earlier slot of this list,
+    // not the source (`SIBLING_TARGET_ANCHOR`).
+    super::with_sibling_target_slot(cursor, |cursor| {
+        recognize_target_slot(cursor, true, true, counts, choosers, restrictions)
+    })
+    .map(Some)
 }
 
 /// The first-slot target head is shared with targeted-effect parent admission.

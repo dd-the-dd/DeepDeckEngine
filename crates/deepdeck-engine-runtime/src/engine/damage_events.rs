@@ -673,6 +673,7 @@ impl GameEngine {
                 Value::String(record.source.clone()),
             ),
         ]);
+        record_damage_source_controller(&mut decisions, record);
         match &record.recipient {
             DamageRecipientRecord::Player(player_id) => {
                 decisions.insert(
@@ -727,6 +728,7 @@ impl GameEngine {
                         Value::String(record.source.clone()),
                     ),
                 ]);
+                record_damage_source_controller(&mut decisions, record);
                 if let Some(batch) = record.batch {
                     decisions.insert(DAMAGE_EVENT_BATCH.to_string(), Value::from(batch));
                 }
@@ -739,6 +741,24 @@ impl GameEngine {
                 return;
             }
         }
+    }
+}
+
+/// The decision under which a one-source damage record keeps that source's
+/// controller as it dealt the damage (`that source's controller`, CR
+/// 120.1, 608.2h). A record without a known controller binds nothing, so
+/// its reader resolves to no player instead of a guessed one.
+pub(super) const DAMAGE_SOURCE_CONTROLLER: &str = "damageSourceControllerId";
+
+fn record_damage_source_controller(
+    decisions: &mut BTreeMap<String, Value>,
+    record: &DamageEventRecord,
+) {
+    if let Some(controller) = &record.source_controller {
+        decisions.insert(
+            DAMAGE_SOURCE_CONTROLLER.to_string(),
+            Value::String(controller.clone()),
+        );
     }
 }
 

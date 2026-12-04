@@ -124,6 +124,29 @@ pub(in crate::oracle::canonical) fn recognize_quoted_ability(
     cursor: &mut OracleTokenCursor<'_>,
     granted_type_line: &str,
 ) -> MachineResult<QuotedAbilityNode> {
+    let mut rules = recognize_quoted_ability_body(cursor, granted_type_line, false)?;
+    Ok(QuotedAbilityNode {
+        rule: rules.pop().expect("a single-ability quote holds one rule"),
+    })
+}
+
+/// Compiles a quote that may hold several abilities of the object it
+/// describes (an emblem's `"You may cast ... . If a spell cast this way
+/// would ..., exile it instead."`, CR 114.4): each is a complete canonical
+/// ability of the same pipeline, in printed order. All-or-nothing like the
+/// single quote: one non-canonical ability fails the whole quote.
+pub(in crate::oracle::canonical) fn recognize_quoted_ability_list(
+    cursor: &mut OracleTokenCursor<'_>,
+    holder_type_line: &str,
+) -> MachineResult<Vec<Value>> {
+    recognize_quoted_ability_body(cursor, holder_type_line, true)
+}
+
+fn recognize_quoted_ability_body(
+    cursor: &mut OracleTokenCursor<'_>,
+    granted_type_line: &str,
+    several: bool,
+) -> MachineResult<Vec<Value>> {
     cursor.enter("quoted-ability.open");
     let open = cursor
         .peek()
@@ -178,9 +201,9 @@ pub(in crate::oracle::canonical) fn recognize_quoted_ability(
         faces: Vec::new(),
     });
     QUOTED_ABILITY_HOLDER_NAME.with(|slot| *slot.borrow_mut() = holder);
-    let rule = match result.abilities.as_slice() {
+    let rules = match result.abilities.as_slice() {
         [ability] if ability.status == "canonical" && ability.rule.is_some() => {
-            ability.rule.clone().expect("checked canonical rule")
+            vec![ability.rule.clone().expect("checked canonical rule")]
         }
         [ability] => {
             let inner = ability
@@ -192,13 +215,32 @@ pub(in crate::oracle::canonical) fn recognize_quoted_ability(
                 "one complete canonical granted ability (inner: {inner})"
             )));
         }
+        abilities if several && !abilities.is_empty() => {
+            let mut rules = Vec::with_capacity(abilities.len());
+            for ability in abilities {
+                match ability.rule.as_ref() {
+                    Some(rule) if ability.status == "canonical" => rules.push(rule.clone()),
+                    _ => {
+                        let inner = ability
+                            .diagnostics
+                            .first()
+                            .map(|diagnostic| diagnostic.message.as_str())
+                            .unwrap_or("not a canonical ability");
+                        return Err(cursor.fail(&format!(
+                            "every quoted ability complete and canonical (inner: {inner})"
+                        )));
+                    }
+                }
+            }
+            rules
+        }
         _ => {
             return Err(cursor.fail("exactly one ability inside the quotation marks"));
         }
     };
     cursor.advance_to(start + length)?;
     cursor.consume(&close)?;
-    Ok(QuotedAbilityNode { rule })
+    Ok(rules)
 }
 
 /// A quoted ability that ends with its own period closes the enclosing

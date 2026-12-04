@@ -1,0 +1,692 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "verb-lexicon-double-draw-discard-batch17",
+  "cases": [
+    {
+      "id": "exact-howling-mine",
+      "request": {
+        "cardName": "Howling Mine",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of each player's draw step, if this artifact is untapped, that player draws an additional card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-dictate-of-kruphix",
+      "request": {
+        "cardName": "Dictate of Kruphix",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Flash\nAt the beginning of each player's draw step, that player draws an additional card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-font-of-mythos",
+      "request": {
+        "cardName": "Font of Mythos",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "At the beginning of each player's draw step, that player draws two additional cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-kami-of-the-crescent-moon",
+      "request": {
+        "cardName": "Kami of the Crescent Moon",
+        "typeLine": "Legendary Creature — Spirit",
+        "manaCost": "{U}{U}",
+        "oracleText": "At the beginning of each player's draw step, that player draws an additional card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-imperative-draw-two-additional-cards",
+      "request": {
+        "cardName": "Additional Draw Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draw two additional cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/0/count/value",
+                "equals": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-variable-count-before-additional",
+      "request": {
+        "cardName": "Additional X Draw Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "At the beginning of your draw step, you may draw X additional cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.draw-cards.additional"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-amnesia",
+      "request": {
+        "cardName": "Amnesia",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}{U}{U}",
+        "oracleText": "Target player reveals their hand and discards all nonland cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-trapfinders-trick",
+      "request": {
+        "cardName": "Trapfinder's Trick",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Target player reveals their hand and discards all Trap cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-cabal-therapy",
+      "request": {
+        "cardName": "Cabal Therapy",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Choose a nonland card name. Target player reveals their hand and discards all cards with that name.\nFlashback—Sacrifice a creature. (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-persecute",
+      "request": {
+        "cardName": "Persecute",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}{B}",
+        "oracleText": "Choose a color. Target player reveals their hand and discards all cards of that color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-controller-discards-all-creature-cards",
+      "request": {
+        "cardName": "Discard Filter Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Discard all creature cards in your hand, then draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-discard-all-cards-with-numeric-comparison",
+      "request": {
+        "cardName": "Discard Comparison Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target player discards all nonland cards with mana value 3 or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-unleash-fury",
+      "request": {
+        "cardName": "Unleash Fury",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}{R}",
+        "oracleText": "Double the power of target creature until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "modifyPowerToughness"
+              },
+              {
+                "pointer": "/effects/0/toughness/value",
+                "equals": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-bulk-up",
+      "request": {
+        "cardName": "Bulk Up",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Double target creature's power until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "modifyPowerToughness"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-double-target-creature-toughness",
+      "request": {
+        "cardName": "Double Toughness Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Double target creature's toughness until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "modifyPowerToughness"
+              },
+              {
+                "pointer": "/effects/0/power/value",
+                "equals": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-attack-trigger-doubles-its-power-and-toughness",
+      "request": {
+        "cardName": "Double Self Probe",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{3}{G}",
+        "oracleText": "Whenever this creature attacks, double its power and toughness until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "modifyPowerToughness"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-double-your-life-total",
+      "request": {
+        "cardName": "Double Life Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{W}{W}",
+        "oracleText": "Double your life total.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "gainLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-double-counters-keeps-its-reader",
+      "request": {
+        "cardName": "Double Counters Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Double the number of +1/+1 counters on target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "putCounters"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-double-trouble-collection-is-refused",
+      "request": {
+        "cardName": "Double Trouble",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "Double the power of each creature you control until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.double-characteristic.reference"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-doubling-cube-mana-is-refused",
+      "request": {
+        "cardName": "Doubling Cube",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{3}, {T}: Double the amount of each type of unspent mana you have.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-vedalken-plotter",
+      "request": {
+        "cardName": "Vedalken Plotter",
+        "typeLine": "Creature — Vedalken Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "When this creature enters, exchange control of target land you control and target land an opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exchangeControl"
+              },
+              {
+                "pointer": "/effects/0/objects/kind",
+                "equals": "union"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-trade-the-helm",
+      "request": {
+        "cardName": "Trade the Helm",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{U}",
+        "oracleText": "Exchange control of target artifact or creature you control and target artifact or creature an opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exchangeControl"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-avarice-totem",
+      "request": {
+        "cardName": "Avarice Totem",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "{5}: Exchange control of this artifact and target nonland permanent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exchangeControl"
+              },
+              {
+                "pointer": "/effects/0/objects/sets/0/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/effects/0/objects/sets/1/kind",
+                "equals": "chosenTargets"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-exchange-target-land-and-opponent-land",
+      "request": {
+        "cardName": "Exchange Land Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Exchange control of target land and target land an opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exchangeControl"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exchange-second-member-collection-is-refused",
+      "request": {
+        "cardName": "Exchange Collection Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{3}: Exchange control of this artifact and each creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.operand.complete",
+            "expectedContains": "second member of the exchanged pair"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-legerdemain-shared-type-relation",
+      "request": {
+        "cardName": "Legerdemain",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Exchange control of target artifact or creature and another target permanent that shares one of those types with it. (This effect lasts indefinitely.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-time-stop",
+      "request": {
+        "cardName": "Time Stop",
+        "typeLine": "Instant",
+        "manaCost": "{4}{U}{U}",
+        "oracleText": "End the turn. (Exile all spells and abilities from the stack, including this card. The player whose turn it is discards down to their maximum hand size. Damage wears off, and \"this turn\" and \"until end of turn\" effects end.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "endTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sundial-of-the-infinite",
+      "request": {
+        "cardName": "Sundial of the Infinite",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{1}, {T}: End the turn. Activate only during your turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "endTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-draw-then-end-the-turn",
+      "request": {
+        "cardName": "End Turn Sequence Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Draw a card, then end the turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "endTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-end-the-combat-phase-is-refused",
+      "request": {
+        "cardName": "End Combat Phase Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "End the combat phase.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.keyword-action.end.turn"
+          }
+        ]
+      }
+    }
+  ]
+}

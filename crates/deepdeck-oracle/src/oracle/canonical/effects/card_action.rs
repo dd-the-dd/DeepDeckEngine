@@ -2220,6 +2220,52 @@ impl CardCollectionMemory {
                         effects.push(json!({"kind":"lookAtFaceDownPermanents",
                             "objects":objects, "viewer":controller()}));
                     }
+                    // `look at all creature cards in target player's hand`:
+                    // the controller sees only the matching cards (CR
+                    // 402.3); they are the observed collection a later
+                    // `one of those cards` names, in that hand.
+                    CardOperandNode::ZoneCollection(query)
+                        if query.zone == CardZoneName::Hand
+                            && query.additional_zones.is_empty()
+                            && query.quantity.is_none() =>
+                    {
+                        cursor.enter("lower.card-action.look-at.filtered-hand");
+                        if let Some(predicate) = &query.predicate {
+                            require_lowerable_card_predicate(cursor, predicate)?;
+                        }
+                        let objects = self.zone_collection_objects(
+                            cursor,
+                            query,
+                            declarations,
+                            target_decisions,
+                        )?;
+                        let id = fresh("lookedHand", &mut self.next_view);
+                        self.allocated_ids.insert(id.clone());
+                        effects.push(json!({"kind":"bind", "id":id, "value":objects}));
+                        effects.push(json!({"kind":"lookAtCards",
+                            "cards":bound(&id), "viewer":controller()}));
+                        self.observe(&id, None);
+                        self.view_zone = Some(CardZoneName::Hand);
+                    }
+                    // `look at those cards`, `look at the exiled cards`,
+                    // `look at it`: cards the program already bound; the
+                    // controller learns the hidden ones (CR 401.2, 406.3).
+                    // The collection stays the one its producer observed.
+                    CardOperandNode::Reference(_)
+                    | CardOperandNode::ObjectAntecedent { .. }
+                    | CardOperandNode::Selection(_)
+                    | CardOperandNode::RestatedAntecedent { .. } => {
+                        cursor.enter("lower.card-action.look-at.bound-cards");
+                        let (cards, _) = self.operand(
+                            cursor,
+                            operand,
+                            declarations,
+                            &mut effects,
+                            target_decisions,
+                        )?;
+                        effects.push(json!({"kind":"lookAtCards",
+                            "cards":cards, "viewer":controller()}));
+                    }
                     _ => return Err(cursor.fail("a library top or a whole hand to look at")),
                 }
             }
@@ -2846,6 +2892,10 @@ impl CardCollectionMemory {
                 // The engine applies entry replacements (CR 614.12).
                 if destination.zone == CardZoneName::Battlefield {
                     cursor.enter("lower.card-action.battlefield-entry");
+                    cursor.require(
+                        destination.origin.is_none() && destination.until.is_none(),
+                        "a restated origin or an `until` duration only on an exile",
+                    )?;
                     let proved_operand = match operand {
                         CardOperandNode::Selection(_)
                         | CardOperandNode::Targets(_)
@@ -2985,6 +3035,23 @@ impl CardCollectionMemory {
                     to["enterWithCounters"] =
                         json!([{"counter": counters.counter.as_str(), "count": count}]);
                 }
+                // CR 610.3: an `until` exile returns the card to the zone it
+                // left. A library has no return position the text names, so
+                // cards exiled from a library are refused below.
+                let library_origin = match operand {
+                    CardOperandNode::LibraryTop(_) => true,
+                    CardOperandNode::ZoneCollection(query) => {
+                        query.zone == CardZoneName::Library
+                            || query.additional_zones.contains(&CardZoneName::Library)
+                    }
+                    CardOperandNode::Reference(_)
+                    | CardOperandNode::ObjectAntecedent { .. }
+                    | CardOperandNode::Selection(_)
+                    | CardOperandNode::RestatedAntecedent { .. } => {
+                        self.view_zone == Some(CardZoneName::Library)
+                    }
+                    _ => false,
+                };
                 if matches!(operand, CardOperandNode::LibraryTop(_))
                     && destination.zone == CardZoneName::Exile
                 {
@@ -3011,6 +3078,41 @@ impl CardCollectionMemory {
                     self.last_exiled = Some((cards.clone(), maximum));
                 }
                 let mut movement = json!({"kind":"moveCards", "cards":cards, "to":to});
+                // `exile that card from your graveyard` (CR 400.7): the
+                // bound card moves only while it is still in that zone; the
+                // runtime's source constraint finds nothing otherwise.
+                if let Some(origin) = destination.origin {
+                    cursor.enter("lower.card-action.move.restated-origin");
+                    cursor.require(
+                        matches!(
+                            operand,
+                            CardOperandNode::Reference(_)
+                                | CardOperandNode::ObjectAntecedent { .. }
+                        ) && origin.owner == LocalPlayerReference::Controller,
+                        "a bound card restated in the controller's zone",
+                    )?;
+                    movement["from"] =
+                        json!({"kind": origin.zone.ir_name(), "player": controller()});
+                }
+                // `exile that card until SOURCE leaves the battlefield` (CR
+                // 610.3): the card returns to the zone it was exiled from
+                // when this source incarnation leaves.
+                if let Some(until) = destination.until {
+                    cursor.enter("lower.card-action.move.until");
+                    cursor.require(
+                        destination.zone == CardZoneName::Exile && !destination.face_down,
+                        "an `until` duration only on a face-up exile",
+                    )?;
+                    cursor.require(
+                        !library_origin,
+                        "an `until` exile of cards that did not come from a library",
+                    )?;
+                    movement["until"] = match until {
+                        ZoneChangeUntilNode::SourceLeavesBattlefield => {
+                            json!({ "kind": "sourceLeavesBattlefield" })
+                        }
+                    };
+                }
                 // `exile target card ... Copy it.`, `that player exiles a card
                 // from their hand. You may play that card ...`, `exile all
                 // creature cards from target player's graveyard. You may cast

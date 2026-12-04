@@ -53,6 +53,9 @@ pub(in crate::oracle::canonical) enum ParameterizedKeyword {
 enum ParameterKind {
     Count,
     ManaCost,
+    /// A mana cost, or `—COSTS.` read by the shared activation cost
+    /// sequence (CR 702.74a: an evoke cost may be any cost).
+    PaymentCost,
     ResourceCost,
     Quality,
     None,
@@ -93,7 +96,7 @@ const KEYWORDS: &[KeywordEntry] = &[
     KeywordEntry {
         keyword: ParameterizedKeyword::Evoke,
         lexeme: &["evoke"],
-        parameter: ParameterKind::ManaCost,
+        parameter: ParameterKind::PaymentCost,
     },
     KeywordEntry {
         keyword: ParameterizedKeyword::Annihilator,
@@ -163,6 +166,9 @@ pub(in crate::oracle::canonical) enum KeywordParameterNode {
     None,
     Count(i64),
     Cost(ResourcePaymentNode),
+    /// `—COSTS.`: the shared activation cost sequence, paid in printed
+    /// order (CR 601.2h).
+    CostSequence(ActivationCostSequenceNode),
     /// The counted objects named by `for [quality]`, without a controller.
     Quality(ObjectPredicate),
 }
@@ -191,7 +197,7 @@ fn parameter_starts(kind: ParameterKind, next: Option<&RecognizedEntity>) -> boo
     match kind {
         ParameterKind::Count => next.is_some_and(|token| is_numeral(&token.raw)),
         ParameterKind::ManaCost => next.is_some_and(|token| token.token_type == "manaSymbol"),
-        ParameterKind::ResourceCost => {
+        ParameterKind::ResourceCost | ParameterKind::PaymentCost => {
             next.is_some_and(|token| token.token_type == "manaSymbol" || token.raw == "\u{2014}")
         }
         ParameterKind::Quality => next.is_some_and(|token| token.raw.eq_ignore_ascii_case("for")),
@@ -269,6 +275,15 @@ fn recognize_parameter(
             KeywordParameterNode::Cost(cost)
         }
         ParameterKind::ResourceCost => {
+            KeywordParameterNode::Cost(ResourcePaymentNode::Mana(recognize_mana_cost(cursor)?))
+        }
+        ParameterKind::PaymentCost if cursor.peek() == Some("\u{2014}") => {
+            cursor.consume("\u{2014}")?;
+            dash_cost = true;
+            cursor.enter("keyword.parameterized.cost.sequence");
+            KeywordParameterNode::CostSequence(recognize_activation_cost_sequence(cursor)?)
+        }
+        ParameterKind::PaymentCost => {
             KeywordParameterNode::Cost(ResourcePaymentNode::Mana(recognize_mana_cost(cursor)?))
         }
         ParameterKind::Quality => KeywordParameterNode::Quality(recognize_keyword_quality(cursor)?),

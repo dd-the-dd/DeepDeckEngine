@@ -897,7 +897,7 @@
       }
     },
     {
-      "id": "near-miss-filtered-hand-look",
+      "id": "sibling-filtered-hand-look",
       "request": {
         "cardName": "Hidden Zone Witness",
         "typeLine": "Sorcery",
@@ -907,12 +907,30 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "bind"
+              },
+              {
+                "pointer": "/effects/0/value/kind",
+                "equals": "cardsInZone"
+              },
+              {
+                "pointer": "/effects/0/value/zone/kind",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "lookAtCards"
+              }
+            ]
           }
         ]
       }

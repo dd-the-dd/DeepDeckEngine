@@ -1,7 +1,5 @@
 use super::super::*;
-use crate::oracle::{
-    characteristic_vocabulary::type_line_has_permanent_card_type, syntax::AbilityInput,
-};
+use crate::oracle::{card_structure::static_ability_source_face, syntax::AbilityInput};
 
 /// Compatibility name; the reader/lowerer themselves accept one semantic node.
 pub(in crate::oracle::canonical) fn claims_promoted_permanent_scaled_casting_reduction_family(
@@ -120,8 +118,8 @@ pub(in crate::oracle::canonical) fn lower_casting_cost_reduction(
                 "no target condition for a spell-set subject",
             )?;
             cursor.require(
-                type_line_has_permanent_card_type(input.face_type_line),
-                "a permanent card face for a battlefield-active static ability",
+                static_ability_source_face(input.face_type_line),
+                "a permanent or command-zone face for a static ability",
             )?;
             let player = match spells.caster {
                 None => json!({ "kind": "eachPlayer" }),

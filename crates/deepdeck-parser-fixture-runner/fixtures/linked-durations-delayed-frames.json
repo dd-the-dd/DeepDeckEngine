@@ -352,7 +352,7 @@
       }
     },
     {
-      "id": "near-miss-gapped-until-after-a-card-exile",
+      "id": "sibling-shared-until-over-a-permanent-and-card-exile",
       "request": {
         "cardName": "Probe Gapped Card Until",
         "typeLine": "Enchantment",
@@ -362,13 +362,30 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "sequence.connector-or-end",
-            "found": "until"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exilePermanent"
+              },
+              {
+                "pointer": "/effects/0/until/kind",
+                "equals": "sourceLeavesBattlefield"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/1/until/kind",
+                "equals": "sourceLeavesBattlefield"
+              }
+            ]
           }
         ]
       }

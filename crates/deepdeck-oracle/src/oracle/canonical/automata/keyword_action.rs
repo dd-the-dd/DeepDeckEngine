@@ -328,6 +328,7 @@ pub(in crate::oracle::canonical) fn recognize_controller_keyword_action(
         ControllerKeywordAction::FlipCoins => return recognize_coin_flip_arguments(cursor),
         ControllerKeywordAction::RollDice(_) => return recognize_die_roll_arguments(cursor),
         ControllerKeywordAction::Clash => return recognize_clash_arguments(cursor),
+        ControllerKeywordAction::EndTurn => return recognize_end_turn_arguments(cursor),
         ControllerKeywordAction::ExchangeZones(_) => {
             return recognize_zone_exchange_arguments(cursor);
         }
@@ -559,6 +560,25 @@ fn recognize_clash_arguments(
     cursor.consume_phrase(&["with", "an", "opponent"])?;
     Ok(ControllerKeywordActionNode {
         action: ControllerKeywordAction::Clash,
+        quantity: None,
+        times: None,
+    })
+}
+
+/// `end the turn` (CR 723.1). Ending one phase (`end the combat phase`)
+/// has no typed expansion yet and fails explicitly instead of ending the
+/// whole turn.
+fn recognize_end_turn_arguments(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ControllerKeywordActionNode> {
+    cursor.enter("effect.keyword-action.end.turn");
+    cursor.require(
+        word_at(cursor, 0, "the") && word_at(cursor, 1, "turn"),
+        "`the turn` after `end` (CR 723.1); ending a phase or step has no frame",
+    )?;
+    cursor.consume_phrase(&["the", "turn"])?;
+    Ok(ControllerKeywordActionNode {
+        action: ControllerKeywordAction::EndTurn,
         quantity: None,
         times: None,
     })
