@@ -8,6 +8,14 @@
 //! rule modifier naming the stack object that ends with the turn; the
 //! counter-protection check reads both. A target that is no longer on the
 //! stack is a rules no-op.
+//!
+//! `exileStackObjects` (`Exile target spell`, `Exile any number of target
+//! spells`, CR 406.2, 608.2b): each declared spell still on the stack leaves
+//! it for its owner's exile through the shared stack departure; a copy
+//! ceases to exist (CR 707.10a). `bind` names the exiled cards for a later
+//! reader. `counterStackObjects` (`Counter up to two target spells`, CR
+//! 701.6a): each declared stack object still on the stack is countered. A
+//! declared member that left the stack is unaffected; the others still are.
 //! `None`/`Ok(false)` means not handled; `Some(false)` means recognized but invalid.
 use super::super::*;
 
@@ -25,8 +33,43 @@ pub(super) fn supports_effect(effect: &Value) -> Option<bool> {
                     Some("whileOnStack" | "untilEndOfCurrentTurn")
                 )
         }
+        Some("exileStackObjects") => {
+            declared_stack_objects_supported(&effect["objects"])
+                && effect.get("bind").is_none_or(Value::is_string)
+        }
+        Some("counterStackObjects") => declared_stack_objects_supported(&effect["objects"]),
         _ => false,
     })
+}
+
+/// One declared stack object (`chosenTarget`) or every member of one
+/// declaration (`chosenTargets`).
+fn declared_stack_objects_supported(objects: &Value) -> bool {
+    matches!(value_kind(objects), Some("chosenTarget" | "chosenTargets"))
+        && objects["id"].is_string()
+}
+
+/// The stack ids a declaration named, in declaration order: the decision's
+/// own id and its indexed members (`id:N`), the convention every declared
+/// collection reader shares.
+fn declared_stack_ids(objects: &Value, source: &StackObject) -> Vec<String> {
+    let Some(id) = objects["id"].as_str() else {
+        return Vec::new();
+    };
+    let member_prefix = format!("{id}:");
+    source
+        .targets
+        .iter()
+        .filter(|(target_id, _)| {
+            target_id.as_str() == id
+                || (value_kind(objects) == Some("chosenTargets")
+                    && target_id.starts_with(&member_prefix))
+        })
+        .filter_map(|(_, target)| match target {
+            TargetRef::StackObject { stack_id } => Some(stack_id.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 impl GameEngine {
@@ -39,6 +82,23 @@ impl GameEngine {
         _decisions: &mut BTreeMap<String, Value>,
         _provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
+        match value_kind(effect) {
+            Some("exileStackObjects") => {
+                return self.exile_declared_stack_objects(effect, stack_object, bindings);
+            }
+            Some("counterStackObjects") => {
+                for stack_id in declared_stack_ids(&effect["objects"], stack_object) {
+                    self.counter_stack_object(
+                        &stack_id,
+                        &stack_object.card.instance_id,
+                        &stack_object.controller,
+                        false,
+                    )?;
+                }
+                return Ok(true);
+            }
+            _ => {}
+        }
         if value_kind(effect) != Some("preventStackObjectCountering") {
             return Err(EngineError::new(format!(
                 "unsupported effect reached execution: {}",
@@ -73,6 +133,42 @@ impl GameEngine {
             Some(instance_id),
             json!({ "stackId": stack_id, "duration": effect["duration"] }),
         );
+        Ok(true)
+    }
+
+    /// Exiles each declared spell still on the stack (CR 406.2): the shared
+    /// stack departure moves the card to its owner's exile, or ends a copy.
+    /// The exiled cards are bound when the effect names a binding.
+    fn exile_declared_stack_objects(
+        &mut self,
+        effect: &Value,
+        stack_object: &StackObject,
+        bindings: &mut BTreeMap<String, RuntimeBinding>,
+    ) -> Result<bool, EngineError> {
+        let mut exiled = Vec::new();
+        for stack_id in declared_stack_ids(&effect["objects"], stack_object) {
+            let Some(index) = self
+                .state
+                .stack
+                .iter()
+                .position(|object| object.id == stack_id)
+            else {
+                continue;
+            };
+            let owner_index = self.player_index(&self.state.stack[index].card.owner)?;
+            let exile_size = self.state.players[owner_index].exile.len();
+            self.state.stack[index].exile_on_leave_stack = true;
+            self.return_stack_object_to_hand(&stack_id)?;
+            let exile = &self.state.players[owner_index].exile;
+            if exile.len() > exile_size
+                && let Some(card) = exile.last()
+            {
+                exiled.push(card.instance_id.clone());
+            }
+        }
+        if let Some(binding) = effect["bind"].as_str() {
+            bindings.insert(binding.to_string(), RuntimeBinding::Objects(exiled));
+        }
         Ok(true)
     }
 

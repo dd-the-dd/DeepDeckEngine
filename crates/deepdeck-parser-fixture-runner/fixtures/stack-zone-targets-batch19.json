@@ -172,6 +172,189 @@
           }
         ]
       }
+    },
+    {
+      "id": "double-negative-exact-counter-a-declared-spell-collection",
+      "request": {
+        "cardName": "Double Negative",
+        "typeLine": "Instant",
+        "manaCost": "{U}{U}{R}",
+        "oracleText": "Counter up to two target spells.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"counterStackObjects\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chosenTargets\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"maximum\":2"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"spells\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-qualified-spell-collection-counter-before-a-draw",
+      "request": {
+        "cardName": "Grammar Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Counter up to two target creature spells. Draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"counterStackObjects\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Creature\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"drawCards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "mindbreak-trap-exact-exile-any-number-of-target-spells",
+      "request": {
+        "cardName": "Mindbreak Trap",
+        "typeLine": "Instant — Trap",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "If an opponent cast three or more spells this turn, you may pay {0} rather than pay this spell's mana cost.\nExile any number of target spells.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"exileStackObjects\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"chosenTargets\""
+          },
+          {
+            "pointer": "",
+            "notContains": "\"kind\":\"exilePermanent\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-scalar-exiled-spell-an-opponent-controls-then-life",
+      "request": {
+        "cardName": "Grammar Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Exile target spell an opponent controls. You gain 2 life.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"exileStackObjects\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chosenTarget\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"controller\":"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"gainLife\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exiled-spell-with-an-unproved-numeric-stack-filter",
+      "request": {
+        "cardName": "Grammar Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}{U}",
+        "oracleText": "Exile target spell with mana value 4 or less.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.zone-change.target.exiled-spell"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
     }
   ]
 }

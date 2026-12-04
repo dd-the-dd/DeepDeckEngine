@@ -4220,7 +4220,7 @@ fn recognize_imperative_frame(
             super::recognize_remove_counters_frame(cursor, name_links, name_failure, context)
         }
         VerbLemma::Put => recognize_put_frame(cursor, inputs),
-        VerbLemma::Counter => recognize_counter_effect(cursor),
+        VerbLemma::Counter => super::recognize_counter_collection_effect(cursor),
         VerbLemma::Destroy => recognize_destroy_frame(cursor, inputs),
         VerbLemma::Exile => recognize_exile_frame(cursor, inputs, attempt_frame),
         VerbLemma::Return => recognize_return_frame(cursor, inputs, attempt_frame),
