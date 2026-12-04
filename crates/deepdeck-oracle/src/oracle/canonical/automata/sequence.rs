@@ -1013,6 +1013,13 @@ fn recognize_effect_sequence_attempt_scoped(
                 )));
                 super::publish_installed_program_antecedents(cursor, &memory.effects);
                 super::publish_installed_unless_payer(cursor, &memory.unless);
+                if memory.open_branch.is_none() {
+                    super::publish_installed_branch_moved_object(
+                        cursor,
+                        &memory.effects,
+                        &memory.conditionals,
+                    );
+                }
                 if let Some(open) = &memory.open_iteration {
                     install_iteration_environment(cursor, &open.domain);
                 }

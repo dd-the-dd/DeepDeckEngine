@@ -126,6 +126,10 @@ pub(in crate::oracle::canonical) fn recognize_source_reference(
                             // comprehensive rules' keyword definitions name
                             // the source by the generic noun `object`.
                             || raw.eq_ignore_ascii_case("object")
+                            // `When you set this scheme in motion` (CR 313.1,
+                            // 904.9): a scheme names itself by its card type,
+                            // which is no type of the permanent lexicon.
+                            || raw.eq_ignore_ascii_case("scheme")
                             // `this token's power` (CR 111.1): the token's
                             // own quoted ability names it by `token`, whose
                             // possessive is not a lexical type possessive.
@@ -215,13 +219,35 @@ pub(in crate::oracle::canonical) fn recognize_source_reference_with_antecedent(
         // +2/+2`: before any action opened a lexical scope, a gendered
         // personal pronoun names the character the text names (the source,
         // CR 201.5), whatever other object the event records. After an
-        // action (`Exile Jace, then return him`) the source may be a new
-        // object (CR 400.7) and the pronoun keeps its diagnostic.
+        // action the source may be a new object (CR 400.7) and the pronoun
+        // keeps its diagnostic, unless that action moved the source itself
+        // (`Exile Jace, then return him`): the pronoun then names the card
+        // the same resolution moved (CR 400.7, 610.3), and the movement's
+        // own origin zone (`return` from that zone) is the consumer's proof.
         let gendered_source = antecedent.is_none()
-            && !cursor
-                .binding_environment()
-                .is_some_and(|environment| environment.local_object_scope)
+            && cursor.binding_environment().is_none_or(|environment| {
+                !environment.local_object_scope || environment.source_relocation.is_some()
+            })
             && gendered_source_pronoun_at(cursor, name_links);
+        // `Target player reveals their hand. ... it`: the program's only
+        // antecedents are players; an object pronoun cannot name them.
+        if antecedent.is_none()
+            && !gendered_source
+            && let Some(kinds) = cursor
+                .binding_environment()
+                .map(super::published_producer_kinds)
+            && !kinds.is_empty()
+            && kinds.iter().all(|kind| kind.is_player())
+        {
+            cursor.enter("reference.source-or-anaphor.kind-mismatch");
+            return Err(cursor.fail_with_span(
+                "an object antecedent for the pronoun; the program's only antecedent is a player",
+                cursor.position(),
+                token.span_start,
+                token.span_end,
+                token.raw.clone(),
+            ));
+        }
         let gendered = gendered_source.then_some(LocalObjectReference::SourceSelf);
         let antecedent = antecedent.or(gendered.as_ref());
         let reference = antecedent.cloned().ok_or_else(|| {

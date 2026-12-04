@@ -603,6 +603,19 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// the anaphor is refused (`SIBLING_TARGET_ANCHOR`) rather than read
     /// against the source. Installed only by [`with_sibling_target_slot`].
     pub sibling_target_slot: bool,
+    /// The zone the program's latest action moved the source itself to
+    /// (`Exile Jace, then return him ...`, CR 400.7, 610.3): a later
+    /// reference to the source names the card the same resolution moved.
+    /// The program parent publishes it (`publish_program_antecedents`).
+    pub source_relocation: Option<super::SourceZone>,
+    /// The permanent the closed branch of a sentence conditional put onto
+    /// the battlefield, with the card predicate the branch's condition
+    /// proved of the moved card (`If it's a creature card, put it onto the
+    /// battlefield. That creature gains haste`, CR 608.2c). It exists only
+    /// if that branch was taken, so it is named only by a nominal the proven
+    /// predicate implies, never by a pronoun. The program parent publishes
+    /// it (`publish_installed_branch_moved_object`).
+    pub branch_moved_object: Option<ObjectSubjectAntecedent>,
 }
 
 /// The diagnostic of an object anaphor inside a later target slot of the
@@ -737,6 +750,7 @@ pub(in crate::oracle::canonical) fn publish_program_antecedents(
     environment.chosen_objects = program_chosen_objects(effects);
     environment.damage_source = latest_damage_source(effects);
     environment.declared_damage_source = sole_declared_damage_source(effects);
+    environment.source_relocation = latest_source_relocation(effects);
     retype_moved_object(&mut environment, effects);
     // The tokens an earlier program step created stay the object set of
     // this step while every action of it so far acted on them (`That token
@@ -748,6 +762,82 @@ pub(in crate::oracle::canonical) fn publish_program_antecedents(
             super::permanent_subject::prior_object_set_from(effects, Some(inherited));
     }
     environment
+}
+
+/// The zone the program's latest action moved the source itself to
+/// (`BindingEnvironment::source_relocation`): a `MoveSource` of the source
+/// (`exile Jace`). Any other latest action publishes nothing.
+fn latest_source_relocation(effects: &[super::LocalEffectNode]) -> Option<super::SourceZone> {
+    match effects.last()? {
+        super::LocalEffectNode::MoveSource(movement)
+            if movement.source == super::LocalObjectReference::SourceSelf =>
+        {
+            Some(movement.to)
+        }
+        _ => None,
+    }
+}
+
+/// Every producer kind the program's lexical scope currently publishes, in
+/// a fixed order: the public registry view numeric and condition readers
+/// dispatch on instead of probing each field (`that NOUN`, `that player`,
+/// `it`). A kind is listed only when its antecedent exists.
+pub(in crate::oracle::canonical) fn published_producer_kinds(
+    environment: &BindingEnvironment,
+) -> Vec<AntecedentKind> {
+    let mut kinds = Vec::new();
+    if environment.object.is_some() {
+        kinds.push(AntecedentKind::Object);
+    }
+    if environment.result_object.is_some() {
+        kinds.push(AntecedentKind::ActionResultObject);
+    }
+    if environment.objects.is_some() {
+        kinds.push(AntecedentKind::ObjectSet);
+    }
+    if environment.declared_target.is_some() || environment.card_target.is_some() {
+        kinds.push(AntecedentKind::DeclaredNonPermanentTarget);
+    }
+    if environment.player_target.is_some()
+        || environment.player.is_some()
+        || environment.unless_payer.is_some()
+    {
+        kinds.push(AntecedentKind::Player);
+    }
+    if environment.players.is_some() {
+        kinds.push(AntecedentKind::PlayerSet);
+    }
+    if environment.source_relocation.is_some() {
+        kinds.push(AntecedentKind::RelocatedSource);
+    }
+    kinds
+}
+
+/// The kind of one antecedent a lexical producer published
+/// (`published_producer_kinds`): what a reader that names it must denote.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum AntecedentKind {
+    /// A singular object (`it`, `that creature`).
+    Object,
+    /// The one object an action selected or moved on resolution.
+    ActionResultObject,
+    /// A plural object set (`they`, `those creatures`).
+    ObjectSet,
+    /// A declared target that is not guaranteed to be a permanent.
+    DeclaredNonPermanentTarget,
+    /// A singular player (`that player`, `they`).
+    Player,
+    /// A plural player set (`each of them`).
+    PlayerSet,
+    /// The source, moved by the latest action of the program.
+    RelocatedSource,
+}
+
+impl AntecedentKind {
+    /// Whether this kind names a player rather than an object.
+    pub(in crate::oracle::canonical) fn is_player(self) -> bool {
+        matches!(self, Self::Player | Self::PlayerSet)
+    }
 }
 
 /// The declared damage source of the program's latest action when it is
@@ -964,6 +1054,86 @@ pub(in crate::oracle::canonical) fn publish_installed_unless_payer(
     let mut environment = installed_binding_environment(cursor);
     environment.unless_payer = frames.last().and_then(unless_payer_antecedent);
     cursor.replace_binding_environment(Some(std::sync::Arc::new(environment)));
+}
+
+/// Publishes the permanent the just-closed branch of a sentence conditional
+/// put onto the battlefield (`BindingEnvironment::branch_moved_object`).
+/// The program parent calls it with its flat action list and conditionals.
+pub(in crate::oracle::canonical) fn publish_installed_branch_moved_object(
+    cursor: &mut OracleTokenCursor<'_>,
+    effects: &[super::LocalEffectNode],
+    conditionals: &[super::SentenceConditionalNode],
+) {
+    let mut environment = installed_binding_environment(cursor);
+    environment.branch_moved_object = branch_moved_object(effects, conditionals);
+    cursor.replace_binding_environment(Some(std::sync::Arc::new(environment)));
+}
+
+/// The permanent the latest action of the program put onto the battlefield
+/// when that action closes the `If` or `Otherwise` branch of a conditional
+/// whose condition is one predicate over the focused card the move took:
+/// the then-branch proves the predicate, the else-branch its negation's
+/// operand (`If it isn't a creature card, ... Otherwise, put that card onto
+/// the battlefield`). Any other shape publishes nothing.
+fn branch_moved_object(
+    effects: &[super::LocalEffectNode],
+    conditionals: &[super::SentenceConditionalNode],
+) -> Option<ObjectSubjectAntecedent> {
+    let last = effects.len().checked_sub(1)?;
+    let effect = &effects[last];
+    let declared = super::permanent_subject::moved_onto_battlefield_selector(effect)?;
+    // The move names the card the condition tested: the focused card of the
+    // program's collection scope, by reference (`it`, `that card`), or the
+    // card an earlier action of the program revealed or selected.
+    if !matches!(
+        moved_card_operand(effect),
+        Some(
+            super::CardOperandNode::Reference(_)
+                | super::CardOperandNode::ObjectAntecedent {
+                    object: PermanentEffectReference::ActionResult(_),
+                    ..
+                }
+        )
+    ) {
+        return None;
+    }
+    let (conditional, proven) = conditionals.iter().rev().find_map(|conditional| {
+        if conditional.then_first <= last && last < conditional.then_end {
+            (conditional.then_end == effects.len() && conditional.otherwise_end().is_none())
+                .then_some((conditional, true))
+        } else if conditional.otherwise_end() == Some(effects.len()) && conditional.then_end <= last
+        {
+            Some((conditional, false))
+        } else {
+            None
+        }
+    })?;
+    let predicate = branch_proven_focus_predicate(&conditional.condition, proven)?;
+    Some(ObjectSubjectAntecedent {
+        reference: PermanentEffectReference::Observed(
+            TypedObservedEventObject::MovedOntoBattlefield,
+        ),
+        selector: Some(declared.unwrap_or(TargetSelector::Object(predicate))),
+    })
+}
+
+/// The card predicate a branch proves of the focused card: the condition's
+/// one `ObjectSatisfies` atom over that card when the branch is taken on
+/// truth, the operand of its negation when taken on falsity. A compound
+/// condition proves no single predicate here.
+fn branch_proven_focus_predicate(
+    condition: &super::ConditionNode,
+    proven: bool,
+) -> Option<ObjectPredicate> {
+    match condition {
+        super::BooleanConditionNode::Atom(super::ConditionAtom::ObjectSatisfies(node))
+            if proven && node.object == super::ConditionObjectReference::CardFocus =>
+        {
+            Some(node.predicate.clone())
+        }
+        super::BooleanConditionNode::Not(inner) => branch_proven_focus_predicate(inner, !proven),
+        _ => None,
+    }
 }
 
 /// The one player a payment frame names as its payer: the controller of the
@@ -1863,6 +2033,20 @@ pub(in crate::oracle::canonical) fn event_names_source_object(
             one_or_more: false,
             ..
         }) => card.is_source_card(),
+        // `Whenever you tap this creature for mana, it deals 1 damage to
+        // you` (CR 106.12): the tapped permanent of the occurrence is the
+        // source itself.
+        Event::Local(Local::PlayerEvent {
+            card: None,
+            permanent: Some(permanent),
+            one_or_more: false,
+            ..
+        }) => permanent.is_source_card(),
+        // `When you set this scheme in motion, it deals ...` (CR 701.32,
+        // 904.9): the scheme set in motion is the source itself.
+        Event::Local(Local::CommandZone(super::CommandZoneEventNode::SourceSchemeSetInMotion)) => {
+            true
+        }
         Event::Sacrificed(node) => node.source && node.object.is_none() && !node.one_or_more,
         Event::SpellCast(node) => node.targets.as_ref().is_some_and(|targets| {
             !targets.alternatives.is_empty()
@@ -3712,6 +3896,14 @@ fn recognize_determined_object_reference(
     cursor.require(!environment.sibling_target_slot, SIBLING_TARGET_ANCHOR)?;
     cursor.consume(determiner)?;
     cursor.enter("permanent.subject.nominal-anaphor.nominal");
+    // `that player`, `that opponent`, `that mana`: the head names an
+    // antecedent of another kind than an object (a player, produced mana);
+    // the object reader reports the kind it cannot denote instead of a
+    // missing nominal (`NominalHeadKind`).
+    if let Some(kind) = cursor.peek().and_then(non_object_nominal_head) {
+        cursor.enter(kind.state());
+        return Err(cursor.fail(kind.expected()));
+    }
     let Some((nominals, width)) = nominal_disjunction_at(cursor, 0) else {
         // `that Sliver`, `That Dragon`: a subtype head (CR 205.3) names the
         // antecedent whose selection guarantees that subtype.
@@ -3730,6 +3922,48 @@ fn recognize_determined_object_reference(
         .map_err(|expected| cursor.fail(expected))?;
     cursor.advance_to(cursor.position() + width)?;
     Ok(reference)
+}
+
+/// The kind of a definite head that names no object (`that player`, `that
+/// opponent`, `that mana`): its antecedent belongs to the player or mana
+/// registries, which an object reader cannot denote.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum NominalHeadKind {
+    /// `that player`, `that opponent` (CR 102.1, 102.2).
+    Player,
+    /// `that mana` (CR 106.1): mana an earlier action produced.
+    Mana,
+}
+
+impl NominalHeadKind {
+    pub(in crate::oracle::canonical) fn state(self) -> &'static str {
+        match self {
+            Self::Player => "permanent.subject.nominal-anaphor.player-head",
+            Self::Mana => "permanent.subject.nominal-anaphor.mana-head",
+        }
+    }
+
+    pub(in crate::oracle::canonical) fn expected(self) -> &'static str {
+        match self {
+            Self::Player => {
+                "an object nominal; the head names a player antecedent, which an object reader cannot denote"
+            }
+            Self::Mana => {
+                "an object nominal; the head names produced mana, whose spending is not an object antecedent"
+            }
+        }
+    }
+}
+
+/// The non-object kind a definite head names, if any (`NominalHeadKind`).
+pub(in crate::oracle::canonical) fn non_object_nominal_head(raw: &str) -> Option<NominalHeadKind> {
+    if raw.eq_ignore_ascii_case("player") || raw.eq_ignore_ascii_case("opponent") {
+        Some(NominalHeadKind::Player)
+    } else if raw.eq_ignore_ascii_case("mana") {
+        Some(NominalHeadKind::Mana)
+    } else {
+        None
+    }
 }
 
 /// A registered nominal names a predicate when the predicate guarantees it,
@@ -4358,6 +4592,16 @@ pub(in crate::oracle::canonical) fn resolve_nominal_antecedent(
         && names_one_permanent_kind(nominals)
     {
         return Err(CAST_SPELL_PERMANENT_UNCARRIED);
+    }
+    // `If it's a creature card, put it onto the battlefield. That creature
+    // gains haste ...`: the permanent a closed conditional branch put onto
+    // the battlefield, named by a nominal its branch condition proves.
+    if let Some(moved) = environment
+        .branch_moved_object
+        .as_ref()
+        .filter(|moved| moved_permanent_names(moved, nominals))
+    {
+        return Ok(moved.reference);
     }
     Err(match environment.object {
         None => "a preceding singular permanent subject in this lexical scope",
@@ -5572,3 +5816,7 @@ mod antecedent_producer_batch14_tests;
 #[cfg(test)]
 #[path = "antecedent_producer_batch15_tests.rs"]
 mod antecedent_producer_batch15_tests;
+
+#[cfg(test)]
+#[path = "antecedent_registry_kind_tests.rs"]
+mod antecedent_registry_kind_tests;
