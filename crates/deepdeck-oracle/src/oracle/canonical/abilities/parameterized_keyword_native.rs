@@ -236,7 +236,7 @@ fn echo_payments_cost(
 ) -> MachineResult<Value> {
     cursor.enter("keyword.echo.payments");
     let program = project_resolution_cost_sequence(cursor, sequence.clone())?;
-    Ok(lower_resolution_cost(&program))
+    lower_resolution_cost(&program).map_err(|expected| cursor.fail(expected))
 }
 
 /// CR 702.136a: you may have this permanent enter with an additional +1/+1

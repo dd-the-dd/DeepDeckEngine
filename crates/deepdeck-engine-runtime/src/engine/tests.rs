@@ -20879,6 +20879,8 @@ mod condition_referenced_object_predicates_runtime;
 mod event_slot_tails_b22_runtime;
 #[path = "tests/numeric_genitive_that_many_b20_runtime.rs"]
 mod numeric_genitive_that_many_b20_runtime;
+#[path = "tests/object_query_atoms_and_sets_batch24_runtime.rs"]
+mod object_query_atoms_and_sets_batch24_runtime;
 #[path = "tests/postnominal_operand_continuation_b21_runtime.rs"]
 mod postnominal_operand_continuation_b21_runtime;
 #[path = "tests/review_followups_b22_runtime.rs"]
@@ -20887,5 +20889,3 @@ mod review_followups_b22_runtime;
 mod review_followups_b23_runtime;
 #[path = "tests/speed_and_rule_markers_b20_runtime.rs"]
 mod speed_and_rule_markers_b20_runtime;
-#[path = "tests/object_query_atoms_and_sets_batch24_runtime.rs"]
-mod object_query_atoms_and_sets_batch24_runtime;

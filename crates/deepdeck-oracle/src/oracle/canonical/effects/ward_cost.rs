@@ -16,7 +16,9 @@ pub(in crate::oracle::canonical) fn lower_ward_cost(
                 ResourcePaymentPayer::WardTargetingPlayer,
             )
         }
-        WardCostNode::Program(program) => Ok(lower_resolution_cost(program)),
+        WardCostNode::Program(program) => {
+            lower_resolution_cost(program).map_err(|expected| cursor.fail(expected))
+        }
         // The payer is the trigger's `tryPayCost` player, never written here.
         WardCostNode::EvaluatedLife(life) => lower_numeric_expression(&life.amount)
             .map(|amount| json!({ "kind": "payLife", "amount": amount }))
