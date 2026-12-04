@@ -270,6 +270,33 @@ fn measured_optional(
     Ok(action)
 }
 
+/// The binding of an offered resolution-time cast of one card (`you may
+/// cast it without paying its mana cost`, CR 608.2g): the option is the
+/// cast's own (`castAnyNumber` without `mandatory`), and the cast binds the
+/// spells it put on the stack, bound empty when nothing was cast, so the
+/// instruction was performed exactly when that binding holds a spell (CR
+/// 601.2i, 608.2c). A land play puts no spell on the stack and is not read
+/// this way.
+fn offered_cast_binding(effect: &Value) -> Option<&str> {
+    (effect["kind"].as_str() == Some("castAnyNumber")
+        && effect["maximum"]["kind"].as_str() == Some("integer")
+        && effect["maximum"]["value"].as_i64() == Some(1)
+        && effect.get("mandatory").is_none()
+        && effect.get("playLands").is_none())
+    .then(|| effect["bind"].as_str())
+    .flatten()
+}
+
+/// The outcome of an offered cast: `performed` where its binding holds the
+/// cast spell, `declined` otherwise.
+fn offered_cast_outcome(binding: &str, performed: Vec<Value>, declined: Vec<Value>) -> Value {
+    conditional(
+        json!({ "kind": "bindingNotEmpty", "binding": binding }),
+        performed,
+        declined,
+    )
+}
+
 /// Rewrites every outcome conditional of `effects` (one lowered sequence
 /// level) into the measured optional instruction just before it.
 pub(super) fn resolve_optional_outcomes(
@@ -322,6 +349,53 @@ pub(super) fn resolve_optional_outcomes(
         let producer = effects[producer_index].clone();
         let rewritten = match producer["kind"].as_str() {
             Some("optionalEffects") => measured_optional(cursor, &producer, performed, declined)?,
+            // `you may cast it without paying its mana cost. If you do ...`:
+            // the offered cast is its own option, measured by what it cast.
+            Some("castAnyNumber") if offered_cast_binding(&producer).is_some() => {
+                let binding = offered_cast_binding(&producer)
+                    .expect("an offered cast checked by the guard")
+                    .to_owned();
+                effects[index] = offered_cast_outcome(&binding, performed, declined);
+                index += 1;
+                continue;
+            }
+            // `If it's a creature card, you may cast it without paying its
+            // mana cost. If you don't cast it, ...`: the guarded offered
+            // cast, whose declined outcome also runs where the guard kept
+            // the cast from being offered (CR 608.2c).
+            Some("conditional")
+                if producer["then"]
+                    .as_array()
+                    .and_then(|then| then.last())
+                    .and_then(offered_cast_binding)
+                    .is_some() =>
+            {
+                cursor
+                    .require(
+                        producer["else"].as_array().is_none_or(Vec::is_empty)
+                            && matches!(
+                                outcome_form(&effects[index]["condition"]),
+                                Some(
+                                    OutcomeForm::Outcome { performed: true }
+                                        | OutcomeForm::PerformedOr(_)
+                                        | OutcomeForm::RestatedDeclined
+                                )
+                            ),
+                        "`you do` or a restated `you don't VERB ...` after a guarded offered cast without an `Otherwise` branch",
+                    )
+                    .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
+                let mut guard_then = producer["then"].as_array().cloned().unwrap_or_default();
+                let binding = guard_then
+                    .last()
+                    .and_then(offered_cast_binding)
+                    .expect("an offered cast checked by the guard")
+                    .to_owned();
+                guard_then.push(offered_cast_outcome(&binding, performed, declined));
+                let mut guarded = producer.clone();
+                guarded["then"] = Value::Array(guard_then);
+                guarded["else"] = Value::Array(unoffered);
+                guarded
+            }
             // A guarded instruction: the last action of a sentence
             // conditional without another branch.
             Some("conditional")

@@ -261,6 +261,8 @@ mod requiting_hex_runtime;
 mod antecedent_registry_residuals_b24_runtime;
 #[path = "tests/condition_action_outcomes_b23_runtime.rs"]
 mod condition_action_outcomes_b23_runtime;
+#[path = "tests/card_action_observation_outcomes_b25_runtime.rs"]
+mod card_action_observation_outcomes_b25_runtime;
 #[path = "tests/shared_group_action_result_runtime.rs"]
 mod shared_group_action_result_runtime;
 
