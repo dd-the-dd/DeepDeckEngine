@@ -438,8 +438,8 @@ pub(in crate::oracle::canonical) enum RandomResultQuantity {
 /// The controller action a lexicon verb claims: the random and contested
 /// outcomes (`flip`, `roll`, `clash`) and the zone exchange (`exchange`),
 /// whose arguments are read by the action's own frame, `recruit` (CR
-/// 701.70a), which takes none, the counted `incubate N` (CR 701.53a) and
-/// `fateseal N` (CR 701.29a), and `cloak` over the library-top operand of
+/// 701.70a), which takes none, the counted `incubate N` (CR 701.53a),
+/// `fateseal N` (CR 701.29a) and `blight N` (CR 701.65a), and `cloak` over the library-top operand of
 /// manifest (CR 701.58a). `exchange control of` is claimed earlier by
 /// the control-change reader.
 pub(in crate::oracle::canonical) fn lexical_controller_action(
@@ -459,6 +459,8 @@ pub(in crate::oracle::canonical) fn lexical_controller_action(
         Some(ControllerKeywordAction::Incubate)
     } else if is_verb_form(raw, VerbLemma::Fateseal, VerbForm::Base) {
         Some(ControllerKeywordAction::Fateseal)
+    } else if is_verb_form(raw, VerbLemma::Blight, VerbForm::Base) {
+        Some(ControllerKeywordAction::Blight)
     } else if is_verb_form(raw, VerbLemma::Cloak, VerbForm::Base) {
         Some(ControllerKeywordAction::Cloak)
     } else {

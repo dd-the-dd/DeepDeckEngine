@@ -2607,6 +2607,9 @@ pub(super) enum ControllerKeywordAction {
     Incubate,
     /// `fateseal N` (CR 701.29a): scry over an opponent's library.
     Fateseal,
+    /// `blight N` (CR 701.65a): N -1/-1 counters on one creature the
+    /// acting player controls.
+    Blight,
     /// `cloak` over the shared library-top operand (CR 701.58a): manifest
     /// with ward {2}; the count is the quantity.
     Cloak,
@@ -2636,7 +2639,7 @@ impl ControllerKeywordAction {
     pub(super) fn takes_quantity(self) -> bool {
         matches!(
             self,
-            Self::Bolster | Self::Discover | Self::Incubate | Self::Fateseal
+            Self::Bolster | Self::Discover | Self::Incubate | Self::Fateseal | Self::Blight
         )
     }
 }

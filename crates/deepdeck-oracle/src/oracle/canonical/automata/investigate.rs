@@ -23,6 +23,21 @@ pub(in crate::oracle::canonical) fn recognize_investigate_effect(
     let times = if super::repetition_adjunct_starts(cursor) {
         super::recognize_repetition_adjunct(cursor)?
     } else {
+        // `investigate once for each COUNTABLE`: one investigation, which
+        // the sequence's following `for each` multiplier scales like
+        // `investigate for each ...`.
+        let once_for_each = ["once", "for", "each"]
+            .iter()
+            .enumerate()
+            .all(|(offset, word)| {
+                cursor
+                    .peek_ahead(offset)
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+            });
+        if once_for_each {
+            cursor.enter("effect.investigate.once");
+            cursor.consume("once")?;
+        }
         NumericExpression::from(1_i64)
     };
     cursor.enter("effect.investigate.complete");

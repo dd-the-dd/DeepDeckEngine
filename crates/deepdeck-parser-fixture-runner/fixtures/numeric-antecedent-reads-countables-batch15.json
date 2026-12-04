@@ -599,7 +599,7 @@
       }
     },
     {
-      "id": "known-gap-etherium-pteramander-adapt-reminder-after-reduction",
+      "id": "etherium-pteramander-adapt-reminder-after-reduction",
       "request": {
         "cardName": "Etherium Pteramander",
         "typeLine": "Artifact Creature — Salamander Drake",
@@ -609,14 +609,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
           {
-            "abilityIndex": 2,
-            "code": "oracle_machine_failure",
-            "state": "activation.reminder.mechanic",
-            "found": "If"
+            "index": 2,
+            "status": "canonical"
           }
         ]
       }

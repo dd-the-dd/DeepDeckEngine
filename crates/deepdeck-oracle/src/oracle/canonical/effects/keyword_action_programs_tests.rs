@@ -88,6 +88,16 @@ fn real_keyword_action_cards_lower_to_primitive_programs() {
             &["choosePermanents", "createTokens"][..],
         ),
         (
+            "Creature - Eye Pest",
+            "When this creature dies, learn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)",
+            &["chooseOneEffect", "chooseCards", "outsideGame", "discardCards", "drawCards"][..],
+        ),
+        (
+            "Creature - Ouphe",
+            "Whenever this creature attacks, blight 1. (Put a -1/-1 counter on a creature you control.)",
+            &["blightPlayer"][..],
+        ),
+        (
             "Creature - Human Scout",
             "When this creature enters, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
             &["createTokens"][..],
@@ -175,15 +185,15 @@ fn unsupported_keyword_action_variants_fail_explicitly() {
     unsupported("Instant", "Adapt 2.");
     // A support quantity is a literal target cardinality.
     unsupported("Sorcery", "Support X.");
-    // Learn needs a tracked outside-the-game movement source.
-    unsupported(
-        "Creature - Eye Pest",
-        "When this creature dies, learn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)",
-    );
     // Endure requires its quantity.
     unsupported(
         "Creature - Spirit",
         "When this creature enters, it endures.",
+    );
+    // A blight amount is a positive literal (CR 701.65a).
+    unsupported(
+        "Creature - Ouphe",
+        "Whenever this creature attacks, blight X, where X is the number of opponents you have.",
     );
     // The exile-until threshold of discover is a literal.
     unsupported(

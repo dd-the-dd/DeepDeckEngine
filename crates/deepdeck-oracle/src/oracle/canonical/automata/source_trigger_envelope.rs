@@ -11,6 +11,9 @@ pub(in crate::oracle::canonical) enum SourceTriggerEventKind {
     /// `transforms into FACE` (CR 701.28): the source turned to the named
     /// face; `transformed_into` keeps that face's name.
     Transformed,
+    /// `becomes level N` (CR 716.2a): the Class source's level became N
+    /// (N >= 2, the first level a level-up ability can reach).
+    ClassLeveled(i64),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -212,10 +215,23 @@ fn recognize_source_trigger_event_attempt(
             return SourceTriggerEnvelopeAttempt::Unpromoted(failure);
         }
     }
+    let mut event = event;
     if event == SourceTriggerEventKind::Tapped {
-        cursor.enter("trigger.source-program.tapped-transition");
-        if let Err(failure) = cursor.consume("tapped") {
-            return SourceTriggerEnvelopeAttempt::Unpromoted(failure);
+        // `becomes level N` (CR 716.2a): the Class's level transition, the
+        // other state a source `becomes`.
+        if cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("level"))
+        {
+            match recognize_class_level(cursor) {
+                Ok(level) => event = SourceTriggerEventKind::ClassLeveled(level),
+                Err(failure) => return SourceTriggerEnvelopeAttempt::Unpromoted(failure),
+            }
+        } else {
+            cursor.enter("trigger.source-program.tapped-transition");
+            if let Err(failure) = cursor.consume("tapped") {
+                return SourceTriggerEnvelopeAttempt::Unpromoted(failure);
+            }
         }
     }
     if let Err(failure) = consume_optional_entered_zone(cursor, event) {
@@ -232,10 +248,12 @@ fn recognize_source_trigger_event_attempt(
     // an `or` before another verb or subject belongs to the shared event
     // clause (a source verb union or an occurrence union), never to this
     // envelope.
-    if event != SourceTriggerEventKind::Tapped
-        && cursor
-            .peek()
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))
+    if !matches!(
+        event,
+        SourceTriggerEventKind::Tapped | SourceTriggerEventKind::ClassLeveled(_)
+    ) && cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))
         && cursor
             .peek_ahead(1)
             .is_some_and(|raw| raw.eq_ignore_ascii_case(other_word))
@@ -264,6 +282,21 @@ fn recognize_source_trigger_event_attempt(
         transformed_into,
         body_start: cursor.position(),
     })
+}
+
+/// `level N` after `becomes`: a written level of at least 2 (CR 716.2a, a
+/// Class enters at level 1 and only a level-up ability raises it). Level 1
+/// or a non-literal level fails here.
+fn recognize_class_level(cursor: &mut OracleTokenCursor<'_>) -> Result<i64, MachineFailure> {
+    cursor.enter("trigger.source-program.class-level");
+    cursor.consume("level")?;
+    let level = cursor
+        .peek()
+        .and_then(super::super::parse_number_word)
+        .filter(|level| *level >= 2)
+        .ok_or_else(|| cursor.fail("a Class level of at least 2 (CR 716.2a)"))?;
+    cursor.advance_to(cursor.position() + 1)?;
+    Ok(level)
 }
 
 /// The older Oracle form names the same battlefield transition explicitly.

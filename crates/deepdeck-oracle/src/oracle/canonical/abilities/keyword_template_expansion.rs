@@ -38,6 +38,10 @@ fn parameters(invocation: &KeywordTemplateInvocation) -> Value {
     if let Some(count) = invocation.arguments.count {
         parameters.insert("N".to_string(), Value::from(count));
     }
+    if let Some(definition) = &invocation.variable_count {
+        parameters.insert("N".to_string(), Value::from("X"));
+        parameters.insert("whereX".to_string(), Value::from(definition.as_str()));
+    }
     if let Some(cost) = &invocation.arguments.cost {
         parameters.insert("cost".to_string(), Value::from(cost.as_str()));
     }

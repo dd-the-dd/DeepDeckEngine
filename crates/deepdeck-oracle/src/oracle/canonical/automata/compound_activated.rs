@@ -404,6 +404,7 @@ impl ActivationCostSequenceNode {
                 LocalActivationCostNode::ExileSelf(exile) => match exile.source_zone {
                     ExileSelfSourceZone::Graveyard => requirements.graveyard = true,
                     ExileSelfSourceZone::Battlefield => requirements.battlefield = true,
+                    ExileSelfSourceZone::Hand => requirements.hand = true,
                 },
                 LocalActivationCostNode::PutSourceInLibrary(_) => requirements.graveyard = true,
                 LocalActivationCostNode::TapSelf(_)
@@ -731,13 +732,18 @@ pub(in crate::oracle::canonical) fn activation_cost_from_payment(
                 (PaymentSourceNoun::Card, Some(PaymentOriginZone::Graveyard)) => {
                     ExileSelfSourceZone::Graveyard
                 }
+                // `Exile this card from your hand:` (CR 602.2): the card is
+                // activated from its owner's hand and pays with itself.
+                (PaymentSourceNoun::Card, Some(PaymentOriginZone::Hand)) => {
+                    ExileSelfSourceZone::Hand
+                }
                 (PaymentSourceNoun::Card, None) => {
                     return Err(cursor.fail("`from your graveyard` after `exile this card`"));
                 }
                 _ => {
                     cursor.enter("activation.exile-self.source-zone");
                     return Err(cursor.fail(
-                        "`graveyard` for `this card` or no zone for a source permanent (the source zones an exile-self activation cost supports)",
+                        "`graveyard` or `hand` for `this card` or no zone for a source permanent (the source zones an exile-self activation cost supports)",
                     ));
                 }
             };

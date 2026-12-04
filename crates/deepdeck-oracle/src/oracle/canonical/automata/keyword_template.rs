@@ -13,7 +13,15 @@
 //! ```text
 //! Line      := LEXEME Parameter [ "(" Reminder ")" ]
 //! Parameter := ε | N | MANA-COST | N "—" MANA-COST
+//!            | "X" "," WhereX [ "." ]          (count keywords only)
+//! WhereX    := "where" "X" "is" NUMERIC-DEFINITION
 //! ```
+//!
+//! A variable count (CR 107.3) instantiates the definition with the symbol
+//! `X` and attaches the printed `where X is ...` definition to the first
+//! sentence of each ability that uses X, so the ordinary ability parser binds
+//! X with the shared where-X numeric grammar. A variable count without its
+//! definition, or with a placeholder that needs a literal multiple, fails.
 //!
 //! Placeholders in a definition or reminder:
 //!
@@ -265,6 +273,9 @@ pub(in crate::oracle::canonical) struct KeywordTemplateInvocation {
     pub abilities: Vec<String>,
     /// The intrinsic definition's activation costs, instantiated.
     pub activation_costs: Option<String>,
+    /// The printed `where X is ...` definition of a variable count, without
+    /// its leading comma or final period.
+    pub variable_count: Option<String>,
     pub trace: String,
 }
 
@@ -340,6 +351,86 @@ fn read_count(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<i64> {
     }
 }
 
+/// The count of a count keyword: a positive literal, or `X` defined by the
+/// printed `, where X is ...` clause that follows it.
+enum TemplateCount {
+    Literal(i64),
+    Variable(String),
+}
+
+fn read_count_or_variable(
+    cursor: &mut OracleTokenCursor<'_>,
+    text: &str,
+) -> MachineResult<TemplateCount> {
+    match recognize_numeric_atom(cursor)? {
+        NumericAtom::Integer(value) if value > 0 => Ok(TemplateCount::Literal(value)),
+        NumericAtom::VariableX => read_where_x(cursor, text).map(TemplateCount::Variable),
+        NumericAtom::Integer(_) => Err(cursor.fail("a positive literal keyword count")),
+    }
+}
+
+/// Reads `, where X is DEFINITION [.]` up to the reminder or the end of the
+/// line. The definition itself is compiled later, inside each instantiated
+/// ability, by the shared where-X grammar.
+fn read_where_x(cursor: &mut OracleTokenCursor<'_>, text: &str) -> MachineResult<String> {
+    cursor.enter("keyword.template.parameter.where-x");
+    cursor.consume(",")?;
+    let start = cursor.position();
+    cursor.consume("where")?;
+    cursor.consume("X")?;
+    cursor.consume("is")?;
+    let remaining = cursor.token_slice(cursor.position(), usize::MAX);
+    let mut length = remaining
+        .iter()
+        .position(|token| token.raw == "(")
+        .unwrap_or(remaining.len());
+    let period = length > 0 && remaining[length - 1].raw == ".";
+    if period {
+        length -= 1;
+    }
+    cursor.require(length > 0, "the definition of the keyword's X")?;
+    let end = cursor.position() + length;
+    let printed = cursor.token_slice(start, end);
+    let (Some(first), Some(last)) = (printed.first(), printed.last()) else {
+        return Err(cursor.fail("the definition of the keyword's X"));
+    };
+    let definition = text
+        .get(first.span_start..last.span_end)
+        .map(str::to_string)
+        .ok_or_else(|| cursor.fail("a where-X definition inside the ability text"))?;
+    cursor.advance_to(end)?;
+    if period {
+        cursor.consume(".")?;
+    }
+    Ok(definition)
+}
+
+/// Whether a token is, or writes, the variable `X` (`X`, `+X/+X`).
+fn writes_variable_x(token: &RecognizedEntity) -> bool {
+    token
+        .raw
+        .split(|character: char| !character.is_ascii_alphanumeric())
+        .any(|part| part == "X")
+}
+
+/// Attaches the printed where-X definition to the first sentence of an
+/// instantiated ability that uses X. An ability without X is unchanged.
+fn attach_where_x(ability: &str, definition: &str) -> Result<String, String> {
+    let tokens = recognize_oracle_entities(ability);
+    let Some(first_x) = tokens.iter().position(writes_variable_x) else {
+        return Ok(ability.to_string());
+    };
+    let period = tokens[first_x..]
+        .iter()
+        .find(|token| token.raw == ".")
+        .ok_or_else(|| "a sentence end after the keyword's X".to_string())?;
+    Ok(format!(
+        "{}, {definition}{}",
+        &ability[..period.span_start],
+        &ability[period.span_start..]
+    ))
+}
+
 fn read_mana_cost(cursor: &mut OracleTokenCursor<'_>, text: &str) -> MachineResult<String> {
     cursor.enter("keyword.template.parameter.mana-cost");
     let start = cursor.position();
@@ -372,9 +463,13 @@ fn read_line(
         subtypes: face_subtypes(face_type_line),
         ..KeywordTemplateArguments::default()
     };
+    let mut variable_count = None;
     match template.parameter {
         KeywordTemplateParameter::None => {}
-        KeywordTemplateParameter::Count => arguments.count = Some(read_count(cursor)?),
+        KeywordTemplateParameter::Count => match read_count_or_variable(cursor, text)? {
+            TemplateCount::Literal(count) => arguments.count = Some(count),
+            TemplateCount::Variable(definition) => variable_count = Some(definition),
+        },
         KeywordTemplateParameter::ManaCost => arguments.cost = Some(read_mana_cost(cursor, text)?),
         KeywordTemplateParameter::CountThenManaCost => {
             arguments.count = Some(read_count(cursor)?);
@@ -386,7 +481,8 @@ fn read_line(
     cursor.enter("keyword.template.reminder-or-complete");
     let reminder = cursor.peek() == Some("(");
     if reminder {
-        arguments.threshold = read_reminder(cursor, template, &arguments)?;
+        arguments.threshold =
+            read_reminder(cursor, template, &arguments, variable_count.is_some())?;
     }
     cursor.enter("keyword.template.complete");
     cursor.finish()?;
@@ -431,9 +527,23 @@ fn read_line(
     let abilities = template
         .abilities
         .iter()
-        .map(|ability| instantiate(ability, &arguments))
+        .map(|ability| match &variable_count {
+            None => instantiate(ability, &arguments),
+            Some(definition) => instantiate_variable(ability, &arguments)
+                .and_then(|rendered| attach_where_x(&rendered, definition)),
+        })
         .collect::<Result<Vec<_>, _>>()
         .map_err(|expected| cursor.fail(&expected))?;
+    if variable_count.is_some() {
+        cursor.require(
+            abilities.iter().any(|ability| {
+                recognize_oracle_entities(ability)
+                    .iter()
+                    .any(writes_variable_x)
+            }),
+            "a keyword definition using its X",
+        )?;
+    }
     let activation_costs = template
         .activation_costs
         .as_ref()
@@ -452,6 +562,7 @@ fn read_line(
         reminder,
         abilities,
         activation_costs,
+        variable_count,
         trace,
     })
 }
@@ -462,6 +573,7 @@ fn read_reminder(
     cursor: &mut OracleTokenCursor<'_>,
     template: &KeywordTemplate,
     arguments: &KeywordTemplateArguments,
+    variable_count: bool,
 ) -> MachineResult<Option<i64>> {
     cursor.enter("keyword.template.reminder.open");
     cursor.consume("(")?;
@@ -500,7 +612,12 @@ fn read_reminder(
                 threshold: *threshold,
                 ..arguments.clone()
             };
-            instantiate(reminder, &candidate).is_ok_and(|rendering| {
+            let rendered = if variable_count {
+                instantiate_variable(reminder, &candidate)
+            } else {
+                instantiate(reminder, &candidate)
+            };
+            rendered.is_ok_and(|rendering| {
                 let expected = recognize_oracle_entities(&rendering);
                 expected.len() == printed.len()
                     && expected.iter().zip(printed).all(|(expected, token)| {
@@ -528,7 +645,32 @@ pub(in crate::oracle::canonical) fn instantiate(
     template: &str,
     arguments: &KeywordTemplateArguments,
 ) -> Result<String, String> {
+    instantiate_with_count(template, arguments, false)
+}
+
+/// Instantiates a definition or reminder with the variable count `X`
+/// (CR 107.3): `$N` and `$Nw` write `X`, number agreement takes its plural
+/// branch and `$Nrepeat[TEXT]` writes `X TEXT` (`add X {R}`). A multiple
+/// (`$Ntimes[...]`) has no variable rendering and fails.
+fn instantiate_variable(
+    template: &str,
+    arguments: &KeywordTemplateArguments,
+) -> Result<String, String> {
+    instantiate_with_count(template, arguments, true)
+}
+
+fn instantiate_with_count(
+    template: &str,
+    arguments: &KeywordTemplateArguments,
+    variable: bool,
+) -> Result<String, String> {
     render(template, &mut |placeholder| match placeholder {
+        Placeholder::Count | Placeholder::CountWord if variable => Ok("X".to_string()),
+        Placeholder::CountAgreement { many, .. } if variable => Ok(many.to_string()),
+        Placeholder::CountRepeat { text } if variable => Ok(format!("X {text}")),
+        Placeholder::CountMultiple { .. } if variable => {
+            Err("a literal keyword count for `$Ntimes[...]`".to_string())
+        }
         Placeholder::Count => arguments
             .count
             .map(|count| count.to_string())

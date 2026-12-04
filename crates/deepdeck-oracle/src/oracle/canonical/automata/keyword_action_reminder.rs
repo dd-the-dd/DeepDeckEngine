@@ -168,3 +168,301 @@ pub(in crate::oracle::canonical) fn recognize_connive_reminder(
     cursor.enter("reminder.connive.close");
     cursor.consume(")")
 }
+
+/// `a COUNTER counter` | `N COUNTER counters` restated by a reminder: the
+/// count must equal the action's literal quantity (CR 207.2: the reminder
+/// adds nothing, so a different number is not this action's reminder).
+fn recognize_restated_counters(
+    cursor: &mut OracleTokenCursor<'_>,
+    quantity: Option<&NumericExpression>,
+    counter: &str,
+) -> MachineResult<()> {
+    cursor.enter("reminder.counters.quantity");
+    let Some(NumericExpression::Atom(NumericAtom::Integer(count))) = quantity else {
+        return Err(cursor.fail("a literal keyword-action quantity for reminder validation"));
+    };
+    if *count == 1 {
+        return cursor.consume_phrase(&["a", counter, "counter"]);
+    }
+    let restated = recognize_numeric_expression(cursor, None)?;
+    cursor.require(
+        restated == NumericExpression::Atom(NumericAtom::Integer(*count)),
+        "the same literal quantity as the keyword action",
+    )?;
+    cursor.consume_phrase(&[counter, "counters"])
+}
+
+/// `(If OBJECT has no +1/+1 counters on it, put N +1/+1 counters on it.)`
+/// (CR 701.46a), with N the adapt quantity.
+pub(in crate::oracle::canonical) fn recognize_adapt_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+    operand: &PermanentOperandNode,
+    quantity: Option<&NumericExpression>,
+) -> MachineResult<()> {
+    cursor.enter("reminder.adapt.object");
+    let object = reminder_object_phrase(operand)
+        .ok_or_else(|| cursor.fail("one adapting creature named by the reminder"))?;
+    cursor.enter("reminder.adapt.open");
+    cursor.consume("(")?;
+    cursor.enter("reminder.adapt.condition");
+    cursor.consume("if")?;
+    cursor.consume_phrase(&object)?;
+    cursor.consume_phrase(&["has", "no", "+1/+1", "counters", "on", "it", ",", "put"])?;
+    recognize_restated_counters(cursor, quantity, "+1/+1")?;
+    cursor.enter("reminder.adapt.recipient");
+    cursor.consume_phrase(&["on", "it", "."])?;
+    cursor.enter("reminder.adapt.close");
+    cursor.consume(")")
+}
+
+/// `(If OBJECT isn't monstrous, put N +1/+1 counters on it and it becomes
+/// monstrous.)` (CR 701.37a), with N the monstrosity quantity.
+pub(in crate::oracle::canonical) fn recognize_monstrosity_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+    operand: &PermanentOperandNode,
+    quantity: Option<&NumericExpression>,
+) -> MachineResult<()> {
+    cursor.enter("reminder.monstrosity.object");
+    let object = reminder_object_phrase(operand)
+        .ok_or_else(|| cursor.fail("one creature becoming monstrous named by the reminder"))?;
+    cursor.enter("reminder.monstrosity.open");
+    cursor.consume("(")?;
+    cursor.enter("reminder.monstrosity.condition");
+    cursor.consume("if")?;
+    cursor.consume_phrase(&object)?;
+    cursor.consume_phrase(&["isn't", "monstrous", ",", "put"])?;
+    recognize_restated_counters(cursor, quantity, "+1/+1")?;
+    cursor.enter("reminder.monstrosity.designation");
+    cursor.consume_phrase(&["on", "it", "and", "it", "becomes", "monstrous", "."])?;
+    cursor.enter("reminder.monstrosity.close");
+    cursor.consume(")")
+}
+
+/// `(Create an Incubator token with N +1/+1 counters on it and "{2}:
+/// Transform this token." It transforms into a 0/0 Phyrexian artifact
+/// creature.)` (CR 701.53a), with N the incubate quantity.
+pub(in crate::oracle::canonical) fn recognize_incubate_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+    quantity: Option<&NumericExpression>,
+) -> MachineResult<()> {
+    cursor.enter("reminder.incubate.open");
+    cursor.consume("(")?;
+    cursor.enter("reminder.incubate.token");
+    cursor.consume_phrase(&["create", "an", "incubator", "token", "with"])?;
+    recognize_restated_counters(cursor, quantity, "+1/+1")?;
+    cursor.enter("reminder.incubate.ability");
+    cursor.consume_phrase(&[
+        "on",
+        "it",
+        "and",
+        "\"",
+        "{2}",
+        ":",
+        "transform",
+        "this",
+        "token",
+        ".",
+        "\"",
+    ])?;
+    cursor.enter("reminder.incubate.back-face");
+    cursor.consume_phrase(&[
+        "it",
+        "transforms",
+        "into",
+        "a",
+        "0/0",
+        "phyrexian",
+        "artifact",
+        "creature",
+        ".",
+    ])?;
+    cursor.enter("reminder.incubate.close");
+    cursor.consume(")")
+}
+
+/// A keyword action whose reminder restates its fixed definition, with no
+/// operand or quantity to validate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum FixedKeywordActionReminder {
+    /// CR 701.34a.
+    Proliferate,
+    /// CR 723.1.
+    EndTurn,
+    /// CR 701.40a, one manifested card.
+    Manifest,
+    /// CR 701.17a, in the acting player's second person.
+    Mill,
+    /// CR 702.188 (prepare): only a creature with a prepare spell becomes
+    /// prepared.
+    BecomePrepared,
+    /// CR 509.1h: an attacking creature that can't be blocked still becomes
+    /// blocked.
+    BecomeBlocked,
+}
+
+impl FixedKeywordActionReminder {
+    fn state(self) -> &'static str {
+        match self {
+            Self::Proliferate => "reminder.proliferate.definition",
+            Self::EndTurn => "reminder.end-turn.definition",
+            Self::Manifest => "reminder.manifest.definition",
+            Self::Mill => "reminder.mill.definition",
+            Self::BecomePrepared => "reminder.prepared.definition",
+            Self::BecomeBlocked => "reminder.blocked.definition",
+        }
+    }
+
+    fn phrase(self) -> &'static [&'static str] {
+        match self {
+            Self::Proliferate => &[
+                "choose",
+                "any",
+                "number",
+                "of",
+                "permanents",
+                "and/or",
+                "players",
+                ",",
+                "then",
+                "give",
+                "each",
+                "another",
+                "counter",
+                "of",
+                "each",
+                "kind",
+                "already",
+                "there",
+                ".",
+            ],
+            Self::EndTurn => &[
+                "exile",
+                "all",
+                "spells",
+                "and",
+                "abilities",
+                "from",
+                "the",
+                "stack",
+                ".",
+                "discard",
+                "down",
+                "to",
+                "your",
+                "maximum",
+                "hand",
+                "size",
+                ".",
+                "damage",
+                "wears",
+                "off",
+                ",",
+                "and",
+                "\"",
+                "this",
+                "turn",
+                "\"",
+                "and",
+                "\"",
+                "until",
+                "end",
+                "of",
+                "turn",
+                "\"",
+                "effects",
+                "end",
+                ".",
+            ],
+            Self::Manifest => &[
+                "to",
+                "manifest",
+                "a",
+                "card",
+                ",",
+                "put",
+                "it",
+                "onto",
+                "the",
+                "battlefield",
+                "face",
+                "down",
+                "as",
+                "a",
+                "2/2",
+                "creature",
+                ".",
+                "turn",
+                "it",
+                "face",
+                "up",
+                "any",
+                "time",
+                "for",
+                "its",
+                "mana",
+                "cost",
+                "if",
+                "it's",
+                "a",
+                "creature",
+                "card",
+                ".",
+            ],
+            Self::Mill => &[
+                "to",
+                "mill",
+                "a",
+                "card",
+                ",",
+                "put",
+                "the",
+                "top",
+                "card",
+                "of",
+                "your",
+                "library",
+                "into",
+                "your",
+                "graveyard",
+                ".",
+            ],
+            Self::BecomePrepared => &[
+                "only",
+                "creatures",
+                "with",
+                "prepare",
+                "spells",
+                "can",
+                "become",
+                "prepared",
+                ".",
+            ],
+            Self::BecomeBlocked => &[
+                "this",
+                "ability",
+                "works",
+                "on",
+                "creatures",
+                "that",
+                "can't",
+                "be",
+                "blocked",
+                ".",
+            ],
+        }
+    }
+}
+
+/// The parenthesized definition of a keyword action the program performs.
+/// Owns both parentheses.
+pub(in crate::oracle::canonical) fn recognize_fixed_keyword_action_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+    reminder: FixedKeywordActionReminder,
+) -> MachineResult<()> {
+    cursor.enter("reminder.keyword-action.open");
+    cursor.consume("(")?;
+    cursor.enter(reminder.state());
+    cursor.consume_phrase(reminder.phrase())?;
+    cursor.enter("reminder.keyword-action.close");
+    cursor.consume(")")
+}

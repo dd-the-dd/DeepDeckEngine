@@ -1,0 +1,736 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "shared/keyword-actions-activation-quickwins-batch20",
+  "cases": [
+    {
+      "id": "wizard-class-exact-level-two-trigger",
+      "request": {
+        "cardName": "Wizard Class",
+        "typeLine": "Enchantment — Class",
+        "manaCost": "{U}",
+        "oracleText": "(Gain the next level as a sorcery to add its ability.)\nYou have no maximum hand size.\n{2}{U}: Level 2\nWhen this Class becomes level 2, draw two cards.\n{4}{U}: Level 3\nWhenever you draw a card, put a +1/+1 counter on target creature you control.",
+        "layout": "class",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"classLeveled\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"level\":2"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"drawCards\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"setClassLevel\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"event\":{\"kind\":\"classLeveled\",\"level\":2,\"object\":{\"kind\":\"self\"}}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "class-level-three-trigger-sibling",
+      "request": {
+        "cardName": "Probe Class",
+        "typeLine": "Enchantment — Class",
+        "manaCost": "{W}",
+        "oracleText": "(Gain the next level as a sorcery to add its ability.)\nYou have no maximum hand size.\n{2}{U}: Level 2\nWhenever you draw a card, you gain 1 life.\n{4}{U}: Level 3\nWhen this Class becomes level 3, you gain 3 life.",
+        "layout": "class",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"classLeveled\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"level\":3"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"gainLife\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "class-level-one-near-miss",
+      "request": {
+        "cardName": "Level One Class",
+        "typeLine": "Enchantment — Class",
+        "manaCost": "{U}",
+        "oracleText": "When this Class becomes level 1, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "trigger.source-program.class-level"
+          }
+        ]
+      }
+    },
+    {
+      "id": "elvish-spirit-guide-exact-hand-mana",
+      "request": {
+        "cardName": "Elvish Spirit Guide",
+        "typeLine": "Creature — Elf Spirit",
+        "manaCost": "{2}{G}",
+        "oracleText": "Exile this card from your hand: Add {G}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/activationZone",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/costs/0/kind",
+                "equals": "exileSource"
+              },
+              {
+                "pointer": "/costs/0/zone",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/effects/0",
+                "contains": "addMana"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "simian-spirit-guide-sibling-hand-mana",
+      "request": {
+        "cardName": "Simian Spirit Guide",
+        "typeLine": "Creature — Ape Spirit",
+        "manaCost": "{2}{R}",
+        "oracleText": "Exile this card from your hand: Add {R}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/activationZone",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/costs/0/zone",
+                "equals": "hand"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exile-self-from-graveyard-mana-near-miss",
+      "request": {
+        "cardName": "Graveyard Guide",
+        "typeLine": "Creature — Elf Spirit",
+        "manaCost": "{2}{G}",
+        "oracleText": "Exile this card from your graveyard: Add {G}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "automaton": "contextual-effect-program",
+            "state": "program.mana.backend-cost-context"
+          }
+        ]
+      }
+    },
+    {
+      "id": "first-day-of-class-exact-learn",
+      "request": {
+        "cardName": "First Day of Class",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Whenever a creature you control enters this turn, put a +1/+1 counter on it and it gains haste until end of turn.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"chooseOneEffect\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"outsideGame\""
+          },
+          {
+            "pointer": "",
+            "contains": "Lesson"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"discardCards\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"bindingNotEmpty\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "pteramander-exact-adapt-reminder",
+      "request": {
+        "cardName": "Pteramander",
+        "typeLine": "Creature — Salamander Drake",
+        "manaCost": "{U}",
+        "oracleText": "Flying\n{7}{U}: Adapt 4. This ability costs {1} less to activate for each instant and sorcery card in your graveyard. (If this creature has no +1/+1 counters on it, put four +1/+1 counters on it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "etherium-pteramander-sibling-adapt-reminder",
+      "request": {
+        "cardName": "Etherium Pteramander",
+        "typeLine": "Artifact Creature — Salamander Drake",
+        "manaCost": "{B}",
+        "oracleText": "Flying\nThis creature can block only creatures with flying.\n{6}{B}: Adapt 4. This ability costs {1} less to activate for each other artifact you control. (If this creature has no +1/+1 counters on it, put four +1/+1 counters on it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3
+      }
+    },
+    {
+      "id": "adapt-reminder-wrong-count-near-miss",
+      "request": {
+        "cardName": "Miscounted Pteramander",
+        "typeLine": "Creature — Salamander Drake",
+        "manaCost": "{U}",
+        "oracleText": "{7}{U}: Adapt 4. Activate only as a sorcery. (If this creature has no +1/+1 counters on it, put three +1/+1 counters on it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "automaton": "contextual-effect-program",
+            "traceContainsState": "activation.reminder.mechanic"
+          }
+        ]
+      }
+    },
+    {
+      "id": "soulcoil-viper-exact-finality-glossary",
+      "request": {
+        "cardName": "Soulcoil Viper",
+        "typeLine": "Creature — Snake",
+        "manaCost": "{2}{B}",
+        "oracleText": "{B}, {T}, Sacrifice this creature: Return target creature card from your graveyard to the battlefield with a finality counter on it. Activate only as a sorcery. (If a creature with a finality counter on it would die, exile it instead.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "rimewind-cryomancer-exact-mana-ability-glossary",
+      "request": {
+        "cardName": "Rimewind Cryomancer",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{3}{U}",
+        "oracleText": "{1}, {T}: Counter target activated ability. Activate only if you control four or more snow permanents. (Mana abilities can't be targeted.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sundial-of-the-infinite-exact-end-turn-reminder",
+      "request": {
+        "cardName": "Sundial of the Infinite",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{1}, {T}: End the turn. Activate only during your turn. (Exile all spells and abilities from the stack. Discard down to your maximum hand size. Damage wears off, and \"this turn\" and \"until end of turn\" effects end.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "ichor-drinker-exact-incubate-reminder",
+      "request": {
+        "cardName": "Ichor Drinker",
+        "typeLine": "Creature — Phyrexian Vampire",
+        "manaCost": "{B}",
+        "oracleText": "Lifelink\n{B}, Exile this card from your graveyard: Incubate 2. Activate only as a sorcery. (Create an Incubator token with two +1/+1 counters on it and \"{2}: Transform this token.\" It transforms into a 0/0 Phyrexian artifact creature.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "shadow-urchin-blight-ability",
+      "request": {
+        "cardName": "Shadow Urchin",
+        "typeLine": "Creature — Ouphe",
+        "manaCost": "{2}{B/R}",
+        "oracleText": "Whenever this creature attacks, blight 1. (Put a -1/-1 counter on a creature you control.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0",
+                "equals": {
+                  "kind": "blightPlayer",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sinister-gnarlbark-exact-draw-and-blight",
+      "request": {
+        "cardName": "Sinister Gnarlbark",
+        "typeLine": "Creature — Treefolk Warlock",
+        "manaCost": "{2}{B}",
+        "oracleText": "At the beginning of your end step, draw a card and blight 1. (Put a -1/-1 counter on a creature you control.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "drawCards"
+              },
+              {
+                "pointer": "/effects",
+                "contains": "blightPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "chaos-spewer-exact-unless-blight",
+      "request": {
+        "cardName": "Chaos Spewer",
+        "typeLine": "Creature — Goblin Warlock",
+        "manaCost": "{2}{B/R}",
+        "oracleText": "When this creature enters, you may pay {2}. If you don't, blight 2. (To blight 2, put two -1/-1 counters on a creature you control.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"blightPlayer\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"count\":2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "variable-blight-near-miss",
+      "request": {
+        "cardName": "Variable Blighter",
+        "typeLine": "Creature — Ouphe",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever this creature attacks, blight X, where X is the number of opponents you have.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "expectedContains": "positive literal blight amount"
+          }
+        ]
+      }
+    },
+    {
+      "id": "wojek-investigator-exact-investigate-once-for-each",
+      "request": {
+        "cardName": "Wojek Investigator",
+        "typeLine": "Creature — Angel Detective",
+        "manaCost": "{2}{W}",
+        "oracleText": "Flying, vigilance\nAt the beginning of your upkeep, investigate once for each opponent who has more cards in hand than you. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "investigate-once-for-each-attacker-sibling",
+      "request": {
+        "cardName": "Attacking Investigator",
+        "typeLine": "Creature — Human Detective",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever this creature attacks, investigate once for each nontoken attacking creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "investigate-once-without-count-near-miss",
+      "request": {
+        "cardName": "Single Investigator",
+        "typeLine": "Creature — Human Detective",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever this creature attacks, investigate once.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "sequence.connector-or-end"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fire-lord-zuko-exact-firebending-x",
+      "request": {
+        "cardName": "Fire Lord Zuko",
+        "typeLine": "Legendary Creature — Human Noble Ally",
+        "manaCost": "{R}{W}{B}",
+        "oracleText": "Firebending X, where X is Fire Lord Zuko's power. (Whenever this creature attacks, add X {R}. This mana lasts until end of combat.)\nWhenever you cast a spell from exile and whenever a permanent you control enters from exile, put a +1/+1 counter on each creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordExpansion"
+              },
+              {
+                "pointer": "/keyword",
+                "equals": "firebending"
+              },
+              {
+                "pointer": "/parameters",
+                "equals": {
+                  "N": "X",
+                  "whereX": "where X is Fire Lord Zuko's power"
+                }
+              },
+              {
+                "pointer": "/rules/0",
+                "equals": {
+                  "effects": [
+                    {
+                      "kind": "addMana",
+                      "mana": {
+                        "amount": {
+                          "kind": "powerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "kind": "fixedMana",
+                        "symbol": "R"
+                      },
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "spendRestriction": {
+                        "retainedUntilEndOfCombat": true
+                      }
+                    }
+                  ],
+                  "event": {
+                    "kind": "declaredAttacker",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "kind": "triggeredAbility",
+                  "source": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sun-warriors-exact-firebending-x-count",
+      "request": {
+        "cardName": "Sun Warriors",
+        "typeLine": "Creature — Human Warrior Ally",
+        "manaCost": "{2}{R}{W}",
+        "oracleText": "Firebending X, where X is the number of creatures you control. (Whenever this creature attacks, add X {R}. This mana lasts until end of combat.)\n{5}: Create a 1/1 white Ally creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/keyword",
+                "equals": "firebending"
+              },
+              {
+                "pointer": "/parameters/N",
+                "equals": "X"
+              },
+              {
+                "pointer": "/rules/0",
+                "contains": "addMana"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "firebending-x-opponents-unused-combination",
+      "request": {
+        "cardName": "Opponent Firebender",
+        "typeLine": "Creature — Human Shaman",
+        "manaCost": "{2}{R}",
+        "oracleText": "Firebending X, where X is the number of opponents you have.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/keyword",
+                "equals": "firebending"
+              },
+              {
+                "pointer": "/rules/0/kind",
+                "equals": "triggeredAbility"
+              },
+              {
+                "pointer": "/rules/0",
+                "contains": "addMana"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bushido-x-where-x-sibling",
+      "request": {
+        "cardName": "Counting Samurai",
+        "typeLine": "Creature — Human Samurai",
+        "manaCost": "{2}{W}",
+        "oracleText": "Bushido X, where X is the number of attacking creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/keyword",
+                "equals": "bushido"
+              },
+              {
+                "pointer": "/parameters/N",
+                "equals": "X"
+              },
+              {
+                "pointer": "/rules/0/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "firebending-x-without-definition-near-miss",
+      "request": {
+        "cardName": "Undefined Firebender",
+        "typeLine": "Creature — Human Shaman",
+        "manaCost": "{2}{R}",
+        "oracleText": "Firebending X",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "automaton": "keyword-template",
+            "state": "keyword.template.parameter.where-x"
+          }
+        ]
+      }
+    },
+    {
+      "id": "annihilator-x-without-definition-near-miss",
+      "request": {
+        "cardName": "Undefined Annihilator",
+        "typeLine": "Creature — Eldrazi",
+        "manaCost": "{7}",
+        "oracleText": "Annihilator X",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "automaton": "parameterized-keyword",
+            "state": "numeric.atom.complete",
+            "expected": "a positive literal keyword count"
+          }
+        ]
+      }
+    }
+  ]
+}
