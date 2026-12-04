@@ -41,6 +41,19 @@ fn supports_known_effect(effect: &Value) -> bool {
                 || target_reference_supported(&effect["permanent"]))
                 && effect.get("bind").is_none_or(Value::is_string)
         }
+        Some("putPermanentOnOwnerLibrary")
+            if effect["position"].as_str() == Some("controllerChoice") =>
+        {
+            (target_reference_supported(&effect["permanent"])
+                || matches!(
+                    value_kind(&effect["permanent"]),
+                    Some("self" | "abilitySource")
+                ))
+                && effect.get("cardsAbove").is_none()
+                && effect["positionChoices"].as_array().is_some_and(|choices| {
+                    choices.len() >= 2 && choices.iter().all(library_position_choice_supported)
+                })
+        }
         Some("putPermanentOnOwnerLibrary") => {
             (target_reference_supported(&effect["permanent"])
                 || matches!(
@@ -72,6 +85,30 @@ fn supports_known_effect(effect: &Value) -> bool {
         Some("putAbilitySourceOnOwnersLibrary") => true,
         Some("putPermanentOnBottomOwnersLibrary") => target_reference_supported(&effect["object"]),
         _ => false,
+    }
+}
+
+/// One position a chosen library destination offers: the top (optionally
+/// beneath N cards, CR 401.2) or the bottom.
+fn library_position_choice_supported(choice: &Value) -> bool {
+    match choice["position"].as_str() {
+        Some("top") => choice
+            .get("cardsAbove")
+            .is_none_or(numeric_expression_supported),
+        Some("bottom") => choice.get("cardsAbove").is_none(),
+        _ => false,
+    }
+}
+
+/// The option label of one offered library position, unique by its index.
+fn library_position_choice_label(index: usize, choice: &Value) -> String {
+    let position = choice["position"].as_str().unwrap_or("top");
+    match choice
+        .get("cardsAbove")
+        .and_then(|above| above["value"].as_i64())
+    {
+        Some(above) => format!("{}: {position} beneath {above} card(s)", index + 1),
+        None => format!("{}: {position}", index + 1),
     }
 }
 
@@ -335,7 +372,37 @@ impl GameEngine {
                     Some("controllerChoiceTopOrBottom") => Some(stack_object.controller.clone()),
                     _ => None,
                 };
-                let position = if let Some(chooser) = chooser {
+                let mut cards_above = effect.get("cardsAbove").cloned();
+                let position = if effect["position"].as_str() == Some("controllerChoice") {
+                    // `second from the top or on the bottom` (CR 608.2d): the
+                    // instruction's controller (its performer, when another
+                    // player performs it) picks one written position; each
+                    // keeps its own cards above it.
+                    let choices = effect["positionChoices"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default();
+                    let labels = choices
+                        .iter()
+                        .enumerate()
+                        .map(|(index, choice)| library_position_choice_label(index, choice))
+                        .collect::<Vec<_>>();
+                    let chosen = self.choose_resolution_option(
+                        stack_object,
+                        provider,
+                        &stack_object.controller,
+                        labels.clone(),
+                        "Choose where to put the permanent in its owner's library.",
+                    )?;
+                    let index = chosen
+                        .and_then(|chosen| labels.iter().position(|label| *label == chosen))
+                        .unwrap_or(0);
+                    let Some(choice) = choices.get(index) else {
+                        return Ok(());
+                    };
+                    cards_above = choice.get("cardsAbove").cloned();
+                    choice["position"].as_str().unwrap_or("top").to_string()
+                } else if let Some(chooser) = chooser {
                     self.choose_resolution_option(
                         stack_object,
                         provider,
@@ -352,7 +419,7 @@ impl GameEngine {
                 // `ORDINAL from the top`: the card put on top is moved below
                 // that many cards (CR 401.2). A replacement that sent it
                 // elsewhere leaves nothing to move.
-                if let Some(above) = effect.get("cardsAbove") {
+                if let Some(above) = cards_above.as_ref() {
                     let above = self
                         .runtime_numeric_expression(above, stack_object, bindings, decisions)
                         .unwrap_or(0)

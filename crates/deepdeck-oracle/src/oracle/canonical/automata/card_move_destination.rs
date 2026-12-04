@@ -446,9 +446,38 @@ pub(in crate::oracle::canonical) fn recognize_entry_modifiers(
                 cursor.require(modifiers.attached_to.is_none(), "one attachment")?;
                 modifiers.attached_to = Some(recognize_entry_attachment(cursor)?);
             }
+            // `return it to the battlefield (front face up)`: a transforming
+            // double-faced card put onto the battlefield enters with its front
+            // face up unless the instruction transforms it (CR 712.14); the
+            // parenthetical restates that default and has no rules meaning
+            // (CR 207.2). It contradicts a transformed or face-down entry.
+            Some("(") if battlefield && front_face_up_reminder_starts(cursor) => {
+                cursor.enter("collection.destination.entry.front-face-up-reminder");
+                cursor.require(
+                    !modifiers.transformed && !modifiers.face_down,
+                    "a front-face-up reminder after an entry that is neither transformed nor face down",
+                )?;
+                cursor.consume_phrase(&["(", "front", "face", "up", ")"])?;
+            }
             _ => return Ok(()),
         }
     }
+}
+
+/// `(front face up)` at the cursor: the reminder of a battlefield entry's
+/// default face (CR 712.14). Pure lookahead; any other parenthetical is not
+/// an entry modifier and stays with the parent.
+pub(in crate::oracle::canonical) fn front_face_up_reminder_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    ["(", "front", "face", "up", ")"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| {
+            cursor
+                .peek_ahead(offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+        })
 }
 
 /// `attached to this NOUN|it|that NOUN|target NOUN|a NOUN you control`.

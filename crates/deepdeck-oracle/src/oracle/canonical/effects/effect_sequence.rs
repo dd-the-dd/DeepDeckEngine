@@ -2926,8 +2926,12 @@ fn lower_local_effect_sequence_with_collections(
                                 OwnerLibraryPlacement::OwnerChoiceTopOrBottom => {
                                     "ownerChoiceTopOrBottom"
                                 }
+                                OwnerLibraryPlacement::ActingPlayerChoice(_) => "controllerChoice",
                             },
                         });
+                        if let OwnerLibraryPlacement::ActingPlayerChoice(choice) = placement {
+                            operation["positionChoices"] = lower_library_position_choices(choice);
+                        }
                         // `ORDINAL from the top`: the cards that stay above it.
                         if let OwnerLibraryPlacement::BeneathTopCards(above) = placement {
                             operation["cardsAbove"] = lower_numeric_atom(above);

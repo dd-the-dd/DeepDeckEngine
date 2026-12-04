@@ -705,10 +705,14 @@ fn recognize_mode_program(
         mode_failure.as_ref(),
         // A mode is one effect program: its sentence conditionals (`Draw a
         // card if you control an equipped creature.`) are its own (CR 608.2c).
+        // Every mode is lowered by the shared sequence lowering, whose
+        // zone-change lowerer projects a spell/permanent return target
+        // (CR 115.1): `Return target spell or creature to its owner's hand`.
         &context
             .clone()
             .with_unless_frames()
-            .with_sentence_conditionals(),
+            .with_sentence_conditionals()
+            .with_zone_change_domains(super::ZoneChangeDomains::SpellOrBattlefield),
     )
     .and_then(|mode| {
         mode_cursor.enter("modal.effect-sequence.mode-complete");

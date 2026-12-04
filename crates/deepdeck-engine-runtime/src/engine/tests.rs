@@ -279,6 +279,9 @@ mod static_player_permissions_runtime;
 #[path = "tests/cast_play_static_permissions_b19_runtime.rs"]
 mod cast_play_static_permissions_b19_runtime;
 
+#[path = "tests/zone_change_operands_destinations_b20_runtime.rs"]
+mod zone_change_operands_destinations_b20_runtime;
+
 #[path = "tests/object_domain_inference_runtime.rs"]
 mod object_domain_inference_runtime;
 
