@@ -1707,7 +1707,9 @@ fn recognize_next_end_step_window(
 }
 
 /// `until [the beginning of] your next upkeep`. Pure lookahead.
-fn next_upkeep_window_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+pub(in crate::oracle::canonical) fn next_upkeep_window_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
     let offset = if peek_word(cursor, 1, "the") && peek_word(cursor, 2, "beginning") {
         4
     } else {
@@ -1720,7 +1722,7 @@ fn next_upkeep_window_starts(cursor: &OracleTokenCursor<'_>) -> bool {
 }
 
 /// `until [the beginning of] your next upkeep` (CR 503.1).
-fn recognize_next_upkeep_window(
+pub(in crate::oracle::canonical) fn recognize_next_upkeep_window(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<CardPermissionWindowNode> {
     cursor.enter("card-action.permit.window.next-upkeep");
@@ -2980,12 +2982,17 @@ fn recognize_cast_cost_increase(
     }
     cursor.consume_phrase(&["this", "way", "costs"])?;
     cursor.enter("card-action.cast.cost-increase.amount");
-    let increase = recognize_mana_cost(cursor)?;
+    let (increase, direction) = recognize_cost_delta(cursor)?;
+    cursor.enter("card-action.cast.cost-increase.direction");
+    cursor.require(
+        direction == CostAdjustmentDirection::More,
+        "an increase (`more`) of the spell's cost",
+    )?;
     cursor.require(
         !increase.contains_variable_x(),
         "a fixed added mana cost without {X}",
     )?;
-    cursor.consume_phrase(&["more", "to", "cast"])?;
+    cursor.consume_phrase(&["to", "cast"])?;
     cursor.enter("card-action.cast.cost-increase.terminator");
     cursor.require(
         matches!(cursor.peek(), None | Some(".")),

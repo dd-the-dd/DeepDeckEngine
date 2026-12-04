@@ -388,6 +388,10 @@ fn recognize_counted_collection(
     if opponent_count_starts(cursor) {
         return recognize_opponent_count(cursor);
     }
+    // `players in the game` (CR 102.1): every player still in the game.
+    if players_in_the_game_starts(cursor) {
+        return recognize_players_in_the_game(cursor);
+    }
     // `opponents who control more lands than you`: the members whose
     // measure compares with the controller's (a dynamic threshold).
     if comparative_player_count_starts(cursor) {
@@ -860,6 +864,36 @@ fn opponent_count_starts(cursor: &OracleTokenCursor<'_>) -> bool {
         .is_some_and(|raw| raw.eq_ignore_ascii_case("you"))
 }
 
+/// Lexical lookahead: `players in the game`.
+fn players_in_the_game_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    ["players", "in", "the", "game"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| {
+            cursor
+                .peek_ahead(offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+        })
+}
+
+/// `players in the game` (CR 102.1): the unrestricted population of every
+/// player still in the game, counted through the shared player count.
+fn recognize_players_in_the_game(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.player-count.in-the-game");
+    cursor.consume_phrase(&["players", "in", "the", "game"])?;
+    Ok(NumericExpression::Quantity(Box::new(
+        NumericQuantity::Players(super::PlayerPopulationQueryNode {
+            players: PlayerSetReferenceNode::EachPlayer,
+            excluding_controller: false,
+            except: None,
+            predicate: None,
+            unique: false,
+        }),
+    )))
+}
+
 /// `opponent you attacked [with a creature | with one or more creatures]
 /// this combat` (CR 702.121a): the opponents the controller attacked.
 fn recognize_opponent_count(
@@ -1099,7 +1133,7 @@ pub(in crate::oracle::canonical) fn greatest_property_among_starts(
 }
 
 /// The aggregate function a superlative names.
-fn extremum_function(raw: &str) -> Option<AggregateFunction> {
+pub(in crate::oracle::canonical) fn extremum_function(raw: &str) -> Option<AggregateFunction> {
     match raw.to_ascii_lowercase().as_str() {
         "greatest" | "highest" => Some(AggregateFunction::Greatest),
         "least" | "lowest" => Some(AggregateFunction::Least),
@@ -1271,7 +1305,7 @@ pub(in crate::oracle::canonical) fn recognize_aggregate_objects(
 /// One operand of an aggregated set: the cards of one zone, else a
 /// battlefield collection (any player relation, `other`, `on the
 /// battlefield`). A predicate that needs a declaration is refused.
-fn recognize_aggregate_operand(
+pub(in crate::oracle::canonical) fn recognize_aggregate_operand(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<AggregateObjects> {
     cursor.enter("numeric.aggregate.operand");
@@ -1338,6 +1372,7 @@ fn recognize_aggregate_action_result(
     } else {
         recognize_participle_collection(cursor)?
     };
+    super::require_no_result_adjuncts(cursor, &reference)?;
     cursor.enter("numeric.aggregate.reader");
     let reader = cursor
         .binding_environment()
@@ -1585,10 +1620,7 @@ fn recognize_participle_collection(
         !query.exclude_source && query.controller.is_none() && query.predicate.has_nominal_head(),
         "a nominal object phrase without a controller relation",
     )?;
-    Ok(ActionResultReferenceNode {
-        predicate: query.predicate,
-        verb,
-    })
+    Ok(ActionResultReferenceNode::new(query.predicate, verb))
 }
 
 /// `the total PROPERTY of COLLECTION` (CR 107.1): one numeric
@@ -1627,6 +1659,7 @@ pub(in crate::oracle::canonical) fn recognize_property_total(
         } else {
             recognize_participle_collection(cursor)?
         };
+        super::require_no_result_adjuncts(cursor, &reference)?;
         cursor.enter("numeric.property-total.reader");
         let reader = cursor
             .binding_environment()

@@ -1,0 +1,523 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch20/zone-change-operands-destinations",
+  "cases": [
+    {
+      "id": "exact-brutal-expulsion-modal-spell-or-creature-return",
+      "request": {
+        "cardName": "Brutal Expulsion",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}{R}",
+        "oracleText": "Devoid (This card has no color.)\nChoose one or both —\n• Return target spell or creature to its owner's hand.\n• Brutal Expulsion deals 2 damage to target creature or planeswalker. If that creature or planeswalker would die this turn, exile it instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"returnToOwnersHand\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"spells\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"union\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-fatehold-charm-modal-spell-or-creature-return",
+      "request": {
+        "cardName": "Fatehold Charm",
+        "typeLine": "Instant",
+        "manaCost": "{W}{U}",
+        "oracleText": "Choose one —\n• Draw a card. Empower Jace 2.\n• Return target spell or creature to its owner's hand.\n• Creatures you control get +1/+2 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-hubris-target-and-attached-auras",
+      "request": {
+        "cardName": "Hubris",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Return target creature and all Auras attached to it to their owners' hands.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"returnToOwnersHand\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"union\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chosenTargets\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"eachPermanent\""
+              },
+              {
+                "pointer": "",
+                "notContains": "declaredTargetAnchor"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-word-of-undoing-qualified-attached-auras",
+      "request": {
+        "cardName": "Word of Undoing",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Return target creature and all white Auras you own attached to it to their owners' hands.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"union\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"eachPermanent\""
+              },
+              {
+                "pointer": "",
+                "notContains": "declaredTargetAnchor"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-target-and-attached-equipment-return",
+      "request": {
+        "cardName": "Related Equipment Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Return target creature and all Equipment attached to it to their owners' hands.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"union\""
+              },
+              {
+                "pointer": "",
+                "contains": "Equipment"
+              },
+              {
+                "pointer": "",
+                "notContains": "declaredTargetAnchor"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-related-collection-outside-owner-hand",
+      "request": {
+        "cardName": "Related Battlefield Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Return target creature and all Auras attached to it to the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-deem-inferior-second-from-top-or-bottom",
+      "request": {
+        "cardName": "Deem Inferior",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "This spell costs {1} less to cast for each card you've drawn this turn.\nThe owner of target nonland permanent puts it into their library second from the top or on the bottom.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"putPermanentOnOwnerLibrary\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"position\":\"controllerChoice\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"positionChoices\":[{\"cardsAbove\":{\"kind\":\"integer\",\"value\":1},\"position\":\"top\"},{\"position\":\"bottom\"}]"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-lost-days-second-from-top-or-bottom",
+      "request": {
+        "cardName": "Lost Days",
+        "typeLine": "Instant — Lesson",
+        "manaCost": "{4}{U}",
+        "oracleText": "The owner of target creature or enchantment puts it into their library second from the top or on the bottom. You create a Clue token. (It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"position\":\"controllerChoice\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"positionChoices\":[{\"cardsAbove\":{\"kind\":\"integer\",\"value\":1},\"position\":\"top\"},{\"position\":\"bottom\"}]"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-temporal-cleansing-second-from-top-or-bottom",
+      "request": {
+        "cardName": "Temporal Cleansing",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nThe owner of target nonland permanent puts it into their library second from the top or on the bottom.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "unused-combination-third-from-top-or-on-top",
+      "request": {
+        "cardName": "Library Choice Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "The owner of target artifact puts it into their library third from the top or on top.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"position\":\"controllerChoice\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"positionChoices\":[{\"cardsAbove\":{\"kind\":\"integer\",\"value\":2},\"position\":\"top\"},{\"position\":\"top\"}]"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-library-position-or-hand",
+      "request": {
+        "cardName": "Library Or Hand Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "The owner of target nonland permanent puts it into their library second from the top or into their hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-library-position-or-the-top",
+      "request": {
+        "cardName": "Library Or The Top Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "The owner of target nonland permanent puts it into their library second from the top or on the top.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "found": "on"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-vorinclex-front-face-up-reminder",
+      "request": {
+        "cardName": "Vorinclex // The Grand Evolution",
+        "typeLine": "Legendary Creature — Phyrexian Praetor // Enchantment — Saga",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "166e5680-b8cf-47da-bcae-3591367c5fb4:face-0",
+            "name": "Vorinclex",
+            "typeLine": "Legendary Creature — Phyrexian Praetor",
+            "manaCost": "{3}{G}{G}",
+            "oracleText": "Reach, trample\nWhen Vorinclex enters, search your library for up to two Forest cards, reveal them, put them into your hand, then shuffle.\n{6}{G}{G}: Exile Vorinclex, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.",
+            "power": "6",
+            "toughness": "6",
+            "loyalty": null
+          },
+          {
+            "id": "166e5680-b8cf-47da-bcae-3591367c5fb4:face-1",
+            "name": "The Grand Evolution",
+            "typeLine": "Enchantment — Saga",
+            "manaCost": "",
+            "oracleText": "(As this Saga enters and after your draw step, add a lore counter.)\nI — Mill ten cards. Put up to two creature cards from among the milled cards onto the battlefield.\nII — Distribute seven +1/+1 counters among any number of target creatures you control.\nIII — Until end of turn, creatures you control gain \"{1}: This creature fights target creature you don't control.\" Exile this Saga, then return it to the battlefield (front face up).",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-saga-front-face-up-reminder",
+      "request": {
+        "cardName": "Front Face Probe",
+        "typeLine": "Enchantment — Saga",
+        "manaCost": "",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter.)\nI — Each opponent discards a card.\nII — Exile this Saga, then return it to the battlefield (front face up).",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"battlefield\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-unknown-face-parenthetical",
+      "request": {
+        "cardName": "Back Face Probe",
+        "typeLine": "Enchantment — Saga",
+        "manaCost": "",
+        "oracleText": "(As this Saga enters and after your draw step, add a lore counter.)\nI — Each opponent discards a card.\nII — Exile this Saga, then return it to the battlefield (back face up).",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-embrace-oblivion-creature-or-spacecraft",
+      "request": {
+        "cardName": "Embrace Oblivion",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice an artifact or creature.\nDestroy target creature or Spacecraft.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-gravkill-creature-or-spacecraft",
+      "request": {
+        "cardName": "Gravkill",
+        "typeLine": "Instant",
+        "manaCost": "{3}{B}",
+        "oracleText": "Exile target creature or Spacecraft.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "Spacecraft"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-kraul-whipcracker-token-an-opponent-controls",
+      "request": {
+        "cardName": "Kraul Whipcracker",
+        "typeLine": "Creature — Insect Assassin",
+        "manaCost": "{B}{G}",
+        "oracleText": "Reach\nWhen this creature enters, destroy target token an opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-uncontrolled-token-target",
+      "request": {
+        "cardName": "Bare Token Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Destroy target token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-artifact-or-spell-return-tapped-refused",
+      "request": {
+        "cardName": "Tapped Hand Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Return target artifact or spell to its owner's hand tapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

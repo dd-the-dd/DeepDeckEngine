@@ -3,9 +3,7 @@ use serde_json::{Value, json};
 mod abilities;
 mod automata;
 mod card_composition;
-
 mod context;
-
 mod dispatch;
 mod effects;
 mod engine_gap;
@@ -17,6 +15,7 @@ mod machine;
 mod machine_tests;
 mod numeric;
 mod primitive_helpers;
+mod x_value_sentence;
 
 pub(crate) use abilities::keyword_template_expansion::{
     compile_class_level_up_line, expand_keyword_template_line, keyword_expansion_rules,
@@ -31,6 +30,7 @@ pub(crate) use context::CanonicalRuleDraft;
 pub(crate) use dispatch::parse_canonical_rule;
 pub(crate) use dispatch::{CanonicalParseOutcome, parse_canonical_rule_native};
 use effects::*;
+pub(crate) use x_value_sentence::*;
 
 use ir::*;
 use machine::*;

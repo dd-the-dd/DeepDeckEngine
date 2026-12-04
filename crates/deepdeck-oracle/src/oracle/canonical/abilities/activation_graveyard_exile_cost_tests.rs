@@ -80,8 +80,12 @@ fn exile_self_cost_composes_with_other_costs_and_effects() {
 
 #[test]
 fn exile_self_cost_requires_the_graveyard_source_zone_and_a_coherent_zone() {
-    let hand = parse_costs("{R}, Exile this card from your hand").unwrap_err();
-    assert_eq!(hand.state, "activation.exile-self.source-zone");
+    // `Exile this card from your hand` is a typed hand source zone (CR 602.2).
+    let hand = parse_costs("{R}, Exile this card from your hand").unwrap();
+    assert!(hand.source_zone_requirements().hand);
+    // A permanent noun names no card in a hand.
+    let permanent = parse_costs("{R}, Exile this permanent from your hand").unwrap_err();
+    assert_eq!(permanent.state, "cost.payment.exile.source-domain");
     let bare = parse_costs("{R}, Exile this card").unwrap_err();
     assert_eq!(bare.state, "activation.exile-self.origin");
     let tapped = parse_costs("{T}, Exile this card from your graveyard").unwrap();

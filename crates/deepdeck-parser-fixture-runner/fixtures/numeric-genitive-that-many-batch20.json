@@ -1,0 +1,454 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "numeric-genitive-that-many-batch20",
+  "cases": [
+    {
+      "id": "known-gap-feast-that-much-from-death-threshold",
+      "request": {
+        "cardName": "Feast of the Victorious Dead",
+        "typeLine": "Enchantment",
+        "manaCost": "{W}{B}",
+        "oracleText": "At the beginning of your end step, if one or more creatures died this turn, you gain that much life and distribute that many +1/+1 counters among any number of creatures you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "target-list.slot.target-head"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sawblade-that-much-from-sacrifice-threshold",
+      "request": {
+        "cardName": "Sawblade Skinripper",
+        "typeLine": "Creature — Human Assassin",
+        "manaCost": "{1}{B}{R}",
+        "oracleText": "Menace\n{2}, Sacrifice another creature or enchantment: Put a +1/+1 counter on this creature.\nAt the beginning of your end step, if you sacrificed one or more permanents this turn, this creature deals that much damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countEventsThisTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-magistrate-that-many-from-mana-value-threshold",
+      "request": {
+        "cardName": "Magnanimous Magistrate",
+        "typeLine": "Creature — Human Advisor",
+        "manaCost": "{5}{W}",
+        "oracleText": "This creature enters with five reprieve counters on it.\nWhenever another nontoken creature you control dies, if its mana value was 1 or greater, you may remove that many reprieve counters from this creature. If you do, return that card to the battlefield under its owner's control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.event-anaphor.resolve"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-covert-technician-that-damage",
+      "request": {
+        "cardName": "Covert Technician",
+        "typeLine": "Artifact Creature — Human Ninja",
+        "manaCost": "{2}{U}",
+        "oracleText": "Ninjutsu {1}{U} ({1}{U}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand tapped and attacking.)\nWhenever this creature deals combat damage to a player, you may put an artifact card with mana value less than or equal to that damage from your hand onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "selector.numeric-comparison.rhs-context"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-fear-of-burning-alive-that-amount-of-damage",
+      "request": {
+        "cardName": "Fear of Burning Alive",
+        "typeLine": "Enchantment Creature — Nightmare",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "When this creature enters, it deals 4 damage to each opponent.\nDelirium — Whenever a source you control deals noncombat damage to an opponent, if there are four or more card types among cards in your graveyard, this creature deals that amount of damage to target creature that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "damageAmount"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-contest-of-claws-that-excess-damage",
+      "request": {
+        "cardName": "Contest of Claws",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Target creature you control deals damage equal to its power to another target creature. If excess damage was dealt this way, discover X, where X is that excess damage. (Exile cards from the top of your library until you exile a nonland card with that mana value or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "lower.keyword-action.controller"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-eshki-that-spells-power",
+      "request": {
+        "cardName": "Eshki, Temur's Roar",
+        "typeLine": "Legendary Creature — Human Warrior",
+        "manaCost": "{G}{U}{R}",
+        "oracleText": "Whenever you cast a creature spell, put a +1/+1 counter on Eshki. If that spell's power is 4 or greater, draw a card. If that spell's power is 6 or greater, Eshki deals damage equal to Eshki's power to each opponent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringSpellPower"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rusting-golem-cda-counters-on-it",
+      "request": {
+        "cardName": "Rusting Golem",
+        "typeLine": "Artifact Creature — Golem",
+        "manaCost": "{4}",
+        "oracleText": "Fading 5 (This creature enters with five fade counters on it. At the beginning of your upkeep, remove a fade counter from it. If you can't, sacrifice it.)\nRusting Golem's power and toughness are each equal to the number of fade counters on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countCounters"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-heartless-hidetsugu-half-that-players-life",
+      "request": {
+        "cardName": "Heartless Hidetsugu",
+        "typeLine": "Legendary Creature — Ogre Shaman",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "{T}: Heartless Hidetsugu deals damage to each player equal to half that player's life total, rounded down.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "lifeTotal"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-unused-combo-gain-life-equal-to-exiled-cards-toughness",
+      "request": {
+        "cardName": "Genitive Probe A",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Exile target creature card from a graveyard. You gain life equal to the exiled card's toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.participle.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-combo-gain-life-equal-to-that-spells-power",
+      "request": {
+        "cardName": "Genitive Probe B",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever you cast a creature spell, you gain life equal to that spell's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringSpellPower"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-death-threshold-draw-that-many",
+      "request": {
+        "cardName": "Threshold Probe A",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "At the beginning of your end step, if one or more creatures died this turn, draw that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countEventsThisTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-half-that-players-life-rounded-up-to-each-opponent",
+      "request": {
+        "cardName": "Half Life Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{T}: This artifact deals damage to each opponent equal to half that player's life total, rounded up.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "lifeTotal"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-that-amount-of-life",
+      "request": {
+        "cardName": "Event Amount Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever a source you control deals noncombat damage to an opponent, you gain that amount of life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "damageAmount"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-cards-mana-value-without-card-antecedent",
+      "request": {
+        "cardName": "Near Miss A",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "You gain life equal to that card's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-half-without-rounding",
+      "request": {
+        "cardName": "Near Miss B",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Target player loses half their life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-damage-without-damage-event",
+      "request": {
+        "cardName": "Near Miss C",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}",
+        "oracleText": "At the beginning of your upkeep, you gain life equal to that damage.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-much-without-positive-threshold",
+      "request": {
+        "cardName": "Near Miss D",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{B}",
+        "oracleText": "At the beginning of your end step, if no creatures died this turn, you gain that much life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-spells-power-without-cast-record",
+      "request": {
+        "cardName": "Near Miss E",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "You gain life equal to that spell's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

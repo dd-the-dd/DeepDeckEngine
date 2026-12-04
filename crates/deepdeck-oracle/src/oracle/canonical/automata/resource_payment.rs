@@ -27,7 +27,7 @@ impl ResourcePaymentNode {
     pub(in crate::oracle::canonical) fn same_resource(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Mana(left), Self::Mana(right)) => left.same_symbols(right),
-            (Self::Life(left), Self::Life(right)) => left.amount == right.amount,
+            (Self::Life(left), Self::Life(right)) => left == right,
             (Self::PlayerCounters(left), Self::PlayerCounters(right)) => left == right,
             _ => false,
         }
@@ -310,7 +310,7 @@ pub(in crate::oracle::canonical) fn recognize_payment_instruction_fragment(
     }
     Ok(match expression {
         NumericExpression::Atom(NumericAtom::Integer(amount)) if amount > 0 => {
-            PaymentInstructionNode::Fixed(ResourcePaymentNode::Life(PayLifeCostNode { amount }))
+            PaymentInstructionNode::Fixed(ResourcePaymentNode::Life(PayLifeCostNode::fixed(amount)))
         }
         expression => PaymentInstructionNode::Amount {
             resource: PaidResource::Life,

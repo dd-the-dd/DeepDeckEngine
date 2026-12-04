@@ -489,24 +489,298 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "condition.excess-damage.reader",
-            "found": ","
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "bindPaidObject": "resolutionCostPaidObject",
+                  "cost": {
+                    "excludeSource": true,
+                    "kind": "sacrificePermanent",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  },
+                  "declineEffects": [],
+                  "effects": [
+                    {
+                      "ability": {
+                        "declaration": {
+                          "decisions": [
+                            {
+                              "candidates": {
+                                "excludeSource": true,
+                                "kind": "permanents",
+                                "where": {
+                                  "kind": "cardTypeContains",
+                                  "value": "Creature"
+                                }
+                              },
+                              "id": "targetPermanent",
+                              "kind": "chooseTargets",
+                              "maximum": 1,
+                              "minimum": 1
+                            }
+                          ],
+                          "kind": "castingDeclaration"
+                        },
+                        "effects": [
+                          {
+                            "amount": {
+                              "kind": "powerOf",
+                              "object": {
+                                "binding": "resolutionCostPaidObject",
+                                "kind": "singleBoundObject"
+                              }
+                            },
+                            "bindExcessAs": "actionResult:0",
+                            "kind": "dealDamage",
+                            "recipient": {
+                              "id": "targetPermanent",
+                              "kind": "chosenTarget"
+                            },
+                            "source": {
+                              "kind": "self"
+                            }
+                          },
+                          {
+                            "condition": {
+                              "kind": "compare",
+                              "left": {
+                                "id": "actionResult:0",
+                                "kind": "boundValue"
+                              },
+                              "operator": ">",
+                              "right": {
+                                "kind": "integer",
+                                "value": 0
+                              }
+                            },
+                            "else": [],
+                            "kind": "conditional",
+                            "then": [
+                              {
+                                "id": "whereX",
+                                "kind": "bind",
+                                "value": {
+                                  "kind": "pendingActionResultQuantity",
+                                  "quantity": "excessDamage",
+                                  "reader": 1
+                                }
+                              },
+                              {
+                                "condition": {
+                                  "kind": "not",
+                                  "operand": {
+                                    "kind": "controlsPermanent",
+                                    "where": {
+                                      "kind": "and",
+                                      "operands": [
+                                        {
+                                          "kind": "cardTypeContains",
+                                          "value": "Creature"
+                                        },
+                                        {
+                                          "kind": "subtypeContains",
+                                          "subtypeClass": "creature",
+                                          "value": "Army"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "kind": "conditional",
+                                "then": [
+                                  {
+                                    "controller": {
+                                      "kind": "controllerOf",
+                                      "object": {
+                                        "kind": "self"
+                                      }
+                                    },
+                                    "kind": "createTokens",
+                                    "quantity": {
+                                      "kind": "integer",
+                                      "value": 1
+                                    },
+                                    "token": {
+                                      "colors": [
+                                        "Black"
+                                      ],
+                                      "name": "Goblin Army Token",
+                                      "power": 0,
+                                      "subtypes": [
+                                        "Goblin",
+                                        "Army"
+                                      ],
+                                      "toughness": 0,
+                                      "types": [
+                                        "Creature"
+                                      ]
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "condition": {
+                                  "kind": "controlsPermanent",
+                                  "where": {
+                                    "kind": "and",
+                                    "operands": [
+                                      {
+                                        "kind": "cardTypeContains",
+                                        "value": "Creature"
+                                      },
+                                      {
+                                        "kind": "subtypeContains",
+                                        "subtypeClass": "creature",
+                                        "value": "Army"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "kind": "conditional",
+                                "then": [
+                                  {
+                                    "candidates": {
+                                      "controller": {
+                                        "kind": "controllerOf",
+                                        "object": {
+                                          "kind": "self"
+                                        }
+                                      },
+                                      "kind": "permanents",
+                                      "where": {
+                                        "kind": "and",
+                                        "operands": [
+                                          {
+                                            "kind": "cardTypeContains",
+                                            "value": "Creature"
+                                          },
+                                          {
+                                            "kind": "subtypeContains",
+                                            "subtypeClass": "creature",
+                                            "value": "Army"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "id": "effect1:amassedArmy",
+                                    "kind": "choosePermanents",
+                                    "maximum": {
+                                      "kind": "integer",
+                                      "value": 1
+                                    },
+                                    "minimum": {
+                                      "kind": "integer",
+                                      "value": 1
+                                    },
+                                    "player": {
+                                      "kind": "controllerOf",
+                                      "object": {
+                                        "kind": "self"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "count": {
+                                      "id": "whereX",
+                                      "kind": "boundValue"
+                                    },
+                                    "counter": "+1/+1",
+                                    "kind": "putCounters",
+                                    "permanent": {
+                                      "decisionId": "effect1:amassedArmy",
+                                      "kind": "decisionResult"
+                                    }
+                                  },
+                                  {
+                                    "bind": "effect1:amassedArmy:object",
+                                    "effects": [
+                                      {
+                                        "duration": {
+                                          "kind": "permanent"
+                                        },
+                                        "kind": "addSubtypeToPermanent",
+                                        "object": {
+                                          "id": "effect1:amassedArmy:object",
+                                          "kind": "boundValue"
+                                        },
+                                        "subtype": "Goblin"
+                                      }
+                                    ],
+                                    "kind": "forEachObject",
+                                    "objects": {
+                                      "decisionId": "effect1:amassedArmy",
+                                      "kind": "decisionResult"
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "abilityId": "amass",
+                                "kind": "emitAbilitySignal",
+                                "player": {
+                                  "kind": "controllerOf",
+                                  "object": {
+                                    "kind": "self"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        ],
+                        "event": {
+                          "kind": "reflexiveTriggerCreated",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "kind": "triggeredAbility",
+                        "source": {
+                          "kind": "self"
+                        }
+                      },
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "createReflexiveTrigger",
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ],
+                  "kind": "optionalPayCostPerformEffects",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
           }
         ]
       }

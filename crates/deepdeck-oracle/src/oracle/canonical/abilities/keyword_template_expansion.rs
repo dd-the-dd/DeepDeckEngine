@@ -38,6 +38,10 @@ fn parameters(invocation: &KeywordTemplateInvocation) -> Value {
     if let Some(count) = invocation.arguments.count {
         parameters.insert("N".to_string(), Value::from(count));
     }
+    if let Some(definition) = &invocation.variable_count {
+        parameters.insert("N".to_string(), Value::from("X"));
+        parameters.insert("whereX".to_string(), Value::from(definition.as_str()));
+    }
     if let Some(cost) = &invocation.arguments.cost {
         parameters.insert("cost".to_string(), Value::from(cost.as_str()));
     }
@@ -145,13 +149,14 @@ fn lower_intrinsic_definition(
     }
     match intrinsic {
         KeywordIntrinsic::Ninjutsu => lower_ninjutsu(input, invocation),
-        KeywordIntrinsic::Ascend | KeywordIntrinsic::Storied | KeywordIntrinsic::ReadAhead => {
-            Err(intrinsic_failure(
-                input,
-                "keyword.template.intrinsic",
-                "a keyword-ability intrinsic with a runtime keyword kind",
-            ))
-        }
+        KeywordIntrinsic::Ascend
+        | KeywordIntrinsic::Storied
+        | KeywordIntrinsic::ReadAhead
+        | KeywordIntrinsic::StartYourEngines => Err(intrinsic_failure(
+            input,
+            "keyword.template.intrinsic",
+            "a keyword-ability intrinsic with a runtime keyword kind",
+        )),
     }
 }
 

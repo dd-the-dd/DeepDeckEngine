@@ -207,3 +207,50 @@ fn a_rule_is_bound_in_every_instruction_list_and_untouched_without_readers() {
     let plain = json!({ "kind": "spellAbility", "effects": [consumer()] });
     assert!(matches!(bind_rule(&plain), Cow::Borrowed(_)));
 }
+
+fn excess_branch(producer: Value) -> Value {
+    json!({
+        "kind": "spellAbility",
+        "effects": [
+            producer,
+            {
+                "kind": "conditional",
+                "condition": { "kind": "compare", "left": { "kind": "integer", "value": 1 }, "operator": ">", "right": { "kind": "integer", "value": 0 } },
+                "then": [
+                    definition(json!({ "kind": PENDING_QUANTITY, "quantity": "excessDamage", "reader": 1 })),
+                    consumer(),
+                ],
+                "else": [],
+            },
+        ],
+    })
+}
+
+#[test]
+fn a_conditional_branch_reads_the_recorded_excess_before_its_conditional() {
+    // `If excess damage was dealt this way, ..., where X is that excess
+    // damage`: the branch reads the binding the damage already records.
+    let rule = excess_branch(json!({
+        "kind": "dealDamage",
+        "bindExcessAs": "actionResult:0",
+        "amount": { "kind": "integer", "value": 3 },
+        "recipient": { "kind": "chosenTarget", "id": "targetPermanent" },
+    }));
+    let bound = bind_rule(&rule);
+    assert_eq!(
+        bound["effects"][1]["then"][0]["value"],
+        json!({ "kind": "boundValue", "id": "actionResult:0" })
+    );
+    // A producer that records nothing is not rewritten from inside the
+    // branch: the reader stays pending and the rule keeps refusing.
+    let unrecorded = excess_branch(json!({
+        "kind": "dealDamage",
+        "amount": { "kind": "integer", "value": 3 },
+        "recipient": { "kind": "chosenTarget", "id": "targetPermanent" },
+    }));
+    let bound = bind_rule(&unrecorded);
+    assert_eq!(
+        bound["effects"][1]["then"][0]["value"]["kind"],
+        PENDING_QUANTITY
+    );
+}

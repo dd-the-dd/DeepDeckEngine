@@ -975,7 +975,45 @@ pub(in crate::oracle) fn noncreature_subtype_card_type(ir_name: &str) -> Option<
 /// subtype (CR 205.3d). Spell subtypes (`Arcane`, `Lesson`) never do.
 pub(in crate::oracle) fn subtype_denotes_permanent(ir_name: &str) -> bool {
     noncreature_subtype_implies_permanent(ir_name)
+        || noncreature_subtype_has_permanent_family(ir_name)
         || lookup_creature_subtype(ir_name, AcceptedForms::SingularOnly).is_some()
+}
+
+static PERMANENT_FAMILY_SUBTYPES: OnceLock<HashMap<String, bool>> = OnceLock::new();
+
+/// Whether at least one family of this noncreature subtype is a permanent
+/// type (`Spacecraft` is an artifact subtype and a planar one). As a head
+/// without `card`, `spell` or `source` it names a permanent (CR 109.2): a
+/// planar object is never a permanent, so the permanent family is the
+/// only one such a description can denote. Unlike
+/// [`noncreature_subtype_implies_permanent`], the subtype alone, written
+/// with an explicit card or spell noun, proves nothing.
+fn noncreature_subtype_has_permanent_family(ir_name: &str) -> bool {
+    const PERMANENT_FAMILIES: [&str; 5] =
+        ["land", "artifact", "enchantment", "planeswalker", "battle"];
+    PERMANENT_FAMILY_SUBTYPES
+        .get_or_init(|| {
+            let snapshot: serde_json::Value =
+                serde_json::from_str(NONCREATURE_SUBTYPE_SNAPSHOT_JSON)
+                    .expect("the versioned CR 205.3 noncreature-subtype snapshot is valid JSON");
+            snapshot["canonical"]
+                .as_array()
+                .expect("canonical noncreature subtypes")
+                .iter()
+                .filter_map(|entry| {
+                    let name = entry["irName"].as_str()?;
+                    let permanent = std::iter::once(&entry["family"])
+                        .chain(entry["otherFamilies"].as_array().into_iter().flatten())
+                        .any(|family| {
+                            PERMANENT_FAMILIES.contains(&family.as_str().unwrap_or_default())
+                        });
+                    Some((name.to_owned(), permanent))
+                })
+                .collect()
+        })
+        .get(ir_name)
+        .copied()
+        .unwrap_or(false)
 }
 
 /// One `[type]walk` keyword word (CR 702.14a) whose type is a land subtype

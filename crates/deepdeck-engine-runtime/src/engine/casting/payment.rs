@@ -173,7 +173,11 @@ impl GameEngine {
                 ));
             }
             let rules = scoped_splice_spell_rules(splice_card);
-            if rules.is_empty() || !rules.iter().all(spell_rule_supported) {
+            if rules.is_empty()
+                || !rules.iter().all(|rule| {
+                    spell_rule_supported(&crate::engine::action_result_readers::bind_rule(rule))
+                })
+            {
                 return Err(EngineError::new(
                     "the selected splice effects are not executable",
                 ));

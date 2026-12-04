@@ -416,3 +416,76 @@ fn player_eliminated_by_an_earlier_iteration_is_not_visited_later() {
         1
     );
 }
+
+/// `Choose two target players. Each of them searches their library for a
+/// card, then shuffles and puts that card on top.` (CR 115.1, 608.2c): the
+/// declared target players each perform the search in their own library,
+/// and each found card ends on top of its owner's library. The body is the
+/// lowered shape: every action names the loop member as its `performer`.
+#[test]
+fn each_declared_target_player_searches_and_tops_their_own_card() {
+    let (mut engine, mut source) = position(2);
+    for index in 0..2 {
+        let owner = format!("player-{index}");
+        let marker = card_instance(
+            &owner,
+            &definition(&format!("marker-{index}"), "Land"),
+            200 + index,
+        );
+        engine.state.players[index].library.insert(0, marker);
+    }
+    // The markers join the game as fixture objects with their incarnation.
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    let declaration = "effect0:chosenTarget0";
+    for (key, player) in [
+        (declaration.to_string(), "player-0"),
+        (format!("{declaration}:1"), "player-1"),
+    ] {
+        source.targets.insert(
+            key,
+            TargetRef::Player {
+                player_id: player.to_string(),
+            },
+        );
+    }
+    let performer = json!({"kind":"boundValue","id":"performer0"});
+    let library =
+        json!({"kind":"library","player":{"kind":"controllerOf","object":{"kind":"self"}}});
+    let found = json!({"kind":"decisionResult","decisionId":"searchedCards"});
+    let effect = json!({
+        "kind":"forEachPlayer",
+        "players":{"kind":"chosenTargets","id":declaration},
+        "bind":"performer0",
+        "effects":[
+            {"kind":"chooseCards","id":"searchedCards","minimum":1,"maximum":1,
+             "candidates":{"kind":"cards","zone":library,
+                "where":{"kind":"cardTypeContains","value":"Land"}},
+             "player":{"kind":"controllerOf","object":{"kind":"self"}},
+             "performer":performer},
+            {"kind":"shuffleZone","zone":library,"excludeCards":found,"performer":performer},
+            {"kind":"moveCards","cards":found,
+             "to":{"kind":"library","player":{"kind":"controllerOf","object":{"kind":"self"}},"position":"top"},
+             "performer":performer},
+            {"kind":"recordLibrarySearch","cards":found,
+             "player":{"kind":"controllerOf","object":{"kind":"self"}},"performer":performer}
+        ]
+    });
+    assert!(effect_supported(&effect));
+    let mut choices = Choices::default();
+    engine
+        .execute_player_iteration(
+            &effect,
+            &source,
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+            &mut choices,
+        )
+        .unwrap();
+    for index in 0..2 {
+        let top = engine.state.players[index]
+            .library
+            .last()
+            .map(|card| card.definition.id.clone());
+        assert_eq!(top.as_deref(), Some(format!("marker-{index}").as_str()));
+    }
+}

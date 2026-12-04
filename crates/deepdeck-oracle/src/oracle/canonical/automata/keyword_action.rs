@@ -325,7 +325,7 @@ pub(in crate::oracle::canonical) fn recognize_controller_keyword_action(
     // Random and contested outcomes (CR 705, 706, 701.30) read their own
     // argument frame: the coins, the dice or the opponent.
     match action {
-        ControllerKeywordAction::FlipCoins => return recognize_coin_flip_arguments(cursor),
+        ControllerKeywordAction::FlipCoins(_) => return recognize_coin_flip_arguments(cursor),
         ControllerKeywordAction::RollDice(_) => return recognize_die_roll_arguments(cursor),
         ControllerKeywordAction::Clash => return recognize_clash_arguments(cursor),
         ControllerKeywordAction::EndTurn => return recognize_end_turn_arguments(cursor),
@@ -438,8 +438,8 @@ pub(in crate::oracle::canonical) enum RandomResultQuantity {
 /// The controller action a lexicon verb claims: the random and contested
 /// outcomes (`flip`, `roll`, `clash`) and the zone exchange (`exchange`),
 /// whose arguments are read by the action's own frame, `recruit` (CR
-/// 701.70a), which takes none, the counted `incubate N` (CR 701.53a) and
-/// `fateseal N` (CR 701.29a), and `cloak` over the library-top operand of
+/// 701.70a), which takes none, the counted `incubate N` (CR 701.53a),
+/// `fateseal N` (CR 701.29a) and `blight N` (CR 701.65a), and `cloak` over the library-top operand of
 /// manifest (CR 701.58a). `exchange control of` is claimed earlier by
 /// the control-change reader.
 pub(in crate::oracle::canonical) fn lexical_controller_action(
@@ -448,7 +448,9 @@ pub(in crate::oracle::canonical) fn lexical_controller_action(
     if is_verb_form(raw, VerbLemma::Recruit, VerbForm::Base) {
         Some(ControllerKeywordAction::Recruit)
     } else if is_verb_form(raw, VerbLemma::Flip, VerbForm::Base) {
-        Some(ControllerKeywordAction::FlipCoins)
+        Some(ControllerKeywordAction::FlipCoins(
+            super::RepetitionStop::Count,
+        ))
     } else if is_verb_form(raw, VerbLemma::Roll, VerbForm::Base) {
         Some(ControllerKeywordAction::RollDice(DieSides::UNREAD))
     } else if is_verb_form(raw, VerbLemma::Clash, VerbForm::Base) {
@@ -459,6 +461,8 @@ pub(in crate::oracle::canonical) fn lexical_controller_action(
         Some(ControllerKeywordAction::Incubate)
     } else if is_verb_form(raw, VerbLemma::Fateseal, VerbForm::Base) {
         Some(ControllerKeywordAction::Fateseal)
+    } else if is_verb_form(raw, VerbLemma::Blight, VerbForm::Base) {
+        Some(ControllerKeywordAction::Blight)
     } else if is_verb_form(raw, VerbLemma::Cloak, VerbForm::Base) {
         Some(ControllerKeywordAction::Cloak)
     } else {
@@ -495,8 +499,17 @@ fn recognize_coin_flip_arguments(
     let (count, singular) = recognize_outcome_count(cursor)?;
     cursor.enter("effect.random-outcome.coin.noun");
     cursor.consume(if singular { "coin" } else { "coins" })?;
+    // `flip a coin until you lose a flip`: one coin at a time, repeated
+    // (`repetition.rs`).
+    let stop = if super::repetition_stop_starts(cursor) {
+        cursor.enter("effect.random-outcome.coin.stop");
+        cursor.require(singular, "one coin flipped at a time until a flip is lost")?;
+        super::recognize_repetition_stop(cursor)?
+    } else {
+        super::RepetitionStop::Count
+    };
     Ok(ControllerKeywordActionNode {
-        action: ControllerKeywordAction::FlipCoins,
+        action: ControllerKeywordAction::FlipCoins(stop),
         quantity: Some(count),
         times: None,
     })

@@ -19,6 +19,9 @@ pub(in crate::oracle::canonical) struct DiscardSelfCostNode;
 pub(in crate::oracle::canonical) enum ExileSelfSourceZone {
     Graveyard,
     Battlefield,
+    /// `exile this card from your hand` (CR 602.2, 113.6): the ability is
+    /// activated from its owner's hand.
+    Hand,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

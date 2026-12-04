@@ -50,6 +50,75 @@ fn a_bound_object_departure_governs_the_rest_of_its_sentence() {
 }
 
 #[test]
+fn a_departure_without_a_stated_duration_waits_for_that_departure() {
+    // CR 603.7c: no stated duration; the trigger lasts until its object's
+    // one departure.
+    let (first, end, rule) = only_rule(
+        "Target creature gets +1/+1 until end of turn. When that creature dies, you gain 3 life.",
+    );
+    assert_eq!((first, end), (1, 2));
+    let EffectCreatedRuleNode::Trigger(trigger) = rule else {
+        panic!("a delayed trigger");
+    };
+    assert_eq!(trigger.lifetime, CreatedRuleLifetime::Unstated);
+    assert!(matches!(
+        trigger.event,
+        DelayedTriggerEventNode::BoundObjectDeparture {
+            departure: ObjectDeparture::Dies,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a_followed_object_event_reads_the_source_subject_frames() {
+    for (text, lifetime, repeats) in [
+        (
+            "Choose target creature you control. Whenever that creature deals combat damage to a player or planeswalker this turn, draw that many cards.",
+            CreatedRuleLifetime::ThisTurn,
+            true,
+        ),
+        (
+            "Choose target creature. Whenever that creature is dealt damage this turn, it deals that much damage to each other creature and each player.",
+            CreatedRuleLifetime::ThisTurn,
+            true,
+        ),
+        (
+            "Target creature gains trample until end of turn. When that creature becomes blocked this turn, draw a card.",
+            CreatedRuleLifetime::ThisTurn,
+            false,
+        ),
+        // No stated duration: while the object is the same object.
+        (
+            "Put a +1/+1 counter on target land. Whenever that land becomes tapped, you gain 1 life.",
+            CreatedRuleLifetime::Unstated,
+            true,
+        ),
+        // Unseen combination: a preposed lifetime over a followed attacker.
+        (
+            "Tap target creature. Until your next turn, whenever that creature attacks, draw a card.",
+            CreatedRuleLifetime::UntilYourNextTurn,
+            true,
+        ),
+    ] {
+        let (_, _, rule) = only_rule(text);
+        let EffectCreatedRuleNode::Trigger(trigger) = rule else {
+            panic!("{text}: a created trigger");
+        };
+        assert_eq!(trigger.lifetime, lifetime, "{text}");
+        assert_eq!(trigger.repeats, repeats, "{text}");
+        assert!(
+            matches!(
+                trigger.event,
+                DelayedTriggerEventNode::FollowedObjectEvent { .. }
+            ),
+            "{text}: {:?}",
+            trigger.event
+        );
+    }
+}
+
+#[test]
 fn the_next_spell_trigger_reads_its_own_cast_record() {
     for text in [
         "When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.",
@@ -88,10 +157,11 @@ fn unbound_unscoped_or_repeating_rules_fail_explicitly() {
             "When that creature dies this turn, you gain 3 life.",
             "permanent.subject.nominal-anaphor.antecedent",
         ),
-        // A delayed trigger needs its `this turn` lifetime.
+        // A followed object is followed only while it stays on the
+        // battlefield: its entering names a new object (CR 400.7).
         (
-            "Target creature gets +1/+1 until end of turn. When that creature dies, you gain 3 life.",
-            "delayed-trigger.lifetime",
+            "Choose target creature. Whenever that creature enters this turn, draw a card.",
+            "delayed-trigger.followed-object.subject",
         ),
         // The next spell is consumed by its cast: no repeating form.
         (

@@ -13,7 +13,7 @@ fn life_ward_is_typed_resource_and_keeps_list_boundaries() {
     assert_eq!(list.keywords.len(), 2);
     assert!(matches!(&list.keywords[1],KeywordAtomNode::Ward {
         cost:ResourcePaymentNode::Life(cost)
-    } if cost.amount==3));
+    } if cost.fixed_amount()==Some(3)));
     assert_eq!(cursor.position(), tokens.len());
 }
 
@@ -69,7 +69,7 @@ fn quoted_grant_retains_keyword_parameters_and_other_source_binding() {
     };
     assert!(grant.exclude_source);
     assert!(
-        matches!(&grant.keywords[0],KeywordAtomNode::Ward{cost:ResourcePaymentNode::Life(cost)} if cost.amount==2)
+        matches!(&grant.keywords[0],KeywordAtomNode::Ward{cost:ResourcePaymentNode::Life(cost)} if cost.fixed_amount()==Some(2))
     );
     assert_eq!(cursor.position(), tokens.len());
 }

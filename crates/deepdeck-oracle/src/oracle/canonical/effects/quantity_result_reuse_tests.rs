@@ -245,12 +245,22 @@ fn unused_result_reuse_combination_targets_another_action() {
 
 #[test]
 fn result_reuse_without_a_guaranteeing_antecedent_is_refused() {
-    // `Zombie` is not guaranteed by `creatures`; tokens no longer exist to filter.
+    // `Zombie` is not guaranteed by `creatures`: the destroyed permanents are
+    // re-read on their last known information (CR 608.2h), not refused.
+    let narrowed = rule(
+        "Narrowed Noun",
+        "Sorcery",
+        "Destroy all creatures. You gain 1 life for each Zombie destroyed this way.",
+    );
+    let count = find(&narrowed, "countBoundObjectsLastKnown").expect("a last-known count");
+    assert_eq!(count["where"]["kind"], "subtypeContains");
+    assert_eq!(count["where"]["value"], "Zombie");
+    // A noun outside the permanent domain cannot restate a destruction.
     assert_eq!(
         failure_state(
             "Near Noun",
             "Sorcery",
-            "Destroy all creatures. You gain 1 life for each Zombie destroyed this way.",
+            "Destroy all creatures. You gain 1 life for each spell destroyed this way.",
         ),
         "sequence.for-each.action-result.antecedent"
     );

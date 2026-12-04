@@ -13,12 +13,19 @@ pub(in crate::oracle::canonical) fn try_parse_casting_permission(
     let mut cursor = OracleTokenCursor::new("static-casting-permission", input.tokens);
     // Spell instructions containing `you may cast` belong to resolution
     // parents. A card's own casting permission is a static ability of any
-    // card (CR 113.6), so it is the one kind read on a spell face. A
+    // card (CR 113.6), so it is the one kind read on a spell face, written
+    // as a permission or as the card's own conditional flash (CR 702.8a). A
     // command-zone face's static ability functions there (CR 113.6, 902.6).
+    // A permanent face's `SOURCE has flash as long as ...` stays with the
+    // keyword-grant static that already reads it there.
     let kind = static_permission_kind(&cursor, input.name_links, input.name_resolution_failure);
-    if !static_ability_source_face(input.face_type_line)
-        && kind != Some(StaticPermissionKind::SelfCast)
-    {
+    let permanent_or_command = static_ability_source_face(input.face_type_line);
+    let claimed = match kind {
+        Some(StaticPermissionKind::SelfCast) => true,
+        Some(StaticPermissionKind::SelfFlash) => !permanent_or_command,
+        _ => permanent_or_command,
+    };
+    if !claimed {
         return CastingPermissionProgramAttempt::NotClaimed;
     }
     let node = match try_recognize_static_player_permission(
@@ -275,13 +282,12 @@ fn lower_casting_permission(
     )?;
     match node.origin {
         PermissionOriginNode::LibraryTop => lower_library_top_permission(cursor, node),
-        // The controller's flash grant keeps its spell-history ordinal; a
-        // player set (`Any player may cast ...`) holds the same timing
-        // permission through the shared hand-zone permission.
+        // A flash grant lifts only the timing restriction wherever the spell
+        // may otherwise be cast (CR 702.8a), for the controller or for a
+        // player set (`Players may cast enchantment spells as though they
+        // had flash`); it names no zone.
         PermissionOriginNode::UsualZone
-            if node.base_cost == CastingBaseCostPolicyNode::Printed
-                && node.as_though_flash
-                && node.actor == CastingPermissionActorNode::Controller =>
+            if node.base_cost == CastingBaseCostPolicyNode::Printed && node.as_though_flash =>
         {
             lower_flash_timing_permission(cursor, node)
         }
@@ -297,7 +303,21 @@ fn lower_flash_timing_permission(
     cursor: &mut OracleTokenCursor<'_>,
     node: CastingPermissionNode,
 ) -> MachineResult<CanonicalRuleDraft> {
-    require_controller_actor(cursor, node.actor)?;
+    // The grantees: the controller, or the player set the actor names,
+    // relative to the permission's controller.
+    let players = match node.actor {
+        CastingPermissionActorNode::Controller => None,
+        CastingPermissionActorNode::Set(PlayerSetReferenceNode::EachPlayer) => {
+            Some(json!({"kind":"eachPlayer"}))
+        }
+        CastingPermissionActorNode::Set(PlayerSetReferenceNode::OpponentsOfAbilityController) => {
+            Some(json!({"kind":"opponentsOf","player":controller()}))
+        }
+        CastingPermissionActorNode::Set(_) => {
+            cursor.enter("permission.flash.grantees");
+            return Err(cursor.fail("the controller, each player or the controller's opponents"));
+        }
+    };
     let mut modifiers = Vec::new();
     for action in &node.actions {
         cursor.enter("permission.flash.action-capability");
@@ -309,16 +329,20 @@ fn lower_flash_timing_permission(
             "the permission actor without a second caster relation, over each matching spell",
         )?;
         let filter = require_spell_predicate(cursor, spells)?;
-        modifiers.push(json!({
+        let mut modifier = json!({
             "kind":"grantFlashCasting", "player":controller(), "where":filter,
             "firstEachTurn":*scope == PermittedSpellScopeNode::FirstEachTurn
-        }));
+        });
+        if let Some(players) = &players {
+            modifier["players"] = players.clone();
+        }
+        modifiers.push(modifier);
     }
     Ok(static_permission(
         modifiers,
         &[
             "Read the actor, the shared spell query and its optional spell-history ordinal",
-            "Lift only the casting-time restriction; costs and zones are unchanged",
+            "Lift only the casting-time restriction for its grantees; costs and zones are unchanged",
         ],
     ))
 }
@@ -514,8 +538,11 @@ fn lower_permission_additional_cost(
     cursor.enter("permission.additional-cost-capability");
     match cost {
         PaymentActionNode::Pay(ResourcePaymentNode::Life(life)) => {
-            cursor.require(life.amount > 0, "a positive life payment")?;
-            Ok(json!({"kind":"payLife", "amount":{"kind":"integer","value":life.amount}}))
+            let amount = life
+                .fixed_amount()
+                .filter(|amount| *amount > 0)
+                .ok_or_else(|| cursor.fail("a positive fixed life payment"))?;
+            Ok(json!({"kind":"payLife", "amount":{"kind":"integer","value":amount}}))
         }
         PaymentActionNode::Sacrifice(PaymentObjectsNode::Chosen(chosen)) => {
             let PaymentObjectFilter::Permanents(query) = &chosen.filter else {

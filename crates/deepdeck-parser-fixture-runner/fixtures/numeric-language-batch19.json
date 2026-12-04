@@ -791,7 +791,8 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "code": "oracle_machine_failure"
+            "code": "x_value_constraint_unsupported",
+            "state": "numeric.x-constraint.declaration"
           }
         ]
       }

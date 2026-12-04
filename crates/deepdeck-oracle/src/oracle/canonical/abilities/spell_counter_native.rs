@@ -32,13 +32,20 @@ pub(in crate::oracle::canonical) fn claims_promoted_counter_prohibition_family(
         && tokens[..tokens.len() - 4]
             .iter()
             .all(|token| !matches!(token.raw.as_str(), "," | "." | ":" | "(" | "\""));
-    (self_spell || controlled_spell_set || spell_sentence)
-        && tokens.windows(3).any(|window| {
+    let prohibition = |action: &str| {
+        tokens.windows(3).any(|window| {
             (window[0].raw.eq_ignore_ascii_case("can't")
                 || window[0].raw.eq_ignore_ascii_case("cannot"))
                 && window[1].raw.eq_ignore_ascii_case("be")
-                && window[2].raw.eq_ignore_ascii_case("countered")
+                && window[2].raw.eq_ignore_ascii_case(action)
         })
+    };
+    // `This spell can't be copied.` (CR 707.10): the same one-sentence
+    // envelope of the source spell's own passive prohibition.
+    let self_copy_sentence =
+        self_spell && tokens.len() == 6 && tokens[5].raw == "." && prohibition("copied");
+    ((self_spell || controlled_spell_set || spell_sentence) && prohibition("countered"))
+        || self_copy_sentence
 }
 
 pub(in crate::oracle::canonical) fn parse_promoted_counter_prohibition(
@@ -46,6 +53,34 @@ pub(in crate::oracle::canonical) fn parse_promoted_counter_prohibition(
 ) -> MachineResult<CanonicalRuleDraft> {
     let mut cursor = OracleTokenCursor::new("counter-prohibition", input.tokens);
     let prohibition = recognize_counter_prohibition(&mut cursor)?;
+    // `This spell can't be copied.`: a static ability of the spell that
+    // functions on the stack (CR 113.6); an effect that would copy it
+    // creates no copy (CR 707.10).
+    if prohibition.action == ProhibitedStackAction::Copied {
+        cursor.enter("counter-prohibition.copy.subject");
+        cursor.require(
+            prohibition.subject
+                == CounterProhibitionSubjectNode::SourceSelf(LocalObjectReference::SourceSelf),
+            "the source spell itself for a copy prohibition",
+        )?;
+        return Ok(draft(
+            json!({
+                "kind": "staticAbility",
+                "source": self_ref(),
+                "activeWhile": {
+                    "kind": "inZone",
+                    "object": self_ref(),
+                    "zone": { "kind": "stack" },
+                },
+                "modifiers": [{ "kind": "cantBeCopied", "object": self_ref() }],
+            }),
+            &[
+                "Recognize the source spell from the shared token stream",
+                "Recognize the passive copy prohibition",
+                "Lower the atomic cantBeCopied modifier functioning on the stack",
+            ],
+        ));
+    }
     let (active_while, modifier) = match prohibition.subject {
         CounterProhibitionSubjectNode::SourceSelf(LocalObjectReference::SourceSelf) => (
             json!({

@@ -1118,6 +1118,26 @@ fn lower_local_effect_sequence_with_collections(
                         effects.push(effect);
                         continue;
                     }
+                    // `that player sacrifices that creature` (CR 701.21a):
+                    // the bound object, sacrificed only if that player
+                    // controls it as the instruction resolves.
+                    SingularPlayerAction::Sacrifice(PlayerSacrificeActionNode {
+                        selection: PlayerSacrificeSelection::Referenced(reference),
+                        ..
+                    }) => {
+                        cursor.enter("lower.player-sacrifice.referenced");
+                        let mut permanent =
+                            lower_bound_permanent_reference(cursor, *reference, &target_bindings)?;
+                        if permanent["kind"] == "boundObjects" {
+                            permanent["kind"] = json!("singleBoundObject");
+                        }
+                        effects.push(json!({
+                            "kind": "sacrificePermanent",
+                            "permanent": permanent,
+                            "player": lowered.player,
+                        }));
+                        continue;
+                    }
                     SingularPlayerAction::Sacrifice(sacrifice) => {
                         effects.extend(
                             lower_player_sacrifice_effects(
@@ -2935,8 +2955,12 @@ fn lower_local_effect_sequence_with_collections(
                                 OwnerLibraryPlacement::OwnerChoiceTopOrBottom => {
                                     "ownerChoiceTopOrBottom"
                                 }
+                                OwnerLibraryPlacement::ActingPlayerChoice(_) => "controllerChoice",
                             },
                         });
+                        if let OwnerLibraryPlacement::ActingPlayerChoice(choice) = placement {
+                            operation["positionChoices"] = lower_library_position_choices(choice);
+                        }
                         // `ORDINAL from the top`: the cards that stay above it.
                         if let OwnerLibraryPlacement::BeneathTopCards(above) = placement {
                             operation["cardsAbove"] = lower_numeric_atom(above);
@@ -3901,6 +3925,15 @@ fn lower_local_effect_sequence_with_collections(
     bind_returned_source_when_read(cursor, &mut effects, collections)?;
     contrast_other_tokens_with_created_tokens(cursor, &mut effects)?;
     bind_battlefield_search_when_read(cursor, sequence, &mut effects, collections)?;
+    // `Gain control of all creatures target opponent controls ... Untap
+    // those creatures.` (CR 608.2c): the members a collection action found.
+    affected_collection_lowering::record_affected_collections_when_read(
+        cursor,
+        &sequence.connectors,
+        sequence.effects.len(),
+        &mut action_starts,
+        &mut effects,
+    )?;
     effect_alternatives::apply_alternative_frames(
         cursor,
         sequence,
@@ -4454,12 +4487,9 @@ fn mentions_identifier(effects: &[Value], id: &str) -> bool {
 fn collect_action_result_references(value: &Value, found: &mut Vec<usize>) {
     match value {
         Value::Object(map) => {
-            if map.get("kind").and_then(Value::as_str) == Some("boundObjects")
-                && let Some(index) = map
-                    .get("binding")
-                    .and_then(Value::as_str)
-                    .and_then(|binding| binding.strip_prefix("actionResult:"))
-                    .and_then(|index| index.parse::<usize>().ok())
+            // `actionResult:N`, one of its origin parts, or its last known
+            // count (`action_result_lowering.rs`).
+            if let Some(index) = restated_reader_index(map)
                 && !found.contains(&index)
             {
                 found.push(index);
@@ -4505,19 +4535,24 @@ fn install_action_result_bindings(
         ) else {
             return Err(cursor.fail("a lowered producing action").into());
         };
-        let mut producers = effects[from..to]
-            .iter_mut()
-            .filter(|effect| verb.records_result(effect));
-        let (Some(producer), None) = (producers.next(), producers.next()) else {
+        // A population loop records every member's result together
+        // (`records_restated_result`).
+        let producers = (from..to)
+            .filter(|position| records_restated_result(verb, &effects[*position]))
+            .collect::<Vec<_>>();
+        let [position] = producers.as_slice() else {
             return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
                 cursor.fail("one top-level runtime action recording the restated objects"),
             ));
         };
         // The producer's stable object set: an existing binding, a revealed
         // set the program already bound, or a binding installed now.
-        let objects = action_result_objects(producer, effect_index)
+        let objects = restated_producer_objects(&mut effects[*position], effect_index, verb)
             .map_err(|expected| cursor.fail(expected))?;
         let binding = action_result_binding(effect_index);
+        // Origin parts and last known counts of the producer's record.
+        bind_restated_partitions(effects, *position, &binding, &objects)
+            .map_err(|expected| cursor.fail(expected))?;
         if objects != json!({ "kind": "boundObjects", "binding": binding }) {
             effects
                 .iter_mut()
@@ -5337,8 +5372,11 @@ mod preposed_duration_tests;
 #[path = "delayed_frame_lowering.rs"]
 mod delayed_frame_lowering;
 
+#[path = "affected_collection_lowering.rs"]
+mod affected_collection_lowering;
 #[path = "program_iteration_lowering.rs"]
 mod program_iteration_lowering;
+pub(in crate::oracle::canonical) use affected_collection_lowering::affected_collection_binding;
 pub(in crate::oracle::canonical) use program_iteration_lowering::wrap_repeated_processes;
 
 #[path = "effect_alternatives.rs"]
@@ -5803,6 +5841,7 @@ fn apply_performer(
         // `that source's controller` (CR 120.1): the player the damage
         // event's record keeps for its source (`performer_lowering.rs`).
         PerformerNode::DamageSourceController => super::damage_source_controller_performer(),
+        PerformerNode::TurnPlayer => super::turn_player_performer(),
         // CR 608.2d: the controller chooses one player of the population on
         // resolution; every primitive of the action (and of the verbs that
         // continue it) names the same choice. The choice is the shared
@@ -5837,9 +5876,24 @@ fn apply_performer(
         // `two target players each VERB`: every declared player performs the
         // action in turn order (CR 115.1, 608.2c).
         PerformerNode::DeclaredPlayers { binding, .. } | PerformerNode::BoundPlayers(binding) => {
+            // `Choose two target players. Each of them ...`: the players a
+            // choose instruction declared under its own slot key.
             let id = declared_player_targets
                 .iter()
                 .find_map(|(key, id)| (key.effect_index == binding.0).then_some(id.clone()))
+                .or_else(|| {
+                    let PerformerNode::BoundPlayers(_) = &performer else {
+                        return None;
+                    };
+                    target_bindings.iter().find_map(|(key, id)| {
+                        (*key
+                            == TargetBinding {
+                                effect_index: binding.0,
+                                slot_index: 0,
+                            })
+                        .then(|| id.clone())
+                    })
+                })
                 .ok_or_else(|| cursor.fail("the declared target players of the performer"))?;
             let bind = format!("performer{effect_index}");
             let body = effects
@@ -5859,7 +5913,10 @@ fn apply_performer(
             if let Some(collect) = collect {
                 lowered["collect"] = collect;
             }
-            effects.push(lowered);
+            super::member_scope::push_player_loop(effects, lowered).map_err(|expected| {
+                cursor.enter("lower.performer.member-result");
+                EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
+            })?;
             return Ok(());
         }
         // `For each OBJECT VERBed this way, its controller ACTION` (CR
@@ -5871,18 +5928,11 @@ fn apply_performer(
             filter,
         } => {
             let bind = format!("performedObject{effect_index}");
-            let bound = json!({
-                "kind": "boundObjects",
-                "binding": action_result_binding(*producer),
-            });
-            let objects = match filter {
-                ActionResultFilter::All => bound,
-                ActionResultFilter::Cards(predicate) => json!({
-                    "kind": "filterObjects",
-                    "objects": bound,
-                    "where": lower_card_object_predicate(predicate),
-                }),
-            };
+            let objects = filter
+                .lower_objects(&action_result_binding(*producer))
+                .ok_or_else(|| {
+                    cursor.fail("affected objects readable as objects, not only as departures")
+                })?;
             let player = json!({
                 "kind": match relation {
                     ObjectPlayerRelation::Controller => "controllerOf",
@@ -5973,7 +6023,10 @@ fn apply_performer(
             if let Some(collect) = collect {
                 lowered["collect"] = collect;
             }
-            effects.push(lowered);
+            super::member_scope::push_player_loop(effects, lowered).map_err(|expected| {
+                cursor.enter("lower.performer.member-result");
+                EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
+            })?;
             return Ok(());
         }
     };

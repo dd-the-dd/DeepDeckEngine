@@ -1,6 +1,7 @@
 //! Activation and cast restrictions (CR 601.3, 602.5b, 602.5d): `Activate
 //! only CLAUSE (and only CLAUSE)*.`, `Activate no more than N times each
-//! turn.`, `Any player may activate this ability [but only CLAUSE].` and
+//! turn.`, `Any player may activate this ability [but only CLAUSE].`, `Only
+//! your opponents may activate this ability [and only CLAUSE].` and
 //! `Cast this spell only CLAUSE.` restrict the enclosing ability or spell.
 //! They are ability metadata, never effects: one restriction reader serves
 //! every parent, and one typed node carries timing, the turn window, the
@@ -12,6 +13,8 @@
 //!              | "activate" "each" LABEL "ability" "only" "once" "."
 //!              | "any" "player" "may" "activate" "this" "ability"
 //!                    [["but"] "only" Clauses] "."
+//!              | "only" "your" "opponents" "may" "activate" "this" "ability"
+//!                    ["and" "only" Clauses] "."            (CR 602.2)
 //!              | "spend" "only" TYPE "mana" "on" "X" "."       (CR 107.3)
 //! Clauses     := Clause (("and" | "," ["and"]) "only" Clause)*
 //! Clause      := "as" "a" "sorcery" | "as" "an" "instant"
@@ -129,6 +132,11 @@ pub(in crate::oracle::canonical) struct ActivationRestrictionsNode {
     /// `Any player may activate this ability` (CR 602.2: the activating
     /// player controls the ability).
     pub any_player: bool,
+    /// `Only your opponents may activate this ability`: a player other than
+    /// the source's controller may activate it (as `any_player`), and its
+    /// controller may not (CR 102.2: an opponent is a player other than the
+    /// controller in a game without teams).
+    pub opponents_only: bool,
     /// The labeling keyword whose definition contributed restrictions.
     pub keyword: Option<ActivationKeyword>,
     /// `Activate each LABEL ability only once`: the reminder names the class
@@ -181,6 +189,7 @@ impl ActivationRestrictionsNode {
             "one any-player activation permission",
         )?;
         self.any_player |= other.any_player;
+        self.opponents_only |= other.opponents_only;
         Ok(())
     }
 }
@@ -224,7 +233,17 @@ pub(in crate::oracle::canonical) fn activation_restriction_starts(
             && word_at(cursor, 1, "player")
             && word_at(cursor, 2, "may")
             && word_at(cursor, 3, "activate"))
+        || opponents_only_activation_starts(cursor)
         || super::x_mana_restriction_starts(cursor)
+}
+
+/// `Only your opponents may activate`: lexical lookahead.
+fn opponents_only_activation_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_at(cursor, 0, "only")
+        && word_at(cursor, 1, "your")
+        && word_at(cursor, 2, "opponents")
+        && word_at(cursor, 3, "may")
+        && word_at(cursor, 4, "activate")
 }
 
 /// `This ability triggers only once each turn.` (CR 603.2h-style trigger
@@ -310,6 +329,35 @@ pub(in crate::oracle::canonical) fn recognize_activation_restriction_sentence(
     let mut node = ActivationRestrictionsNode::default();
     if super::x_mana_restriction_starts(cursor) {
         node.x_mana = Some(super::recognize_x_mana_restriction(cursor)?);
+        cursor.enter("activation.restriction.terminator");
+        cursor.consume(".")?;
+        return Ok(node);
+    }
+    if opponents_only_activation_starts(cursor) {
+        // CR 602.2: the activating player, an opponent of the source's
+        // controller, controls the ability; the clauses after `and only`
+        // restrict that player's activation.
+        cursor.enter("activation.restriction.opponent-activator");
+        cursor.consume_phrase(&[
+            "only",
+            "your",
+            "opponents",
+            "may",
+            "activate",
+            "this",
+            "ability",
+        ])?;
+        node.any_player = true;
+        node.opponents_only = true;
+        cursor.enter("activation.restriction.activator-connector");
+        if word_at(cursor, 0, "and") && word_at(cursor, 1, "only") {
+            cursor.consume_phrase(&["and", "only"])?;
+            recognize_restriction_clauses(
+                cursor,
+                &mut node,
+                RestrictedAction::Activation { any_player: true },
+            )?;
+        }
         cursor.enter("activation.restriction.terminator");
         cursor.consume(".")?;
         return Ok(node);

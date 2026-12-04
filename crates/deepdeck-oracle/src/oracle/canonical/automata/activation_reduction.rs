@@ -482,20 +482,19 @@ fn recognize_activation_cost_tail(
     cursor.enter("activation-cost.verb");
     cursor.consume("cost")?;
     cursor.enter("activation-cost.delta");
-    let cost = recognize_mana_cost(cursor)?;
-    let delta = if word(cursor, 0, "less") {
-        cursor.consume("less")?;
-        match ReductionDelta::of(&cost) {
+    let (cost, direction) = super::recognize_cost_delta(cursor)?;
+    let delta = match direction {
+        super::CostAdjustmentDirection::Less => match ReductionDelta::of(&cost) {
             Some(ReductionDelta::Generic(amount)) => ActivationCostDeltaNode::Reduce(amount),
             _ => return Err(cursor.fail("one positive generic mana symbol")),
+        },
+        super::CostAdjustmentDirection::More => {
+            cursor.require(
+                !cost.contains_variable_x(),
+                "a fixed added mana cost without {X}",
+            )?;
+            ActivationCostDeltaNode::Increase(cost)
         }
-    } else {
-        cursor.consume("more")?;
-        cursor.require(
-            !cost.contains_variable_x(),
-            "a fixed added mana cost without {X}",
-        )?;
-        ActivationCostDeltaNode::Increase(cost)
     };
     cursor.enter("activation-cost.action");
     if abilities.keyword_cost {

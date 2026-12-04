@@ -15,7 +15,7 @@ impl GameEngine {
         let Some(effects) = effects.as_array() else {
             return Ok(());
         };
-        let bound_effects = action_result_readers::bind_instruction_list(effects);
+        let bound_effects = action_result_readers::bind_instruction_tree(effects);
         let effects: &[Value] = &bound_effects;
         self.drain_linked_exile_returns(provider)?;
         for (index, effect) in effects.iter().enumerate() {

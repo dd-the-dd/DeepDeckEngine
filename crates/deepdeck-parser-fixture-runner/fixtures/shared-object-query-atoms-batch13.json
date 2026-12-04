@@ -85,7 +85,7 @@
       }
     },
     {
-      "id": "known-gap-detention-vortex-only-opponents-may-activate",
+      "id": "exact-detention-vortex-only-opponents-may-activate",
       "request": {
         "cardName": "Detention Vortex",
         "typeLine": "Enchantment — Aura",
@@ -95,20 +95,134 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
         "abilities": [
           {
-            "index": 2,
-            "status": "unsupported"
-          }
-        ],
-        "diagnostics": [
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "kind": "enchant",
+                "where": {
+                  "kind": "not",
+                  "operand": {
+                    "kind": "cardTypeContains",
+                    "value": "Land"
+                  }
+                }
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
           {
-            "abilityIndex": 2,
-            "code": "oracle_machine_failure",
-            "state": "effect.start",
-            "found": "Only"
+            "index": 1,
+            "status": "canonical",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "keyword": "cantAttack",
+                  "kind": "grantKeyword",
+                  "objects": {
+                    "attachment": {
+                      "kind": "self"
+                    },
+                    "kind": "attachedPermanent"
+                  }
+                },
+                {
+                  "keyword": "cantBlock",
+                  "kind": "grantKeyword",
+                  "objects": {
+                    "attachment": {
+                      "kind": "self"
+                    },
+                    "kind": "attachedPermanent"
+                  }
+                },
+                {
+                  "abilities": {
+                    "kind": "activatedAbilities",
+                    "sources": {
+                      "attachment": {
+                        "kind": "self"
+                      },
+                      "kind": "attachedPermanent"
+                    }
+                  },
+                  "kind": "prohibitActivation"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "activationCondition": {
+                "kind": "and",
+                "operands": [
+                  {
+                    "kind": "sorceryTiming"
+                  },
+                  {
+                    "kind": "playerIsOpponentOf",
+                    "of": {
+                      "kind": "controllerOfObject",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "player": {
+                      "kind": "abilityController"
+                    }
+                  }
+                ]
+              },
+              "anyPlayerMayActivate": true,
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{3}"
+                }
+              ],
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
           }
         ]
       }

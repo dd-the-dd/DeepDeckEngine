@@ -267,8 +267,24 @@ impl GameEngine {
                     decisions,
                 )? {
                     permanent_subject::PermanentSubjectResolution::Unavailable => {
+                        // The ability's own card whose ability functions in
+                        // exile (CR 113.6k, e.g. Suspend): the counters go on
+                        // that card, as `removeCounters` reads them there.
+                        let placed = if matches!(
+                            value_kind(&effect["permanent"]),
+                            Some("self" | "abilitySource")
+                        ) {
+                            self.put_counters_on_exiled_source(
+                                effect,
+                                stack_object,
+                                bindings,
+                                decisions,
+                            )?
+                        } else {
+                            Vec::new()
+                        };
                         if let Some(id) = effect.get("bind").and_then(Value::as_str) {
-                            bindings.insert(id.to_owned(), RuntimeBinding::Objects(Vec::new()));
+                            bindings.insert(id.to_owned(), RuntimeBinding::Objects(placed));
                         }
                         return Ok(());
                     }
@@ -986,6 +1002,16 @@ fn selected_ids(decisions: &BTreeMap<String, Value>, decision_id: &str) -> Vec<S
         .collect()
 }
 
+/// The counter kinds a player has (CR 122.1). A player's speed is stored in
+/// the same record but is not a counter (CR 702.179a): proliferate and every
+/// other counter enumeration skip it.
+fn player_counter_kinds(counters: &BTreeMap<String, i32>) -> Vec<String> {
+    positive_counter_kinds(counters)
+        .into_iter()
+        .filter(|counter| counter != super::super::state_condition_atoms::SPEED_COUNTER)
+        .collect()
+}
+
 fn positive_counter_kinds(counters: &BTreeMap<String, i32>) -> Vec<String> {
     counters
         .iter()
@@ -1023,9 +1049,7 @@ impl GameEngine {
             .state
             .players
             .iter()
-            .filter(|player| {
-                !player.has_lost && !positive_counter_kinds(&player.counters).is_empty()
-            })
+            .filter(|player| !player.has_lost && !player_counter_kinds(&player.counters).is_empty())
             .map(|player| player.id.clone())
             .collect::<Vec<_>>();
         let sequence = self.state.events.len();
@@ -1093,7 +1117,7 @@ impl GameEngine {
         }
         for chosen in chosen_players {
             let player_index = self.player_index(&chosen)?;
-            for counter in positive_counter_kinds(&self.state.players[player_index].counters) {
+            for counter in player_counter_kinds(&self.state.players[player_index].counters) {
                 *self.state.players[player_index]
                     .counters
                     .entry(counter.clone())
@@ -1272,6 +1296,55 @@ impl GameEngine {
             bindings.insert(binding.to_string(), RuntimeBinding::Objects(changed));
         }
         Ok(())
+    }
+}
+
+impl GameEngine {
+    /// `putCounters` on the ability's own card while it is exiled (CR
+    /// 113.6k: an ability that functions in exile, CR 702.62 Suspend). The
+    /// counters go on that card; a replacement of counters put on a
+    /// permanent does not apply to a card. The card it placed them on, or
+    /// none when the source is not in exile or the count is not positive.
+    fn put_counters_on_exiled_source(
+        &mut self,
+        effect: &Value,
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+        decisions: &BTreeMap<String, Value>,
+    ) -> Result<Vec<String>, EngineError> {
+        let Some((player_index, card_index)) = self.exiled_object_position(&stack_object.card)
+        else {
+            return Ok(Vec::new());
+        };
+        let counter = effect["counter"]
+            .as_str()
+            .ok_or_else(|| EngineError::new("counter placement has no counter name"))?
+            .to_string();
+        let count = self
+            .checked_runtime_numeric_expression(
+                &effect["count"],
+                stack_object,
+                bindings,
+                decisions,
+                "putCounters.count",
+            )?
+            .max(0);
+        if count == 0 {
+            return Ok(Vec::new());
+        }
+        let card = &mut self.state.players[player_index].exile[card_index];
+        let counters = card.counters.entry(counter.clone()).or_default();
+        *counters = counters
+            .checked_add(count)
+            .ok_or_else(|| EngineError::new("counter placement exceeds its integer bound"))?;
+        let instance_id = card.instance_id.clone();
+        self.record_event(
+            "exiledCardCountersPlaced",
+            Some(stack_object.controller.clone()),
+            Some(instance_id.clone()),
+            json!({ "counter": counter, "count": count, "zone": "exile" }),
+        );
+        Ok(vec![instance_id])
     }
 }
 

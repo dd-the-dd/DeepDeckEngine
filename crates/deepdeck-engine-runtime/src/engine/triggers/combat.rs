@@ -3,6 +3,48 @@
 use super::super::*;
 
 impl GameEngine {
+    /// CR 509.1h, 509.3c: created triggers observing an attacker becoming
+    /// blocked (`whenever that creature becomes blocked`), bound to the
+    /// attacker and its defending player as the printed observers are. A
+    /// trigger observing one attacker triggers once per combat however many
+    /// creatures block it.
+    pub(in crate::engine) fn publish_created_attacker_blocked_triggers(
+        &mut self,
+        record: &event_model::CombatEventRecord,
+    ) -> Result<(), EngineError> {
+        let group = event_model::PublicationGroup::AttackerBlocked;
+        let triggers = self.take_created_triggers(|engine, observer, rule| {
+            engine.rule_matches_combat_record(rule, group, record, observer)
+        });
+        for (source, rule) in triggers {
+            let claim = format!("{}#{}", source.instance_id, record.attacker);
+            if self.aggregated_trigger_already_claimed(&claim, &rule) {
+                continue;
+            }
+            let mut decisions = BTreeMap::from([
+                (
+                    "triggeringPermanentId".to_string(),
+                    Value::String(record.attacker.clone()),
+                ),
+                (
+                    "triggeringPlayerId".to_string(),
+                    Value::String(record.defending_player.clone()),
+                ),
+            ]);
+            self.bind_generic_block_counterparts(&rule, group, record, &mut decisions);
+            self.publish_triggered_ability(
+                &source,
+                rule,
+                decisions,
+                None,
+                trigger_multiplicity::CapturedOccurrence::Live,
+                trigger_multiplicity::TriggerOrigin::Delayed,
+            );
+            self.check_quantity_failure()?;
+        }
+        Ok(())
+    }
+
     pub(in crate::engine) fn enqueue_damage_to_opponent_triggers(
         &mut self,
         source_controller: &str,

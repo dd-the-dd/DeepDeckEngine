@@ -1,0 +1,517 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "clause-subject-verb-cells-batch20",
+  "cases": [
+    {
+      "id": "exact-see-double-copy-prohibition-line",
+      "request": {
+        "cardName": "See Double",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "This spell can't be copied.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/activeWhile/zone/kind",
+                "equals": "stack"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "cantBeCopied"
+              },
+              {
+                "pointer": "/modifiers/0/object/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-copy-prohibition-with-counter-prohibition",
+      "request": {
+        "cardName": "Unechoed Edict",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "This spell can't be countered.\nThis spell can't be copied.\nDraw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "cantBeCountered"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/activeWhile/zone/kind",
+                "equals": "stack"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "cantBeCopied"
+              },
+              {
+                "pointer": "/modifiers/0/object/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-spell-set-cant-be-copied",
+      "request": {
+        "cardName": "Echo Ward",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Creature spells you control can't be copied.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-self-spell-cant-be-blocked",
+      "request": {
+        "cardName": "Odd Passive",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "This spell can't be blocked.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-crashing-tide",
+      "request": {
+        "cardName": "Crashing Tide",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "This spell has flash as long as you control a Merfolk.\nReturn target creature to its owner's hand.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/activeWhile/zone/kind",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "castAsThoughFlash"
+              },
+              {
+                "pointer": "/condition",
+                "contains": "Merfolk"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mutual-destruction",
+      "request": {
+        "cardName": "Mutual Destruction",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "This spell has flash as long as you control a permanent with flash.\nAs an additional cost to cast this spell, sacrifice a creature.\nDestroy target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/activeWhile/zone/kind",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "castAsThoughFlash"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-named-sorcery-has-flash-if",
+      "request": {
+        "cardName": "Quickened Verdict",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Quickened Verdict has flash if you control an artifact.\nYou gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/activeWhile/zone/kind",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "castAsThoughFlash"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-unconditional-spell-has-flash",
+      "request": {
+        "cardName": "Plain Haste",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "This spell has flash.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-object-subject-unsupported-verb",
+      "request": {
+        "cardName": "Odd Spell",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "This spell juggles target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-contested-game-ball-trigger",
+      "request": {
+        "cardName": "Contested Game Ball",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you're dealt combat damage, the attacking player gains control of this artifact and untaps it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"activePlayer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-attacking-player-creates-treasure",
+      "request": {
+        "cardName": "Spoils Tribute",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}",
+        "oracleText": "Whenever you're dealt combat damage, the attacking player creates a Treasure token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"activePlayer\""
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "createTokens"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-active-player-draws-each-upkeep",
+      "request": {
+        "cardName": "Shared Insight",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "At the beginning of each upkeep, the active player draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"activePlayer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-player-whose-turn-it-is-loses-life",
+      "request": {
+        "cardName": "Turn Toll",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: The player whose turn it is loses 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"activePlayer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-player-without-antecedent",
+      "request": {
+        "cardName": "Orphan Edict",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "That player sacrifices a creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-inactive-player-is-no-performer",
+      "request": {
+        "cardName": "Idle Herald",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "The inactive player draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-north-pole-research-base-upkeep",
+      "request": {
+        "cardName": "North Pole Research Base",
+        "typeLine": "Plane — Earth",
+        "manaCost": "",
+        "oracleText": "At the beginning of your upkeep, target opponent draws a card and creates a Treasure token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "createTokens"
+              },
+              {
+                "pointer": "/effects",
+                "contains": "performer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-target-player-draws-and-creates-food",
+      "request": {
+        "cardName": "Shared Supper",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Target player draws two cards and creates a Food token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "createTokens"
+              },
+              {
+                "pointer": "/effects",
+                "contains": "performer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-target-player-continued-unknown-verb",
+      "request": {
+        "cardName": "Odd Gift",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Target player draws a card and juggles a creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

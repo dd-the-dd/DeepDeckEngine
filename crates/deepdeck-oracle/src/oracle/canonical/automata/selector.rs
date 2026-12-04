@@ -2182,6 +2182,11 @@ fn counter_quantity_at(
         let value = number(2).filter(|value| *value >= 1)?;
         return Some((3, 0, Some(value - 1), false));
     }
+    // `exactly four +1/+1 counters on it`: both bounds at the number.
+    if word(0, "exactly") {
+        let value = number(1)?;
+        return Some((2, value, Some(value), value == 1));
+    }
     if let Some(value) = number(0) {
         if word(1, "or") && word(2, "more") && value >= 1 {
             return Some((3, value, None, false));
@@ -3677,7 +3682,10 @@ pub(in crate::oracle::canonical) fn recognize_selector_numeric_property(
 
 /// Whether a numeric property word starts at `offset` (`mana value`,
 /// `power`, `toughness`). Lexical lookahead only.
-fn numeric_property_starts_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+pub(in crate::oracle::canonical) fn numeric_property_starts_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> bool {
     cursor.peek_ahead(offset).is_some_and(|raw| {
         raw.eq_ignore_ascii_case("power")
             || raw.eq_ignore_ascii_case("toughness")

@@ -1,6 +1,6 @@
 //! Threshold bands are typed containers of the logical-ability boundary pass
 //! (level symbols CR 711.2, station symbols CR 722.2, Case `Solved` CR
-//! 702.169). The band introducer is recognized structurally before any body
+//! 702.169, max speed CR 702.179f). The band introducer is recognized structurally before any body
 //! is tokenized; every ability printed inside the band is then compiled by
 //! the ordinary per-ability parser (the shared body slot) and carries the
 //! band's typed gate. A body is never accepted without its gate:
@@ -10,7 +10,16 @@
 //!                 { Ability | P/T }                   (until the next band or face end)
 //! StationBand  := N "+" "|" Ability { Ability }       (Spacecraft or Station face)
 //! SolvedBand   := "Solved" "—" Ability                (its own line, CR 702.169)
+//! MaxSpeedBand := "Max" "speed" "—" Ability           (its own line, CR 702.179f)
 //! ```
+//!
+//! A max speed ability means "As long as your speed is 4, this object has
+//! [Ability]" (CR 702.179f). Its gate is a player state, not a counter on
+//! the permanent: it is merged into the condition slot the runtime already
+//! evaluates for the body's rule kind (a static ability's `condition`, a
+//! triggered ability's `eventCondition`, an activated or mana ability's
+//! `activationCondition`, an entry replacement's `condition`), always as
+//! one more conjunct of what the body states itself.
 //!
 //! Class levels are not bands here: their bodies already carry the announced
 //! `minimumClassLevel` gate.
@@ -29,6 +38,9 @@ pub(crate) enum BandIntroducer {
     Station,
     /// `Solved — ...`: the Case designation prefixes its own line.
     CaseSolved,
+    /// `Max speed — ...` (CR 702.179f): the max speed label prefixes its own
+    /// line, on any face.
+    MaxSpeed,
 }
 
 /// The typed threshold of a band.
@@ -43,6 +55,9 @@ pub(crate) enum BandGate {
     },
     /// The Case is solved (CR 702.169b-d).
     Solved,
+    /// The controller of the object has max speed (CR 702.179f): a player
+    /// state the runtime evaluates in the rule's own condition slot.
+    MaxSpeed,
 }
 
 impl BandGate {
@@ -65,6 +80,9 @@ impl BandGate {
                 gate
             }
             Self::Solved => json!({ "kind": "designation", "designation": "solved" }),
+            Self::MaxSpeed => {
+                unreachable!("a max speed gate is a condition conjunct, not band metadata")
+            }
         }
     }
 
@@ -76,6 +94,7 @@ impl BandGate {
             } => "a level-counter threshold (CR 711.2)",
             Self::CounterRange { .. } => "a charge-counter threshold (CR 722.2)",
             Self::Solved => "the solved designation (CR 702.169)",
+            Self::MaxSpeed => "max speed (CR 702.179f)",
         }
     }
 }
@@ -157,6 +176,26 @@ fn case_solved_line(text: &str) -> Option<usize> {
     Some(text.len() - dash.len() + dash_width)
 }
 
+/// `Max speed — ...`: returns the byte offset after the dash. The label is
+/// the catalog mechanic's name (CR 702.179f); its second word is printed in
+/// either case.
+fn max_speed_line(text: &str) -> Option<usize> {
+    let leading = text.len() - text.trim_start().len();
+    let rest = text[leading..].strip_prefix("Max ")?;
+    let rest = rest
+        .strip_prefix("speed")
+        .or_else(|| rest.strip_prefix("Speed"))?;
+    let dash = rest.trim_start();
+    let dash_width = if dash.starts_with('\u{2014}') {
+        '\u{2014}'.len_utf8()
+    } else if dash.starts_with('-') {
+        1
+    } else {
+        return None;
+    };
+    Some(text.len() - dash.len() + dash_width)
+}
+
 /// A face whose `N+ |` lines are station thresholds: a Spacecraft, or a face
 /// with a Station keyword line. Elsewhere `15+ | Scry` is a die-roll result
 /// row, not a band.
@@ -219,6 +258,15 @@ pub(crate) fn plan_band_slots(face_type_line: &str, sources: &[AbilitySource]) -
                     body_start,
                 });
             }
+            // A max speed line is its own band: it neither opens nor closes
+            // a level or station band around it.
+            if let Some(body_start) = max_speed_line(text) {
+                return BandSlot::Body(BandBody {
+                    introducer: BandIntroducer::MaxSpeed,
+                    gate: BandGate::MaxSpeed,
+                    body_start,
+                });
+            }
             match open {
                 Some((introducer, gate)) => BandSlot::Body(BandBody {
                     introducer,
@@ -245,6 +293,9 @@ pub(crate) fn band_body_source(source: AbilitySource, body: &BandBody) -> Abilit
 
 /// Attaches the band's gate to a rule compiled from its body.
 pub(crate) fn apply_band_gate(rule: &mut Value, body: &BandBody) -> Result<(), ParserDiagnostic> {
+    if body.gate == BandGate::MaxSpeed {
+        return apply_max_speed_gate(rule, body);
+    }
     // The runtime consults a source's band for battlefield statics,
     // keywords, triggers, battlefield activations and mana abilities (the
     // mana planner admits a mana ability only while its source's rule
@@ -264,18 +315,77 @@ pub(crate) fn apply_band_gate(rule: &mut Value, body: &BandBody) -> Result<(), P
         _ => false,
     };
     if !reads_gate {
-        return Err(band_diagnostic(
-            "oracle_machine_failure",
-            format!(
-                "This {} is gated by {}, but the runtime does not gate that rule kind.",
-                rule["kind"].as_str().unwrap_or("rule"),
-                body.gate.description()
-            ),
-            "engine.gap.band-gated-rule",
-            "a rule kind whose band gate the runtime consults",
-        ));
+        return Err(ungated_rule_kind_diagnostic(rule, body));
     }
     rule["bandGate"] = body.gate.lower();
+    Ok(())
+}
+
+fn ungated_rule_kind_diagnostic(rule: &Value, body: &BandBody) -> ParserDiagnostic {
+    band_diagnostic(
+        "oracle_machine_failure",
+        format!(
+            "This {} is gated by {}, but the runtime does not gate that rule kind.",
+            rule["kind"].as_str().unwrap_or("rule"),
+            body.gate.description()
+        ),
+        "engine.gap.band-gated-rule",
+        "a rule kind whose band gate the runtime consults",
+    )
+}
+
+/// The condition slot the runtime evaluates for a rule kind, in the sense
+/// of "this object has the ability as long as" (CR 702.179f): a static
+/// ability applies while its `condition` holds (CR 611.3a); a triggered
+/// ability triggers only if its `eventCondition` holds as the event occurs,
+/// and is not checked again on resolution (CR 603.2, unlike an
+/// intervening `if`); an activated or mana ability can be activated only
+/// while its `activationCondition` holds (CR 602.5b); an entry replacement
+/// applies only while its `condition` holds (CR 614.1). Other kinds have no
+/// such slot and are refused.
+fn ability_condition_slot(rule: &Value) -> Option<&'static str> {
+    match rule["kind"].as_str()? {
+        "staticAbility" | "replacementEffect" => Some("condition"),
+        "triggeredAbility" => Some("eventCondition"),
+        "activatedAbility" | "manaAbility" => Some("activationCondition"),
+        _ => None,
+    }
+}
+
+/// `you have max speed` for the controller of the object that has the
+/// ability (CR 702.179f: "As long as your speed is 4, this object has
+/// [Ability]"). An activation condition is evaluated for the activating
+/// player (CR 602.2); when a player other than the object's controller may
+/// activate the ability, `your` still names the object's controller.
+fn max_speed_condition(rule: &Value) -> Value {
+    let other_activators = rule["anyPlayerMayActivate"].as_bool() == Some(true);
+    let player = if other_activators {
+        json!({ "kind": "controllerOfObject", "object": { "kind": "self" } })
+    } else {
+        json!({ "kind": "controllerOf", "object": { "kind": "self" } })
+    };
+    // The same shared player measure `you have max speed` reads: the
+    // player's speed record compared with 4.
+    json!({
+        "kind": "compare",
+        "left": { "kind": "countPlayerCounters", "counter": "speed", "player": player },
+        "operator": ">=",
+        "right": { "kind": "integer", "value": 4 },
+    })
+}
+
+/// Conjoins the max speed gate with the condition the body states itself.
+fn apply_max_speed_gate(rule: &mut Value, body: &BandBody) -> Result<(), ParserDiagnostic> {
+    let Some(slot) = ability_condition_slot(rule) else {
+        return Err(ungated_rule_kind_diagnostic(rule, body));
+    };
+    let gate = max_speed_condition(rule);
+    rule[slot] = match rule.get(slot).cloned() {
+        Some(existing) if !existing.is_null() => {
+            json!({ "kind": "and", "operands": [gate, existing] })
+        }
+        _ => gate,
+    };
     Ok(())
 }
 
@@ -353,6 +463,15 @@ pub(crate) fn band_power_toughness(text: &str, body: &BandBody) -> BandPowerToug
                 .expect("a printed P/T box is a static ability its band gates");
             BandPowerToughness::Rule(rule)
         }
+        // CR 702.179f: a max speed label introduces an ability, never a
+        // power/toughness box.
+        BandIntroducer::MaxSpeed => BandPowerToughness::Unsupported(band_diagnostic(
+            "band_power_toughness_unsupported",
+            "A max speed label introduces an ability (CR 702.179f), not a power/toughness box."
+                .to_string(),
+            "card-structure.band.power-toughness",
+            "an ability after the max speed label",
+        )),
         BandIntroducer::Station | BandIntroducer::CaseSolved => {
             BandPowerToughness::Unsupported(band_diagnostic(
                 "band_power_toughness_unsupported",

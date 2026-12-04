@@ -1,0 +1,202 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "keyword-actions-batch20/learn-rummages-a-card",
+  "seed": 2005,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "kind": "chooseOneEffect",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "options": [
+          {
+            "label": "Reveal a Lesson card you own from outside the game and put it into your hand",
+            "effects": [
+              {
+                "kind": "chooseCards",
+                "id": "effect:0:learnedLesson",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "candidates": {
+                  "kind": "cards",
+                  "zone": {
+                    "kind": "outsideGame",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "where": {
+                    "kind": "subtypeContains",
+                    "value": "Lesson"
+                  }
+                },
+                "minimum": {
+                  "kind": "integer",
+                  "value": 0
+                },
+                "maximum": {
+                  "kind": "integer",
+                  "value": 1
+                }
+              },
+              {
+                "kind": "revealCards",
+                "cards": {
+                  "kind": "decisionResult",
+                  "decisionId": "effect:0:learnedLesson"
+                }
+              },
+              {
+                "kind": "moveCards",
+                "cards": {
+                  "kind": "decisionResult",
+                  "decisionId": "effect:0:learnedLesson"
+                },
+                "to": {
+                  "kind": "hand",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "label": "Discard a card to draw a card",
+            "effects": [
+              {
+                "kind": "discardCards",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "count": {
+                  "kind": "integer",
+                  "value": 1
+                },
+                "bind": "effect:0:learnDiscarded"
+              },
+              {
+                "kind": "conditional",
+                "condition": {
+                  "kind": "bindingNotEmpty",
+                  "binding": "effect:0:learnDiscarded"
+                },
+                "then": [
+                  {
+                    "kind": "drawCards",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "count": {
+                      "kind": "integer",
+                      "value": 1
+                    }
+                  }
+                ],
+                "else": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Student",
+        "hand": [
+          {
+            "id": "first-day-of-class",
+            "name": "First Day of Class",
+            "typeLine": "Instant",
+            "manaCost": "{1}{R}"
+          },
+          {
+            "id": "spare",
+            "name": "Spare",
+            "typeLine": "Sorcery",
+            "manaCost": "{1}"
+          }
+        ],
+        "library": [
+          {
+            "id": "draw-1",
+            "name": "Draw 1",
+            "typeLine": "Instant"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "executeRule",
+      "execution": {
+        "controllerId": "player-0",
+        "sourceDefinitionId": "first-day-of-class"
+      }
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "chooseOption",
+      "index": 1
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "graveyard",
+      "equals": 2
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "hand",
+      "equals": 1
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "library",
+      "equals": 0
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardDrawn",
+      "equals": 1
+    }
+  ]
+}

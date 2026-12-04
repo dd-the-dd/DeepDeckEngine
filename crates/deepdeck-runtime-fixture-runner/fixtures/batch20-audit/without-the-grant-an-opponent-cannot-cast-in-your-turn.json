@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "batch20-audit/without-the-grant-an-opponent-cannot-cast-in-your-turn",
+  "seed": 17,
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/batch20-audit-followups.json",
+    "case": "sibling-opponents-flash-grant",
+    "ability": 0
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Grant controller",
+        "battlefield": []
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "manaPool": [
+          "G",
+          "C"
+        ],
+        "hand": [
+          {
+            "id": "bear",
+            "name": "Grizzly Bears",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2",
+            "rules": []
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "probeFailure",
+      "action": {
+        "kind": "castSpell",
+        "controllerId": "player-1",
+        "sourceDefinitionId": "bear"
+      },
+      "expectedErrorContains": "not currently legal"
+    }
+  ],
+  "decisions": [],
+  "assertions": [
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "hand",
+      "equals": 1
+    }
+  ]
+}

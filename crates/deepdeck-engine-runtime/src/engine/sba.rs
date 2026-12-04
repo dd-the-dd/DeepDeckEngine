@@ -94,6 +94,8 @@ impl GameEngine {
             }));
             self.record_event("cityBlessingGained", Some(player_id), None, json!({}));
         }
+        // CR 702.179a: start your engines! sets a player's missing speed.
+        self.start_engines_state_based_action();
         let mut legend_rule_exemptions = self
             .battlefield_static_modifiers()
             .into_iter()

@@ -273,9 +273,18 @@ impl TargetSelector {
     /// The spell/permanent union keeps its own projection below.
     pub(in crate::oracle::canonical) fn is_permanent_target(&self) -> bool {
         match self {
-            TargetSelector::Object(predicate)
-            | TargetSelector::ControlledObject { predicate, .. } => {
+            TargetSelector::Object(predicate) => {
                 predicate.is_declarable_target_in(ObjectKind::Permanent)
+            }
+            // `target token an opponent controls`, `target commander an
+            // opponent controls`: a nominal head the permanent domain admits,
+            // related by control, names a permanent (CR 108.4, 110.2) through
+            // the shared controlled-domain authority.
+            TargetSelector::ControlledObject { predicate, .. } => {
+                predicate.is_declarable_target_in(ObjectKind::Permanent)
+                    || (predicate.is_in_domain_when_controlled(ObjectKind::Permanent, true)
+                        && !predicate.reads_resolution_choice()
+                        && !predicate.negates_object_kind())
             }
             TargetSelector::Union(_)
             | TargetSelector::Any

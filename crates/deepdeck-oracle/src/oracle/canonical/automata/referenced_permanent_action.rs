@@ -52,6 +52,9 @@ pub(in crate::oracle::canonical) enum OwnerLibraryPlacement {
     /// `into LIBRARY ORDINAL from the top` (CR 401.2): this many cards stay
     /// above it (the shared library-position child).
     BeneathTopCards(super::NumericAtom),
+    /// `into LIBRARY second from the top or on the bottom`: the acting
+    /// player picks one written position on resolution (CR 608.2d).
+    ActingPlayerChoice(super::LibraryPositionChoice),
 }
 
 /// `exile|sacrifice REFERENCE` on a permanent the program bound other than
@@ -265,6 +268,10 @@ fn recognize_owner_library_placement(
         let super::LibraryPosition::BeneathTopCards(above) = position else {
             return Err(cursor.fail("a position beneath the top cards of the library"));
         };
+        // `... or on the bottom`: the shared alternative-position child.
+        if let Some(choice) = super::try_recognize_library_position_alternative(cursor, position)? {
+            return Ok(OwnerLibraryPlacement::ActingPlayerChoice(choice));
+        }
         return Ok(OwnerLibraryPlacement::BeneathTopCards(above));
     }
     cursor.consume("on")?;

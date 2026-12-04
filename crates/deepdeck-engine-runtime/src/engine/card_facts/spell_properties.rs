@@ -14,6 +14,23 @@ pub(in crate::engine) fn spell_cant_be_countered(card: &CardDefinition) -> bool 
     })
 }
 
+/// `This spell can't be copied.` (CR 707.10): the spell's own static
+/// ability functioning on the stack; an effect that would copy it creates no
+/// copy.
+pub(in crate::engine) fn spell_cant_be_copied(card: &CardDefinition) -> bool {
+    card.printed_rules().iter().any(|rule| {
+        value_kind(rule) == Some("staticAbility")
+            && rule_supported(rule)
+            && zone_of_function::static_zone_of_function(rule) == Some(ZoneOfFunction::Stack)
+            && rule["modifiers"].as_array().is_some_and(|modifiers| {
+                modifiers.iter().any(|modifier| {
+                    value_kind(modifier) == Some("cantBeCopied")
+                        && value_kind(&modifier["object"]) == Some("self")
+                })
+            })
+    })
+}
+
 pub(in crate::engine) fn spell_exiles_after_resolution(card: &CardDefinition) -> bool {
     card.printed_rules().iter().any(|rule| {
         matches!(value_kind(rule), Some("rulesMarker" | "spellAbility"))

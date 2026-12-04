@@ -161,6 +161,12 @@ mod created_delayed_triggers_b16_runtime;
 #[path = "tests/created_rules_lifetimes_b19_runtime.rs"]
 mod created_rules_lifetimes_b19_runtime;
 
+#[path = "tests/followed_object_triggers_b20_runtime.rs"]
+mod followed_object_triggers_b20_runtime;
+
+#[path = "tests/coin_flip_streak_b20_runtime.rs"]
+mod coin_flip_streak_b20_runtime;
+
 #[path = "tests/emblems_b17_runtime.rs"]
 mod emblems_b17_runtime;
 
@@ -280,6 +286,9 @@ mod static_player_permissions_runtime;
 
 #[path = "tests/cast_play_static_permissions_b19_runtime.rs"]
 mod cast_play_static_permissions_b19_runtime;
+
+#[path = "tests/zone_change_operands_destinations_b20_runtime.rs"]
+mod zone_change_operands_destinations_b20_runtime;
 
 #[path = "tests/object_domain_inference_runtime.rs"]
 mod object_domain_inference_runtime;
@@ -20790,3 +20799,9 @@ mod stack_object_subjects_runtime;
 mod clause_subject_verb_cells_b19_runtime;
 #[path = "tests/condition_atoms_batch19_runtime.rs"]
 mod condition_atoms_batch19_runtime;
+#[path = "tests/condition_referenced_object_predicates_runtime.rs"]
+mod condition_referenced_object_predicates_runtime;
+#[path = "tests/numeric_genitive_that_many_b20_runtime.rs"]
+mod numeric_genitive_that_many_b20_runtime;
+#[path = "tests/speed_and_rule_markers_b20_runtime.rs"]
+mod speed_and_rule_markers_b20_runtime;

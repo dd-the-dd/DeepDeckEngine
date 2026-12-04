@@ -76,6 +76,10 @@ pub(in crate::oracle::canonical) enum PerformerNode {
     /// dealt that damage, which the event's record keeps (its last known
     /// information once the source left its zone, CR 608.2h).
     DamageSourceController,
+    /// `the active player`, `the player whose turn it is`, `the attacking
+    /// player`: the one player whose turn it is when the action resolves
+    /// (CR 102.1); the attacking player is the active player (CR 506.2).
+    TurnPlayer,
 }
 
 /// A direction of the seating order (CR 101.4: turn order passes to the
@@ -111,6 +115,7 @@ impl PerformerNode {
                 | Self::Chosen { .. }
                 | Self::LinkedExileOwner
                 | Self::DamageSourceController
+                | Self::TurnPlayer
         )
     }
 
@@ -230,7 +235,7 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
     context: &PerformerContext,
     declaration: Option<PlayerBinding>,
 ) -> Option<MachineResult<(PerformerNode, VerbAgreement)>> {
-    let head = (0..3)
+    let head = (0..4)
         .map(|offset| cursor.peek_ahead(offset).unwrap_or("").to_ascii_lowercase())
         .collect::<Vec<_>>();
     let is = |offset: usize, word: &str| head[offset] == word;
@@ -273,10 +278,18 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
     // player set the preceding action named. `they each` is that set only
     // when the preceding action named one; otherwise `they` keeps its
     // singular reading below.
-    if let Some(width) = plural_player_anaphor_width(&head)
-        && (is(0, "those") || context.player_set_antecedent.is_some())
+    // `each of them` / `each of those players` (CR 608.2c): the
+    // distributive partitive of the same set; `each of them` is a player
+    // set only when the preceding action named one, otherwise the object
+    // reader keeps the pronoun.
+    if let Some((width, agreement)) = plural_player_anaphor_width(&head)
+        && (is(0, "those")
+            || (is(0, "each") && is(2, "those"))
+            || context.player_set_antecedent.is_some())
     {
-        return Some(recognize_plural_player_anaphor(cursor, context, width));
+        return Some(recognize_plural_player_anaphor(
+            cursor, context, width, agreement,
+        ));
     }
     if is(0, "they") && (context.player_antecedent.is_some() || context.event_player) {
         let player = context
@@ -369,6 +382,17 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
                 )
             }));
         }
+    }
+    // `the active player`, `the player whose turn it is`, `the attacking
+    // player` (CR 102.1, 506.2): the turn's player, read on resolution.
+    if let Some(width) = turn_player_width(cursor) {
+        cursor.enter("clause.performer.turn-player");
+        return Some(cursor.advance_to(cursor.position() + width).map(|()| {
+            (
+                PerformerNode::TurnPlayer,
+                VerbAgreement::ThirdPersonSingular,
+            )
+        }));
     }
     // `the player with the most life gains control of ...`: the one player a
     // superlative singles out (none on a tie), CR 102.1.
@@ -560,6 +584,25 @@ fn recognize_damage_source_controller(
     ))
 }
 
+/// The width of a description of the turn's player at the cursor: `the
+/// active player`, `the attacking player` (CR 102.1, 506.2) or `the player
+/// whose turn it is`. Lexical lookahead only.
+fn turn_player_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if !word(0, "the") {
+        return None;
+    }
+    if (word(1, "active") || word(1, "attacking")) && word(2, "player") {
+        return Some(3);
+    }
+    (word(1, "player") && word(2, "whose") && word(3, "turn") && word(4, "it") && word(5, "is"))
+        .then_some(6)
+}
+
 /// `the VERBed NOUN's owner|controller` at the cursor: a definite
 /// description written as a genitive and followed by the player relation.
 /// Lexical lookahead only; the shared description reader proves the object.
@@ -663,12 +706,23 @@ fn recognize_singular_they(
 /// The width of a plural player anaphor at the cursor, from its lowercase
 /// head words: `those players|opponents [each]` or `they each`. Lexical
 /// lookahead only.
-fn plural_player_anaphor_width(head: &[String]) -> Option<usize> {
+fn plural_player_anaphor_width(head: &[String]) -> Option<(usize, VerbAgreement)> {
     let word = |offset: usize| head.get(offset).map_or("", String::as_str);
     if word(0) == "those" && matches!(word(1), "players" | "opponents") {
-        return Some(if word(2) == "each" { 3 } else { 2 });
+        return Some((if word(2) == "each" { 3 } else { 2 }, VerbAgreement::Base));
     }
-    (word(0) == "they" && word(1) == "each").then_some(2)
+    // The distributive partitive agrees with `each`: `Each of them searches
+    // their library`, `each of those players draws a card`.
+    if word(0) == "each" && word(1) == "of" {
+        if word(2) == "them" {
+            return Some((3, VerbAgreement::ThirdPersonSingular));
+        }
+        if word(2) == "those" && matches!(word(3), "players" | "opponents") {
+            return Some((4, VerbAgreement::ThirdPersonSingular));
+        }
+        return None;
+    }
+    (word(0) == "they" && word(1) == "each").then_some((2, VerbAgreement::Base))
 }
 
 /// `those players [each]`, `they each` (CR 608.2c): every member of the
@@ -680,6 +734,7 @@ fn recognize_plural_player_anaphor(
     cursor: &mut OracleTokenCursor<'_>,
     context: &PerformerContext,
     width: usize,
+    agreement: VerbAgreement,
 ) -> MachineResult<(PerformerNode, VerbAgreement)> {
     cursor.enter("clause.performer.player-set-anaphor");
     cursor.advance_to(cursor.position() + width)?;
@@ -688,7 +743,7 @@ fn recognize_plural_player_anaphor(
         context.player_set_antecedent.clone(),
         "a player set the preceding action named (`each opponent`, `two target players`) for `those players`",
     )?;
-    Ok((performer, VerbAgreement::Base))
+    Ok((performer, agreement))
 }
 
 /// The population read so far, restricted by a relative clause when one
@@ -1194,6 +1249,7 @@ pub(in crate::oracle::canonical) fn performer_description(
         PerformerNode::DamageSourceController => {
             "the controller of the damage source (`that source's controller`)"
         }
+        PerformerNode::TurnPlayer => "the active player (`the player whose turn it is`)",
     }
 }
 

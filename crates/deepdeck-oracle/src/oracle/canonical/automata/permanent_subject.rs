@@ -512,7 +512,7 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
         LocalEffectNode::ControllerKeywordAction(node)
             if matches!(
                 node.action,
-                ControllerKeywordAction::FlipCoins
+                ControllerKeywordAction::FlipCoins(_)
                     | ControllerKeywordAction::RollDice(_)
                     | ControllerKeywordAction::Clash
             ) =>
@@ -634,8 +634,14 @@ pub(in crate::oracle::canonical) fn subject_after_operand(
     match operand {
         PermanentOperandNode::Targets(targets) => singular_permanent_target(targets, effect_index),
         // A declared set stays the plural antecedent (`prior_object_set`);
-        // it is never the singular subject `it` names.
+        // it is never the singular subject `it` names. Nor are the recorded
+        // members of a collection an action acted on.
         PermanentOperandNode::BoundReference(PermanentEffectReference::TargetSet(_)) => None,
+        PermanentOperandNode::BoundReference(reference)
+            if super::affected_collection_producer(*reference).is_some() =>
+        {
+            None
+        }
         PermanentOperandNode::BoundReference(reference) => Some(*reference),
         PermanentOperandNode::Reference(source) => Some(PermanentEffectReference::Source(*source)),
         PermanentOperandNode::Collection { .. } => None,
@@ -908,10 +914,21 @@ pub(in crate::oracle::canonical) fn prior_object_set(
         });
     }
     let operand = ordinary_permanent_operand(effect)?;
+    // `Gain control of all creatures target opponent controls ... Untap
+    // those creatures.`: an action that may change what its own query
+    // tests (a controller, a type, a tapped status) leaves members the same
+    // query no longer reads. The set is the collection as the action found
+    // it, recorded as the action begins (CR 608.2c, 108.4).
     if let PermanentOperandNode::Collection { objects, .. } = operand
-        && !collection_membership_kept(effect, objects)
+        && !(collection_membership_kept(effect, objects)
+            && collection_survives(effect, &objects.predicate))
     {
-        return None;
+        return Some(ObjectSetAntecedent {
+            denotes: ObjectSetDenotation::Bound(super::affected_collection_reference(effect_index)),
+            selector: Some(TargetSelector::Object(objects.predicate.clone())),
+            number: GrammaticalNumber::Plural,
+            tokens: false,
+        });
     }
     match operand {
         PermanentOperandNode::Targets(targets) => plural_target_set(targets, effect_index),
@@ -923,12 +940,16 @@ pub(in crate::oracle::canonical) fn prior_object_set(
             number: GrammaticalNumber::Plural,
             tokens: false,
         }),
-        // `Those tokens gain haste. Exile them ...`: an action on the set
-        // the action before it produced keeps that set as the antecedent.
-        PermanentOperandNode::BoundReference(
-            reference @ PermanentEffectReference::Observed(TypedObservedEventObject::CreatedTokens),
-        ) => prior_object_set(&effects[..effect_index])
-            .filter(|set| set.denotes == ObjectSetDenotation::Bound(*reference)),
+        // `Those tokens gain haste. Exile them ...`, `They gain haste until
+        // end of turn. Sacrifice them at the beginning of the next end step.`:
+        // an action on the set the action before it produced (created
+        // tokens, the permanents a move put onto the battlefield, the
+        // recorded members of a collection) keeps that set as the
+        // antecedent, whatever producer recorded it (CR 608.2c).
+        PermanentOperandNode::BoundReference(reference) => {
+            prior_object_set(&effects[..effect_index])
+                .filter(|set| set.denotes == ObjectSetDenotation::Bound(*reference))
+        }
         // `Untap all creatures you control. They gain flying`: the same
         // collection, when the action changes nothing its query tests.
         PermanentOperandNode::Collection {
@@ -1089,6 +1110,7 @@ fn permanent_subject_environment(
     let mut environment = BindingEnvironment::for_permanent_context(context);
     let installed = installed_binding_environment(cursor);
     environment.objects = installed.objects;
+    environment.players = installed.players;
     environment.declared_objects = installed.declared_objects;
     environment.chosen_objects = installed.chosen_objects;
     // The declared source of the latest damage action is the fallback

@@ -132,12 +132,14 @@ pub(in crate::oracle::canonical) fn parse_promoted_compound_alternative_cost(
             .all(|connector| *connector == CostConnector::And),
         "`and` between composed alternative costs",
     )?;
+    cursor.enter("alternative-mana-cost.life-amount");
     let lowered_costs = costs
         .costs
         .iter()
         .map(|cost| match cost {
-            CompoundCostNode::PayLife(pay_life) => alternative_life_payment(pay_life.amount),
-            CompoundCostNode::ExileQualifiedCardFromHand(exile) => json!({
+            CompoundCostNode::PayLife(pay_life) => alternative_life_payment(pay_life)
+                .ok_or_else(|| cursor.fail("a fixed alternative life payment")),
+            CompoundCostNode::ExileQualifiedCardFromHand(exile) => Ok(json!({
                 "kind": "exileCard",
                 "zone": {
                     "kind": "hand",
@@ -147,9 +149,9 @@ pub(in crate::oracle::canonical) fn parse_promoted_compound_alternative_cost(
                     "kind": "colorContains",
                     "value": exile.color.oracle_name(),
                 },
-            }),
+            })),
         })
-        .collect::<Vec<_>>();
+        .collect::<MachineResult<Vec<_>>>()?;
     let trace = cursor
         .transitions()
         .iter()
@@ -199,8 +201,11 @@ pub(in crate::oracle::canonical) fn lower_alternative_cast_permission(
     ability
 }
 
-fn alternative_life_payment(amount: i64) -> Value {
-    json!({ "kind": "payLife", "player": controller(), "amount": integer(amount) })
+/// A fixed life payment of an alternative cost; `None` for an evaluated
+/// amount, which the alternative-cost runtime does not pay.
+fn alternative_life_payment(life: &PayLifeCostNode) -> Option<Value> {
+    let amount = life.fixed_amount()?;
+    Some(json!({ "kind": "payLife", "player": controller(), "amount": integer(amount) }))
 }
 
 /// One printed payment of an alternative cost, in the schema the casting
@@ -222,7 +227,11 @@ pub(in crate::oracle::canonical) fn lower_alternative_cast_payment(
                 .map_err(|error| cursor.fail(error.expected()))?;
             lower_resource_mana_payment(mana)
         }
-        LocalActivationCostNode::PayLife(life) => alternative_life_payment(life.amount),
+        LocalActivationCostNode::PayLife(life) => alternative_life_payment(life).ok_or_else(|| {
+            cursor.fail(
+                "a fixed alternative life payment (an evaluated life amount has no alternative-cost runtime)",
+            )
+        })?,
         LocalActivationCostNode::SacrificeObject(sacrifice) => {
             chosen(sacrifice.exclude_source)?;
             json!({

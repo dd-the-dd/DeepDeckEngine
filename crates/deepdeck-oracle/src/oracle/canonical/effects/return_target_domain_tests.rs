@@ -16,6 +16,7 @@ fn effect(selector: TargetSelector) -> ZoneChangeEffectNode {
         },
         regeneration: ZoneChangeRegenerationPolicy::Allowed,
         until: None,
+        related: None,
     }
 }
 

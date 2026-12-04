@@ -30,6 +30,10 @@ use super::zone_change_events::{ZoneChangeGroup, ZoneChangeRecord};
 
 /// A created triggered ability waiting for its event.
 const CREATED_TRIGGER: &str = "effectCreatedTrigger";
+/// The capture binding of the object a created trigger follows: its event
+/// is observed with that object in the subject role, while it is the same
+/// object (CR 603.7c, 400.7).
+const FOLLOWED_OBJECT: &str = "followedObject";
 
 /// The rule object a created-trigger site matched: a created trigger, or
 /// the triggered rule of an emblem in the command zone.
@@ -83,18 +87,25 @@ fn combat_variant_published(event: &Value) -> bool {
         .is_some_and(|pattern| {
             matches!(
                 pattern.group,
-                PublicationGroup::AttackControlled | PublicationGroup::AttackSource
+                PublicationGroup::AttackControlled
+                    | PublicationGroup::AttackSource
+                    | PublicationGroup::AttackerBlocked
             )
         })
 }
 
-/// Combat damage to a player, one occurrence per damage record (`one or
-/// more` batches are published by their aggregating sites only).
+/// Combat damage to a player, or damage dealt to the observing permanent
+/// (`whenever that creature is dealt damage`), one occurrence per damage
+/// record (`one or more` batches are published by their aggregating sites
+/// only).
 fn damage_variant_published(event: &Value) -> bool {
     super::damage_events::damage_event_pattern(event)
         .and_then(Result::ok)
         .is_some_and(|pattern| {
-            pattern.group == DamageGroup::CombatToPlayer && !pattern.aggregated()
+            matches!(
+                pattern.group,
+                DamageGroup::CombatToPlayer | DamageGroup::RecipientSelf
+            ) && !pattern.aggregated()
         })
 }
 
@@ -133,7 +144,49 @@ fn created_rule(effect: &Value, effects: Value) -> Value {
     if let Some(declaration) = effect.get("declaration") {
         rule["declaration"] = declaration.clone();
     }
+    if let Some(followed) = effect.get(FOLLOWED_OBJECT) {
+        rule[FOLLOWED_OBJECT] = followed.clone();
+    }
     rule
+}
+
+/// The followed object of a created trigger is one captured single object.
+fn followed_object_captured(effect: &Value) -> bool {
+    effect[FOLLOWED_OBJECT].as_str().is_some_and(|binding| {
+        effect["captureReferences"]
+            .as_array()
+            .is_some_and(|captures| {
+                captures.iter().any(|capture| {
+                    capture["binding"].as_str() == Some(binding)
+                        && matches!(
+                            value_kind(&capture["reference"]),
+                            Some(
+                                "chosenTarget"
+                                    | "chosenObject"
+                                    | "triggeringPermanent"
+                                    | "observedEventObject"
+                            )
+                        )
+                })
+            })
+    })
+}
+
+/// The lifetime of a created trigger: a stated one, or no stated duration
+/// (CR 603.7c), which a trigger over a followed object keeps while that
+/// object is the same object and a `when` trigger keeps until it triggers.
+fn created_trigger_lifetime_supported(effect: &Value) -> bool {
+    let duration = &effect["duration"];
+    effect
+        .get(FOLLOWED_OBJECT)
+        .is_none_or(|_| followed_object_captured(effect))
+        && match value_kind(duration) {
+            Some("whileFollowedObject") => effect.get(FOLLOWED_OBJECT).is_some(),
+            Some("untilNextUpkeep") => player_reference_supported(&duration["player"]),
+            Some("untilTriggered") => effect["oneShot"] == json!(true),
+            Some("restOfGame") => false,
+            _ => lifetime_supported(duration),
+        }
 }
 
 /// A temporary static modifier: the battlefield static vocabulary, or the
@@ -151,8 +204,7 @@ pub(super) fn created_rule_effect_supported(effect: &Value) -> Option<bool> {
         Some("installCreatedTrigger") => Some(
             player_reference_supported(&effect["controller"])
                 && effect["oneShot"].is_boolean()
-                && value_kind(&effect["duration"]) != Some("restOfGame")
-                && lifetime_supported(&effect["duration"])
+                && created_trigger_lifetime_supported(effect)
                 && created_trigger_event_published(&effect["event"])
                 && triggered_rule_supported(&created_rule(
                     effect,
@@ -231,6 +283,12 @@ impl GameEngine {
                 .resolve_player(&duration["player"], stack_object, bindings)
                 .and_then(|player_id| self.next_turn_number_for_player(&player_id))
                 .map_or_else(|| json!({}), |last| json!({ "expiresAfterTurn": last })),
+            // It ends as that player's next upkeep begins (CR 503.1), after
+            // the untap step of that turn.
+            Some("untilNextUpkeep") => self
+                .resolve_player(&duration["player"], stack_object, bindings)
+                .and_then(|player_id| self.next_turn_number_for_player(&player_id))
+                .map_or_else(|| json!({}), |turn| json!({ "endsAtUpkeepOfTurn": turn })),
             _ => json!({}),
         }
     }
@@ -244,6 +302,9 @@ impl GameEngine {
             && modifier["endsBeforeTurn"]
                 .as_u64()
                 .is_none_or(|end| turn < end)
+            && modifier["endsAtUpkeepOfTurn"]
+                .as_u64()
+                .is_none_or(|end| turn < end || (turn == end && self.state.step == GameStep::Untap))
     }
 
     /// Removes created rules whose lifetime ended.
@@ -453,17 +514,55 @@ impl GameEngine {
         });
     }
 
+    /// The object whose events a created trigger observes in the subject
+    /// role: its followed object while that object is the same permanent
+    /// (CR 400.7), seen with the trigger's controller so that relative
+    /// players read from the trigger (CR 603.7d-e); otherwise its source.
+    /// `None` once the followed object is gone: the trigger can no longer
+    /// trigger (CR 603.7c).
+    fn created_trigger_observer(
+        &self,
+        source: &CardInstance,
+        rule: &Value,
+    ) -> Option<CardInstance> {
+        let Some(binding) = rule[FOLLOWED_OBJECT].as_str() else {
+            return Some(source.clone());
+        };
+        let record =
+            &rule[CREATED_DECISIONS][super::captured_binding::CAPTURED_REFERENCES_KEY][binding];
+        let identity = record["identity"].as_str()?;
+        let (player_index, card_index) = self.permanent_position(record["object"].as_str()?)?;
+        let live = &self.state.players[player_index].battlefield[card_index];
+        (Self::tracked_zone_identity(live) == Some(identity)).then(|| {
+            let mut observer = live.clone();
+            observer.controller = source.controller.clone();
+            observer
+        })
+    }
+
     /// The created triggers matching one occurrence, consuming the one-shot
-    /// ones among them.
+    /// ones among them. A trigger over a followed object is matched with
+    /// that object as its observer and ends once the object is gone.
     pub(super) fn take_created_triggers(
         &mut self,
         matches: impl Fn(&Self, &CardInstance, &Value) -> bool,
     ) -> Vec<(CardInstance, Value)> {
         let engine: &Self = self;
+        let mut lapsed = Vec::new();
         let matched = engine
             .active_created_triggers()
             .into_iter()
-            .filter(|(_, source, rule, _)| matches(engine, source, rule))
+            .filter(
+                |(key, source, rule, _)| match engine.created_trigger_observer(source, rule) {
+                    Some(observer) => matches(engine, &observer, rule),
+                    None => {
+                        if let CreatedTriggerKey::Created(id) = key {
+                            lapsed.push(*id);
+                        }
+                        false
+                    }
+                },
+            )
             .collect::<Vec<_>>();
         let consumed = matched
             .iter()
@@ -472,6 +571,7 @@ impl GameEngine {
                 CreatedTriggerKey::Created(id) => Some(*id),
                 CreatedTriggerKey::Emblem(_) => None,
             })
+            .chain(lapsed)
             .collect::<Vec<_>>();
         self.consume_created_triggers(&consumed);
         // Each trigger of an emblem counts one use of a counted boon.

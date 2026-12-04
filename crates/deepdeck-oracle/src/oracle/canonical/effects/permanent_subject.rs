@@ -75,6 +75,17 @@ pub(in crate::oracle::canonical) fn bound_permanent_reference_value(
         PermanentEffectReference::Attached(_) => {
             Some(json!({"kind":"attachedPermanent","attachment":self_ref()}))
         }
+        // The members of a collection an earlier action acted on (`Gain
+        // control of all creatures target opponent controls ... Untap those
+        // creatures`): the sequence records them as that action begins
+        // (`record_affected_collections_when_read`, CR 608.2c).
+        PermanentEffectReference::ActionResult(_)
+            if affected_collection_producer(reference).is_some() =>
+        {
+            affected_collection_producer(reference).map(|producer| {
+                json!({"kind":"boundObjects","binding":affected_collection_binding(producer)})
+            })
+        }
         // The member of the enclosing collection iteration (`For each
         // creature you control, ... that creature`): the loop rebinds it to
         // each permanent in turn (`forEachObject.bind`).

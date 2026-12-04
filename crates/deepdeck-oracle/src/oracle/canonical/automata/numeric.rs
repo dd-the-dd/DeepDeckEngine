@@ -5,10 +5,25 @@ use super::{
     recognize_source_object_property,
 };
 
-/// Resolves Oracle's `that many`/`that much` numeric anaphor. An explicit
-/// parent binding wins; otherwise the binding the enclosing triggered ability
-/// installed on the cursor applies; otherwise the nearest earlier action of
-/// the enclosing program is the antecedent. Without any it is a failure.
+/// Resolves Oracle's quantity anaphor (`that many`, `that much`, and the
+/// damage nouns `that damage`, `that amount of damage`, `that excess
+/// damage`) through one quantity antecedent, in this order (CR 608.2c):
+///
+/// ```text
+/// ThatQuantity := "that" ("many" | "much")
+///               | "that" "damage"                 the event's damage amount
+///               | "that" "amount" "of" ▸NOUN      (the noun stays the parent's)
+///               | "that" "excess" "damage"        the excess damage result
+/// Antecedent   := parent binding | event quantity | cost-chosen number
+///               | preposed threshold (`if N or more MEASURE, ... that many`)
+///               | an earlier action's result
+/// ```
+///
+/// An explicit parent binding wins; otherwise the binding the enclosing
+/// triggered ability installed on the cursor applies; then the payer-chosen
+/// number of an activation's cost; then the measure of the preposed
+/// threshold condition governing the clause; otherwise the nearest earlier
+/// action of the enclosing program. Without any it is a failure.
 pub(in crate::oracle::canonical) fn recognize_that_many_event_value(
     cursor: &mut OracleTokenCursor<'_>,
     binding: Option<EventNumericBinding>,
@@ -16,14 +31,50 @@ pub(in crate::oracle::canonical) fn recognize_that_many_event_value(
     cursor.enter("numeric.event-anaphor.demonstrative");
     cursor.consume("that")?;
     cursor.enter("numeric.event-anaphor.quantity");
-    let quantity = cursor
-        .peek()
-        .filter(|raw| raw.eq_ignore_ascii_case("many") || raw.eq_ignore_ascii_case("much"))
-        .ok_or_else(|| cursor.fail("many or much"))?
-        .to_string();
-    cursor.consume(&quantity)?;
+    let event = binding.or(cursor.event_numeric_binding());
+    // `that excess damage`: the excess-damage result the shared `the
+    // excess damage dealt this way` reader restates (CR 120.4a).
+    if word_is(cursor, 0, "excess") && word_is(cursor, 1, "damage") {
+        cursor.consume_phrase(&["excess", "damage"])?;
+        return excess_damage_reader(cursor);
+    }
+    // `that damage`, `that amount of damage`: the damage the event
+    // records (CR 120.1, 603.2). `that amount of` leaves its noun to the
+    // parent, as `that much` does.
+    let damage_noun = word_is(cursor, 0, "damage");
+    let amount_of =
+        word_is(cursor, 0, "amount") && word_is(cursor, 1, "of") && word_is(cursor, 2, "damage");
+    if damage_noun || amount_of {
+        cursor.enter("numeric.event-anaphor.damage");
+        cursor.require(
+            event == Some(EventNumericBinding::DamageAmount),
+            "a damage event that records the amount dealt (`that damage`)",
+        )?;
+        if damage_noun {
+            cursor.consume("damage")?;
+        } else {
+            cursor.consume_phrase(&["amount", "of"])?;
+        }
+        return Ok(NumericExpression::EventValue(
+            EventNumericBinding::DamageAmount,
+        ));
+    }
+    // `that amount of NOUN` restates a mass quantity as `that much` does;
+    // its noun (`life`) stays the parent's.
+    let quantity = if word_is(cursor, 0, "amount") && word_is(cursor, 1, "of") {
+        cursor.consume_phrase(&["amount", "of"])?;
+        "much".to_string()
+    } else {
+        let quantity = cursor
+            .peek()
+            .filter(|raw| raw.eq_ignore_ascii_case("many") || raw.eq_ignore_ascii_case("much"))
+            .ok_or_else(|| cursor.fail("many or much"))?
+            .to_string();
+        cursor.consume(&quantity)?;
+        quantity
+    };
     cursor.enter("numeric.event-anaphor.resolve");
-    match binding.or(cursor.event_numeric_binding()) {
+    match event {
         Some(binding) => Ok(NumericExpression::EventValue(binding)),
         // Without an event quantity the antecedent is the result of an
         // earlier action of the same program (CR 608.2c); the program
@@ -32,9 +83,33 @@ pub(in crate::oracle::canonical) fn recognize_that_many_event_value(
         // cost number (`Remove any number of counters: ... that many`).
         None => match super::cost_chosen_amount_anaphor(cursor) {
             Some(amount) => Ok(amount),
-            None => super::action_result_anaphor(cursor, quantity.eq_ignore_ascii_case("much")),
+            // `if one or more creatures died this turn, you gain that much
+            // life`: the measure of the threshold that governs the clause.
+            None => match super::preposed_threshold_quantity(cursor) {
+                Some(measure) => Ok(measure),
+                None => super::action_result_anaphor(cursor, quantity.eq_ignore_ascii_case("much")),
+            },
         },
     }
+}
+
+/// The program reader of an excess-damage result: the nearest earlier
+/// damage action of the program (`ActionResultQuantity::ExcessDamage`). The
+/// first action of a program has none.
+fn excess_damage_reader(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.excess-damage.reader");
+    let reader = cursor
+        .binding_environment()
+        .and_then(|environment| environment.effect_index)
+        .filter(|index| *index > 0);
+    let reader = cursor.require_value(
+        reader,
+        "an earlier damage action of this program whose excess damage the phrase restates",
+    )?;
+    Ok(NumericExpression::ActionResultQuantity {
+        reader_effect: reader,
+        quantity: super::ActionResultQuantity::ExcessDamage,
+    })
 }
 
 /// `the number of card types among COLLECTION`: the shared `the number of`
@@ -164,13 +239,11 @@ fn recognize_numeric_object_reference(
     ))
 }
 
-/// `its power|toughness|mana value` at an operand position: the possessive
-/// object property the object-reference state reads.
+/// `its PROPERTY` at an operand position: the possessive object property
+/// the object-reference state reads, with the property word of the shared
+/// selector numeric-property reader.
 fn possessive_property_operand_starts(cursor: &OracleTokenCursor<'_>) -> bool {
-    word_is(cursor, 0, "its")
-        && (word_is(cursor, 1, "power")
-            || word_is(cursor, 1, "toughness")
-            || (word_is(cursor, 1, "mana") && word_is(cursor, 2, "value")))
+    word_is(cursor, 0, "its") && super::numeric_property_starts_at(cursor, 1)
 }
 
 /// Recognizes one leaf of the shared arithmetic grammar without reconstructing
@@ -255,7 +328,7 @@ pub(in crate::oracle::canonical) fn recognize_numeric_primary_expression(
                     && super::bound_object_property_starts(cursor)
                 {
                     let environment = super::installed_binding_environment(cursor);
-                    expression = Some(super::recognize_bound_object_property(
+                    expression = Some(super::recognize_registry_genitive_property(
                         cursor,
                         &environment,
                     )?);
@@ -281,25 +354,7 @@ pub(in crate::oracle::canonical) fn recognize_numeric_primary_expression(
                 cursor.enter("numeric.expression.property");
                 let (binding, nominal) = cursor
                     .require_value(object.take(), "a resolved object for the numeric property")?;
-                let property;
-                if cursor
-                    .peek()
-                    .is_some_and(|token| token.eq_ignore_ascii_case("power"))
-                {
-                    cursor.consume("power")?;
-                    property = super::SelectorNumericProperty::Power;
-                } else if cursor
-                    .peek()
-                    .is_some_and(|token| token.eq_ignore_ascii_case("toughness"))
-                {
-                    cursor.consume("toughness")?;
-                    property = super::SelectorNumericProperty::Toughness;
-                } else {
-                    cursor.consume("mana")?;
-                    cursor.enter("numeric.expression.mana-value");
-                    cursor.consume("value")?;
-                    property = super::SelectorNumericProperty::ManaValue;
-                }
+                let property = super::recognize_selector_numeric_property(cursor)?;
                 expression = Some(match nominal {
                     Some(required_nominal) => NumericExpression::QualifiedTargetProperty {
                         object: binding,
@@ -545,6 +600,9 @@ pub(in crate::oracle::canonical) enum NumericQuantity {
     /// `times that spell was kicked` (CR 702.33e): the kick record of the
     /// spell a cast event observed, as it was cast.
     EventSpellKickCount,
+    /// `that spell's power` (CR 208.1): the power of the spell a cast event
+    /// observed, as the cast record keeps it (`triggeringSpellPower`).
+    EventSpellPower,
     /// `COUNTER counters your opponents have` (CR 122.1): the counters of
     /// one kind the controller's opponents have, summed over the opponents
     /// still in the game.
@@ -891,6 +949,7 @@ impl NumericQuantity {
             | Self::DieResultsOfParity { .. }
             | Self::SourceAttackCount { .. }
             | Self::EventSpellKickCount
+            | Self::EventSpellPower
             | Self::OpponentCounters(_)
             | Self::Counters {
                 holder: CounterHolder::Source | CounterHolder::Object(_),
@@ -925,6 +984,7 @@ impl NumericQuantity {
             Self::DieResultsOfParity { .. }
             | Self::SourceAttackCount { .. }
             | Self::EventSpellKickCount
+            | Self::EventSpellPower
             | Self::RandomInteger { .. }
             | Self::OpponentCounters(_) => false,
             Self::ManaSpentToCast { .. }
@@ -968,6 +1028,7 @@ impl NumericQuantity {
             | Self::DieResultsOfParity { .. }
             | Self::SourceAttackCount { .. }
             | Self::EventSpellKickCount
+            | Self::EventSpellPower
             | Self::OpponentCounters(_)
             | Self::DistinctCardValues { .. }
             | Self::ManaSymbolsAmongCards { .. }
@@ -1595,6 +1656,64 @@ pub(in crate::oracle::canonical) fn numeric_bound_player_starts(
     word_is(cursor, 0, "they") || super::bound_player_reference_starts(cursor)
 }
 
+/// Lexical lookahead for a bound player's life (`their life [total]`,
+/// `that player's life [total]`): its offset after the player genitive.
+fn bound_player_life_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let genitive = if word_is(cursor, 0, "their") {
+        1
+    } else if word_is(cursor, 0, "that") && word_is(cursor, 1, "player's") {
+        2
+    } else {
+        return None;
+    };
+    word_is(cursor, genitive, "life").then_some(genitive)
+}
+
+/// Lexical lookahead for `recognize_bound_player_life`.
+pub(in crate::oracle::canonical) fn bound_player_life_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    bound_player_life_offset(cursor).is_some()
+}
+
+/// `half that player's life total, rounded down`, `equal to their life`:
+/// the life total (CR 119.1) of the player the binding environment names.
+/// Inside an action whose player slot names a population it is the acting
+/// member (CR 608.2c); otherwise it is the event's player only when the
+/// program declares no other player. Any other antecedent fails explicitly.
+pub(in crate::oracle::canonical) fn recognize_bound_player_life(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.bound-player-life.player");
+    let genitive = cursor.require_value(
+        bound_player_life_offset(cursor),
+        "`their life` or `that player's life`",
+    )?;
+    let environment = super::installed_binding_environment(cursor);
+    let player = if environment.acting_player {
+        super::BoundPlayerReference::ActingPlayer
+    } else if environment.player.is_none()
+        && environment.player_target.is_none()
+        && environment.unless_payer.is_none()
+        && environment.frame.event_player
+    {
+        super::BoundPlayerReference::EventPlayer
+    } else {
+        return Err(cursor.fail("an acting or event player whose life the genitive names"));
+    };
+    let after_genitive = cursor.position() + genitive;
+    cursor.advance_to(after_genitive)?;
+    cursor.enter("numeric.bound-player-life.fact");
+    cursor.consume("life")?;
+    if word_is(cursor, 0, "total") {
+        cursor.consume("total")?;
+    }
+    Ok(NumericExpression::PlayerFact {
+        player: super::LocalPlayerReference::Bound(player),
+        fact: super::PlayerNumericFact::LifeTotal,
+    })
+}
+
 /// Resolves the bound actor of a life history amount at the cursor and
 /// consumes it with its auxiliary (`they have`, `that player has`).
 fn recognize_life_history_bound_actor(
@@ -2006,19 +2125,7 @@ pub(in crate::oracle::canonical) fn recognize_excess_damage_result(
     }
     cursor.enter("numeric.excess-damage.scope");
     cursor.consume_phrase(&["this", "way"])?;
-    cursor.enter("numeric.excess-damage.reader");
-    let reader = cursor
-        .binding_environment()
-        .and_then(|environment| environment.effect_index)
-        .filter(|index| *index > 0);
-    let reader = cursor.require_value(
-        reader,
-        "an earlier damage action of this program whose excess damage the phrase restates",
-    )?;
-    Ok(NumericExpression::ActionResultQuantity {
-        reader_effect: reader,
-        quantity: super::ActionResultQuantity::ExcessDamage,
-    })
+    excess_damage_reader(cursor)
 }
 
 /// Lexical lookahead for `the [amount of] damage dealt this way`.

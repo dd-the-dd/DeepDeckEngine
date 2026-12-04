@@ -323,7 +323,7 @@ fn exert_is_an_attack_option_with_its_reflexive_ability() {
 }
 
 /// `Any player may cast spells as though they had flash.`: the player-set
-/// actor compiles to a hand-zone casting permission for each player, and
+/// actor compiles to a flash timing grant for each player, and
 /// the runtime lifts the timing restriction for the opponent's sorcery as
 /// well as the controller's, only while the source is on the battlefield.
 #[test]
@@ -361,7 +361,9 @@ fn a_player_set_flash_permission_lifts_timing_for_every_player() {
             engine.card_casts_with_static_flash(player, &sorcery, "hand"),
             "{player} casts with flash"
         );
-        // The permission is for spells cast from the usual zone only.
-        assert!(!engine.card_casts_with_static_flash(player, &sorcery, "graveyard"));
+        // Flash changes only when a spell may be cast (CR 702.8a): a
+        // spell another permission lets the player cast from a graveyard
+        // has the same timing; the grant opens no zone by itself.
+        assert!(engine.card_casts_with_static_flash(player, &sorcery, "graveyard"));
     }
 }

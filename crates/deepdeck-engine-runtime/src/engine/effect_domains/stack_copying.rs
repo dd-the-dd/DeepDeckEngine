@@ -150,6 +150,8 @@ impl GameEngine {
             Some("copyResolvingSpellIfCastFromZone") => {
                 if is_spell_copy(&stack_object.card)
                     || stack_object.decisions["castSourceZone"].as_str() != effect["zone"].as_str()
+                    // CR 707.10: `This spell can't be copied.`
+                    || super::super::stack::stack_object_cant_be_copied(stack_object)
                 {
                     return Ok(());
                 }
@@ -286,6 +288,10 @@ impl GameEngine {
                 }
             }
             Some("copyResolvingStackObject") => {
+                // CR 707.10: `This spell can't be copied.`
+                if super::super::stack::stack_object_cant_be_copied(stack_object) {
+                    return Ok(());
+                }
                 let copy_id = self.copy_stack_object_value(stack_object, &stack_object.id);
                 self.check_quantity_failure()?;
                 if let Some(controller_id) =

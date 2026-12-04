@@ -17,8 +17,8 @@ use super::{
     LifeActionNode, NumericExpression, PlayerBinding, PlayerEffectSubject,
     PlayerSacrificeActionNode, SubjectVerbAgreement, VerbAgreement, recognize_draw_action_fragment,
     recognize_numeric_expression, recognize_player_sacrifice_action_with_form,
-    recognize_supplied_life_action, supplied_life_action_starts,
-    try_recognize_card_collection_reference,
+    recognize_singular_player_sacrifice_action_with_form, recognize_supplied_life_action,
+    supplied_life_action_starts, try_recognize_card_collection_reference,
 };
 use crate::oracle::canonical::automata::{VerbForm, VerbLemma, is_verb_form, lookup_verb};
 use crate::oracle::counter_name::CounterName;
@@ -918,7 +918,9 @@ pub(in crate::oracle::canonical) fn try_recognize_player_action_with_object_ante
             other_form,
         )?)
     } else {
-        SingularPlayerAction::Sacrifice(recognize_player_sacrifice_action_with_form(
+        // A named player may sacrifice one bound object (`that player
+        // sacrifices that creature`); the operand reader is the shared one.
+        SingularPlayerAction::Sacrifice(recognize_singular_player_sacrifice_action_with_form(
             cursor, other_form,
         )?)
     };

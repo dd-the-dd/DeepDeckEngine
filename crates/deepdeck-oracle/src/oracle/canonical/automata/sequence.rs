@@ -831,6 +831,8 @@ fn recognize_effect_sequence_attempt_scoped(
                 );
                 action_context.permanent_subject_scope = memory.permanent_subject_scope;
                 action_context.current_effect_index = Some(effect_index);
+                action_context.outer_card_focus = memory.card_focus_available()
+                    || (context.outer_card_focus && memory.effects.is_empty());
                 action_context.frame.event_player |= memory.event_player_named;
                 // Inside `For each PLAYER, ...` the iterated member is the
                 // nearest player antecedent: the event's player is not.
@@ -1206,6 +1208,18 @@ fn recognize_effect_sequence_attempt_scoped(
                     }
                     let mut action_context = base_action_context.clone();
                     action_context.preposed_duration = preposed_duration.clone();
+                    // The counter set the open `if` branch's condition
+                    // restates (`if it has N or more KIND counters on it,
+                    // remove them`). The branch may open inside this
+                    // sentence, after the context of the sentence was built.
+                    action_context.restated_counter_set = match memory.open_branch {
+                        Some(ConditionalBranch::Then(index)) => {
+                            memory.conditionals.get(index).and_then(|conditional| {
+                                super::restated_counter_set(&conditional.condition)
+                            })
+                        }
+                        _ => None,
+                    };
                     // `X perpetually gets +1/+1 and gains haste`: a lifetime
                     // the chain's first predicate stated scopes the chained
                     // predicate of the same subject too (`duration.rs`).
@@ -2913,16 +2927,22 @@ fn recognize_effect_sequence_attempt_scoped(
                         super::VerbAgreement::ThirdPersonSingular,
                         memory.sentence_start,
                     )),
+                    // A declared target player continues as the bound
+                    // player (`target opponent draws a card and creates a
+                    // Treasure token`, CR 608.2c).
                     LocalEffectNode::PlayerAction(node)
                         if matches!(
                             node.player,
                             super::PlayerEffectSubject::EventPlayer
                                 | super::PlayerEffectSubject::Bound(_)
                                 | super::PlayerEffectSubject::ObjectRelation { .. }
+                                | super::PlayerEffectSubject::DeclaredTarget { .. }
                         ) =>
                     {
                         Some((
-                            super::PerformerNode::Player(node.player.clone()),
+                            super::PerformerNode::Player(super::continuing_player_subject(
+                                &node.player,
+                            )),
                             performed_agreement_of_player(cursor, effect_start),
                             memory.sentence_start,
                         ))
@@ -3242,7 +3262,10 @@ fn recognize_effect_sequence_attempt_scoped(
                             card_target: memory.card_target_antecedent(),
                             // The card result of an earlier action is still
                             // the one the gated action moves (CR 400.7).
-                            card_focus: memory.card_focus_available_before(gated),
+                            // A nested body's first action still moves the
+                            // card its enclosing program focused.
+                            card_focus: memory.card_focus_available_before(gated)
+                                || (context.outer_card_focus && gated == 0),
                             departed_targets: &departed,
                         };
                         // Targets are declared as the spell is cast (CR

@@ -1,0 +1,468 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "condition/referenced-object-predicates-batch20",
+  "cases": [
+    {
+      "id": "known-gap-nihilith-suspended-guard",
+      "request": {
+        "cardName": "Nihilith",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{4}{B}{B}",
+        "oracleText": "Fear (This creature can't be blocked except by artifact creatures and/or black creatures.)\nSuspend 7—{1}{B} (Rather than cast this card from your hand, you may pay {1}{B} and exile it with seven time counters on it. At the beginning of your upkeep, remove a time counter. When the last is removed, you may cast it without paying its mana cost. It has haste.)\nWhenever a card is put into an opponent's graveyard from anywhere, if this card is suspended, you may remove a time counter from this card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-deep-sea-kraken-suspended-guard",
+      "request": {
+        "cardName": "Deep-Sea Kraken",
+        "typeLine": "Creature — Kraken",
+        "manaCost": "{7}{U}{U}{U}",
+        "oracleText": "This creature can't be blocked.\nSuspend 9—{2}{U} (Rather than cast this card from your hand, you may pay {2}{U} and exile it with nine time counters on it. At the beginning of your upkeep, remove a time counter. When the last is removed, you may cast it without paying its mana cost. It has haste.)\nWhenever an opponent casts a spell, if this card is suspended, remove a time counter from it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-pardic-dragon-suspended-guard",
+      "request": {
+        "cardName": "Pardic Dragon",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "Flying\n{R}: This creature gets +1/+0 until end of turn.\nSuspend 2—{R}{R}\nWhenever an opponent casts a spell, if this card is suspended, that player may put a time counter on this card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-named-suspended-guard-upkeep",
+      "request": {
+        "cardName": "Probe Sleeper",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{3}{B}",
+        "oracleText": "At the beginning of your upkeep, if Probe Sleeper is suspended, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "sourceIsSuspended"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-greater-gargadon-suspended-activation-restriction",
+      "request": {
+        "cardName": "Greater Gargadon",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{9}{R}",
+        "oracleText": "Suspend 10—{R}\nSacrifice an artifact, creature, or land: Remove a time counter from this card. Activate only if this card is suspended.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.domain"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-phage-negated-cast-from-hand",
+      "request": {
+        "cardName": "Phage the Untouchable",
+        "typeLine": "Legendary Creature — Avatar Minion",
+        "manaCost": "{3}{B}{B}{B}{B}",
+        "oracleText": "When Phage enters, if you didn't cast it from your hand, you lose the game.\nWhenever Phage deals combat damage to a creature, destroy that creature. It can't be regenerated.\nWhenever Phage deals combat damage to a player, that player loses the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "wasCastFromHand"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-negated-cast-without-origin",
+      "request": {
+        "cardName": "Probe Usurper",
+        "typeLine": "Creature — Avatar",
+        "manaCost": "{2}{B}",
+        "oracleText": "When this creature enters, if you did not cast it, sacrifice it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "wasCast"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-malamet-battle-glyph-definite-subject",
+      "request": {
+        "cardName": "Malamet Battle Glyph",
+        "typeLine": "Sorcery",
+        "manaCost": "{G}",
+        "oracleText": "Choose target creature you control and target creature you don't control. If the creature you control entered this turn, put a +1/+1 counter on it. Then those creatures fight each other.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-definite-subject-possession",
+      "request": {
+        "cardName": "Probe Glyph",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Choose target creature you control and target creature you don't control. If the creature you don't control has flying, draw a card. Then those creatures fight each other.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-zealots-en-dal-universal-quantifier",
+      "request": {
+        "cardName": "Zealots en-Dal",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{3}{W}",
+        "oracleText": "At the beginning of your upkeep, if all nonland permanents you control are white, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "countPermanents"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-all-lands-on-the-battlefield-are-islands",
+      "request": {
+        "cardName": "Probe Tide",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "At the beginning of your upkeep, if all lands on the battlefield are Islands, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "countPermanents"
+          },
+          {
+            "pointer": "",
+            "contains": "Island"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-universal-card-predicate-over-permanents",
+      "request": {
+        "cardName": "Probe Shoal",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "At the beginning of your upkeep, if all lands on the battlefield are permanent cards, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-wretched-banquet-least-or-tied",
+      "request": {
+        "cardName": "Wretched Banquet",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Destroy target creature if it has the least power or is tied for least power among creatures on the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "powerOf"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-strength-testing-hammer-greatest-or-tied",
+      "request": {
+        "cardName": "Strength-Testing Hammer",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{1}",
+        "oracleText": "Whenever equipped creature attacks, roll a six-sided die. That creature gets +X/+0 until end of turn, where X is the result. Then if it has the greatest power or is tied for greatest power among creatures on the battlefield, draw a card.\nEquip {3}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "powerOf"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-strict-superlative-refused",
+      "request": {
+        "cardName": "Probe Banquet",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Destroy target creature if it has the least power among creatures on the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.superlative.tie"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-definite-subject-superlative",
+      "request": {
+        "cardName": "Probe Contest",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Choose target creature you control and target creature you don't control. If the creature you don't control has the greatest power or is tied for greatest power among creatures on the battlefield, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "powerOf"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-matter-reshaper-typed-card-antecedent",
+      "request": {
+        "cardName": "Matter Reshaper",
+        "typeLine": "Creature — Eldrazi",
+        "manaCost": "{2}{C}",
+        "oracleText": "({C} represents colorless mana.)\nWhen this creature dies, reveal the top card of your library. You may put that card onto the battlefield if it's a permanent card with mana value 3 or less. Otherwise, put that card into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "sequence.conditional.otherwise"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-dies-reveal-typed-card-antecedent",
+      "request": {
+        "cardName": "Probe Reshaper",
+        "typeLine": "Creature — Eldrazi",
+        "manaCost": "{2}{C}",
+        "oracleText": "When this creature dies, reveal the top card of your library. If it's a land card, put it onto the battlefield tapped. Otherwise, put it into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-permanent-card-over-battlefield-permanent",
+      "request": {
+        "cardName": "Probe Ruin",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy target creature. If it's a permanent card, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.last-known-information"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-pronoun-without-antecedent",
+      "request": {
+        "cardName": "Probe Vigil",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "You gain 2 life. If it has flying, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ayaras-oathsworn-exactly-n-counters",
+      "request": {
+        "cardName": "Ayara's Oathsworn",
+        "typeLine": "Creature — Human Knight",
+        "manaCost": "{1}{B}",
+        "oracleText": "Menace\nWhenever this creature deals combat damage to a player, if it has fewer than four +1/+1 counters on it, put a +1/+1 counter on it. Then if it has exactly four +1/+1 counters on it, search your library for a card, put it into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-may-body-reads-the-enclosing-revealed-card",
+      "request": {
+        "cardName": "Probe Reshaper Body",
+        "typeLine": "Creature — Eldrazi",
+        "manaCost": "{2}{C}",
+        "oracleText": "When this creature dies, reveal the top card of your library. You may put that card onto the battlefield if it's a permanent card with mana value 3 or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "manaValue"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-definite-subject-possession-with-a-third-target",
+      "request": {
+        "cardName": "Probe Glyph",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Choose target creature you control and target creature you don't control. If the creature you don't control has flying, put a +1/+1 counter on target creature you control. Then those creatures fight each other.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.reciprocal-pair.antecedent"
+          }
+        ]
+      }
+    }
+  ]
+}

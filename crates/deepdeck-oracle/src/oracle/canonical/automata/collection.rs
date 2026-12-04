@@ -83,6 +83,59 @@ pub(in crate::oracle::canonical) fn try_recognize_beneath_top_position(
     )))
 }
 
+/// `POSITION or POSITION` within one library (`second from the top or on the
+/// bottom`): the instruction's performer picks one written position while it
+/// resolves (CR 608.2d). Each alternative is an ordinary library position.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct LibraryPositionChoice {
+    pub first: LibraryPosition,
+    pub second: LibraryPosition,
+}
+
+impl LibraryPositionChoice {
+    /// The engine's offered positions, in written order.
+    pub(in crate::oracle::canonical) fn alternatives(self) -> [LibraryPosition; 2] {
+        [self.first, self.second]
+    }
+}
+
+/// `or on the bottom` | `or on top` after a written library position, with
+/// the library elided (it is the one the first position named). `None`
+/// consumes nothing: only `or on` commits. The alternative must be a
+/// different single position; a choice inside a choice is refused.
+pub(in crate::oracle::canonical) fn try_recognize_library_position_alternative(
+    cursor: &mut OracleTokenCursor<'_>,
+    first: LibraryPosition,
+) -> MachineResult<Option<LibraryPositionChoice>> {
+    let word = |cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if !(word(cursor, 0, "or") && word(cursor, 1, "on")) {
+        return Ok(None);
+    }
+    cursor.enter("zone.library-position.alternative");
+    cursor.require(
+        first != LibraryPosition::ControllerChoiceTopOrBottom,
+        "a single written position before `or`",
+    )?;
+    cursor.consume_phrase(&["or", "on"])?;
+    let second = if word(cursor, 0, "top") {
+        cursor.consume("top")?;
+        LibraryPosition::Top
+    } else {
+        cursor.enter("zone.library-position.alternative.bottom");
+        cursor.consume_phrase(&["the", "bottom"])?;
+        LibraryPosition::Bottom
+    };
+    cursor.require(
+        second != first,
+        "an alternative library position different from the first",
+    )?;
+    Ok(Some(LibraryPositionChoice { first, second }))
+}
+
 /// Recognizes a strictly positive card count while preserving `X` as a typed
 /// numeric atom for the lowering layer.
 pub(in crate::oracle::canonical) fn recognize_positive_card_count(

@@ -640,7 +640,7 @@
       }
     },
     {
-      "id": "near-miss-second-from-the-top",
+      "id": "sibling-second-from-the-top-or-bottom-owner-choice",
       "request": {
         "cardName": "Temporal Cleansing",
         "typeLine": "Sorcery",
@@ -650,12 +650,70 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "not",
+                        "operand": {
+                          "kind": "cardTypeContains",
+                          "value": "Land"
+                        }
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "putPermanentOnOwnerLibrary",
+                  "performer": {
+                    "kind": "ownerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  },
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  },
+                  "position": "controllerChoice",
+                  "positionChoices": [
+                    {
+                      "cardsAbove": {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      "position": "top"
+                    },
+                    {
+                      "position": "bottom"
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
           }
         ]
       }

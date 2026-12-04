@@ -574,8 +574,9 @@ pub(in crate::oracle::canonical) enum CastFact {
         amount: ManaSpentAmount,
         negated: bool,
     },
-    /// The source was cast; from `zone` when present. `negated` reads
-    /// `anywhere other than ZONE`.
+    /// The source was cast; from `zone` when present. `negated` is the
+    /// negated record: `anywhere other than ZONE`, `wasn't cast`, `you
+    /// didn't cast it [from ZONE]` (CR 601.2a).
     Cast {
         zone: Option<SourceCastZone>,
         negated: bool,
@@ -1145,10 +1146,10 @@ pub(in crate::oracle::canonical) fn recognize_action_result_condition_atom(
     let (operator, value) = threshold_comparison(threshold);
     Ok(ConditionAtom::Compare(ConditionComparison {
         subject: ConditionPlayerSubject::Controller,
-        left: ConditionNumber::ActionResultObjects(super::ActionResultReferenceNode {
-            predicate: query.predicate,
+        left: ConditionNumber::ActionResultObjects(super::ActionResultReferenceNode::new(
+            query.predicate,
             verb,
-        }),
+        )),
         operator,
         right: ConditionNumber::Integer(value),
     }))

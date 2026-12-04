@@ -929,6 +929,10 @@ type PermissionChild = fn(
 pub(in crate::oracle::canonical) enum StaticPermissionKind {
     /// `cast SOURCE ...`: the card's own casting permission.
     SelfCast,
+    /// `SOURCE has flash as long as|if CONDITION`: the card's own flash
+    /// (CR 702.8a), the same timing permission as `you may cast SOURCE as
+    /// though it had flash CONDITION`. Its envelope has no `you may`.
+    SelfFlash,
     /// `exert SOURCE as it attacks`.
     Exert,
     /// `have SOURCE assign ... as though it weren't blocked`.
@@ -950,6 +954,7 @@ impl StaticPermissionKind {
     fn child(self) -> PermissionChild {
         match self {
             Self::SelfCast => recognize_self_cast_permission,
+            Self::SelfFlash => recognize_self_flash_statement,
             Self::Exert => recognize_exert_permission,
             Self::UnblockedDamage => recognize_unblocked_damage_permission,
             Self::MayNotUntap => recognize_may_not_untap_permission,
@@ -970,6 +975,9 @@ pub(in crate::oracle::canonical) fn static_permission_kind(
     name_links: &[ResolvedNameLink],
     name_failure: Option<&NameResolutionFailure>,
 ) -> Option<StaticPermissionKind> {
+    if self_flash_statement_starts(cursor, name_links, name_failure) {
+        return Some(StaticPermissionKind::SelfFlash);
+    }
     if !(peek_is(cursor, 0, "you") && peek_is(cursor, 1, "may")) {
         return None;
     }
@@ -1103,8 +1111,11 @@ pub(in crate::oracle::canonical) fn try_recognize_static_player_permission(
     };
     let mut trial = cursor.clone();
     let parsed = (|| -> MachineResult<PlayerPermissionNode> {
-        trial.enter("permission.actor");
-        trial.consume_phrase(&["you", "may"])?;
+        // `SOURCE has flash ...` states the card's own keyword: no actor.
+        if kind != StaticPermissionKind::SelfFlash {
+            trial.enter("permission.actor");
+            trial.consume_phrase(&["you", "may"])?;
+        }
         let node = child(&mut trial, &inputs)?;
         trial.enter("permission.complete-envelope");
         // The exert child reads its own sentence and reflexive program.
@@ -1369,6 +1380,52 @@ fn recognize_self_cast_permission(
         as_though_flash,
         timing_cost,
         condition,
+    }))
+}
+
+/// `SOURCE has flash as long as|if ...` at the cursor: the source operand
+/// reads, then `has flash` and a condition introducer follow. Lexical
+/// lookahead after the shared source reference; it commits nothing.
+fn self_flash_statement_starts(
+    cursor: &OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+) -> bool {
+    if !source_reference_starts_at(cursor.position(), cursor.peek(), name_links, name_failure) {
+        return false;
+    }
+    let mut probe = cursor.clone();
+    recognize_source_reference(&mut probe, name_links, name_failure).is_ok()
+        && word_is(&probe, 0, "has")
+        && word_is(&probe, 1, "flash")
+        && (word_is(&probe, 2, "if") || (word_is(&probe, 2, "as") && word_is(&probe, 3, "long")))
+}
+
+/// `SOURCE has flash as long as|if CONDITION` (CR 702.8a, 611.3a): while
+/// the condition holds the card may be cast any time its controller could
+/// cast an instant. It is the card's own timing permission, read and lowered
+/// exactly as `you may cast SOURCE as though it had flash CONDITION`; the
+/// condition is the shared static condition and is required (an
+/// unconditional `has flash` is the printed keyword, not this statement).
+fn recognize_self_flash_statement(
+    cursor: &mut OracleTokenCursor<'_>,
+    inputs: &SourcePermissionInputs<'_>,
+) -> MachineResult<PlayerPermissionNode> {
+    cursor.enter("permission.self-flash.source");
+    recognize_source_reference(cursor, inputs.name_links, inputs.name_failure)?;
+    cursor.enter("permission.self-flash.keyword");
+    consume_words(cursor, &["has", "flash"])?;
+    cursor.enter("permission.self-flash.condition");
+    let condition = recognize_permission_condition(cursor, inputs)?;
+    let condition = cursor.require_value(
+        condition,
+        "`as long as CONDITION` or `if CONDITION` gating the card's own flash",
+    )?;
+    Ok(PlayerPermissionNode::CastSelf(SelfCastPermissionNode {
+        origin: None,
+        as_though_flash: true,
+        timing_cost: None,
+        condition: Some(condition),
     }))
 }
 

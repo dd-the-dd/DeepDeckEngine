@@ -441,7 +441,11 @@ impl TriggerZone {
         match self {
             Self::Battlefield | Self::Stack => true,
             Self::Graveyard => card_zone_observes(event),
-            Self::Hand | Self::Exile => false,
+            // Exiled cards publish only step beginnings to their own
+            // triggered abilities (`enqueue_step_triggers`, CR 113.6k);
+            // any other event has no exile observer.
+            Self::Exile => step_observed(event),
+            Self::Hand => false,
             Self::Command => command_zone_observes(event),
             // The command zone publishes only step beginnings to such a
             // source (`enqueue_step_triggers`); any other event would be

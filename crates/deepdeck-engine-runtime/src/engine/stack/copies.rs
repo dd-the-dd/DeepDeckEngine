@@ -16,6 +16,9 @@ impl GameEngine {
             .iter()
             .find(|object| object.id == original_stack_id)
             .cloned()?;
+        if super::stack_object_cant_be_copied(&original) {
+            return None;
+        }
         Some(self.copy_stack_object_value(&original, original_stack_id))
     }
 

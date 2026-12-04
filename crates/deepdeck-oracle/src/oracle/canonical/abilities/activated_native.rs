@@ -471,6 +471,7 @@ pub(in crate::oracle::canonical) fn lower_local_activation_cost(
         }),
         LocalActivationCostNode::PayLife(payment) => {
             lower_resource_life_payment(payment, ResourcePaymentPayer::ActivationController)
+                .expect("`activation_cost_from_payment` admits only a payable life amount")
         }
         LocalActivationCostNode::PayPlayerCounters(payment) => {
             lower_resource_player_counter_payment(
@@ -492,6 +493,7 @@ pub(in crate::oracle::canonical) fn lower_local_activation_cost(
             "zone": match exile.source_zone {
                 ExileSelfSourceZone::Graveyard => "graveyard",
                 ExileSelfSourceZone::Battlefield => "battlefield",
+                ExileSelfSourceZone::Hand => "hand",
             },
         }),
         LocalActivationCostNode::TapObjects(_)

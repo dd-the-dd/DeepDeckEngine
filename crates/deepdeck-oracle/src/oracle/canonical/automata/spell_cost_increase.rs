@@ -6,6 +6,35 @@ use super::{
 };
 use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 
+/// The direction of a cost adjustment (CR 601.2f, 602.2b): an increase adds
+/// its mana to the total cost, a reduction takes generic mana from it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum CostAdjustmentDirection {
+    More,
+    Less,
+}
+
+/// The shared cost-adjustment delta `COST more|less` of every cost-adjusting
+/// parent (`costs {2} more to cast`, `costs {1} less to activate`). The
+/// parent owns its subject, the adjusted action (`to cast`, `to activate`)
+/// and its own diagnostic state; this child reads the mana atom and the
+/// direction only.
+pub(in crate::oracle::canonical) fn recognize_cost_delta(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<(ManaCostNode, CostAdjustmentDirection)> {
+    let cost = recognize_mana_cost(cursor)?;
+    let direction = match cursor.peek().map(str::to_ascii_lowercase).as_deref() {
+        Some("more") => CostAdjustmentDirection::More,
+        Some("less") => CostAdjustmentDirection::Less,
+        _ => return Err(cursor.fail("`more` or `less`")),
+    };
+    cursor.consume(match direction {
+        CostAdjustmentDirection::More => "more",
+        CostAdjustmentDirection::Less => "less",
+    })?;
+    Ok((cost, direction))
+}
+
 /// What one copy of an own-spell increase is paid for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum OwnSpellIncreaseUnit {

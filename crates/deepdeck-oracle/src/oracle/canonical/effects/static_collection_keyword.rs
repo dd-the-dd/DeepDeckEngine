@@ -95,17 +95,21 @@ pub(in crate::oracle::canonical) fn try_parse_promoted_static_collection_keyword
         .keywords
         .into_iter()
         .map(|keyword| match keyword {
-            KeywordAtomNode::Parameterless(keyword) => json!({
+            KeywordAtomNode::Parameterless(keyword) => Ok(json!({
                 "kind":"grantKeyword","objects":objects.clone(),"keyword":keyword.canonical_name(),
-            }),
-            KeywordAtomNode::Ward { cost } => json!({
+            })),
+            KeywordAtomNode::Ward { cost } => Ok(json!({
                 "kind":"grantWard","objects":objects.clone(),
-                "cost":lower_resource_payment(&cost, ResourcePaymentPayer::WardTargetingPlayer),
-            }),
-            KeywordAtomNode::Protection { qualities } => json!({
+                "cost":lower_payable_resource_payment(
+                    &cursor,
+                    &cost,
+                    ResourcePaymentPayer::WardTargetingPlayer,
+                )?,
+            })),
+            KeywordAtomNode::Protection { qualities } => Ok(json!({
                 "kind":"grantProtection","objects":objects.clone(),
                 "from":lower_protection_qualities(&qualities),
-            }),
+            })),
             KeywordAtomNode::Quoted(_) => {
                 unreachable!("this parent never enables quoted keyword atoms")
             }
@@ -113,7 +117,11 @@ pub(in crate::oracle::canonical) fn try_parse_promoted_static_collection_keyword
                 unreachable!("mana-cost keyword grants are rejected before lowering")
             }
         })
-        .collect::<Vec<_>>();
+        .collect::<MachineResult<Vec<_>>>();
+    let modifiers = match modifiers {
+        Ok(modifiers) => modifiers,
+        Err(failure) => return StaticCollectionKeywordParseAttempt::Failed(failure),
+    };
     let trace = cursor
         .transitions()
         .iter()

@@ -612,7 +612,8 @@ fn lower_delayed_trigger(
         EffectCreatedRuleNode::Trigger(trigger) => match &trigger.event {
             DelayedTriggerEventNode::BoundObjectDeparture { .. } => EventScope::Departure,
             DelayedTriggerEventNode::NextSpellCast { .. } => EventScope::SpellCast,
-            DelayedTriggerEventNode::Event { .. } => EventScope::Occurrence,
+            DelayedTriggerEventNode::Event { .. }
+            | DelayedTriggerEventNode::FollowedObjectEvent { .. } => EventScope::Occurrence,
         },
         EffectCreatedRuleNode::Step(_)
         | EffectCreatedRuleNode::Replacement(_)
@@ -697,6 +698,21 @@ fn lower_delayed_trigger(
     } else {
         BTreeSet::new()
     };
+    // A relation anchored on a declared target (`for each creature blocking
+    // it`) names its slot symbolically until the program resolves it. The
+    // created rule reads that object when it fires, so it must capture it
+    // like any other read (CR 603.7c): the range's anchors are resolved
+    // against the declarations before the capture.
+    super::resolve_relation_target_anchors(cursor, delayed, target_bindings)
+        .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
+    if let Some(condition) = intervening.as_mut() {
+        super::resolve_relation_target_anchors(
+            cursor,
+            std::slice::from_mut(condition),
+            target_bindings,
+        )
+        .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
+    }
     cursor.enter("lower.delayed.object-references");
     let mut captures = Captures::new(frame.first_effect);
     delayed.iter_mut().for_each(|effect| {
@@ -784,18 +800,41 @@ fn lower_delayed_trigger(
                 captured.is_empty(),
                 "delayed trigger actions reading no result an earlier action bound",
             )?;
-            if let DelayedTriggerEventNode::Event { event, condition } = &trigger.event {
-                return lower_created_event_trigger(
-                    cursor,
-                    trigger,
+            match &trigger.event {
+                DelayedTriggerEventNode::Event { event, condition } => {
+                    return lower_created_event_trigger(
+                        cursor,
+                        trigger,
+                        event,
+                        condition.as_ref(),
+                        None,
+                        delayed,
+                        own_declarations,
+                        &mut captures,
+                    );
+                }
+                // The created trigger observes the followed object, captured
+                // with its identity like any other captured object (CR
+                // 603.7c, 400.7).
+                DelayedTriggerEventNode::FollowedObjectEvent {
+                    object,
                     event,
-                    condition.as_ref(),
-                    delayed,
-                    own_declarations,
-                    &captures,
-                );
+                    condition,
+                } => {
+                    let followed = followed_object(cursor, *object, target_bindings)?;
+                    return lower_created_event_trigger(
+                        cursor,
+                        trigger,
+                        event,
+                        condition.as_ref(),
+                        Some(followed),
+                        delayed,
+                        own_declarations,
+                        &mut captures,
+                    );
+                }
+                _ => {}
             }
-            require_this_turn(cursor, trigger.lifetime)?;
             match &trigger.event {
                 DelayedTriggerEventNode::BoundObjectDeparture { departure, .. } => {
                     let mut install = json!({
@@ -804,9 +843,25 @@ fn lower_delayed_trigger(
                         "trackedObject": followed
                             .clone()
                             .expect("a departure trigger follows its object"),
-                        "duration": {"kind": "untilEndOfCurrentTurn"},
                         "effects": delayed.clone(),
                     });
+                    // Without a stated duration the trigger waits for the
+                    // object's one departure (CR 603.7c); the runtime keeps
+                    // it while the object is the same object.
+                    cursor.enter("lower.created-rule.lifetime");
+                    match trigger.lifetime {
+                        CreatedRuleLifetime::ThisTurn => {
+                            install["duration"] = json!({"kind": "untilEndOfCurrentTurn"})
+                        }
+                        CreatedRuleLifetime::Unstated => {}
+                        _ => {
+                            return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                                cursor.fail(
+                                    "a departure trigger lasting this turn or without a stated duration",
+                                ),
+                            ));
+                        }
+                    }
                     match departure {
                         ObjectDeparture::Dies => install["destinations"] = json!(["graveyard"]),
                         ObjectDeparture::LeavesBattlefield => {
@@ -816,6 +871,7 @@ fn lower_delayed_trigger(
                     install
                 }
                 DelayedTriggerEventNode::NextSpellCast { predicate } => {
+                    require_this_turn(cursor, trigger.lifetime)?;
                     cursor.enter("lower.delayed-trigger.spell-cast.captures");
                     cursor.require(
                         captures.references.is_empty(),
@@ -829,7 +885,8 @@ fn lower_delayed_trigger(
                         "effects": delayed.clone(),
                     })
                 }
-                DelayedTriggerEventNode::Event { .. } => {
+                DelayedTriggerEventNode::Event { .. }
+                | DelayedTriggerEventNode::FollowedObjectEvent { .. } => {
                     unreachable!("an occurrence trigger is lowered by its own function")
                 }
             }
@@ -861,25 +918,51 @@ fn require_this_turn(
 /// ability whose event is the shared event pattern of a printed trigger,
 /// lowered by the same event lowering. `when` is consumed by its first
 /// occurrence (CR 603.7c); `whenever` lasts for its lifetime.
+///
+/// A trigger over a followed object reads its event with the source in the
+/// subject role; `followedObject` names the capture the runtime observes in
+/// that role instead, and the trigger ends when that object stops being the
+/// same object (CR 400.7).
+#[allow(clippy::too_many_arguments)]
 fn lower_created_event_trigger(
     cursor: &mut OracleTokenCursor<'_>,
     trigger: &EmbeddedDelayedTriggerNode,
     event: &GenericTriggerEventNode,
     condition: Option<&EventTimeConditionNode>,
+    followed: Option<Value>,
     delayed: &[Value],
     own_declarations: &[Value],
-    captures: &Captures,
+    captures: &mut Captures,
 ) -> Result<Value, EffectSequenceLoweringFailure> {
     cursor.enter("lower.created-trigger.event");
     let lowered_event = lower_generic_trigger_event(cursor, event)?;
+    cursor.enter("lower.created-rule.lifetime");
     let duration = match trigger.lifetime {
         CreatedRuleLifetime::ThisTurn => json!({"kind": "untilEndOfCurrentTurn"}),
         CreatedRuleLifetime::UntilYourNextTurn => {
             json!({"kind": "untilNextTurn", "player": controller()})
         }
+        CreatedRuleLifetime::UntilYourNextUpkeep => {
+            json!({"kind": "untilNextUpkeep", "player": controller()})
+        }
         // The runtime decides whether a created trigger may last that long.
         CreatedRuleLifetime::RestOfGame => json!({"kind": "restOfGame"}),
+        // No stated duration (CR 603.7c): a trigger over a followed object
+        // lasts while that object is the same object; any other `when`
+        // trigger lasts until it triggers once.
+        CreatedRuleLifetime::Unstated if followed.is_some() => {
+            json!({"kind": "whileFollowedObject"})
+        }
+        CreatedRuleLifetime::Unstated if !trigger.repeats => json!({"kind": "untilTriggered"}),
+        CreatedRuleLifetime::Unstated => {
+            return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                cursor.fail(
+                    "a stated duration for a repeating created trigger that follows no object",
+                ),
+            ));
+        }
     };
+    let followed_binding = followed.map(|followed| captures.binding_for(followed));
     let mut install = json!({
         "kind": "installCreatedTrigger",
         "controller": controller(),
@@ -894,6 +977,9 @@ fn lower_created_event_trigger(
     if !own_declarations.is_empty() {
         install["declaration"] =
             json!({"kind": "castingDeclaration", "decisions": own_declarations});
+    }
+    if let Some(binding) = followed_binding {
+        install["followedObject"] = json!(binding);
     }
     if !captures.references.is_empty() {
         install["captureReferences"] = captures.lowered();

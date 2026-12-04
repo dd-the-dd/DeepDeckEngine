@@ -20,10 +20,27 @@ impl GameEngine {
         let minimum = integer_value(&decision["minimum"])
             .or_else(|| self.numeric_expression(&decision["minimum"], controller_id))
             .ok_or(Failure::GrammarRejected)?;
-        let explicit_maximum = decision.get("maximum").and_then(|maximum| {
-            integer_value(maximum).or_else(|| self.numeric_expression(maximum, controller_id))
-        });
+        // A written maximum that cannot be evaluated as X is announced is
+        // refused, never read as no maximum (CR 107.3, 601.2b).
+        let explicit_maximum = decision
+            .get("maximum")
+            .filter(|maximum| !maximum.is_null())
+            .map(|maximum| {
+                integer_value(maximum)
+                    .or_else(|| self.numeric_expression(maximum, controller_id))
+                    .ok_or(Failure::GrammarRejected)
+            })
+            .transpose()?;
         let maximum = match explicit_maximum {
+            // `X can't be greater than N` (CR 107.3) bounds the announced
+            // X; when X is paid as {X} of the mana cost (CR 601.2f), the
+            // mana available still bounds what can be paid. An X the mana
+            // cost does not pay keeps its explicit maximum alone.
+            Some(maximum) if id == "xValue" && card.mana_cost.contains("{X}") => {
+                let budget =
+                    resolve_budget(controller_id, Some(card)).map_err(Failure::Dependency)?;
+                maximum.min(budget as i32)
+            }
             Some(maximum) => maximum,
             None if id == "xValue" || id == casting_cost::ADDITIONAL_COST_REPETITIONS_DECISION => {
                 resolve_budget(controller_id, Some(card)).map_err(Failure::Dependency)? as i32

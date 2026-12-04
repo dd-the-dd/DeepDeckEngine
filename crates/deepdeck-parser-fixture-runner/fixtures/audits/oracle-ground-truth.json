@@ -593,24 +593,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "keywordAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "keyword-template",
-            "state": "numeric.atom.complete",
-            "found": ","
+            "ruleAssertions": [
+              { "pointer": "/kind", "equals": "keywordExpansion" },
+              { "pointer": "/keyword", "equals": "firebending" },
+              { "pointer": "/parameters/N", "equals": "X" },
+              { "pointer": "/parameters/whereX", "contains": "where X is " },
+              { "pointer": "/rules/0/kind", "equals": "triggeredAbility" },
+              { "pointer": "/rules/0", "contains": "addMana" }
+            ]
           }
         ]
       }
@@ -2697,24 +2695,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "keywordAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "keyword-template",
-            "state": "numeric.atom.complete",
-            "found": ","
+            "ruleAssertions": [
+              { "pointer": "/kind", "equals": "keywordExpansion" },
+              { "pointer": "/keyword", "equals": "firebending" },
+              { "pointer": "/parameters/N", "equals": "X" },
+              { "pointer": "/parameters/whereX", "contains": "where X is " },
+              { "pointer": "/rules/0/kind", "equals": "triggeredAbility" },
+              { "pointer": "/rules/0", "contains": "addMana" }
+            ]
           }
         ]
       }
@@ -6953,24 +6949,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "keywordAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "keyword-template",
-            "state": "numeric.atom.complete",
-            "found": ","
+            "ruleAssertions": [
+              { "pointer": "/kind", "equals": "keywordExpansion" },
+              { "pointer": "/keyword", "equals": "firebending" },
+              { "pointer": "/parameters/N", "equals": "X" },
+              { "pointer": "/parameters/whereX", "contains": "where X is " },
+              { "pointer": "/rules/0/kind", "equals": "triggeredAbility" },
+              { "pointer": "/rules/0", "contains": "addMana" }
+            ]
           }
         ]
       }
@@ -6986,24 +6980,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "keywordAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "keyword-template",
-            "state": "numeric.atom.complete",
-            "found": ","
+            "ruleAssertions": [
+              { "pointer": "/kind", "equals": "keywordExpansion" },
+              { "pointer": "/keyword", "equals": "firebending" },
+              { "pointer": "/parameters/N", "equals": "X" },
+              { "pointer": "/parameters/whereX", "contains": "where X is " },
+              { "pointer": "/rules/0/kind", "equals": "triggeredAbility" },
+              { "pointer": "/rules/0", "contains": "addMana" }
+            ]
           }
         ]
       }
@@ -8204,7 +8196,7 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "effect.sacrifice.quantity.determiner",
+            "state": "effect.sacrifice.bound-object",
             "found": "it"
           }
         ]
@@ -21242,24 +21234,92 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "effect.start",
-            "found": "X"
+            "status": "canonical",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "id": "xValue",
+                    "kind": "chooseNumber",
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "bind": "performer0",
+                  "effects": [
+                    {
+                      "bind": "revealedCards",
+                      "count": {
+                        "decisionId": "xValue",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "revealFromTopUntilCount",
+                      "performer": {
+                        "id": "performer0",
+                        "kind": "boundValue"
+                      },
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Land"
+                      },
+                      "zone": {
+                        "kind": "library",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "cards": {
+                        "binding": "revealedCards",
+                        "kind": "boundObjects"
+                      },
+                      "kind": "moveCards",
+                      "performer": {
+                        "id": "performer0",
+                        "kind": "boundValue"
+                      },
+                      "to": {
+                        "kind": "graveyard",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "kind": "forEachPlayer",
+                  "players": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
           }
         ]
       }

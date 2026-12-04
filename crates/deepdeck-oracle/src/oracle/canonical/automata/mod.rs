@@ -749,6 +749,18 @@ pub(in crate::oracle::canonical) struct EffectRecognitionContext {
     /// writes. Set only by those parents; the sequence starts with it as its
     /// `that player` antecedent and never declares it.
     pub inherited_player_target: Option<PlayerBinding>,
+    /// The counter set the open `If` branch's condition restates (`If it has
+    /// seven or more quest counters on it, remove those counters`). Set only
+    /// by the sequence, from `put_counters::restated_counter_set`; a counter-set
+    /// anaphor without it fails explicitly.
+    pub restated_counter_set: Option<RestatedCounterSet>,
+    /// The enclosing program's card focus (the one card an earlier action
+    /// observed or moved) is available to a nested sentence body (`reveal
+    /// the top card of your library. You may put that card onto the
+    /// battlefield if it's a permanent card`). Set only by the sequence for
+    /// the actions it recognizes; a body reads it only before its own first
+    /// action, which may replace it.
+    pub outer_card_focus: bool,
 }
 
 /// Surface agreement of an action verb with its explicit grammatical subject.
@@ -1973,9 +1985,29 @@ pub(in crate::oracle::canonical) struct TargetPlayerLifeEffectNode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct TapSelfCostNode;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct PayLifeCostNode {
-    pub amount: i64,
+    /// The life paid (CR 119.4): a fixed amount, or an amount read by the
+    /// shared numeric expression reader (`half your life, rounded up`, CR
+    /// 107.1a) and evaluated as the cost is paid.
+    pub amount: NumericExpression,
+}
+
+impl PayLifeCostNode {
+    pub(super) fn fixed(amount: i64) -> Self {
+        Self {
+            amount: NumericExpression::from(amount),
+        }
+    }
+
+    /// The fixed amount, for a parent whose cost route pays only a fixed
+    /// amount of life; `None` for an evaluated amount.
+    pub(in crate::oracle::canonical) fn fixed_amount(&self) -> Option<i64> {
+        match self.amount {
+            NumericExpression::Atom(NumericAtom::Integer(amount)) => Some(amount),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1992,7 +2024,7 @@ pub(super) struct ExileQualifiedCardFromHandCostNode {
     pub color: CardColor,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum CompoundCostNode {
     PayLife(PayLifeCostNode),
     ExileQualifiedCardFromHand(ExileQualifiedCardFromHandCostNode),
@@ -2157,6 +2189,11 @@ pub(super) struct ZoneChangeEffectNode {
     pub regeneration: ZoneChangeRegenerationPolicy,
     /// `until EVENT` (CR 610.3), attached by the enclosing sequence.
     pub until: Option<ZoneChangeUntilNode>,
+    /// `target creature and all Auras attached to it`: a universal
+    /// collection related to the one declared target, moved together with
+    /// it by the same instruction (CR 608.2c). Read only by a return to its
+    /// owners' hands (`effects.rs`); its anaphor names this action's slot.
+    pub related: Option<PermanentSelectionOperandNode>,
 }
 
 /// The event ending a one-shot `until` zone change (CR 610.3). Its second
@@ -2594,8 +2631,9 @@ pub(super) enum ControllerKeywordAction {
     Learn,
     Manifest,
     ManifestDread,
-    /// `flip N coin(s)` (CR 705); the count is the quantity.
-    FlipCoins,
+    /// `flip N coin(s)` (CR 705); the count is the quantity, flipped once
+    /// or repeated until the stop rule holds (`repetition.rs`).
+    FlipCoins(RepetitionStop),
     /// `roll N dK` (CR 706); the count is the quantity.
     RollDice(DieSides),
     /// `clash with an opponent` (CR 701.30).
@@ -2608,6 +2646,9 @@ pub(super) enum ControllerKeywordAction {
     Incubate,
     /// `fateseal N` (CR 701.29a): scry over an opponent's library.
     Fateseal,
+    /// `blight N` (CR 701.65a): N -1/-1 counters on one creature the
+    /// acting player controls.
+    Blight,
     /// `cloak` over the shared library-top operand (CR 701.58a): manifest
     /// with ward {2}; the count is the quantity.
     Cloak,
@@ -2637,7 +2678,7 @@ impl ControllerKeywordAction {
     pub(super) fn takes_quantity(self) -> bool {
         matches!(
             self,
-            Self::Bolster | Self::Discover | Self::Incubate | Self::Fateseal
+            Self::Bolster | Self::Discover | Self::Incubate | Self::Fateseal | Self::Blight
         )
     }
 }

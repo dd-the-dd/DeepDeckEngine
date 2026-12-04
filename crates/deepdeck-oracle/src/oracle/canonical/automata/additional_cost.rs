@@ -26,8 +26,8 @@ use crate::oracle::syntax::recognize_oracle_entities;
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     CollectionSelectionMethod, CounterHolderNode, ManaCostNode, NumericAtom, ObjectControllerScope,
-    ObjectKind, ObjectPredicate, ObjectQueryNode, PayLifeCostNode, PaymentActionNode,
-    PaymentObjectFilter, PaymentObjectsNode, PaymentOriginZone, ResourcePaymentNode, number_word,
+    ObjectKind, ObjectPredicate, ObjectQueryNode, PaymentActionNode, PaymentObjectFilter,
+    PaymentObjectsNode, PaymentOriginZone, ResourcePaymentNode, number_word,
     object_predicate_uses_x, recognize_mandatory_additional_cost_header, recognize_numeric_atom,
     recognize_payment_action,
 };
@@ -39,7 +39,8 @@ pub(in crate::oracle::canonical) enum AdditionalCostActionNode {
     /// `pay {2}{B}`.
     PayMana(ManaCostNode),
     /// `pay N life`.
-    PayLife(PayLifeCostNode),
+    /// A fixed amount of life (CR 119.4).
+    PayLife(i64),
     /// `sacrifice N QUERY` (permanents the caster controls, CR 701.17a).
     Sacrifice { count: i64, object: ObjectQueryNode },
     /// `discard N CARDS` (cards in the caster's hand).
@@ -396,7 +397,13 @@ fn project_payment_action(
             Ok(AdditionalCostActionNode::PayMana(mana))
         }
         PaymentActionNode::Pay(ResourcePaymentNode::Life(life)) => {
-            Ok(AdditionalCostActionNode::PayLife(life))
+            cursor.enter("additional-cost.action.pay-life");
+            let amount = life.fixed_amount().ok_or_else(|| {
+                cursor.fail(
+                    "a fixed life additional cost (an evaluated life amount has no casting route here)",
+                )
+            })?;
+            Ok(AdditionalCostActionNode::PayLife(amount))
         }
         PaymentActionNode::Sacrifice(objects) => {
             let (count, filter) = chosen_objects(cursor, objects)?;
