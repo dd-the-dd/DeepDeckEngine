@@ -5,6 +5,8 @@
 //! CreatedRule := DelayedStepTiming                       -- `delayed_step_timing.rs`
 //!              | [PreposedLifetime ","] ("when" | "whenever") DelayedEvent [Lifetime] ","
 //!              | ("when" | "whenever") FollowedObject ObjectEvent [Lifetime] ","
+//!              | [PreposedLifetime ","] ("when" | "whenever") "you lose control of"
+//!                  ("the" Noun | BoundObject) [Lifetime] ","  -- control loss
 //!              | "if" BoundObject "would die" Lifetime "," -- replacement (614.1a)
 //!              | "if" BoundObject "would leave the battlefield" ","
 //!                                         -- replacement over the object (614.1a)
@@ -21,6 +23,9 @@
 //!                 `attacks`, `becomes blocked`, `becomes tapped`), read
 //!                 with the followed object in the subject role
 //! Lifetime     := "this" "turn"     -- unwritten: no stated duration (603.7c)
+//!                 -- an unwritten lifetime is admitted for `when` only: a
+//!                 -- followed object bounds it, otherwise it triggers once;
+//!                 -- `whenever` without a lifetime is refused (never ends)
 //! PreposedLifetime := "until" "end" "of" "turn" | "until" "your" "next" "turn"
 //!                   | "until" ["the" "beginning" "of"] "your" "next" "upkeep"
 //! ```
