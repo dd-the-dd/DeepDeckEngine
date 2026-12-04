@@ -622,3 +622,7 @@ impl GameEngine {
             .unwrap_or(false)
     }
 }
+
+#[cfg(test)]
+#[path = "condition_antecedents_this_way_runtime_tests.rs"]
+mod condition_antecedents_this_way_runtime_tests;

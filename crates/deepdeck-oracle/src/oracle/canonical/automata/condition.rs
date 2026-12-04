@@ -1061,6 +1061,18 @@ pub(in crate::oracle::canonical) fn restated_result_at(
     {
         return Some((RestatedResult::Action(verb), 3 + width));
     }
+    // `enters|entered this way` (CR 110.2): the intransitive restatement of
+    // a card move onto the battlefield.
+    if ["enters", "enter", "entered"]
+        .iter()
+        .any(|verb| word(offset, verb))
+        && this_way(offset + 1)
+    {
+        return Some((
+            RestatedResult::Action(super::ActionResultVerb::PutOntoBattlefield),
+            3,
+        ));
+    }
     (["dies", "die", "died"]
         .iter()
         .any(|verb| word(offset, verb))

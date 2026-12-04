@@ -896,6 +896,13 @@ fn lower_object_condition(
         ConditionObjectReference::DepartedTarget(_) => {
             unreachable!("a departed target was lowered above")
         }
+        // Each member of a distributive static subject: its static parent
+        // composes the predicate with the affected objects instead.
+        ConditionObjectReference::DistributedSubject => {
+            return Err(
+                "a per-object condition its distributive static parent composes with the affected objects",
+            );
+        }
         ConditionObjectReference::Permanent(reference) => (
             bound_permanent_reference_value(reference, bindings.permanent_targets)
                 .ok_or("the previously declared permanent target slot in this lexical scope")?,

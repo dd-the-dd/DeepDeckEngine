@@ -58,6 +58,13 @@ pub(in crate::oracle::canonical) enum ConditionObjectReference {
     /// paid (CR 608.2h); the producing cost is proven after card
     /// composition, a missing or ambiguous producer is a binding failure.
     CostPaid(CostPaidConditionObject),
+    /// The member a distributive static subject denotes, one at a time
+    /// (`Each land gets +2/+2 as long as it's a creature`, CR 611.3a): `it`
+    /// names each affected permanent in turn. Only the static parent that
+    /// read such a subject installs it; it composes the predicate with the
+    /// affected objects (`fold_distributed_conditions`), and every other
+    /// lowering refuses it explicitly.
+    DistributedSubject,
 }
 
 /// The cost-paid object a condition names by the participle of its cost
@@ -3808,13 +3815,57 @@ fn resolve_typed_object_anaphor(
         // spell or `any target`, an action result, the cast record).
         [] => {
             let environment = condition_binding_environment(cursor, program.effects);
-            resolve_condition_pronoun(&environment)
-                .map(ConditionObjectReference::from_antecedent)
+            match resolve_condition_pronoun(&environment) {
+                Ok(antecedent) => Ok(ObjectAnaphor::one(
+                    ConditionObjectReference::from_antecedent(antecedent),
+                )),
+                Err(expected) => event_subject_source(
+                    &environment,
+                    &installed_binding_environment(cursor),
+                    program.effects,
+                )
                 .map(ObjectAnaphor::one)
-                .map_err(|expected| cursor.fail(expected))
+                .ok_or_else(|| cursor.fail(expected)),
+            }
         }
         _ => Err(cursor.fail("exactly one proven antecedent for the pronoun, not several")),
     }
+}
+
+/// The source a trigger's event names as its subject (`Whenever this
+/// creature attacks`, `When you cycle this card`) is the frame antecedent of
+/// a condition pronoun once an earlier action closed the program's lexical
+/// object scope without publishing an object of its own (`Whenever Viv
+/// attacks, draw a card if her power is 4 or greater`, CR 603.2, 608.2c).
+/// Any declared or chosen object of the program (`tap target creature and
+/// target artifact` leaves two candidates), an object set, a card target,
+/// an action result, another event subject or a cast record keeps its own
+/// reading: `None`, and the caller's diagnostic stands.
+fn event_subject_source(
+    environment: &BindingEnvironment,
+    installed: &BindingEnvironment,
+    effects: &EffectRecognitionContext,
+) -> Option<ConditionObjectReference> {
+    let SourceAnaphorBinding::EventSubject(source) = effects.source_anaphor_binding else {
+        return None;
+    };
+    (installed.declared_objects.is_empty()
+        && installed.chosen_objects.is_empty()
+        && installed.objects.is_none()
+        && installed.card_target.is_none()
+        && installed.result_object.is_none()
+        && environment.declared_target.is_none()
+        && environment.result_object.is_none()
+        && environment.object.is_none()
+        && !environment.frame.event_spell
+        && environment
+            .frame
+            .event_object
+            .as_ref()
+            .is_none_or(|slot| !slot.subject))
+    .then_some(ConditionObjectReference::Permanent(
+        PermanentEffectReference::Source(source),
+    ))
 }
 
 /// The card a pronoun may name instead of its default antecedent when that
@@ -4188,9 +4239,9 @@ fn condition_object_domain(object: ConditionObjectReference) -> ObjectKind {
         {
             ObjectKind::Card
         }
-        ConditionObjectReference::Permanent(_) | ConditionObjectReference::DepartedTarget(_) => {
-            ObjectKind::Permanent
-        }
+        ConditionObjectReference::Permanent(_)
+        | ConditionObjectReference::DepartedTarget(_)
+        | ConditionObjectReference::DistributedSubject => ObjectKind::Permanent,
         ConditionObjectReference::CardTarget(_) | ConditionObjectReference::CardFocus => {
             ObjectKind::Card
         }
