@@ -128,17 +128,16 @@ fn opponent_count_comparison_is_one_atom_for_guards_sentences_and_activations() 
     assert_eq!(condition["operator"], ">");
     assert_eq!(condition["left"]["kind"], "countPermanents");
     assert_eq!(condition["right"]["kind"], "greatestOpponentPermanentCount");
-    // Least-count relations have no evaluator and stay explicit failures.
-    rejected(
-        "Probe",
-        "Sorcery",
+    // Least-count relations read the least opponent count
+    // (`opponentExtremum`, CR 102.2-102.3).
+    for text in [
         "If an opponent controls fewer lands than you, draw a card.",
-    );
-    rejected(
-        "Probe",
-        "Sorcery",
         "If you control more lands than an opponent, draw a card.",
-    );
+    ] {
+        let rules = canonical_rules("Probe", "Sorcery", text);
+        let extremum = find_kind(&rules[0], "opponentExtremum");
+        assert_eq!(extremum["extremum"], "least", "{text}");
+    }
 }
 
 #[test]
