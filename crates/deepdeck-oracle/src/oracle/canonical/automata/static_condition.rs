@@ -1987,6 +1987,13 @@ pub(in crate::oracle::canonical) fn try_recognize_history_static_atom(
     cursor: &mut OracleTokenCursor<'_>,
     context: &ConditionContext<'_>,
 ) -> MachineResult<Option<ConditionAtom>> {
+    if let Some(atom) = super::try_recognize_game_state_atom(cursor, context)? {
+        return Ok(Some(atom));
+    }
+    // The resolving ability's activation payment (`ability_history.rs`).
+    if super::activation_payment_condition_starts(cursor) {
+        return super::recognize_activation_payment_condition(cursor).map(Some);
+    }
     if word_is(cursor, 0, "the") && word_is(cursor, 1, "gift") && past_copula_at(cursor, 2) {
         return recognize_gift_atom(cursor).map(Some);
     }

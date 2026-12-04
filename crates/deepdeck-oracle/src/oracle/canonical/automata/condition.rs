@@ -159,6 +159,10 @@ pub(in crate::oracle::canonical) enum ConditionAtom {
     /// most common`: a color's rank among the colors of a permanent query
     /// (CR 105.1), compared with every other color.
     MostCommonColor(MostCommonColorNode),
+    /// A state of the game a player-condition reader owns
+    /// (`game_state_condition.rs`): the current phase of a player's turn,
+    /// the Ring-bearer a temptation chose.
+    GameState(super::GameStateConditionNode),
 }
 
 impl ConditionAtom {
@@ -175,6 +179,7 @@ impl ConditionAtom {
             Self::ActionOutcome(_) => ConditionFamily::ActionOutcome,
             Self::TurnOwnership(_) | Self::PlayerTurn(_) => ConditionFamily::TurnOwnership,
             Self::PlayerDesignation(_) => ConditionFamily::PlayerDesignation,
+            Self::GameState(node) => node.family(),
         }
     }
 
@@ -725,13 +730,18 @@ pub(in crate::oracle::canonical) enum PlayerDesignation {
     /// CR 103.1: the player who took the game's first turn. It is a fact
     /// of the game, so its present and past forms state the same thing.
     StartingPlayer,
+    /// CR 725.1: `the initiative`, a designation one player at most holds.
+    Initiative,
 }
 
 impl PlayerDesignation {
     /// Whether the designation is recorded for one player of the game
     /// (any player can be asked), rather than for the controller only.
     pub(in crate::oracle::canonical) const fn is_per_player(&self) -> bool {
-        matches!(self, Self::Monarch | Self::StartingPlayer)
+        matches!(
+            self,
+            Self::Monarch | Self::StartingPlayer | Self::Initiative
+        )
     }
 }
 

@@ -123,6 +123,7 @@ mod event_modifiers;
 mod event_quantity_amount;
 mod flashback;
 mod for_each_count;
+mod game_state_condition;
 mod graveyard_card_entry_life;
 mod graveyard_card_return;
 mod graveyard_characteristic;
@@ -2772,6 +2773,7 @@ pub(super) struct PlayerCompoundExileNode {
     pub connector: CompoundObjectConnector,
 }
 
+pub(super) use game_state_condition::*;
 pub(super) use player_condition::*;
 pub(super) use sentence_condition::*;
 pub(super) use static_condition::*;

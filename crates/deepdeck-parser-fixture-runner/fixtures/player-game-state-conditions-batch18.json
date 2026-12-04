@@ -1,0 +1,1077 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch18/player-game-state-conditions",
+  "cases": [
+    {
+      "id": "exact-proctor-of-potential-scried-or-surveilled",
+      "request": {
+        "cardName": "Proctor of Potential",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{W}{U}",
+        "oracleText": "Whenever this creature or another creature you control enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{W}{U}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if you've scried or surveilled this turn. (If a creature with a finality counter on it would die, exile it instead.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"abilityId\":\"scry\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"abilityId\":\"surveil\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"add\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"event\":\"abilityPerformed\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-space-family-goblinson-rolled-three-dice",
+      "request": {
+        "cardName": "The Space Family Goblinson",
+        "typeLine": "Legendary Creature — Goblin Guest",
+        "manaCost": "{2}{R}{G}",
+        "oracleText": "The Space Family Goblinson has trample as long as you've rolled three or more dice this turn.\nWhenever you roll a die, put a +1/+1 counter on The Space Family Goblinson.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"event\":\"dieRolled\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"value\":3"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-eelectrocute-rolled-a-six",
+      "request": {
+        "cardName": "Eelectrocute",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Eelectrocute deals 2 damage to any target.\nYou may cast this card from your graveyard as long as you've rolled a 6 this turn. If you cast it this way and it would be put into your graveyard, exile it instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"event\":\"dieRolled\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"result\":6"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-negated-scry-history-in-a-trigger-guard",
+      "request": {
+        "cardName": "Unread Omen",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "At the beginning of your end step, if you haven't scried this turn, scry 2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"abilityId\":\"scry\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"event\":\"abilityPerformed\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-didnt-activate-a-loyalty-ability",
+      "request": {
+        "cardName": "Idle Oathkeeper",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "At the beginning of your end step, if you didn't activate a loyalty ability this turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"event\":\"activatedAbilityPutOnStack\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"loyalty\":true"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-rolled-a-die-activation-restriction",
+      "request": {
+        "cardName": "Lucky Trinket",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: Draw a card. Activate only if you've rolled a die this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"event\":\"dieRolled\""
+          },
+          {
+            "pointer": "",
+            "notContains": "\"detail\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-coordinated-actions-with-a-count",
+      "request": {
+        "cardName": "Overcounted Omen",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "At the beginning of your end step, if you've scried or rolled three or more dice this turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.game-state.performed-action.coordinate",
+            "expectedContains": "without a stated count"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-imoen-has-the-initiative",
+      "request": {
+        "cardName": "Imoen, Mystic Trickster",
+        "typeLine": "Legendary Creature — Human Rogue Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nAt the beginning of your end step, if you have the initiative, draw a card. Draw another card if you've completed a dungeon.\nChoose a Background (You can have a Background as a second commander.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"playerHasInitiative\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-safana-has-the-initiative",
+      "request": {
+        "cardName": "Safana, Calimport Cutthroat",
+        "typeLine": "Legendary Creature — Human Rogue",
+        "manaCost": "{2}{B}",
+        "oracleText": "Menace\nAt the beginning of your end step, if you have the initiative, create a Treasure token. Create three of those tokens instead if you've completed a dungeon.\nChoose a Background (You can have a Background as a second commander.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"playerHasInitiative\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rasaad-has-the-initiative",
+      "request": {
+        "cardName": "Rasaad yn Bashir",
+        "typeLine": "Legendary Creature — Human Monk",
+        "manaCost": "{2}{W}",
+        "oracleText": "Each creature you control assigns combat damage equal to its toughness rather than its power.\nWhenever Rasaad yn Bashir attacks, if you have the initiative, double the toughness of each creature you control until end of turn.\nChoose a Background (You can have a Background as a second commander.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"playerHasInitiative\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mbaku-there-is-no-monarch",
+      "request": {
+        "cardName": "M'Baku, Jabari Chieftain",
+        "typeLine": "Legendary Creature — Human Noble Warrior",
+        "manaCost": "{1}{G}{G}",
+        "oracleText": "At the beginning of your end step, if there is no monarch, target opponent becomes the monarch.\nWhenever a creature attacks one of your opponents, if that player is the monarch, that creature gets +1/+1 and gains trample until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"playerIsMonarch\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"eachPlayer\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-an-opponent-has-the-initiative",
+      "request": {
+        "cardName": "Envious Delver",
+        "typeLine": "Creature — Human Rogue",
+        "manaCost": "{1}{B}",
+        "oracleText": "At the beginning of your upkeep, if an opponent has the initiative, you take the initiative.\nMenace",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"playerHasInitiative\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"opponentsOf\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"quantifiedPlayer\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-no-monarch-contraction-as-long-as",
+      "request": {
+        "cardName": "Regent's Absence",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "As long as there's no monarch, creatures you control get +1/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"playerIsMonarch\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"eachPlayer\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-doubly-negated-quantified-initiative",
+      "request": {
+        "cardName": "Confused Herald",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "At the beginning of your upkeep, if no player doesn't have the initiative, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.game-state.initiative",
+            "expectedContains": "not both quantified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-surveilled-and-initiative",
+      "request": {
+        "cardName": "Lantern Archivist",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "At the beginning of your end step, if you've surveilled this turn and you have the initiative, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"abilityId\":\"surveil\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"playerHasInitiative\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"and\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-all-out-assault-your-main-phase",
+      "request": {
+        "cardName": "All-Out Assault",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}{W}{B}",
+        "oracleText": "Creatures you control get +1/+1 and have deathtouch.\nWhen this enchantment enters, if it's your main phase, there is an additional combat phase after this phase followed by an additional main phase. When you next attack this turn, untap each creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"duringControllerMainPhase\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-grim-reapers-sprint-your-main-phase",
+      "request": {
+        "cardName": "Grim Reaper's Sprint",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{4}{R}",
+        "oracleText": "Morbid — This spell costs {3} less to cast if a creature died this turn.\nEnchant creature\nWhen this Aura enters, untap each creature you control. If it's your main phase, there is an additional combat phase after this phase.\nEnchanted creature gets +2/+2 and has haste.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"duringControllerMainPhase\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-great-train-heist-your-combat-phase",
+      "request": {
+        "cardName": "Great Train Heist",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Spree (Choose one or more additional costs.)\n+ {2}{R} — Untap all creatures you control. If it's your combat phase, there is an additional combat phase after this phase.\n+ {2} — Creatures you control get +1/+0 and gain first strike until end of turn.\n+ {R} — Choose target opponent. Whenever a creature you control deals combat damage to that player this turn, create a tapped Treasure token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"beginningOfCombat\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"declareAttackers\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"duringControllerTurn\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-not-your-main-phase",
+      "request": {
+        "cardName": "Offbeat Tactics",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Draw two cards. If it's not your main phase, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"duringControllerMainPhase\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"not\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-an-opponents-main-phase-is-not-the-controller-phase",
+      "request": {
+        "cardName": "Borrowed Tactics",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Draw two cards. If it's an opponent's main phase, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-faramir-ring-bearer-other-than-source",
+      "request": {
+        "cardName": "Faramir, Field Commander",
+        "typeLine": "Legendary Creature — Human Soldier",
+        "manaCost": "{3}{W}",
+        "oracleText": "At the beginning of your end step, if a creature died under your control this turn, draw a card.\nWhenever the Ring tempts you, if you chose a creature other than Faramir as your Ring-bearer, create a 1/1 white Human Soldier creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"ringBearerChosen\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"excludeObject\":{\"kind\":\"self\"}"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-gandalf-ring-bearer-other-than-source",
+      "request": {
+        "cardName": "Gandalf, Friend of the Shire",
+        "typeLine": "Legendary Creature — Avatar Wizard",
+        "manaCost": "{3}{U}",
+        "oracleText": "Flash\nYou may cast sorcery spells as though they had flash.\nWhenever the Ring tempts you, if you chose a creature other than Gandalf as your Ring-bearer, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"ringBearerChosen\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"excludeObject\":{\"kind\":\"self\"}"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-any-ring-bearer",
+      "request": {
+        "cardName": "Fellowship Scout",
+        "typeLine": "Creature — Halfling Scout",
+        "manaCost": "{1}{G}",
+        "oracleText": "Whenever the Ring tempts you, if you chose a creature as your Ring-bearer, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"ringBearerChosen\""
+          },
+          {
+            "pointer": "",
+            "notContains": "excludeObject"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-ring-bearer-other-than-a-target",
+      "request": {
+        "cardName": "Misled Steward",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever the Ring tempts you, if you chose a creature other than target creature as your Ring-bearer, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "traceContainsState": "condition.game-state.ring-bearer.source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-preacher-of-the-schism-most-life-or-tied",
+      "request": {
+        "cardName": "Preacher of the Schism",
+        "typeLine": "Creature — Vampire Cleric",
+        "manaCost": "{2}{B}",
+        "oracleText": "Deathtouch\nWhenever this creature attacks the player with the most life or tied for most life, create a 1/1 white Vampire creature token with lifelink.\nWhenever this creature attacks while you have the most life or are tied for most life, you draw a card and you lose 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"opponentExtremum\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"lifeTotal\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-control-the-most-lands-strictly",
+      "request": {
+        "cardName": "Frontier Warden",
+        "typeLine": "Creature — Human Scout",
+        "manaCost": "{1}{G}",
+        "oracleText": "As long as you control the most lands, this creature gets +2/+2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"greatestOpponentPermanentCount\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"operator\":\">\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-tie-restates-another-measure",
+      "request": {
+        "cardName": "Muddled Preacher",
+        "typeLine": "Creature — Vampire Cleric",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever this creature attacks while you have the most life or are tied for most cards in hand, you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.game-state.superlative.tie.measure",
+            "expectedContains": "same measure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-baird-taxes-planeswalkers-too",
+      "request": {
+        "cardName": "Baird, Steward of Argive",
+        "typeLine": "Legendary Creature — Human Soldier",
+        "manaCost": "{2}{W}{W}",
+        "oracleText": "Vigilance\nCreatures can't attack you or planeswalkers you control unless their controller pays {1} for each of those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"attackTax\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"protectPlaneswalkers\":true"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-archon-of-absolution-taxes-planeswalkers-too",
+      "request": {
+        "cardName": "Archon of Absolution",
+        "typeLine": "Creature — Archon",
+        "manaCost": "{3}{W}",
+        "oracleText": "Flying\nProtection from white (This creature can't be blocked, targeted, dealt damage, enchanted, or equipped by anything white.)\nCreatures can't attack you or planeswalkers you control unless their controller pays {1} for each of those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"attackTax\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"protectPlaneswalkers\":true"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sphere-of-safety-where-x",
+      "request": {
+        "cardName": "Sphere of Safety",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{W}",
+        "oracleText": "Creatures can't attack you or planeswalkers you control unless their controller pays {X} for each of those creatures, where X is the number of enchantments you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"attackTax\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"protectPlaneswalkers\":true"
+          },
+          {
+            "pointer": "",
+            "notContains": "\"amount\":{\"kind\":\"integer\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-collective-restraint-where-x",
+      "request": {
+        "cardName": "Collective Restraint",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{U}",
+        "oracleText": "Domain — Creatures can't attack you unless their controller pays {X} for each creature they control that's attacking you, where X is the number of basic land types among lands you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"attackTax\""
+          },
+          {
+            "pointer": "",
+            "notContains": "\"amount\":{\"kind\":\"integer\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-elephant-grass-nonblack-attackers",
+      "request": {
+        "cardName": "Elephant Grass",
+        "typeLine": "Enchantment",
+        "manaCost": "{G}",
+        "oracleText": "Cumulative upkeep {1} (At the beginning of your upkeep, put an age counter on this permanent, then sacrifice it unless you pay its upkeep cost for each age counter on it.)\nBlack creatures can't attack you.\nNonblack creatures can't attack you unless their controller pays {2} for each creature they control that's attacking you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"attackTax\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"attackers\":"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-dain-enduring-story-condition",
+      "request": {
+        "cardName": "Dáin, Lord of the Iron Hills",
+        "typeLine": "Legendary Creature — Dwarf Noble",
+        "manaCost": "{1}{W}",
+        "oracleText": "Vigilance\nStoried (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, creatures can't attack you unless their controller pays {1} for each of those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"attackTax\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"hasEnduringStory\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-attackers-without-flying",
+      "request": {
+        "cardName": "Gale Toll",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Creatures without flying can't attack you unless their controller pays {1} for each creature they control that's attacking you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"attackTax\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"attackers\":"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-planeswalker-extension-restated-as-you",
+      "request": {
+        "cardName": "Half Toll",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Creatures can't attack you or planeswalkers you control unless their controller pays {1} for each creature they control that's attacking you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-attack-tax",
+            "state": "modifier.attack-tax.repeated-protected-player",
+            "expectedContains": "of those creatures"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-variable-tax-without-definition",
+      "request": {
+        "cardName": "Undefined Toll",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Creatures can't attack you unless their controller pays {X} for each creature they control that's attacking you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-attack-tax",
+            "state": "modifier.attack-tax.where-x"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-jetmirs-fixer-treasure-mana-is-an-engine-gap",
+      "request": {
+        "cardName": "Jetmir's Fixer",
+        "typeLine": "Creature — Cat Warrior",
+        "manaCost": "{R}{G}",
+        "oracleText": "{R}{G}: This creature gets +1/+1 until end of turn. If mana from a Treasure was spent to activate this ability, put a +1/+1 counter on this creature instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-history-state",
+            "expectedContains": "mana sources"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-life-paid-to-activate-is-an-engine-gap",
+      "request": {
+        "cardName": "Blood Ledger",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}, Pay 2 life: Draw a card. If life was paid to activate this ability, scry 1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-history-state",
+            "expectedContains": "life paid"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-colors-of-mana-spent-is-not-a-payment-record",
+      "request": {
+        "cardName": "Prismatic Gauge",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{3}: This artifact gets +1/+1 until end of turn. If exactly three colors of mana were spent to activate this ability, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

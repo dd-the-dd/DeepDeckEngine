@@ -49,12 +49,18 @@ impl GameEngine {
         )
     }
 
-    pub(super) fn attack_tax_for(&self, defender: &TargetRef) -> i32 {
+    /// The generic mana `attacker` must pay to attack `defender` (CR
+    /// 508.1d): every tax that protects the defender and, when it names
+    /// attackers, applies to this one.
+    pub(super) fn attack_tax_for(&self, defender: &TargetRef, attacker: &CardInstance) -> i32 {
         self.battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 value_kind(modifier) == Some("attackTax")
                     && self.attack_tax_modifier_protects_defender(source, modifier, defender)
+                    && modifier
+                        .get("attackers")
+                        .is_none_or(|filter| self.permanent_state_matches(attacker, filter))
                     && modifier.get("condition").is_none_or(|condition| {
                         self.condition_value_with_source(
                             condition,
