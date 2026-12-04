@@ -6,7 +6,8 @@
 //! - layer 4: `addCardType` (types retained, CR 205.1b) or `setCardTypes`
 //!   (CR 205.1a), then `modifySubtypeSet` (`add`, `replace` or `all`) per
 //!   subtype class, a chosen subtype reading its resolution decision;
-//! - layer 5: `setColors` (CR 105.3), a chosen color set reading its decision;
+//! - layer 5: `setColors` (CR 105.3), a chosen color set reading its decision,
+//!   or `addColors` for `in addition to its other colors`;
 //! - layer 6: `grantKeyword` / `grantAbility` / `removeKeywordsFromPermanents`
 //!   / ability loss;
 //! - layer 7b: `setBasePowerToughness` with shared numeric expressions, or
@@ -18,12 +19,20 @@
 use super::super::*;
 use crate::oracle::contextual_binding::RESOLUTION_CREATURE_TYPE_DECISION;
 
+/// The one typed duration of a characteristic change (CR 611.2a-b): none
+/// (indefinite), until end of turn, until the controller's next turn, a
+/// watched state, or `perpetually`. Every primitive of the change carries
+/// it; a primitive whose runtime cannot end it refuses it below.
 fn lower_become_types_duration(duration: Option<&EffectDurationNode>) -> Option<Value> {
     match duration {
         None => Some(json!({ "kind": "permanent" })),
         Some(EffectDurationNode::UntilEndOfCurrentTurn) => {
             Some(json!({ "kind": "untilEndOfCurrentTurn" }))
         }
+        // CR 611.2a: ends as the controller's next turn begins.
+        Some(EffectDurationNode::UntilNextTurn {
+            player: LocalPlayerReference::Controller,
+        }) => Some(json!({ "kind": "untilNextTurn", "player": controller() })),
         // CR 611.2b: a watched state ends the change; the runtime records
         // one watch per changed object (`engine/condition_durations.rs`).
         Some(EffectDurationNode::WhileSourceControlled) => {
@@ -66,30 +75,6 @@ fn watched_type_change_duration(duration: &Value) -> bool {
 /// type and every prior non-creature subtype.
 fn names_artifact_creature(card_types: &[ObjectCardType]) -> bool {
     card_types.contains(&ObjectCardType::Artifact) && card_types.contains(&ObjectCardType::Creature)
-}
-
-/// A quoted ability becomes one complete rule of the affected object for the
-/// effect's duration (CR 113.1, 613.1f). The runtime installs a temporary rule
-/// of any kind on a single object, and a permanent one for the rule kinds it
-/// can execute from a permanent's own rules.
-fn quoted_ability_grantable(rule: &Value, object: &Value, duration: &Value) -> bool {
-    let single = matches!(
-        object["kind"].as_str(),
-        Some("chosenTarget" | "self" | "abilitySource")
-    );
-    // `perpetually` (Alchemy): each affected card keeps the rule in every
-    // zone, fixed per card when the effect begins (CR 611.2c).
-    let perpetual = duration["kind"].as_str() == Some("perpetual");
-    (single || perpetual)
-        && (perpetual
-            || matches!(
-                duration["kind"].as_str(),
-                Some("untilEndOfCurrentTurn" | "permanent")
-            ))
-        && matches!(
-            rule["kind"].as_str(),
-            Some("triggeredAbility" | "activatedAbility" | "manaAbility" | "staticAbility")
-        )
 }
 
 /// The five color symbols of `all colors` (CR 105.1).
@@ -268,44 +253,29 @@ pub(in crate::oracle::canonical) fn lower_become_types_to_object_in_scope(
         locked_set = json!({ "kind": "boundObjects", "binding": binding_id });
         &locked_set
     };
-    // `loses flying until your next turn`: a keyword loss alone ends with
-    // its controller's next turn like a keyword grant (CR 611.2a, 514.2).
-    let turn_window_loss = match node.duration.as_ref() {
-        Some(EffectDurationNode::UntilNextTurn {
-            player: LocalPlayerReference::Controller,
-        }) => Some(json!({ "kind": "untilNextTurn", "player": controller() })),
-        _ => None,
-    };
-    let duration = match (
-        lower_become_types_duration(node.duration.as_ref()),
-        turn_window_loss.clone(),
-    ) {
-        (Some(duration), _) => duration,
-        (None, Some(duration)) if !node.characteristics.lost_keywords.is_empty() => duration,
-        _ => {
-            return Err(
-                "a type-change duration that the runtime can end (`until end of turn` or none)",
-            );
-        }
-    };
+    let duration = lower_become_types_duration(node.duration.as_ref()).ok_or(
+        "a characteristic-change duration the runtime can end (`until end of turn`, `until your next turn`, a watched state or none)",
+    )?;
     if node.copy_name.is_some() {
         // A name is stated only by a copy's exceptions (CR 707.9b).
         return Err("a name change stated only as a copy exception");
     }
-    if node.characteristics.colors_retained {
-        // `in addition to its other colors` adds colors in layer 5 with its
-        // own timestamp (CR 105.3, 613.1e); the color primitive sets them.
-        return Err(
-            "a color change that sets the colors: the runtime has no additive color effect for `in addition to its other colors`",
-        );
-    }
+    // `in addition to its other colors` adds colors in layer 5 with its own
+    // timestamp (CR 105.3, 613.1e) instead of setting them.
+    let color_kind = if node.characteristics.colors_retained {
+        "addColors"
+    } else {
+        "setColors"
+    };
     let single_object = matches!(
         object["kind"].as_str(),
         Some("chosenTarget" | "self" | "abilitySource")
     );
     let until_end_of_turn = duration["kind"] == "untilEndOfCurrentTurn";
-    if node.copy_of.is_some() && watched_type_change_duration(&duration) {
-        // The copy runtime ends a copy only with the turn; a watched window
+    if node.copy_of.is_some()
+        && (watched_type_change_duration(&duration) || duration["kind"] == "untilNextTurn")
+    {
+        // The copy runtime ends a copy only with the turn; another window
         // would otherwise be dropped and the copy would last indefinitely.
         return Err("a copy effect lasting until end of turn or indefinitely");
     }
@@ -475,13 +445,13 @@ pub(in crate::oracle::canonical) fn lower_become_types_to_object_in_scope(
     match &node.colors {
         None => {}
         Some(ColorComplementNode::Colors(colors)) => effects.push(json!({
-            "kind": "setColors",
+            "kind": color_kind,
             "object": object,
             "colors": colors.colors.iter().map(|color| color.ir_symbol()).collect::<Vec<_>>(),
             "duration": duration,
         })),
         Some(ColorComplementNode::AllColors) => effects.push(json!({
-            "kind": "setColors",
+            "kind": color_kind,
             "object": object,
             "colors": ALL_COLOR_SYMBOLS,
             "duration": duration,
@@ -499,7 +469,7 @@ pub(in crate::oracle::canonical) fn lower_become_types_to_object_in_scope(
                 }),
             }));
             effects.push(json!({
-                "kind": "setColors",
+                "kind": color_kind,
                 "object": object,
                 "colors": decision_result(&id),
                 "duration": duration,
@@ -515,7 +485,7 @@ pub(in crate::oracle::canonical) fn lower_become_types_to_object_in_scope(
         }));
     }
     for ability in &node.characteristics.abilities {
-        if !quoted_ability_grantable(&ability.rule, object, &duration) {
+        if !super::keyword_grant::quoted_ability_grantable(&ability.rule, object, &duration) {
             return Err("a quoted ability the runtime can grant to this object for this duration");
         }
         effects.push(json!({
@@ -575,16 +545,34 @@ pub(in crate::oracle::canonical) fn lower_become_types_to_object_in_scope(
                 .collect::<Vec<_>>(),
         }));
     }
+    // CR 611.2a: every primitive the runtime ends as the controller's next
+    // turn begins; the copy, base-power, switch and supertype primitives
+    // refuse that window above.
     if duration["kind"] == "untilNextTurn"
         && !effects.iter().all(|effect| {
             matches!(
                 effect["kind"].as_str(),
-                Some("bind" | "removeKeywordsFromPermanents")
+                Some(
+                    "bind"
+                        | "removeKeywordsFromPermanents"
+                        | "installLoseAllAbilities"
+                        | "addCardType"
+                        | "setCardTypes"
+                        | "modifySubtypeSet"
+                        | "chooseCreatureType"
+                        | "chooseBasicLandType"
+                        | "chooseColors"
+                        | "setColors"
+                        | "addColors"
+                        | "grantKeyword"
+                        | "grantAbility"
+                        | "setBasePowerToughness"
+                )
             )
         })
     {
         return Err(
-            "a type-change duration that the runtime can end (`until end of turn` or none)",
+            "a characteristic change whose every primitive the runtime ends as the next turn begins",
         );
     }
     Ok(effects)

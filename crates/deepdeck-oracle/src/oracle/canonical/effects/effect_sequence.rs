@@ -1567,12 +1567,34 @@ fn lower_local_effect_sequence_with_collections(
                     &mut decisions,
                     &mut target_bindings,
                 )?;
+                // CR 609.3: an effect removes as many counters as it can
+                // from any object; a stated amount other than a literal is
+                // the shared numeric lowering (`twice X`).
+                let amount = match &node.count {
+                    NumericExpression::Atom(NumericAtom::Integer(_))
+                    | NumericExpression::CountersOnRecipient { .. } => None,
+                    count => Some(lower_sequence_bound_amount(
+                        cursor,
+                        count,
+                        sequence,
+                        &target_bindings,
+                        context,
+                    )?),
+                };
                 for object in objects {
-                    let removal = lower_counter_removal(object, node).ok_or_else(|| {
-                        EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(
-                            "a literal counter removal from the ability's own object (the runtime removes counters only from its source)",
-                        ))
-                    })?;
+                    let removal = lower_counter_removal(object.clone(), node)
+                        .or_else(|| {
+                            super::permanent_subject::lower_effect_counter_removal(
+                                object,
+                                node,
+                                amount.as_ref(),
+                            )
+                        })
+                        .ok_or_else(|| {
+                            EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(
+                                "a counter removal from the source, a declared or bound object, or each member of a permanent query",
+                            ))
+                        })?;
                     effects.push(removal);
                 }
             }
@@ -1595,10 +1617,30 @@ fn lower_local_effect_sequence_with_collections(
                         cursor.fail("one object the counters are moved from"),
                     ));
                 };
+                // CR 122.5: one counter moved from a declared or bound
+                // object is removed or not; a larger count moved from
+                // another object than the source would put more counters
+                // than it removed, so it stays refused.
+                let single_counter = matches!(
+                    node.removal.count,
+                    NumericExpression::Atom(NumericAtom::Integer(1))
+                );
                 let mut removal = lower_counter_removal(source.clone(), &node.removal)
+                    .or_else(|| {
+                        single_counter
+                            .then(|| {
+                                super::permanent_subject::lower_effect_counter_removal(
+                                    source.clone(),
+                                    &node.removal,
+                                    None,
+                                )
+                            })
+                            .flatten()
+                            .filter(|removal| removal["permanent"]["kind"] != "eachPermanent")
+                    })
                     .ok_or_else(|| {
                         EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(
-                            "a literal counter removal from the ability's own object (the runtime removes counters only from its source)",
+                            "one counter moved from a declared or bound object, or a literal number from the ability's own object",
                         ))
                     })?;
                 let binding = action_result_binding(effect_index);
@@ -1674,14 +1716,12 @@ fn lower_local_effect_sequence_with_collections(
                 // object, so it is bound per lowered recipient below.
                 let recipient_count = match &node.count {
                     NumericExpression::CountersOnRecipient { counter } => {
+                        // A collection's members are each counted on their
+                        // own before any counter is put (`double the number
+                        // of +1/+1 counters on each creature you control`):
+                        // the runtime reads the member count of a count whose
+                        // object is the placement's own collection.
                         cursor.enter("lower.double-counters.recipient");
-                        if matches!(node.permanent, PermanentOperandNode::Collection { .. }) {
-                            return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
-                                cursor.fail(
-                                    "one doubled permanent; a per-member counter count over a collection has no runtime binding",
-                                ),
-                            ));
-                        }
                         Some(counter.as_str())
                     }
                     _ => None,

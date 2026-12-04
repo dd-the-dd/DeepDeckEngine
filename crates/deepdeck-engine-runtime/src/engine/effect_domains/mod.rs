@@ -45,7 +45,7 @@ mod triggers;
 mod type_modification;
 
 pub(super) use characteristic_layers::{
-    battlefield_object_operand_supported, characteristic_object_supported,
+    battlefield_object_operand_supported, characteristic_object_supported, marker_added_colors,
     marker_base_power_toughness, marker_card_types, marker_colors,
 };
 pub(super) use face_status::TURNED_FACE_DOWN_BY_EFFECT;
@@ -257,9 +257,13 @@ fn domain(effect: &Value) -> Option<Domain> {
             | "setPermanentFlag"
             | "suspectPermanent",
         ) => Some(Domain::Characteristics),
-        Some("setCardTypes" | "setColors" | "setBasePowerToughness" | "switchPowerToughness") => {
-            Some(Domain::CharacteristicLayers)
-        }
+        Some(
+            "setCardTypes"
+            | "setColors"
+            | "addColors"
+            | "setBasePowerToughness"
+            | "switchPowerToughness",
+        ) => Some(Domain::CharacteristicLayers),
         Some(
             "transformPermanent"
             | "modifySubtypeSet"

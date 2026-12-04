@@ -82,7 +82,8 @@ pub(super) fn effect_supported(effect: &Value) -> Option<bool> {
             && (matches!(
                 value_kind(&effect["duration"]),
                 Some("permanent" | "untilEndOfCurrentTurn")
-            ) || condition_durations::object_watched_duration_supported(&effect["duration"]))
+            ) || condition_durations::object_watched_duration_supported(&effect["duration"])
+                || GameEngine::object_turn_lifetime_supported(&effect["duration"]))
     })
 }
 
@@ -232,7 +233,7 @@ impl GameEngine {
         stack_object: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
         decisions: &BTreeMap<String, Value>,
-    ) {
+    ) -> Result<(), EngineError> {
         // A chosen subtype reads the choice made earlier in this resolution.
         let chosen;
         let effect = if value_kind(&effect["subtypes"]) == Some("decisionResult") {
@@ -242,7 +243,7 @@ impl GameEngine {
                 .filter(|subtypes| subtypes.as_array().is_some_and(|list| !list.is_empty()))
             else {
                 // No subtype was chosen: nothing changes.
-                return;
+                return Ok(());
             };
             // A land-type set reads a chosen land type only (CR 205.3i).
             if effect["subtypeClass"].as_str() == Some("land")
@@ -251,7 +252,7 @@ impl GameEngine {
                         .all(|subtype| subtype.as_str().is_some_and(is_land_type))
                 })
             {
-                return;
+                return Ok(());
             }
             let mut resolved = effect.clone();
             resolved["subtypes"] = subtypes.clone();
@@ -260,12 +261,21 @@ impl GameEngine {
         } else {
             effect
         };
+        // CR 611.2a: `until your next turn` ends as that turn begins.
+        let mut lifetime = json!({});
+        self.stamp_object_turn_lifetime(
+            &mut lifetime,
+            &effect["duration"],
+            stack_object,
+            bindings,
+        )?;
         // CR 611.2c: the affected set is locked in when the effect begins.
         for instance_id in
             self.characteristic_object_ids(&effect["object"], stack_object, bindings, decisions)
         {
-            self.modify_subtype_set_of(effect, stack_object, instance_id);
+            self.modify_subtype_set_of(effect, stack_object, instance_id, &lifetime);
         }
+        Ok(())
     }
 
     fn modify_subtype_set_of(
@@ -273,6 +283,7 @@ impl GameEngine {
         effect: &Value,
         stack_object: &StackObject,
         instance_id: String,
+        lifetime: &Value,
     ) {
         let Some((player_index, card_index)) = self.permanent_position(&instance_id) else {
             return;
@@ -331,6 +342,9 @@ impl GameEngine {
         }
         if temporary {
             marker["temporaryUntilTurn"] = Value::from(turn_number);
+        }
+        if let (Some(marker), Some(lifetime)) = (marker.as_object_mut(), lifetime.as_object()) {
+            marker.extend(lifetime.clone());
         }
         if let Some(watch) = watch {
             marker[condition_durations::WATCH_FIELD] = watch;

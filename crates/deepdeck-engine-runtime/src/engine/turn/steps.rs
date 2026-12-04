@@ -33,6 +33,8 @@ impl GameEngine {
         self.state.priority_player = None;
         let active = self.state.active_player;
         let active_player_id = self.state.players[active].id.clone();
+        // CR 611.2a: `until your next turn` effects end as that turn begins.
+        self.end_object_turn_lifetimes(&active_player_id);
         let phase_in_prevented = self.state.rule_modifiers.iter().any(|modifier| {
             value_kind(modifier) == Some("preventPhaseIn")
                 && modifier["sourceCardInstanceId"]

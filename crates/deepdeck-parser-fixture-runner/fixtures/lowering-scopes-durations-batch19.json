@@ -1,0 +1,498 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "generic/lowering-scopes-durations-batch19",
+  "cases": [
+    {
+      "id": "exact-wrenn-and-realmbreaker-animation-until-your-next-turn",
+      "request": {
+        "cardName": "Wrenn and Realmbreaker",
+        "typeLine": "Legendary Planeswalker — Wrenn",
+        "manaCost": "{1}{G}{G}",
+        "oracleText": "Lands you control have \"{T}: Add one mana of any color.\"\n+1: Up to one target land you control becomes a 3/3 Elemental creature with vigilance, hexproof, and haste until your next turn. It's still a land.\n−2: Mill three cards. You may put a permanent card from among the milled cards into your hand.\n−7: You get an emblem with \"You may play lands and cast permanent spells from your graveyard.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "untilNextTurn"
+              },
+              {
+                "pointer": "",
+                "contains": "setBasePowerToughness"
+              },
+              {
+                "pointer": "",
+                "contains": "addCardType"
+              },
+              {
+                "pointer": "",
+                "contains": "grantKeyword"
+              },
+              {
+                "pointer": "",
+                "notContains": "untilEndOfCurrentTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rise-from-the-grave-additive-colors",
+      "request": {
+        "cardName": "Rise from the Grave",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{B}",
+        "oracleText": "Put target creature card from a graveyard onto the battlefield under your control. That creature is a black Zombie in addition to its other colors and types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "addColors"
+              },
+              {
+                "pointer": "",
+                "contains": "modifySubtypeSet"
+              },
+              {
+                "pointer": "",
+                "notContains": "\"setColors\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-pestilent-haze-remove-counters-from-each-planeswalker",
+      "request": {
+        "cardName": "Pestilent Haze",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Choose one —\n• All creatures get -2/-2 until end of turn.\n• Remove two loyalty counters from each planeswalker.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "removeCounters"
+              },
+              {
+                "pointer": "",
+                "contains": "removeAvailable"
+              },
+              {
+                "pointer": "",
+                "contains": "eachPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-kalonian-hydra-double-counters-per-member",
+      "request": {
+        "cardName": "Kalonian Hydra",
+        "typeLine": "Creature — Hydra",
+        "manaCost": "{3}{G}{G}",
+        "oracleText": "Trample\nThis creature enters with four +1/+1 counters on it.\nWhenever this creature attacks, double the number of +1/+1 counters on each creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "counterCountOf"
+              },
+              {
+                "pointer": "",
+                "contains": "eachPermanent"
+              },
+              {
+                "pointer": "",
+                "contains": "putCounters"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-chainbreaker-remove-counter-from-target-creature",
+      "request": {
+        "cardName": "Chainbreaker",
+        "typeLine": "Artifact Creature — Scarecrow",
+        "manaCost": "{2}",
+        "oracleText": "This creature enters with two -1/-1 counters on it.\n{3}, {T}: Remove a -1/-1 counter from target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "removeCounters"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              },
+              {
+                "pointer": "",
+                "contains": "removeAvailable"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-until-your-next-turn-additive-color-and-type",
+      "request": {
+        "cardName": "Additive Color Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Until your next turn, target creature becomes a black Zombie in addition to its other colors and types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "addColors"
+              },
+              {
+                "pointer": "",
+                "contains": "untilNextTurn"
+              },
+              {
+                "pointer": "",
+                "notContains": "\"setColors\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-until-your-next-turn-quoted-ability-to-a-permanent-query",
+      "request": {
+        "cardName": "Quoted Grant Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Until your next turn, creatures you control gain \"{T}: Add {G}.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "grantAbility"
+              },
+              {
+                "pointer": "",
+                "contains": "untilNextTurn"
+              },
+              {
+                "pointer": "",
+                "contains": "eachPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-remove-stated-counters-from-target-creature",
+      "request": {
+        "cardName": "Counter Removal Sibling",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Remove two +1/+1 counters from target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "removeCounters"
+              },
+              {
+                "pointer": "",
+                "contains": "removeAvailable"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-double-counters-on-each-opponent-creature",
+      "request": {
+        "cardName": "Doubling Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Double the number of -1/-1 counters on each creature your opponents control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "counterCountOf"
+              },
+              {
+                "pointer": "",
+                "contains": "eachPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-card-without-any-producer",
+      "request": {
+        "cardName": "No Producer Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "You gain 3 life. You may cast that card this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.permit.window"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-plural-milled-cards-read-as-it",
+      "request": {
+        "cardName": "Plural Producer Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Mill three cards. You may put it into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.bindings"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-if-you-do-without-an-instruction",
+      "request": {
+        "cardName": "Outcome Without Action Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "If you do, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.atom-kind"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-until-end-of-your-next-turn-characteristic-change",
+      "request": {
+        "cardName": "Next Turn End Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target creature becomes a black Zombie in addition to its other colors and types until end of your next turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "duration.until-end-of-turn.unit",
+            "found": "your"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-giant-regrowth-targeted-card-move-antecedent",
+      "request": {
+        "cardName": "Giant Regrowth",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}{G}",
+        "oracleText": "Return target card from your graveyard to your hand. If it's a creature card, it perpetually gets +3/+3.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.perpetual-change.cards"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-arcane-bombardment-linked-exile-copy",
+      "request": {
+        "cardName": "Arcane Bombardment",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "Whenever you cast your first instant or sorcery spell each turn, exile an instant or sorcery card at random from your graveyard. Then copy each card exiled with this enchantment. You may cast any number of the copies without paying their mana costs.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.copy"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-wasitora-player-cant-sacrifice-outcome",
+      "request": {
+        "cardName": "Wasitora, Nekoru Queen",
+        "typeLine": "Legendary Creature — Cat Dragon",
+        "manaCost": "{2}{B}{R}{G}",
+        "oracleText": "Flying, trample\nWhenever Wasitora deals combat damage to a player, that player sacrifices a creature of their choice. If the player can't, you create a 3/3 black, red, and green Cat Dragon creature token with flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "lower.sentence-condition.previous-action.producer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-solitude-up-to-one-target-controller",
+      "request": {
+        "cardName": "Solitude",
+        "typeLine": "Creature — Elemental Incarnation",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "Flash\nLifelink\nWhen this creature enters, exile up to one other target creature. That creature's controller gains life equal to its power.\nEvoke—Exile a white card from your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "lower.player-action.object-relation"
+          }
+        ]
+      }
+    }
+  ]
+}

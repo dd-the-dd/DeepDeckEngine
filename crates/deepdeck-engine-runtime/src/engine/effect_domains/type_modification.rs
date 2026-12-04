@@ -77,7 +77,7 @@ fn supports_known_effect(effect: &Value) -> bool {
                     Some("untilEndOfCurrentTurn" | "permanent")
                 ) || condition_durations::object_watched_duration_supported(
                     &effect["duration"],
-                ))
+                ) || GameEngine::object_turn_lifetime_supported(&effect["duration"]))
         }
         Some("setAllColorsUntilEndOfTurn") => {
             target_reference_supported(&effect["object"])
@@ -175,7 +175,7 @@ impl GameEngine {
                 }
             }
             Some("modifySubtypeSet") => {
-                self.execute_modify_subtype_set(effect, stack_object, bindings, decisions);
+                self.execute_modify_subtype_set(effect, stack_object, bindings, decisions)?;
             }
             Some("becomeCreature") => {
                 let instance_id = match value_kind(&effect["object"]) {
@@ -575,12 +575,22 @@ impl GameEngine {
                             | condition_durations::WatchedDurationStart::Unwatched => continue,
                         }
                     } else {
-                        self.state.rule_modifiers.push(json!({
+                        let mut modifier = json!({
                             "kind": "temporaryCardType",
                             "objectId": instance_id.clone(),
                             "cardType": effect["cardType"],
-                            "expiresAfterTurn": self.state.turn_number,
-                        }));
+                        });
+                        // CR 611.2a: `until your next turn` ends as that
+                        // turn begins; any other window ends with this turn.
+                        if !self.stamp_object_turn_lifetime(
+                            &mut modifier,
+                            &effect["duration"],
+                            stack_object,
+                            bindings,
+                        )? {
+                            modifier["expiresAfterTurn"] = Value::from(self.state.turn_number);
+                        }
+                        self.state.rule_modifiers.push(modifier);
                     }
                     self.record_event(
                         "cardTypeAdded",
