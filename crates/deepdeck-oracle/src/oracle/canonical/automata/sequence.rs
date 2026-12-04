@@ -3411,11 +3411,11 @@ fn recognize_effect_sequence_attempt_scoped(
                         });
                         SequenceState::ConnectorOrEnd
                     }
-                    Some("for") if for_each_count_starts(cursor) => {
+                    Some("for") if super::count_multiplier_starts(cursor) => {
                         // The introducer is structural: the count child owns
                         // the countable, this frame owns which action it scales.
                         attempt_frame.commit();
-                        let restates_result = {
+                        let restates_result = for_each_count_starts(cursor) && {
                             let mut countable = cursor.clone();
                             countable.advance_to(countable.position() + 2).is_ok()
                                 // `card type among cards discarded this way`
@@ -3449,7 +3449,10 @@ fn recognize_effect_sequence_attempt_scoped(
                         {
                             // `... for each creature they control`: the player
                             // of the scaled action (`player_set.rs`).
-                            super::read_with_acting_player(cursor, recognize_for_each_count)?
+                            super::read_with_acting_player(
+                                cursor,
+                                super::recognize_action_count_multiplier,
+                            )?
                         } else if let Some(target) = memory
                             .last_target
                             .filter(|binding| binding.effect_index + 1 == memory.effects.len())
@@ -3459,10 +3462,10 @@ fn recognize_effect_sequence_attempt_scoped(
                             super::with_clause_subject(
                                 cursor,
                                 Some(super::PermanentEffectReference::Target(target)),
-                                recognize_for_each_count,
+                                super::recognize_action_count_multiplier,
                             )?
                         } else {
-                            recognize_for_each_count(cursor)?
+                            super::recognize_action_count_multiplier(cursor)?
                         };
                         cursor.enter("sequence.for-each.action");
                         let scaled = memory

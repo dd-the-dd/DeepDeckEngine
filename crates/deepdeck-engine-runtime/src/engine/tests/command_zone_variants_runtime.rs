@@ -7,6 +7,7 @@
 //! until it is abandoned.
 use super::*;
 use crate::engine::command_zone::PlanarDieFace;
+use crate::engine::object_identity::existing_object_identity_of;
 use deepdeck_engine_state::VariantDeck;
 
 fn compile(name: &str, type_line: &str, layout: &str, oracle_text: &str) -> CardDefinition {
@@ -153,7 +154,11 @@ fn planeswalking_publishes_away_from_before_to() {
         "When you planeswalk to this plane, draw a card.",
     );
     let mut engine = engine_with(Vec::new());
-    let away = card_instance("player-0", &away, 100);
+    let mut away = card_instance("player-0", &away, 100);
+    engine
+        .assign_new_object_incarnation(&mut away)
+        .expect("the face-up plane is an object");
+    let face_up_identity = existing_object_identity_of(&away).unwrap();
     let to = card_instance("player-0", &to, 101);
     engine.state.command_zone_variants.face_up_planar_cards = vec![away];
     engine.state.command_zone_variants.planar_decks = vec![VariantDeck {
@@ -182,6 +187,10 @@ fn planeswalking_publishes_away_from_before_to() {
         variants.planar_decks[0].cards[0].definition.name,
         "Probe Away Plane"
     );
+    // CR 400.7: the plane put on the bottom is a new object.
+    let bottom_identity = existing_object_identity_of(&variants.planar_decks[0].cards[0]).unwrap();
+    assert!(bottom_identity.is_some());
+    assert_ne!(bottom_identity, face_up_identity);
 }
 
 #[test]
@@ -309,4 +318,11 @@ fn a_non_ongoing_scheme_leaves_and_an_ongoing_scheme_stays_until_abandoned() {
     );
     let deck = &engine.state.command_zone_variants.scheme_decks[0].cards;
     assert_eq!(deck.last().unwrap().definition.name, "Probe Ongoing Scheme");
+    // CR 400.7: the abandoned scheme on the bottom is a new object.
+    let bottom_identity = existing_object_identity_of(deck.last().unwrap()).unwrap();
+    assert!(bottom_identity.is_some());
+    assert_ne!(
+        bottom_identity,
+        existing_object_identity_of(&face_up[0]).unwrap()
+    );
 }

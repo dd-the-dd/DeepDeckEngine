@@ -538,17 +538,43 @@ pub(super) fn bargain_declared(
     definition: &CardDefinition,
     decisions: &BTreeMap<String, Value>,
 ) -> bool {
-    let has_bargain = definition
+    // The bargain cost is the conditional additional cost of the bargain
+    // rule itself: its own announcement decision must select its own
+    // option. Another optional additional cost of the same spell (a paid
+    // `you may pay 2 life`) is not the bargain cost.
+    definition
         .printed_rules()
         .iter()
-        .any(|rule| rule["keywordProvenance"]["keyword"].as_str() == Some("bargain"));
-    has_bargain
-        && decisions.get("additionalCostMode").is_some_and(|mode| {
-            mode.as_str() == Some("pay")
-                || mode
-                    .as_array()
-                    .is_some_and(|modes| modes.iter().any(|mode| mode.as_str() == Some("pay")))
+        .filter(|rule| rule["keywordProvenance"]["keyword"].as_str() == Some("bargain"))
+        .flat_map(|rule| {
+            rule["declaration"]["additionalCosts"]
+                .as_array()
+                .into_iter()
+                .flatten()
         })
+        .any(|cost| optional_cost_announced(&cost["condition"], decisions))
+}
+
+/// `selectionContains { selection: decisionResult(ID), value }`: the
+/// announcement decision `ID` chose `value` (one mode or one of several).
+fn optional_cost_announced(condition: &Value, decisions: &BTreeMap<String, Value>) -> bool {
+    if value_kind(condition) != Some("selectionContains")
+        || value_kind(&condition["selection"]) != Some("decisionResult")
+    {
+        return false;
+    }
+    let (Some(id), Some(option)) = (
+        condition["selection"]["decisionId"].as_str(),
+        condition["value"].as_str(),
+    ) else {
+        return false;
+    };
+    decisions.get(id).is_some_and(|chosen| {
+        chosen.as_str() == Some(option)
+            || chosen
+                .as_array()
+                .is_some_and(|modes| modes.iter().any(|mode| mode.as_str() == Some(option)))
+    })
 }
 
 /// `castChoiceMade { spell: self, choice, mode?, manaCost? }`: `gift`,

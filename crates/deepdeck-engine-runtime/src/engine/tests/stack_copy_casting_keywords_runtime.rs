@@ -251,6 +251,71 @@ fn a_promised_treasure_gift_is_created_for_the_recipient() {
     );
 }
 
+/// CR 121.6, 702.174a: a gift card is an ordinary draw, so a draw
+/// replacement program (Notion Thief) applies to it instead of ending in an
+/// engine error for want of a decision provider.
+#[test]
+fn a_promised_card_gift_is_a_replaceable_draw() {
+    let gift = spell(
+        "gift",
+        "Card Gift",
+        "Instant",
+        "{U}",
+        "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)
+You gain 1 life.",
+    );
+    let mut engine = main_phase_engine(vec![gift], &["U"]);
+    let mut thief = test_definition("thief", "Creature - Human Rogue");
+    thief.name = "Notion Thief".to_string();
+    thief.rules = parsed_rules(
+        "Notion Thief",
+        "Creature - Human Rogue",
+        "{2}{U}{B}",
+        "Flash
+If an opponent would draw a card except the first one they draw in each of their draw steps, instead that player skips that draw and you draw a card.",
+    );
+    engine.state.players[0]
+        .battlefield
+        .push(test_instance("thief", thief, "player-0"));
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("the thief is an admitted permanent");
+    let cast = engine
+        .legal_priority_actions(0)
+        .into_iter()
+        .find(|action| {
+            action.kind == ActionKind::CastSpell
+                && action.card_instance_id.as_deref() == Some("gift")
+                && action.decisions.get("giftRecipient") == Some(&json!("player-1"))
+        })
+        .expect("the gift can be promised");
+    // The cast moves the gift out of its caster's hand.
+    let recipient_hand = engine.state.players[1].hand.len();
+    let thief_hand = engine.state.players[0].hand.len() - 1;
+    engine
+        .apply_priority_action(&cast, &mut CastSpellDecisionProvider)
+        .expect("cast with the gift promised");
+    resolve_stack(&mut engine);
+    assert_eq!(
+        engine.state.players[1].hand.len(),
+        recipient_hand,
+        "the gift draw is skipped"
+    );
+    assert_eq!(
+        engine.state.players[0].hand.len(),
+        thief_hand + 1,
+        "the thief's controller draws"
+    );
+    assert!(
+        engine
+            .state
+            .events
+            .iter()
+            .any(|event| event.kind == "cardDrawReplaced"
+                && event.player_id.as_deref() == Some("player-1"))
+    );
+}
+
 /// CR 106.4, 500.4: retained mana survives every step end of the turn and
 /// is lost as the cleanup step ends; other mana empties at once. The
 /// retention is a unit attribute: the unit still pays for anything.

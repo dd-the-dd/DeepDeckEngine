@@ -441,7 +441,11 @@ impl GameEngine {
             card_zone_transition::reset_owned_movement_card(&mut card)?;
             card.controller = controller_id.clone();
             card.summoning_sick = true;
-            self.apply_enter_replacements(&mut card, provider)?;
+            let Some(mut card) = self.apply_enter_replacements_to_moving_card(card, provider)?
+            else {
+                // Its owner's graveyard replaced the entry.
+                continue;
+            };
             self.commit_movement_identity(
                 &mut card,
                 &card_zone_transition::ObjectZone::Battlefield,
@@ -544,7 +548,11 @@ impl GameEngine {
             {
                 *card.counters.entry(counter).or_default() += 1;
             }
-            self.apply_enter_replacements(&mut card, provider)?;
+            let Some(mut card) = self.apply_enter_replacements_to_moving_card(card, provider)?
+            else {
+                // Its owner's graveyard replaced the return from exile.
+                continue;
+            };
             self.commit_movement_identity(
                 &mut card,
                 &card_zone_transition::ObjectZone::Battlefield,

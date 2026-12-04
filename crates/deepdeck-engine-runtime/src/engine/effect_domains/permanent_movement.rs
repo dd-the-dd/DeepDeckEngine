@@ -152,7 +152,12 @@ impl GameEngine {
                 card.controller = return_controller.clone();
                 card.summoning_sick = true;
                 card.tapped = effect["tapped"].as_bool().unwrap_or(false);
-                self.apply_enter_replacements(&mut card, provider)?;
+                let Some(mut card) =
+                    self.apply_enter_replacements_to_moving_card(card, provider)?
+                else {
+                    // Its owner's graveyard replaced the return.
+                    return Ok(());
+                };
                 self.commit_movement_identity(
                     &mut card,
                     &ObjectZone::Battlefield,
@@ -233,7 +238,12 @@ impl GameEngine {
                         }
                         card.controller = owner_id.clone();
                         card.summoning_sick = true;
-                        self.apply_enter_replacements(&mut card, provider)?;
+                        let Some(mut card) =
+                            self.apply_enter_replacements_to_moving_card(card, provider)?
+                        else {
+                            // Its owner's graveyard replaced the return.
+                            continue;
+                        };
                         self.commit_movement_identity(
                             &mut card,
                             &ObjectZone::Battlefield,

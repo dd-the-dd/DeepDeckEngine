@@ -92,10 +92,19 @@ impl GameEngine {
             card.printed_definition.as_ref().unwrap_or(&card.definition),
             0,
         );
-        let card = CardInstance {
+        let mut card = CardInstance {
             instance_id: card.instance_id,
             ..fresh
         };
+        // CR 400.7: the card on the bottom is a new object; nothing that
+        // tracked the face-up card (an ability on the stack, a link) finds
+        // it again.
+        if let Err(error) = self.assign_new_object_incarnation(&mut card) {
+            debug_assert!(
+                false,
+                "a fresh variant card takes an incarnation: {error:?}"
+            );
+        }
         let decks = &mut self.state.command_zone_variants.planar_decks;
         match decks.iter_mut().find(|deck| deck.owner_id == card.owner) {
             Some(deck) => deck.cards.push(card),

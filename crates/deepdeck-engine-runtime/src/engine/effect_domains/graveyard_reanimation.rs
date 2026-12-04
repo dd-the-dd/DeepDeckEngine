@@ -94,7 +94,7 @@ impl GameEngine {
                     }
                 }
                 let controller_index = self.player_index(&controller_id)?;
-                let moved_ids = moved
+                let mut moved_ids = moved
                     .iter()
                     .map(|card| card.instance_id.clone())
                     .collect::<Vec<_>>();
@@ -116,7 +116,14 @@ impl GameEngine {
                     card.controller = controller_id.clone();
                     card.summoning_sick = true;
                     card.tapped = effect["tapped"].as_bool().unwrap_or(false);
-                    self.apply_enter_replacements(&mut card, provider)?;
+                    let instance_id = card.instance_id.clone();
+                    let Some(mut card) =
+                        self.apply_enter_replacements_to_moving_card(card, provider)?
+                    else {
+                        // Replaced by its owner's graveyard: it never left.
+                        moved_ids.retain(|id| *id != instance_id);
+                        continue;
+                    };
                     self.commit_movement_identity(
                         &mut card,
                         &ObjectZone::Battlefield,

@@ -694,6 +694,7 @@ impl GameEngine {
                     "battlefield" => {
                         let tapped = effect["to"]["tapped"].as_bool().unwrap_or(false);
                         let mut prepared_entries = Vec::with_capacity(moved.len());
+                        let mut replaced_entries = Vec::new();
                         for mut moved_card in moved {
                             // The card becomes a new object with no memory of
                             // its previous existence, and counters on it are
@@ -701,6 +702,7 @@ impl GameEngine {
                             super::super::card_zone_transition::reset_owned_movement_card(
                                 &mut moved_card,
                             )?;
+                            let movement_source = moved_card.source.clone();
                             let mut card = moved_card.card;
                             card.controller = if destination_uses_each_owner {
                                 card.owner.clone()
@@ -793,7 +795,20 @@ impl GameEngine {
                                         count;
                                 }
                             }
-                            self.apply_enter_replacements(&mut card, provider)?;
+                            let instance_id = card.instance_id.clone();
+                            let Some(entering) = self.apply_enter_replacements_to_moving_card(
+                                super::super::card_zone_transition::OwnedMovementCard {
+                                    source: movement_source,
+                                    card,
+                                },
+                                provider,
+                            )?
+                            else {
+                                // Its owner's graveyard replaced the entry.
+                                replaced_entries.push(instance_id);
+                                continue;
+                            };
+                            let mut card = entering.card;
                             if tapped {
                                 card.tapped = true;
                             }
@@ -805,6 +820,7 @@ impl GameEngine {
                             prepared_entries.push((entry_player_index, card));
                         }
                         self.commit_identity_checked_battlefield_entries(prepared_entries)?;
+                        moved_ids.retain(|id| !replaced_entries.contains(id));
                         if let Some(policy) = effect["to"].get("attacking") {
                             let entered = moved_ids
                                 .iter()
@@ -1050,7 +1066,12 @@ impl GameEngine {
                                         "ability": { "kind": keyword },
                                     }));
                                 }
-                                self.apply_enter_replacements(&mut card, provider)?;
+                                let Some(mut card) =
+                                    self.apply_enter_replacements_to_moving_card(card, provider)?
+                                else {
+                                    // Its owner's graveyard replaced the entry.
+                                    return Ok(());
+                                };
                                 if effect["tapped"].as_bool().unwrap_or(false) {
                                     card.tapped = true;
                                 }

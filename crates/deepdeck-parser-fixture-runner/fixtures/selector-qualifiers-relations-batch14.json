@@ -1338,7 +1338,41 @@
                 "pointer": "/effects/0/count/decisionId",
                 "equals": "damageAmount"
               }
-            ]
+            ],
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "decisionId": "damageAmount",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "sacrificePermanents",
+                  "performer": {
+                    "kind": "damageSourceController"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": null
+                }
+              ],
+              "event": {
+                "kind": "damageDealtBySource",
+                "recipient": {
+                  "kind": "self"
+                },
+                "source": {
+                  "kind": "objects"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
           }
         ]
       }

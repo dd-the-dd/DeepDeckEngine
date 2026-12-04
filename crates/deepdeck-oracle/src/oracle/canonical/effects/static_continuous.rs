@@ -2877,8 +2877,7 @@ fn read_optional_for_each_count(
     cursor: &mut OracleTokenCursor<'_>,
     source_subject: bool,
 ) -> MachineResult<Option<Value>> {
-    let every = for_every_count_starts(cursor);
-    if !for_each_count_starts(cursor) && !every {
+    if !count_multiplier_starts(cursor) {
         return Ok(None);
     }
     cursor.enter("static.continuous.for-each");
@@ -2887,12 +2886,7 @@ fn read_optional_for_each_count(
     let subject = source_subject.then_some(PermanentEffectReference::Source(
         LocalObjectReference::SourceSelf,
     ));
-    let count = if every {
-        with_clause_subject(cursor, subject, recognize_for_every_count)?
-    } else {
-        let count = with_clause_subject(cursor, subject, recognize_for_each_count)?;
-        read_optional_count_union(cursor, count)?
-    };
+    let count = with_clause_subject(cursor, subject, recognize_count_multiplier)?;
     let lowered = lower_numeric_expression(&count)
         .ok_or_else(|| cursor.fail("a counted collection lowered to a runtime count"))?;
     // `other` names the source only when the source is the modified object;
@@ -2900,64 +2894,6 @@ fn read_optional_for_each_count(
     // engine evaluates the amount for each affected object).
     cursor.enter("static.continuous.for-each.other-antecedent");
     affected_object_other_count(cursor, source_subject, &count, lowered).map(Some)
-}
-
-/// `for each X and each Y` (CR 107.3): the counted collections of one
-/// `for each` multiplier, read by the shared countable child after each
-/// `and each`, summed. The collections name different populations (`each
-/// creature you control and each creature card in your graveyard`); each is
-/// counted as written.
-fn read_optional_count_union(
-    cursor: &mut OracleTokenCursor<'_>,
-    mut count: NumericExpression,
-) -> MachineResult<NumericExpression> {
-    while word_in(cursor.peek(), &["and"]) && word_in(cursor.peek_ahead(1), &["each"]) {
-        let mut trial = cursor.clone();
-        trial.enter("static.continuous.for-each.union");
-        trial.consume("and")?;
-        let Ok(next) = recognize_each_counted_collection(&mut trial) else {
-            // `and each …` that no countable reads belongs to the parent.
-            break;
-        };
-        *cursor = trial;
-        count = NumericExpression::Add {
-            left: Box::new(count),
-            right: Box::new(next),
-        };
-    }
-    Ok(count)
-}
-
-/// `each COUNTABLE` after `and`: the shared countable operand.
-fn recognize_each_counted_collection(
-    cursor: &mut OracleTokenCursor<'_>,
-) -> MachineResult<NumericExpression> {
-    cursor.consume("each")?;
-    recognize_countable_operand(cursor, false)
-}
-
-/// `for every N COUNTABLE` (CR 107.1a): one per complete group of N counted
-/// objects, the shared count divided by N and rounded down.
-fn for_every_count_starts(cursor: &OracleTokenCursor<'_>) -> bool {
-    word_in(cursor.peek(), &["for"]) && word_in(cursor.peek_ahead(1), &["every"])
-}
-
-fn recognize_for_every_count(
-    cursor: &mut OracleTokenCursor<'_>,
-) -> MachineResult<NumericExpression> {
-    cursor.enter("static.continuous.for-every");
-    cursor.consume_phrase(&["for", "every"])?;
-    let group = match recognize_numeric_atom(cursor)? {
-        NumericAtom::Integer(value) if value > 1 => value,
-        _ => return Err(cursor.fail("a literal group size greater than one")),
-    };
-    cursor.enter("static.continuous.for-every.countable");
-    let count = recognize_countable_operand(cursor, true)?;
-    Ok(NumericExpression::Divide {
-        left: Box::new(count),
-        right: Box::new(NumericExpression::from(group)),
-        rounding: NumericRounding::Down,
-    })
 }
 
 /// The IR field of a permanent count that excludes the object the static
