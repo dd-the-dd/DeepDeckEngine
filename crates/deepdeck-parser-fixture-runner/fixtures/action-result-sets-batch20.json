@@ -1,0 +1,183 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "action-result-sets-batch20",
+  "cases": [
+    {
+      "id": "lost-legacy-exact-origin-part-of-a-search-exile",
+      "request": {
+        "cardName": "Lost Legacy",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Choose a nonartifact, nonland card name. Search target player's graveyard, hand, and library for any number of cards with that name and exile them. That player shuffles, then draws a card for each card exiled from their hand this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "#from:hand"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unmoored-ego-exact-origin-part-of-a-bounded-search-exile",
+      "request": {
+        "cardName": "Unmoored Ego",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}{B}",
+        "oracleText": "Choose a card name. Search target opponent's graveyard, hand, and library for up to four cards with that name and exile them. That player shuffles, then draws a card for each card exiled from their hand this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "#from:hand"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "kayas-wrath-exact-past-controller-of-destroyed-creatures",
+      "request": {
+        "cardName": "Kaya's Wrath",
+        "typeLine": "Sorcery",
+        "manaCost": "{W}{W}{B}{B}",
+        "oracleText": "Destroy all creatures. You gain life equal to the number of creatures you controlled that were destroyed this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "lastKnownController"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-creatures-that-died-this-way",
+      "request": {
+        "cardName": "Restated Death Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}",
+        "oracleText": "Destroy all creatures. You gain 2 life for each creature that died this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "departedTo"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-graveyard-part-of-an-exile-all",
+      "request": {
+        "cardName": "Restated Graveyard Exile Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Exile all cards from target player's graveyard. You gain 1 life for each creature card exiled from their graveyard this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "#from:graveyard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-this-way-without-a-producer",
+      "request": {
+        "cardName": "Orphan Restatement Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Draw a card for each card exiled from their hand this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "action-result.objects"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-origin-the-exile-never-took-cards-from",
+      "request": {
+        "cardName": "Wrong Origin Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Choose a card name. Search target player's hand for any number of cards with that name and exile them. That player draws a card for each card exiled from their graveyard this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "messageContains": "origin zone"
+          }
+        ]
+      }
+    }
+  ]
+}

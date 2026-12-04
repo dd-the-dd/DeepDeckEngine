@@ -4445,12 +4445,9 @@ fn mentions_identifier(effects: &[Value], id: &str) -> bool {
 fn collect_action_result_references(value: &Value, found: &mut Vec<usize>) {
     match value {
         Value::Object(map) => {
-            if map.get("kind").and_then(Value::as_str) == Some("boundObjects")
-                && let Some(index) = map
-                    .get("binding")
-                    .and_then(Value::as_str)
-                    .and_then(|binding| binding.strip_prefix("actionResult:"))
-                    .and_then(|index| index.parse::<usize>().ok())
+            // `actionResult:N`, one of its origin parts, or its last known
+            // count (`action_result_lowering.rs`).
+            if let Some(index) = restated_reader_index(map)
                 && !found.contains(&index)
             {
                 found.push(index);
@@ -4496,19 +4493,24 @@ fn install_action_result_bindings(
         ) else {
             return Err(cursor.fail("a lowered producing action").into());
         };
-        let mut producers = effects[from..to]
-            .iter_mut()
-            .filter(|effect| verb.records_result(effect));
-        let (Some(producer), None) = (producers.next(), producers.next()) else {
+        // A population loop records every member's result together
+        // (`records_restated_result`).
+        let producers = (from..to)
+            .filter(|position| records_restated_result(verb, &effects[*position]))
+            .collect::<Vec<_>>();
+        let [position] = producers.as_slice() else {
             return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
                 cursor.fail("one top-level runtime action recording the restated objects"),
             ));
         };
         // The producer's stable object set: an existing binding, a revealed
         // set the program already bound, or a binding installed now.
-        let objects = action_result_objects(producer, effect_index)
+        let objects = restated_producer_objects(&mut effects[*position], effect_index, verb)
             .map_err(|expected| cursor.fail(expected))?;
         let binding = action_result_binding(effect_index);
+        // Origin parts and last known counts of the producer's record.
+        bind_restated_partitions(effects, *position, &binding, &objects)
+            .map_err(|expected| cursor.fail(expected))?;
         if objects != json!({ "kind": "boundObjects", "binding": binding }) {
             effects
                 .iter_mut()
@@ -5862,18 +5864,11 @@ fn apply_performer(
             filter,
         } => {
             let bind = format!("performedObject{effect_index}");
-            let bound = json!({
-                "kind": "boundObjects",
-                "binding": action_result_binding(*producer),
-            });
-            let objects = match filter {
-                ActionResultFilter::All => bound,
-                ActionResultFilter::Cards(predicate) => json!({
-                    "kind": "filterObjects",
-                    "objects": bound,
-                    "where": lower_card_object_predicate(predicate),
-                }),
-            };
+            let objects = filter
+                .lower_objects(&action_result_binding(*producer))
+                .ok_or_else(|| {
+                    cursor.fail("affected objects readable as objects, not only as departures")
+                })?;
             let player = json!({
                 "kind": match relation {
                     ObjectPlayerRelation::Controller => "controllerOf",

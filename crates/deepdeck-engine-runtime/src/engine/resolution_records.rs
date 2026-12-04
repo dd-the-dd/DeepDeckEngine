@@ -24,12 +24,36 @@
 //! permanent it still is, or as the card it is in another zone; an object a
 //! filter cannot be evaluated for (a departed object without a recorded
 //! characteristic) makes the value `None`.
+//!
+//! Restated results (`OBJECTS VERBed this way`, CR 608.2c) read two more
+//! slots of a producing action's record:
+//!
+//! ```text
+//! BINDING#from:ZONE   the part of a card move to exile that left ZONE
+//!                     (`cards exiled from their hand this way`)
+//! { kind: countBoundObjectsLastKnown, binding, where }
+//!   where atoms: lastKnownController { player }   CR 608.2h
+//!                departedTo { zone }              CR 700.4 (died)
+//! ```
+//!
+//! A part is written for every recorded origin zone when the move records
+//! its result, so a zone no card left is an empty part, never a missing one.
 use super::*;
 
 pub(super) const ABILITY_RESOLUTIONS: &str = "abilityResolutionsThisTurn";
 pub(super) const ABILITY_ACTIVATIONS: &str = "abilityActivationsThisTurn";
 const SUM_BOUND_OBJECTS: &str = "sumBoundObjectProperty";
 const COUNT_LAST_KNOWN: &str = "countBoundObjectsLastKnown";
+/// The separator of a part of a recorded result (`BINDING#from:ZONE`); the
+/// Oracle lowering names the same part (`origin_partition_binding`).
+const ORIGIN_PARTITION: &str = "#from:";
+/// The zones a card move records the parts of its result for.
+const RECORDED_ORIGIN_ZONES: [&str; 5] = ["hand", "graveyard", "library", "exile", "battlefield"];
+/// `lastKnownController { player }`: the departed permanent's controller as
+/// it last existed on the battlefield (CR 608.2h).
+const LAST_KNOWN_CONTROLLER: &str = "lastKnownController";
+/// `departedTo { zone }`: the destination its departure recorded.
+const DEPARTED_TO: &str = "departedTo";
 /// The event that records a permanent's departure and its last known type
 /// line and state (CR 608.2h).
 const DEPARTURE_EVENT: &str = "permanentLeftBattlefield";
@@ -156,6 +180,53 @@ fn departure_filter_supported(filter: &Value, depth: usize) -> bool {
         }
 }
 
+/// A last known filter of a restated result: the departure-record filter,
+/// whose leaves may also be the record's controller and destination atoms.
+fn restated_last_known_filter_supported(filter: &Value, depth: usize) -> bool {
+    depth < 32
+        && match value_kind(filter) {
+            Some(LAST_KNOWN_CONTROLLER) => player_reference_supported(&filter["player"]),
+            Some(DEPARTED_TO) => matches!(
+                filter["zone"].as_str(),
+                Some("graveyard" | "exile" | "hand" | "library")
+            ),
+            Some("not") => restated_last_known_filter_supported(&filter["operand"], depth + 1),
+            Some("and" | "or") => filter["operands"].as_array().is_some_and(|operands| {
+                !operands.is_empty()
+                    && operands
+                        .iter()
+                        .all(|operand| restated_last_known_filter_supported(operand, depth + 1))
+            }),
+            _ => departure_filter_supported(filter, depth),
+        }
+}
+
+/// The binding of the part of the result `binding` records that left `zone`.
+pub(super) fn origin_partition_binding(binding: &str, zone: &str) -> String {
+    format!("{binding}{ORIGIN_PARTITION}{zone}")
+}
+
+/// Records the parts of a card move's result by origin zone (CR 400.7: each
+/// moved card is identified by the move's own record): every recorded zone
+/// gets its part, empty when no card left it.
+pub(super) fn record_origin_partition(
+    bindings: &mut BTreeMap<String, RuntimeBinding>,
+    binding: &str,
+    moved: &[(String, &'static str)],
+) {
+    for zone in RECORDED_ORIGIN_ZONES {
+        let part = moved
+            .iter()
+            .filter(|(_, origin)| *origin == zone)
+            .map(|(id, _)| id.clone())
+            .collect::<Vec<_>>();
+        bindings.insert(
+            origin_partition_binding(binding, zone),
+            RuntimeBinding::Objects(part),
+        );
+    }
+}
+
 /// `Some(valid)` for a kind this module owns, `None` otherwise.
 pub(super) fn resolution_record_supported(expression: &Value) -> Option<bool> {
     Some(match value_kind(expression)? {
@@ -173,7 +244,8 @@ pub(super) fn resolution_record_supported(expression: &Value) -> Option<bool> {
             expression["binding"]
                 .as_str()
                 .is_some_and(|binding| !binding.is_empty())
-                && departure_filter_supported(&expression["where"], 0)
+                && (expression["where"].is_null()
+                    || restated_last_known_filter_supported(&expression["where"], 0))
         }
         SUM_PERMANENTS => {
             property(expression).is_some()
@@ -241,7 +313,7 @@ impl GameEngine {
                 if resolution_record_supported(expression) != Some(true) {
                     return Some(None);
                 }
-                Some(self.bound_objects_last_known_count(expression, bindings))
+                Some(self.bound_objects_last_known_count(expression, stack_object, bindings))
             }
             _ => None,
         }
@@ -300,23 +372,109 @@ impl GameEngine {
 
     /// The bound objects of a removal (destroy, sacrifice) that satisfied
     /// `where` as they last existed on the battlefield (`if an artifact was
-    /// destroyed this way`, CR 608.2c, 608.2h).
+    /// destroyed this way`, `creatures you controlled that were destroyed
+    /// this way`, `creatures that died this way`, CR 608.2c, 608.2h, 700.4).
+    /// A null filter counts every bound object.
     fn bound_objects_last_known_count(
         &self,
         expression: &Value,
+        stack_object: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
     ) -> Option<i32> {
         let binding = expression["binding"].as_str()?;
         let Some(RuntimeBinding::Objects(objects)) = bindings.get(binding) else {
             return None;
         };
+        let filter = &expression["where"];
         let mut count = 0_i32;
         for instance_id in objects {
-            if self.bound_object_last_known_matches(instance_id, &expression["where"])? {
+            if filter.is_null()
+                || self.restated_last_known_matches(
+                    instance_id,
+                    filter,
+                    stack_object,
+                    bindings,
+                    0,
+                )?
+            {
                 count = count.checked_add(1)?;
             }
         }
         Some(count)
+    }
+
+    /// One bound object against a restated last known filter: the
+    /// controller and destination atoms read its departure record (the
+    /// permanent it still is answers with its current controller and no
+    /// departure); every other leaf is the shared last known match.
+    fn restated_last_known_matches(
+        &self,
+        instance_id: &str,
+        filter: &Value,
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+        depth: usize,
+    ) -> Option<bool> {
+        if depth >= 32 {
+            return None;
+        }
+        let departure = || {
+            self.state.events.iter().rev().find(|event| {
+                event.kind == DEPARTURE_EVENT
+                    && event.card_instance_id.as_deref() == Some(instance_id)
+            })
+        };
+        match value_kind(filter) {
+            Some("and") => {
+                let mut all = true;
+                for operand in filter["operands"].as_array()? {
+                    all &= self.restated_last_known_matches(
+                        instance_id,
+                        operand,
+                        stack_object,
+                        bindings,
+                        depth + 1,
+                    )?;
+                }
+                Some(all)
+            }
+            Some("or") => {
+                let mut any = false;
+                for operand in filter["operands"].as_array()? {
+                    any |= self.restated_last_known_matches(
+                        instance_id,
+                        operand,
+                        stack_object,
+                        bindings,
+                        depth + 1,
+                    )?;
+                }
+                Some(any)
+            }
+            Some("not") => self
+                .restated_last_known_matches(
+                    instance_id,
+                    &filter["operand"],
+                    stack_object,
+                    bindings,
+                    depth + 1,
+                )
+                .map(|value| !value),
+            Some(LAST_KNOWN_CONTROLLER) => {
+                let player = self.resolve_player(&filter["player"], stack_object, bindings)?;
+                if let Some((owner, index)) = self.permanent_position(instance_id) {
+                    return Some(self.state.players[owner].battlefield[index].controller == player);
+                }
+                Some(departure()?.player_id.as_deref() == Some(player.as_str()))
+            }
+            Some(DEPARTED_TO) => {
+                if self.permanent_position(instance_id).is_some() {
+                    return Some(false);
+                }
+                Some(departure()?.detail["destination"].as_str() == filter["zone"].as_str())
+            }
+            _ => self.bound_object_last_known_matches(instance_id, filter),
+        }
     }
 
     /// The sum of one property over the objects a producing action bound.

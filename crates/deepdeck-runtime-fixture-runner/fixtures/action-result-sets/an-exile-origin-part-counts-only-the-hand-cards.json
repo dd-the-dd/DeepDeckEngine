@@ -1,0 +1,397 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "action-result-sets/an-exile-origin-part-counts-only-the-hand-cards",
+  "seed": 59,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": [
+        {
+          "id": "targetCard",
+          "kind": "chooseTargets",
+          "minimum": 1,
+          "maximum": 1,
+          "candidates": {
+            "kind": "cards",
+            "zone": {
+              "kind": "anyGraveyard"
+            },
+            "where": {
+              "kind": "not",
+              "operand": {
+                "kind": "and",
+                "operands": [
+                  {
+                    "kind": "typeLineContains",
+                    "value": "Basic"
+                  },
+                  {
+                    "kind": "cardTypeContains",
+                    "value": "Land"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "effects": [
+      {
+        "kind": "chooseCards",
+        "id": "searchedCards",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "from": {
+          "kind": "union",
+          "sets": [
+            {
+              "kind": "cardsInZone",
+              "zone": {
+                "kind": "graveyard",
+                "player": {
+                  "kind": "ownerOf",
+                  "object": {
+                    "kind": "chosenTarget",
+                    "id": "targetCard"
+                  }
+                }
+              },
+              "where": {
+                "kind": "sharesCharacteristic",
+                "object": {
+                  "kind": "chosenTarget",
+                  "id": "targetCard"
+                },
+                "characteristic": "name"
+              }
+            },
+            {
+              "kind": "cardsInZone",
+              "zone": {
+                "kind": "hand",
+                "player": {
+                  "kind": "ownerOf",
+                  "object": {
+                    "kind": "chosenTarget",
+                    "id": "targetCard"
+                  }
+                }
+              },
+              "where": {
+                "kind": "sharesCharacteristic",
+                "object": {
+                  "kind": "chosenTarget",
+                  "id": "targetCard"
+                },
+                "characteristic": "name"
+              }
+            },
+            {
+              "kind": "cardsInZone",
+              "zone": {
+                "kind": "library",
+                "player": {
+                  "kind": "ownerOf",
+                  "object": {
+                    "kind": "chosenTarget",
+                    "id": "targetCard"
+                  }
+                }
+              },
+              "where": {
+                "kind": "sharesCharacteristic",
+                "object": {
+                  "kind": "chosenTarget",
+                  "id": "targetCard"
+                },
+                "characteristic": "name"
+              }
+            }
+          ]
+        },
+        "minimum": {
+          "kind": "integer",
+          "value": 0
+        },
+        "maximum": {
+          "kind": "countObjects",
+          "objects": {
+            "kind": "union",
+            "sets": [
+              {
+                "kind": "cardsInZone",
+                "zone": {
+                  "kind": "graveyard",
+                  "player": {
+                    "kind": "ownerOf",
+                    "object": {
+                      "kind": "chosenTarget",
+                      "id": "targetCard"
+                    }
+                  }
+                },
+                "where": {
+                  "kind": "sharesCharacteristic",
+                  "object": {
+                    "kind": "chosenTarget",
+                    "id": "targetCard"
+                  },
+                  "characteristic": "name"
+                }
+              },
+              {
+                "kind": "cardsInZone",
+                "zone": {
+                  "kind": "hand",
+                  "player": {
+                    "kind": "ownerOf",
+                    "object": {
+                      "kind": "chosenTarget",
+                      "id": "targetCard"
+                    }
+                  }
+                },
+                "where": {
+                  "kind": "sharesCharacteristic",
+                  "object": {
+                    "kind": "chosenTarget",
+                    "id": "targetCard"
+                  },
+                  "characteristic": "name"
+                }
+              },
+              {
+                "kind": "cardsInZone",
+                "zone": {
+                  "kind": "library",
+                  "player": {
+                    "kind": "ownerOf",
+                    "object": {
+                      "kind": "chosenTarget",
+                      "id": "targetCard"
+                    }
+                  }
+                },
+                "where": {
+                  "kind": "sharesCharacteristic",
+                  "object": {
+                    "kind": "chosenTarget",
+                    "id": "targetCard"
+                  },
+                  "characteristic": "name"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "kind": "moveCards",
+        "cards": {
+          "kind": "decisionResult",
+          "decisionId": "searchedCards"
+        },
+        "to": {
+          "kind": "exile",
+          "player": {
+            "kind": "ownerOf",
+            "object": {
+              "kind": "chosenTarget",
+              "id": "targetCard"
+            }
+          },
+          "faceDown": false
+        },
+        "bind": "actionResult:1"
+      },
+      {
+        "kind": "shuffleZone",
+        "zone": {
+          "kind": "library",
+          "player": {
+            "kind": "ownerOf",
+            "object": {
+              "kind": "chosenTarget",
+              "id": "targetCard"
+            }
+          }
+        }
+      },
+      {
+        "kind": "drawCards",
+        "player": {
+          "kind": "ownerOf",
+          "object": {
+            "kind": "chosenTarget",
+            "id": "targetCard"
+          }
+        },
+        "count": {
+          "kind": "countObjects",
+          "objects": {
+            "kind": "boundObjects",
+            "binding": "actionResult:1#from:hand"
+          }
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Extraction caster",
+        "life": 20,
+        "manaPool": [
+          "B"
+        ],
+        "hand": [
+          {
+            "id": "extirpate",
+            "name": "Extirpate",
+            "typeLine": "Instant",
+            "manaCost": "{B}"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Target owner",
+        "battlefield": [
+          {
+            "id": "battlefield-copy",
+            "name": "Putrid Imp",
+            "typeLine": "Creature — Imp",
+            "manaCost": "{B}",
+            "power": "1",
+            "toughness": "1"
+          }
+        ],
+        "graveyard": [
+          {
+            "id": "target-copy",
+            "name": "Putrid Imp",
+            "typeLine": "Creature — Imp",
+            "manaCost": "{B}",
+            "power": "1",
+            "toughness": "1"
+          },
+          {
+            "id": "graveyard-copy",
+            "name": "Putrid Imp",
+            "typeLine": "Creature — Imp",
+            "manaCost": "{B}",
+            "power": "1",
+            "toughness": "1"
+          }
+        ],
+        "hand": [
+          {
+            "id": "hand-copy",
+            "name": "Putrid Imp",
+            "typeLine": "Creature — Imp",
+            "manaCost": "{B}",
+            "power": "1",
+            "toughness": "1"
+          },
+          {
+            "id": "hand-copy-2",
+            "name": "Putrid Imp",
+            "typeLine": "Creature — Imp",
+            "manaCost": "{B}",
+            "power": "1",
+            "toughness": "1"
+          }
+        ],
+        "library": [
+          {
+            "id": "deep-1",
+            "name": "Dark Ritual",
+            "typeLine": "Instant",
+            "manaCost": "{B}"
+          },
+          {
+            "id": "deep-2",
+            "name": "Dark Ritual",
+            "typeLine": "Instant",
+            "manaCost": "{B}"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "extirpate",
+      "declarationDecisions": {
+        "targetCard": [
+          {
+            "card": {
+              "instanceId": "player-1:target-copy:5"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "selectCards",
+      "count": 4,
+      "take": "forward"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "exile",
+      "equals": 4
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "hand",
+      "equals": 2
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "library",
+      "equals": 0
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "hand",
+      "definitionId": "deep-1",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "battlefield",
+      "definitionId": "battlefield-copy",
+      "equals": true
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

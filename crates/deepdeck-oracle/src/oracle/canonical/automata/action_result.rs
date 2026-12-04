@@ -15,7 +15,15 @@
 //! shares. Another reader of `VERBed this way` calls these entry points.
 //!
 //! ```text
-//! ActionResult := ObjectCollection Participle "this" "way" [Relative]
+//! ActionResult := ObjectCollection Tail [Relative]
+//! Tail         := [PastControl] Participle [Origin] "this" "way"
+//!               | Performer ActivePast [Origin] "this" "way"
+//!               | [PastControl'] "that" "died" "this" "way"
+//! PastControl  := ResultPlayer "controlled" "that" ("was" | "were")
+//! PastControl' := ResultPlayer "controlled"
+//! Performer    := ResultPlayer                       (`cards they exiled`)
+//! ResultPlayer := "you" | "they"
+//! Origin       := "from" Holder ("hand" | "graveyard" | "library")  (exiled)
 //! Participle   := Verb [Destination]
 //!               | "put" "into" Holder ("graveyard" | "graveyards")
 //!               | "put" "into" "exile"
@@ -75,10 +83,17 @@ pub(in crate::oracle::canonical) enum ActionResultVerb {
     /// the controller restates this destination; any other producer fails
     /// at lowering instead of counting another player's cards.
     PutIntoYourGraveyard,
+    /// `creatures that died this way` (CR 700.4): the permanents a destroy
+    /// or a sacrifice removed that were put into a graveyard from the
+    /// battlefield. A destruction an exile replacement redirects (CR 614.1)
+    /// is no death, so the restated objects are the producer's recorded
+    /// departures whose destination was a graveyard, read on their last
+    /// known information (CR 608.2h).
+    Died,
 }
 
 impl ActionResultVerb {
-    pub(in crate::oracle::canonical) const ALL: [Self; 12] = [
+    pub(in crate::oracle::canonical) const ALL: [Self; 13] = [
         Self::Destroyed,
         Self::Milled,
         Self::Discarded,
@@ -91,6 +106,7 @@ impl ActionResultVerb {
         Self::Drawn,
         Self::PutIntoGraveyard,
         Self::PutIntoYourGraveyard,
+        Self::Died,
     ];
 
     pub(in crate::oracle::canonical) fn from_word(word: &str) -> Option<Self> {
@@ -139,6 +155,7 @@ impl ActionResultVerb {
             Self::Drawn => "drawn",
             Self::PutIntoGraveyard => "putIntoGraveyard",
             Self::PutIntoYourGraveyard => "putIntoYourGraveyard",
+            Self::Died => "died",
         }
     }
 
@@ -168,6 +185,13 @@ impl ActionResultVerb {
             Self::Drawn => &["drawCards"],
             // `bind` records the cards the mill put into a graveyard.
             Self::PutIntoGraveyard | Self::PutIntoYourGraveyard => &["mill"],
+            // `bind` records the permanents destroyed or sacrificed; their
+            // departure records say which of them went to a graveyard.
+            Self::Died => &[
+                "destroyPermanent",
+                "sacrificePermanents",
+                "sacrificePermanent",
+            ],
         }
     }
 
@@ -321,14 +345,194 @@ fn this_way_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
     word_is(cursor, offset, "this") && word_is(cursor, offset + 1, "way")
 }
 
+/// The zone a restated exile took its cards from (`exiled from their hand
+/// this way`, CR 406.3, 400.1). The producer records which of its affected
+/// cards left each zone; the adjunct reads that part of the result.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ResultOriginZone {
+    Hand,
+    Graveyard,
+    Library,
+}
+
+impl ResultOriginZone {
+    /// The runtime zone kind (`cardsInZone.zone.kind`, `cardExiled.from`).
+    pub(in crate::oracle::canonical) const fn ir_name(self) -> &'static str {
+        match self {
+            Self::Hand => "hand",
+            Self::Graveyard => "graveyard",
+            Self::Library => "library",
+        }
+    }
+
+    fn from_word(word: &str) -> Option<Self> {
+        match word.to_ascii_lowercase().as_str() {
+            "hand" => Some(Self::Hand),
+            "graveyard" => Some(Self::Graveyard),
+            "library" => Some(Self::Library),
+            _ => None,
+        }
+    }
+}
+
+/// The player a restated result names around its verb: `you` (the ability
+/// controller) or `they` (the acting player of the enclosing action).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ResultPlayer {
+    Controller,
+    ActingPlayer,
+}
+
+impl ResultPlayer {
+    fn at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<Self> {
+        if word_is(cursor, offset, "you") {
+            Some(Self::Controller)
+        } else if word_is(cursor, offset, "they") {
+            Some(Self::ActingPlayer)
+        } else {
+            None
+        }
+    }
+}
+
+/// The adjuncts of a restated result, each an independent slot of the
+/// result record (CR 608.2c): the zone the cards left (`from their hand`),
+/// the player who performed the action (`cards they exiled`) and the player
+/// who controlled the departed permanents (`creatures you controlled that
+/// were destroyed`, read on last known information, CR 608.2h). None
+/// filters anything a consumer does not lower: each consumer either lowers
+/// every slot or fails explicitly.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct ActionResultAdjuncts {
+    pub origin: Option<ResultOriginZone>,
+    /// `you` in `the origin`'s holder (`from your hand`): the zone of the
+    /// ability controller, not of any player whose cards were exiled.
+    pub origin_is_controllers: bool,
+    pub performer: Option<ResultPlayer>,
+    pub last_controller: Option<ResultPlayer>,
+}
+
+impl ActionResultAdjuncts {
+    pub(in crate::oracle::canonical) fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct ActionResultReferenceNode {
     pub predicate: ObjectPredicate,
     pub verb: ActionResultVerb,
+    pub adjuncts: ActionResultAdjuncts,
 }
 
-/// Position of the participle when the cursor is at `OBJECTS PARTICIPLE
-/// this way` before the end of the clause (`action_result_participle_at`).
+impl ActionResultReferenceNode {
+    /// A restated result without adjuncts.
+    pub(in crate::oracle::canonical) fn new(
+        predicate: ObjectPredicate,
+        verb: ActionResultVerb,
+    ) -> Self {
+        Self {
+            predicate,
+            verb,
+            adjuncts: ActionResultAdjuncts::default(),
+        }
+    }
+}
+
+/// The tail of a restated result after its noun: its verb, its adjuncts and
+/// its width in tokens through `this way`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RestatedTail {
+    verb: ActionResultVerb,
+    adjuncts: ActionResultAdjuncts,
+    width: usize,
+}
+
+/// `from HOLDER hand|graveyard|library` at `offset`: the origin zone, whether
+/// the holder is `your`, and the width. The holder is the shared restated
+/// holder vocabulary (`their`, `your`, `its owner's`, `that player's`).
+fn origin_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<(ResultOriginZone, bool, usize)> {
+    if !word_is(cursor, offset, "from") || word_is(cursor, offset + 1, "a") {
+        return None;
+    }
+    let (holder, yours) = graveyard_holder_at(cursor, offset + 1)?;
+    let zone = cursor
+        .peek_ahead(offset + 1 + holder)
+        .and_then(ResultOriginZone::from_word)?;
+    Some((zone, yours, 2 + holder))
+}
+
+/// `that was|were|is|are` at `offset`: the width of a passive relative.
+fn passive_relative_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize> {
+    (word_is(cursor, offset, "that")
+        && ["was", "were", "is", "are"]
+            .iter()
+            .any(|copula| word_is(cursor, offset + 1, copula)))
+    .then_some(2)
+}
+
+/// The restated tail at `offset` (see the module grammar). Lexical
+/// lookahead only; it proves no producer. A tail whose slots do not compose
+/// (an origin after any verb but `exiled`, a performer with a passive
+/// relative) is not read, so the phrase stays unclaimed.
+fn restated_tail_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<RestatedTail> {
+    let mut adjuncts = ActionResultAdjuncts::default();
+    let mut at = offset;
+    let mut performer_form = false;
+    if let Some(player) = ResultPlayer::at(cursor, at)
+        && word_is(cursor, at + 1, "controlled")
+    {
+        // `creatures you controlled that were destroyed`, `... that died`.
+        adjuncts.last_controller = Some(player);
+        at += 2;
+        if !word_is(cursor, at, "that") {
+            return None;
+        }
+    } else if let Some(player) = ResultPlayer::at(cursor, at) {
+        // `cards they exiled`: the performer and the active past verb.
+        adjuncts.performer = Some(player);
+        performer_form = true;
+        at += 1;
+    }
+    let verb = if word_is(cursor, at, "that") && word_is(cursor, at + 1, "died") {
+        at += 2;
+        ActionResultVerb::Died
+    } else {
+        if !performer_form {
+            if let Some(width) = passive_relative_at(cursor, at) {
+                at += width;
+            } else if adjuncts.last_controller.is_some() {
+                return None;
+            }
+        }
+        let (verb, width) = if performer_form && word_is(cursor, at, "drew") {
+            (ActionResultVerb::Drawn, 1)
+        } else {
+            action_result_participle_at(cursor, at)?
+        };
+        at += width;
+        verb
+    };
+    if let Some((zone, yours, width)) = origin_at(cursor, at) {
+        if verb != ActionResultVerb::Exiled {
+            return None;
+        }
+        adjuncts.origin = Some(zone);
+        adjuncts.origin_is_controllers = yours;
+        at += width;
+    }
+    this_way_at(cursor, at).then_some(RestatedTail {
+        verb,
+        adjuncts,
+        width: at + 2 - offset,
+    })
+}
+
+/// Position of the restated tail when the cursor is at `OBJECTS TAIL` before
+/// the end of the clause (`restated_tail_at`).
 fn verb_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
     (1..12)
         .take_while(|offset| {
@@ -336,10 +540,7 @@ fn verb_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
                 .peek_ahead(offset - 1)
                 .is_some_and(|raw| !matches!(raw, "." | "," | ";" | ":"))
         })
-        .find(|offset| {
-            action_result_participle_at(cursor, *offset)
-                .is_some_and(|(_, width)| this_way_at(cursor, offset + width))
-        })
+        .find(|offset| restated_tail_at(cursor, *offset).is_some())
 }
 
 pub(in crate::oracle::canonical) fn action_result_reference_starts(
@@ -348,11 +549,14 @@ pub(in crate::oracle::canonical) fn action_result_reference_starts(
     verb_offset(cursor).is_some()
 }
 
-/// Reads `OBJECTS PARTICIPLE this way [that's QUERY]`. The noun phrase is
-/// the shared object collection child bounded before the participle; it must
-/// name no controller. A relative characteristic after `this way` (`cards
-/// exiled this way that are creature cards`) restricts the restated noun
-/// through the shared object query, as a postnominal relative does.
+/// Reads `OBJECTS TAIL [that's QUERY]`. The noun phrase is the shared object
+/// collection child bounded before the tail; it must name no controller (a
+/// past controller is the tail's own `you controlled`). A relative
+/// characteristic after `this way` (`cards exiled this way that are creature
+/// cards`) restricts the restated noun through the shared object query, as
+/// a postnominal relative does. The adjuncts are returned as typed slots;
+/// a consumer that does not lower one fails explicitly
+/// (`require_no_result_adjuncts`).
 pub(in crate::oracle::canonical) fn recognize_action_result_reference(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ActionResultReferenceNode> {
@@ -366,13 +570,12 @@ pub(in crate::oracle::canonical) fn recognize_action_result_reference(
         "a nominal object phrase without a controller relation",
     )?;
     cursor.enter("action-result.verb");
-    let (verb, width) = action_result_participle_at(cursor, 0)
+    let tail = restated_tail_at(cursor, 0)
         .ok_or_else(|| cursor.fail("the past participle of an object-producing action"))?;
-    for _ in 0..width {
+    for _ in 0..tail.width {
         let raw = cursor.peek().unwrap_or_default().to_owned();
         cursor.consume(&raw)?;
     }
-    cursor.consume_phrase(&["this", "way"])?;
     let predicate = match restated_relative_width(cursor) {
         Some(width) => {
             let relative = recognize_restated_relative(cursor, width)?;
@@ -380,7 +583,24 @@ pub(in crate::oracle::canonical) fn recognize_action_result_reference(
         }
         None => query.predicate,
     };
-    Ok(ActionResultReferenceNode { predicate, verb })
+    Ok(ActionResultReferenceNode {
+        predicate,
+        verb: tail.verb,
+        adjuncts: tail.adjuncts,
+    })
+}
+
+/// The refusal of a consumer that lowers only a bare restated result: an
+/// origin, a performer or a past controller is never dropped.
+pub(in crate::oracle::canonical) fn require_no_result_adjuncts(
+    cursor: &mut OracleTokenCursor<'_>,
+    reference: &ActionResultReferenceNode,
+) -> MachineResult<()> {
+    cursor.enter("action-result.adjuncts.unlowered");
+    cursor.require(
+        reference.adjuncts.is_empty() && reference.verb != ActionResultVerb::Died,
+        "a restated result without an origin, performer, past controller or death this consumer lowers",
+    )
 }
 
 /// The width of a relative copula after `this way`: `that's`, `that is`,
@@ -721,10 +941,10 @@ pub(in crate::oracle::canonical) fn recognize_greatest_member_result_count(
     )?;
     Ok(super::NumericExpression::ActionResultQuantity {
         reader_effect: super::PRIOR_STEP_RESULT_OFFSET,
-        quantity: ActionResultQuantity::GreatestPerPlayer(ActionResultReferenceNode {
-            predicate: query.predicate,
+        quantity: ActionResultQuantity::GreatestPerPlayer(ActionResultReferenceNode::new(
+            query.predicate,
             verb,
-        }),
+        )),
     })
 }
 
@@ -814,6 +1034,38 @@ pub(in crate::oracle::canonical) enum ActionResultFilter {
     /// A card filter applied to the affected cards in their new zone. Only
     /// used where the action moves cards whose characteristics are unchanged.
     Cards(ObjectPredicate),
+    /// A restated result read through a slot of the producer's record: the
+    /// part that left one zone, the departures to a graveyard, or the
+    /// permanents a player controlled as they last existed (CR 608.2c,
+    /// 608.2h). The lowering reads each slot or fails explicitly.
+    Restated(RestatedResultFilter),
+}
+
+/// How a restated noun is re-read on the affected objects.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum RestatedNoun {
+    /// The producer guarantees the noun.
+    All,
+    /// A card filter on cards that keep their characteristics.
+    Cards(ObjectPredicate),
+    /// A permanent filter on the departed permanents' last known
+    /// information (CR 608.2h).
+    LastKnown(ObjectPredicate),
+}
+
+/// The slots of a restated result the producer records (see
+/// `ActionResultAdjuncts`), resolved against one producing action.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct RestatedResultFilter {
+    pub noun: RestatedNoun,
+    /// The zone the cards left; the lowering proves the producer could take
+    /// cards from it (and from the controller's zone for `your`).
+    pub origin: Option<ResultOriginZone>,
+    pub origin_is_controllers: bool,
+    /// `creatures you controlled`: the last known controller.
+    pub last_controller: Option<ResultPlayer>,
+    /// `that died`: departures whose destination was a graveyard.
+    pub died: bool,
 }
 
 /// The restated noun is guaranteed by the antecedent's own predicate when it
@@ -829,11 +1081,51 @@ fn guaranteed_by(noun: &ObjectPredicate, antecedent: &ObjectPredicate) -> bool {
         || matches!(antecedent, ObjectPredicate::Intersection(operands) if operands.contains(noun))
 }
 
+/// The verb restating one action of a quantified population's list.
+fn quantified_action_restates(
+    verb: ActionResultVerb,
+    action: &super::QuantifiedPlayerAction,
+) -> bool {
+    use super::QuantifiedPlayerAction as Action;
+    match action {
+        Action::Discard(_) | Action::Hand(super::PlayerHandVerb::Discard) => {
+            verb == ActionResultVerb::Discarded
+        }
+        Action::Hand(super::PlayerHandVerb::Reveal) => verb == ActionResultVerb::Revealed,
+        Action::Sacrifice(_) => {
+            matches!(verb, ActionResultVerb::Sacrificed | ActionResultVerb::Died)
+        }
+        Action::Mill(_) => matches!(
+            verb,
+            ActionResultVerb::Milled | ActionResultVerb::PutIntoGraveyard
+        ),
+        Action::Draw(_) => verb == ActionResultVerb::Drawn,
+        Action::Life(_) | Action::Counters(_) => false,
+    }
+}
+
 /// True when `effect` is an action whose affected objects `verb` restates.
+/// An action a performer runs (`defending player reveals ...`) and a
+/// population's one action of the verb (`each other player discards a
+/// card`, every member's result together, CR 101.4) are such actions too.
 pub(in crate::oracle::canonical) fn action_result_verb_produced_by(
     verb: ActionResultVerb,
     effect: &LocalEffectNode,
 ) -> bool {
+    match effect {
+        LocalEffectNode::Performed(node) => {
+            return action_result_verb_produced_by(verb, &node.effect);
+        }
+        LocalEffectNode::QuantifiedPlayerAction(node) => {
+            return node
+                .actions
+                .iter()
+                .filter(|action| quantified_action_restates(verb, action))
+                .count()
+                == 1;
+        }
+        _ => {}
+    }
     match verb {
         ActionResultVerb::Destroyed => match effect {
             LocalEffectNode::DestroyCollection(_) | LocalEffectNode::DestroyReferencedSet(_) => {
@@ -874,6 +1166,12 @@ pub(in crate::oracle::canonical) fn action_result_verb_produced_by(
             // cards from target player's graveyard`: a card move to exile.
             LocalEffectNode::CardAction(super::CardActionNode::Move { destination, .. }) => {
                 destination.zone == super::CardZoneName::Exile
+            }
+            // `Search target player's graveyard, hand, and library for ...
+            // and exile them`: the found cards moved to exile.
+            LocalEffectNode::ControllerLibrarySearch(search)
+            | LocalEffectNode::OptionalLibrarySearch(search) => {
+                search.destination == super::SearchDestination::Zone(super::CardZoneName::Exile)
             }
             _ => false,
         },
@@ -917,6 +1215,12 @@ pub(in crate::oracle::canonical) fn action_result_verb_produced_by(
         // controller's own (`records_result`).
         ActionResultVerb::PutIntoGraveyard | ActionResultVerb::PutIntoYourGraveyard => {
             action_result_verb_produced_by(ActionResultVerb::Milled, effect)
+        }
+        // A death restates an action that removed permanents to a graveyard
+        // (CR 700.4); which of them died is read from their departures.
+        ActionResultVerb::Died => {
+            action_result_verb_produced_by(ActionResultVerb::Destroyed, effect)
+                || action_result_verb_produced_by(ActionResultVerb::Sacrificed, effect)
         }
     }
 }
@@ -998,74 +1302,193 @@ pub(in crate::oracle::canonical) fn resolve_action_result_antecedent(
     {
         return None;
     }
-    let filter = match effect {
+    let noun = antecedent_noun(effect, reference)?;
+    Some((index, restated_filter(effect, reference, noun)?))
+}
+
+/// How the producer `effect` re-reads the restated noun (CR 608.2c): a noun
+/// its own selection guarantees is the whole result; cards that keep their
+/// characteristics are re-read where they are; permanents a removal took
+/// off the battlefield are read on their last known information (CR
+/// 608.2h). A tapped or returned selection keeps its guaranteed noun only.
+fn antecedent_noun(
+    effect: &LocalEffectNode,
+    reference: &ActionResultReferenceNode,
+) -> Option<RestatedNoun> {
+    let predicate = &reference.predicate;
+    let card_noun = || {
+        if *predicate == ObjectPredicate::ObjectKind(ObjectKind::Card) {
+            Some(RestatedNoun::All)
+        } else if predicate.is_in_domain(ObjectKind::Card) {
+            Some(RestatedNoun::Cards(predicate.clone()))
+        } else {
+            None
+        }
+    };
+    let removed = |antecedent: &ObjectPredicate| {
+        if guaranteed_by(predicate, antecedent) {
+            Some(RestatedNoun::All)
+        } else if predicate.is_in_domain(ObjectKind::Permanent) {
+            Some(RestatedNoun::LastKnown(predicate.clone()))
+        } else {
+            None
+        }
+    };
+    match effect {
+        // The action its performer runs is the producer's own action.
+        LocalEffectNode::Performed(node) => antecedent_noun(&node.effect, reference),
+        // Every member's result of the population's one action of the verb.
+        LocalEffectNode::QuantifiedPlayerAction(node) => {
+            match node
+                .actions
+                .iter()
+                .find(|action| quantified_action_restates(reference.verb, action))?
+            {
+                super::QuantifiedPlayerAction::Sacrifice(sacrifice) => {
+                    removed(&sacrifice.object.predicate)
+                }
+                _ => card_noun(),
+            }
+        }
         // Destroyed permanents leave the battlefield (tokens cease to exist),
         // so their noun is never re-read in the new zone.
-        LocalEffectNode::DestroyCollection(node) => {
-            guaranteed_by(&reference.predicate, &node.objects.predicate)
-                .then_some(ActionResultFilter::All)?
-        }
+        LocalEffectNode::DestroyCollection(node) => removed(&node.objects.predicate),
         // Tapped permanents stay on the battlefield and returned ones left
         // it; either way only the noun the selection's own query guarantees
         // is counted, never a characteristic re-read afterwards.
         LocalEffectNode::SelectedPermanents(node) => {
-            guaranteed_by(&reference.predicate, &node.operand.query.predicate)
-                .then_some(ActionResultFilter::All)?
+            guaranteed_by(predicate, &node.operand.query.predicate).then_some(RestatedNoun::All)
         }
-        // Sacrificed permanents left the battlefield; only the noun their
-        // own selection guarantees is counted.
+        // Sacrificed permanents left the battlefield.
         LocalEffectNode::Sacrifice(SacrificeEffectNode::Selected { object, .. }) => {
-            guaranteed_by(&reference.predicate, &object.predicate)
-                .then_some(ActionResultFilter::All)?
+            removed(&object.predicate)
         }
         LocalEffectNode::PlayerAction(PlayerActionNode {
             action: SingularPlayerAction::Sacrifice(sacrifice),
             ..
-        }) => guaranteed_by(&reference.predicate, &sacrifice.object.predicate)
-            .then_some(ActionResultFilter::All)?,
-        // Destroyed targets left the battlefield as well; the noun must be
-        // one every declared slot's own predicate guarantees.
-        LocalEffectNode::ZoneChange(node) => node
-            .target
-            .slots
-            .iter()
-            .all(|slot| match &slot.selector {
-                super::TargetSelector::Object(predicate)
-                | super::TargetSelector::ControlledObject { predicate, .. } => {
-                    guaranteed_by(&reference.predicate, predicate)
-                }
+        }) => removed(&sacrifice.object.predicate),
+        // Destroyed targets left the battlefield as well; the noun is one
+        // every declared slot's own predicate guarantees, else read on last
+        // known information.
+        LocalEffectNode::ZoneChange(node) => {
+            let guaranteed = node.target.slots.iter().all(|slot| match &slot.selector {
+                super::TargetSelector::Object(antecedent)
+                | super::TargetSelector::ControlledObject {
+                    predicate: antecedent,
+                    ..
+                } => guaranteed_by(predicate, antecedent),
                 _ => false,
-            })
-            .then_some(ActionResultFilter::All)?,
-        // Exiled target cards keep their characteristics in exile.
-        LocalEffectNode::TargetCardZoneChange(_) => {
-            if reference.predicate == ObjectPredicate::ObjectKind(ObjectKind::Card) {
-                ActionResultFilter::All
-            } else if reference.predicate.is_in_domain(ObjectKind::Card) {
-                ActionResultFilter::Cards(reference.predicate.clone())
+            });
+            if guaranteed {
+                Some(RestatedNoun::All)
+            } else if node.action == ZoneChangeAction::Destroy
+                && predicate.is_in_domain(ObjectKind::Permanent)
+            {
+                Some(RestatedNoun::LastKnown(predicate.clone()))
             } else {
-                return None;
+                None
             }
         }
-        // Milled and discarded cards keep their characteristics in the
-        // graveyard, drawn cards in the hand.
-        LocalEffectNode::PlayerAction(_)
+        // Exiled target cards keep their characteristics in exile; milled
+        // and discarded cards in the graveyard, drawn cards in the hand.
+        LocalEffectNode::TargetCardZoneChange(_)
+        | LocalEffectNode::PlayerAction(_)
         | LocalEffectNode::DiscardCards(_)
         | LocalEffectNode::MillCards(_)
         | LocalEffectNode::DrawCards(_)
         | LocalEffectNode::OptionalDrawCards(_)
-        | LocalEffectNode::CardAction(_) => {
-            if reference.predicate == ObjectPredicate::ObjectKind(ObjectKind::Card) {
-                ActionResultFilter::All
-            } else if reference.predicate.is_in_domain(ObjectKind::Card) {
-                ActionResultFilter::Cards(reference.predicate.clone())
-            } else {
-                return None;
-            }
+        | LocalEffectNode::CardAction(_)
+        | LocalEffectNode::ControllerLibrarySearch(_)
+        | LocalEffectNode::OptionalLibrarySearch(_) => card_noun(),
+        _ => None,
+    }
+}
+
+/// Whether `performer` is the player who performed `effect`: the
+/// controller performs an imperative action and a player action whose
+/// subject is `you`; `they` restates a single performer's action. A
+/// population's member result has no per-member record here: `None`.
+fn performed_by(effect: &LocalEffectNode, performer: ResultPlayer) -> bool {
+    match (effect, performer) {
+        (LocalEffectNode::Performed(node), ResultPlayer::ActingPlayer) => {
+            node.performer.single_player()
         }
-        _ => return None,
-    };
-    Some((index, filter))
+        (LocalEffectNode::Performed(_) | LocalEffectNode::QuantifiedPlayerAction(_), _) => false,
+        (LocalEffectNode::PlayerAction(node), ResultPlayer::Controller) => {
+            matches!(node.player, super::PlayerEffectSubject::Controller)
+        }
+        (LocalEffectNode::DiscardCards(node), ResultPlayer::Controller) => {
+            matches!(node.player, super::PlayerEffectSubject::Controller)
+        }
+        (
+            LocalEffectNode::CardAction(_)
+            // The controller searches (`player` names the searched zones'
+            // owner), then moves the found cards.
+            | LocalEffectNode::ControllerLibrarySearch(_)
+            | LocalEffectNode::OptionalLibrarySearch(_)
+            | LocalEffectNode::TargetCardZoneChange(_)
+            | LocalEffectNode::DestroyCollection(_)
+            | LocalEffectNode::ZoneChange(_)
+            | LocalEffectNode::SelectedPermanents(_)
+            | LocalEffectNode::Sacrifice(_),
+            ResultPlayer::Controller,
+        ) => true,
+        _ => false,
+    }
+}
+
+/// The filter of the restated result against its producer: a bare noun
+/// keeps the established `All` / `Cards` reading; adjuncts compose with the
+/// noun as slots of the producer's record. A performer restates the
+/// producer's own performer (it filters nothing and must match); an origin
+/// reads cards of an exile; a past controller or a death reads permanents a
+/// removal took off the battlefield. Any other combination is refused.
+fn restated_filter(
+    effect: &LocalEffectNode,
+    reference: &ActionResultReferenceNode,
+    noun: RestatedNoun,
+) -> Option<ActionResultFilter> {
+    let adjuncts = reference.adjuncts;
+    let died = reference.verb == ActionResultVerb::Died;
+    if adjuncts
+        .performer
+        .is_some_and(|performer| !performed_by(effect, performer))
+    {
+        return None;
+    }
+    if adjuncts.origin.is_none() && adjuncts.last_controller.is_none() && !died {
+        return Some(match noun {
+            RestatedNoun::All => ActionResultFilter::All,
+            RestatedNoun::Cards(predicate) => ActionResultFilter::Cards(predicate),
+            noun @ RestatedNoun::LastKnown(_) => {
+                ActionResultFilter::Restated(RestatedResultFilter {
+                    noun,
+                    origin: None,
+                    origin_is_controllers: false,
+                    last_controller: None,
+                    died: false,
+                })
+            }
+        });
+    }
+    let card_result = !matches!(noun, RestatedNoun::LastKnown(_));
+    let removal = matches!(
+        reference.verb,
+        ActionResultVerb::Destroyed | ActionResultVerb::Sacrificed | ActionResultVerb::Died
+    );
+    if adjuncts.origin.is_some() && (!card_result || reference.verb != ActionResultVerb::Exiled)
+        || (adjuncts.last_controller.is_some() || died)
+            && (!removal || matches!(noun, RestatedNoun::Cards(_)))
+    {
+        return None;
+    }
+    Some(ActionResultFilter::Restated(RestatedResultFilter {
+        noun,
+        origin: adjuncts.origin,
+        origin_is_controllers: adjuncts.origin_is_controllers,
+        last_controller: adjuncts.last_controller,
+        died,
+    }))
 }
 
 /// Lexical lookahead for the active voice of an action-result condition:
@@ -1139,10 +1562,10 @@ pub(in crate::oracle::canonical) fn recognize_active_action_result_condition_ato
     let (operator, value) = threshold_comparison(threshold);
     Ok(ConditionAtom::Compare(ConditionComparison {
         subject: ConditionPlayerSubject::Controller,
-        left: ConditionNumber::ActionResultObjects(ActionResultReferenceNode {
-            predicate: query.predicate,
+        left: ConditionNumber::ActionResultObjects(ActionResultReferenceNode::new(
+            query.predicate,
             verb,
-        }),
+        )),
         operator,
         right: ConditionNumber::Integer(value),
     }))

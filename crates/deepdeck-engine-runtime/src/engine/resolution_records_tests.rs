@@ -2,7 +2,9 @@
 //! language composes (`NumericQuantity::AbilityHistory`, `PropertyTotal`,
 //! `PlayersComparedWithController`, `PlayersAtExtremum`).
 use super::super::*;
-use super::{ability_digest, resolution_record_supported};
+use super::{
+    ability_digest, origin_partition_binding, record_origin_partition, resolution_record_supported,
+};
 
 fn definition(id: &str, type_line: &str, power: Option<&str>) -> CardDefinition {
     CardDefinition {
@@ -407,4 +409,93 @@ fn a_player_speed_is_a_player_value_read_from_the_player_record() {
         engine.controller_relative_record(&speed, "player-0"),
         Some(Some(3))
     );
+}
+
+#[test]
+fn a_past_controller_and_a_death_are_read_on_the_departure_record() {
+    // Kaya's Wrath: `creatures you controlled that were destroyed this way`.
+    let mut engine = engine();
+    let source = card_instance("player-0", &definition("wrath", "Sorcery", None), 1);
+    let stack = ability(&source, "spellAbility", &json!({ "kind": "spellAbility" }));
+    for (id, controller, destination) in [
+        ("mine", "player-0", "graveyard"),
+        ("theirs", "player-1", "graveyard"),
+        ("exiled", "player-0", "exile"),
+    ] {
+        engine.record_event(
+            "permanentLeftBattlefield",
+            Some(controller.to_string()),
+            Some(id.to_string()),
+            json!({
+                "typeLine": "Creature - Bear",
+                "destination": destination,
+                "lastKnownState": { "token": false },
+            }),
+        );
+    }
+    let bindings = BTreeMap::from([(
+        "actionResult:0".to_string(),
+        RuntimeBinding::Objects(vec!["mine".into(), "theirs".into(), "exiled".into()]),
+    )]);
+    let count = |filter: Value| {
+        let expression = json!({
+            "kind": "countBoundObjectsLastKnown",
+            "binding": "actionResult:0",
+            "where": filter,
+        });
+        assert_eq!(resolution_record_supported(&expression), Some(true));
+        engine.resolution_record_numeric(&expression, &stack, &bindings, &BTreeMap::new())
+    };
+    let yours = json!({
+        "kind": "lastKnownController",
+        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+    });
+    assert_eq!(count(yours.clone()), Some(Some(2)));
+    let died = json!({ "kind": "departedTo", "zone": "graveyard" });
+    assert_eq!(count(died.clone()), Some(Some(2)));
+    assert_eq!(
+        count(json!({ "kind": "and", "operands": [yours, died] })),
+        Some(Some(1))
+    );
+    // A null filter counts every recorded object.
+    let every = json!({ "kind": "countBoundObjectsLastKnown", "binding": "actionResult:0" });
+    assert_eq!(
+        engine.resolution_record_numeric(&every, &stack, &bindings, &BTreeMap::new()),
+        Some(Some(3))
+    );
+    // A destination that is not a card zone is refused.
+    let battlefield = json!({
+        "kind": "countBoundObjectsLastKnown",
+        "binding": "actionResult:0",
+        "where": { "kind": "departedTo", "zone": "battlefield" },
+    });
+    assert_eq!(resolution_record_supported(&battlefield), Some(false));
+}
+
+#[test]
+fn an_exile_records_one_part_per_origin_zone_even_when_empty() {
+    // Lost Legacy: `cards exiled from their hand this way` is the hand part.
+    let mut bindings = BTreeMap::new();
+    record_origin_partition(
+        &mut bindings,
+        "actionResult:1",
+        &[
+            ("grave".to_string(), "graveyard"),
+            ("hand-a".to_string(), "hand"),
+            ("hand-b".to_string(), "hand"),
+            ("deep".to_string(), "library"),
+        ],
+    );
+    let part = |zone: &str| match bindings.get(&origin_partition_binding("actionResult:1", zone)) {
+        Some(RuntimeBinding::Objects(objects)) => objects.clone(),
+        _ => panic!("missing {zone} part"),
+    };
+    assert_eq!(
+        part("hand"),
+        vec!["hand-a".to_string(), "hand-b".to_string()]
+    );
+    assert_eq!(part("graveyard"), vec!["grave".to_string()]);
+    assert_eq!(part("library"), vec!["deep".to_string()]);
+    assert!(part("battlefield").is_empty());
+    assert!(part("exile").is_empty());
 }

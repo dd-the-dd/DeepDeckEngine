@@ -320,7 +320,8 @@ impl CostAmountVerb {
             | ActionResultVerb::DealtDamage
             | ActionResultVerb::Drawn
             | ActionResultVerb::PutIntoGraveyard
-            | ActionResultVerb::PutIntoYourGraveyard => return None,
+            | ActionResultVerb::PutIntoYourGraveyard
+            | ActionResultVerb::Died => return None,
         })
     }
 }
@@ -424,6 +425,7 @@ pub(in crate::oracle::canonical) fn recognize_cost_chosen_amount_reference(
         return Ok(cost_chosen_amount());
     }
     let reference = recognize_action_result_reference(cursor)?;
+    super::require_no_result_adjuncts(cursor, &reference)?;
     cursor.enter("quantity-slot.cost-result.verb");
     cursor.require(
         CostAmountVerb::from_action_result(reference.verb) == Some(slot.verb),

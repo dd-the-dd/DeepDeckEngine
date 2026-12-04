@@ -368,6 +368,8 @@ impl GameEngine {
                 let mut controllers_by_card = BTreeMap::<String, String>::new();
                 let mut aura_hosts = BTreeMap::<String, String>::new();
                 let mut exile_origins = BTreeMap::<String, CardMovementOrigin>::new();
+                // The zone each card moved to exile left (`resolution_records`).
+                let mut exiled_parts = Vec::<(String, &'static str)>::new();
                 let mut moved = Vec::new();
                 let mut moved_ids = Vec::new();
                 for object in &objects {
@@ -409,6 +411,7 @@ impl GameEngine {
                                 last_known_definition,
                             )?;
                         }
+                        exiled_parts.push((object.clone(), "battlefield"));
                         moved_ids.push(object.clone());
                         continue;
                     }
@@ -666,6 +669,7 @@ impl GameEngine {
                                     "moved exile card source provenance is unavailable",
                                 )
                             })?;
+                            exiled_parts.push((exiled_id.clone(), origin.zone));
                             self.commit_movement_identity(
                                 &mut card,
                                 &super::super::card_zone_transition::ObjectZone::Exile,
@@ -840,6 +844,13 @@ impl GameEngine {
                 }
                 let actual_moved_ids = moved_ids.clone();
                 if let Some(binding) = effect["bind"].as_str() {
+                    if destination == "exile" {
+                        super::super::resolution_records::record_origin_partition(
+                            bindings,
+                            binding,
+                            &exiled_parts,
+                        );
+                    }
                     bindings.insert(binding.to_string(), RuntimeBinding::Objects(moved_ids));
                 }
                 if actual_moved_ids.is_empty() {
